@@ -49,6 +49,7 @@ import dev.tgclient.chats.avatarColors
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackItem
+import dev.tgclient.media.VideoNoteBubble
 import dev.tgclient.media.VoiceBubble
 
 @Composable
@@ -56,7 +57,7 @@ internal fun MessageItemRow(
     message: MessageRow,
     files: FileRepository,
     playback: MediaPlaybackController,
-    voiceQueue: () -> List<PlaybackItem>,
+    playbackQueue: () -> List<PlaybackItem>,
     availableWidth: Dp,
     composerAllowed: Boolean,
     onReply: () -> Unit,
@@ -69,7 +70,7 @@ internal fun MessageItemRow(
         if (message.kind == MessageKind.Service) {
             FeedPill(message.body.title)
         } else {
-            MessageBubble(message, files, playback, voiceQueue, availableWidth, composerAllowed, onReply, onCopy, onJump)
+            MessageBubble(message, files, playback, playbackQueue, availableWidth, composerAllowed, onReply, onCopy, onJump)
         }
     }
 }
@@ -113,7 +114,7 @@ private fun MessageBubble(
     message: MessageRow,
     files: FileRepository,
     playback: MediaPlaybackController,
-    voiceQueue: () -> List<PlaybackItem>,
+    playbackQueue: () -> List<PlaybackItem>,
     availableWidth: Dp,
     composerAllowed: Boolean,
     onReply: () -> Unit,
@@ -131,6 +132,7 @@ private fun MessageBubble(
     var menu by remember(message.id) { mutableStateOf(false) }
     val allowMenu by rememberUpdatedState(composerAllowed || message.canCopy)
 
+    val videoNote = message.body.videoNote
     val showAvatarSlot = message.groupIncoming
     val width = if (channel) minOf(availableWidth, 540.dp)
         else minOf(availableWidth * 0.81f, 424.dp, availableWidth - if (showAvatarSlot) 38.dp else 0.dp)
@@ -151,17 +153,20 @@ private fun MessageBubble(
         Box {
             Column(
                 Modifier.widthIn(max = width)
-                    .then(if (channel) Modifier.width(width) else Modifier)
-                    .clip(shape).background(background)
-                    .pointerInput(message.id) {
-                        detectTapGestures(onLongPress = { if (allowMenu) menu = true })
-                    }
-                    .semantics {
-                        if (allowMenu) onLongClick {
-                            menu = true
-                            true
-                        }
-                    }
+                    .then(
+                        if (videoNote != null) Modifier else Modifier
+                            .then(if (channel) Modifier.width(width) else Modifier)
+                            .clip(shape).background(background)
+                            .pointerInput(message.id) {
+                                detectTapGestures(onLongPress = { if (allowMenu) menu = true })
+                            }
+                            .semantics {
+                                if (allowMenu) onLongClick {
+                                    menu = true
+                                    true
+                                }
+                            }
+                    )
                     .padding(horizontal = 9.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -185,11 +190,15 @@ private fun MessageBubble(
                 }
                 val widthInside = width - 18.dp
                 val voice = message.body.voice
-                val voiceItem = message.voiceItem
-                if (voice != null && voiceItem != null) {
-                    VoiceBubble(voiceItem, voice, outgoing, widthInside, playback, voiceQueue)
+                val playbackItem = message.playbackItem
+                if (voice != null && playbackItem != null) {
+                    VoiceBubble(playbackItem, voice, outgoing, widthInside, playback, playbackQueue)
                 }
                 when {
+                    videoNote != null && playbackItem != null -> VideoNoteBubble(
+                        playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
+                        onLongClick = if (allowMenu) ({ menu = true }) else null
+                    )
                     message.album.isNotEmpty() -> {
                         AlbumGrid(message.album, widthInside, files)
                         BodyContent(message.body, widthInside, foreground, files, showImage = false)
@@ -249,11 +258,7 @@ private fun BodyContent(
     showImage: Boolean = true
 ) {
     if (showImage) body.image?.let { media ->
-        val circle = body.kind == MessageKind.Circle
-        MessageImage(
-            media, if (circle) minOf(144.dp, width) else width, files,
-            circle = circle, showPlay = body.kind != MessageKind.Photo
-        )
+        MessageImage(media, width, files, showPlay = body.kind != MessageKind.Photo)
     }
     if (body.title.isNotBlank()) {
         val icon = when (body.kind) {

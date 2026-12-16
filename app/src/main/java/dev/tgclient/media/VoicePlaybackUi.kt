@@ -21,6 +21,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -63,7 +65,8 @@ internal fun MiniPlayer(playback: MediaPlaybackController) {
         ) {
             IconButton(onClick = playback::toggle) { PlaybackIcon(controls) }
             Text(
-                item.sender, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                if (item.key.kind == PlaybackKind.VideoNote) stringResource(R.string.video_note) else item.sender,
+                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge
             )
             SpeedButton(controls.speed, playback::cycleSpeed)
@@ -140,21 +143,27 @@ internal fun VoiceBubble(
 }
 
 @Composable
-private fun PlaybackIcon(controls: PlaybackControls?) {
+internal fun PlaybackIcon(
+    controls: PlaybackControls?, video: Boolean = false, color: Color = LocalContentColor.current
+) {
     val loading = controls?.playRequested == true &&
         (controls.phase == PlaybackPhase.Downloading || controls.phase == PlaybackPhase.Buffering)
     if (loading) {
         val percent = controls.downloadPercent
         val description = stringResource(
-            if (controls.phase == PlaybackPhase.Downloading) R.string.voice_downloading else R.string.media_buffering
+            when {
+                controls.phase != PlaybackPhase.Downloading -> R.string.media_buffering
+                video || controls.item?.key?.kind == PlaybackKind.VideoNote -> R.string.video_downloading
+                else -> R.string.voice_downloading
+            }
         )
         Box(
             Modifier.size(24.dp).semantics { contentDescription = description },
             contentAlignment = Alignment.Center
         ) {
-            if (percent == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            else CircularProgressIndicator({ percent / 100f }, Modifier.size(24.dp), strokeWidth = 2.dp)
-            Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.media_pause), Modifier.size(12.dp))
+            if (percent == null) CircularProgressIndicator(Modifier.size(24.dp), color = color, strokeWidth = 2.dp)
+            else CircularProgressIndicator({ percent / 100f }, Modifier.size(24.dp), color = color, strokeWidth = 2.dp)
+            Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.media_pause), Modifier.size(12.dp), tint = color)
         }
     } else {
         val pause = controls?.playRequested == true
@@ -165,13 +174,13 @@ private fun PlaybackIcon(controls: PlaybackControls?) {
         }
         Icon(
             painterResource(if (pause) R.drawable.ic_pause else R.drawable.ic_play),
-            stringResource(description)
+            stringResource(description), tint = color
         )
     }
 }
 
 @Composable
-private fun SpeedButton(speed: Float, onClick: () -> Unit) {
+internal fun SpeedButton(speed: Float, onClick: () -> Unit) {
     val label = stringResource(when (speed) {
         1.5f -> R.string.media_speed_normal_plus
         2f -> R.string.media_speed_double

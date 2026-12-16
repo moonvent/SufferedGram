@@ -53,10 +53,14 @@ internal class MessageItem(
     fun body(): MessageBody = cachedBody ?: formatting.body(content, album != 0L, revealed) {
         reveal(id, it)
     }.let { body ->
-        val voice = body.voice
-        if (contentOpened && voice != null && !voice.listened) body.copy(voice = voice.copy(listened = true))
-        else body
+        if (contentOpened) body.markContentOpened() else body
     }.also { cachedBody = it }
+
+    private fun MessageBody.markContentOpened() = when {
+        voice?.listened == false -> copy(voice = voice.copy(listened = true))
+        videoNote?.viewed == false -> copy(videoNote = videoNote.copy(viewed = true))
+        else -> this
+    }
 
     fun replySource(): ReplySource {
         val preview = cachedPreview ?: formatting.preview(content).also { cachedPreview = it }
@@ -75,9 +79,7 @@ internal class MessageItem(
         patch.pinned?.let { pinned = it }
         if (patch.contentOpened) {
             contentOpened = true
-            cachedBody?.let { body ->
-                body.voice?.let { cachedBody = body.copy(voice = it.copy(listened = true)) }
-            }
+            cachedBody = cachedBody?.markContentOpened()
         }
         refresh = true
     }
@@ -336,6 +338,12 @@ internal class MessageTimeline(
             count to context.resources.getQuantityString(R.plurals.message_view_count, newest.views, count)
         } else null
 
+        fun mediaSender() = message.authorSignature.takeIf { channel && it.isNotBlank() } ?: people.name(first.sender)
+        val playbackItem = body.voice?.let {
+            PlaybackItem(PlaybackKey(message.chatId, message.id, PlaybackKind.Voice), it.fileId, it.durationMs, mediaSender())
+        } ?: body.videoNote?.let {
+            PlaybackItem(PlaybackKey(message.chatId, message.id, PlaybackKind.VideoNote), it.fileId, it.durationMs, mediaSender())
+        }
         return MessageRow(
             id = key, messageIds = ids, kind = if (albumParts.isNotEmpty()) MessageKind.Album else base.kind,
             body = body, album = if (media.size > 1) Collections.unmodifiableList(media) else emptyList(), albumBodies = Collections.unmodifiableList(albumText),
@@ -352,13 +360,7 @@ internal class MessageTimeline(
             pinned = albumItems?.any { it.pinned } ?: newest.pinned,
             delivery = delivery, views = views?.first, viewsDescription = views?.second,
             canCopy = (albumItems?.all { it.message.canBeSaved } ?: message.canBeSaved) && body.copyText.isNotBlank(),
-            voiceItem = body.voice?.let {
-                PlaybackItem(
-                    PlaybackKey(message.chatId, message.id, PlaybackKind.Voice), it.fileId, it.durationMs,
-                    message.authorSignature.takeIf { signature -> channel && signature.isNotBlank() }
-                        ?: people.name(first.sender)
-                )
-            }
+            playbackItem = playbackItem
         )
     }
 

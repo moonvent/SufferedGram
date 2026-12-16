@@ -65,6 +65,16 @@
     <string name="media_speed_normal_plus">1.5x</string>
     <string name="media_speed_double">2x</string>
     <string name="media_speed_change">Playback speed %1$s. Change speed.</string>
+    <string name="video_unviewed">Unviewed video message</string>
+    <string name="video_downloading">Downloading video message</string>
+    <string name="video_seek">Seek video message</string>
+    <string name="video_record">Record video message</string>
+    <string name="video_record_flip">Flip camera</string>
+    <string name="video_record_error">Could not record a video message.</string>
+    <string name="video_permission_title">Camera and microphone access</string>
+    <string name="video_permission_rationale">Allow camera and microphone access to record video messages.</string>
+    <string name="switch_to_video">Switch to video messages</string>
+    <string name="switch_to_voice">Switch to voice messages</string>
     <string name="voice_record">Record voice message</string>
     <string name="voice_record_cancel">Cancel recording</string>
     <string name="voice_record_send">Send voice message</string>

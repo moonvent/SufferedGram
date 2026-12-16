@@ -19,23 +19,35 @@ internal data class RecordedVoice(val file: File, val duration: Int, val wavefor
 
 internal data class RecordingState(val startedAt: Long? = null, val locked: Boolean = false, val finishing: Boolean = false)
 
+internal interface NoteRecorder {
+    val state: RecordingState?
+    val failed: Boolean
+    fun start(locked: Boolean = false): Boolean
+    fun lock()
+    fun release()
+    fun cancel()
+    fun sendLocked()
+}
+
 internal class VoiceRecorder(
     private val context: Context,
     private val playback: MediaPlaybackController,
     private val onSend: (RecordedVoice) -> Unit
-) {
+) : NoteRecorder {
     private data class Finish(val send: Boolean, val time: Long)
 
     // Cleanup owns this coroutine even if the composer leaves the screen.
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
     private var finish: CompletableDeferred<Finish>? = null
-    var state by mutableStateOf<RecordingState?>(null)
+    private var discarded = false
+    override var state by mutableStateOf<RecordingState?>(null)
         private set
-    var failed by mutableStateOf(false)
+    override var failed by mutableStateOf(false)
         private set
 
-    fun start(locked: Boolean = false): Boolean {
+    override fun start(locked: Boolean): Boolean {
         if (finish != null || !playback.beginRecording()) return false
+        discarded = false
         failed = false
         val signal = CompletableDeferred<Finish>()
         finish = signal
@@ -44,32 +56,38 @@ internal class VoiceRecorder(
             val result = try {
                 withContext(Dispatchers.IO) { record(signal) }
             } catch (_: IOException) {
-                failed = state?.finishing != true || signal.await().send
+                failed = !discarded
                 null
             } catch (_: RuntimeException) {
-                failed = state?.finishing != true || signal.await().send
+                failed = !discarded
                 null
             } finally {
                 finish = null
                 state = null
                 playback.endRecording()
             }
-            if (result != null) onSend(result)
+            if (result != null) {
+                if (discarded) withContext(Dispatchers.IO) { result.file.delete() }
+                else onSend(result)
+            }
         }
         return true
     }
 
-    fun lock() {
+    override fun lock() {
         state = state?.copy(locked = true)
     }
 
-    fun release() {
+    override fun release() {
         if (state?.locked == false) finish(send = true)
     }
 
-    fun cancel() = finish(send = false)
+    override fun cancel() {
+        discarded = true
+        finish(send = false)
+    }
 
-    fun sendLocked() = finish(send = true)
+    override fun sendLocked() = finish(send = true)
 
     private fun finish(send: Boolean) {
         val signal = finish ?: return
@@ -80,9 +98,7 @@ internal class VoiceRecorder(
 
     private suspend fun record(signal: CompletableDeferred<Finish>): RecordedVoice? {
         if (signal.isCompleted) return null
-        val directory = File(context.cacheDir, "voice")
-        directory.mkdirs()
-        val file = File.createTempFile("voice-", ".ogg", directory)
+        val file = context.newRecordingFile("voice-", ".ogg")
         var recorder: MediaRecorder? = null
         var keepFile = false
         try {
@@ -110,7 +126,11 @@ internal class VoiceRecorder(
             val elapsed = end.time - startedAt
             if (!end.send || elapsed < 1000) {
                 // Very short captures can throw from stop. The file is already being discarded.
-                runCatching { capture.stop() }
+                try {
+                    capture.stop()
+                } catch (_: RuntimeException) {
+                    // There may be no encoded audio yet.
+                }
                 return null
             }
             peaks.add(capture.maxAmplitude)

@@ -86,9 +86,10 @@ internal class MediaPlaybackController(
             }
     }
     private val player by lazyPlayer
+    val videoPlayer: Player get() = player
     private var prepared = false
     private var recording = false
-    private var voiceQueue = emptyList<PlaybackItem>()
+    private var queue = emptyList<PlaybackItem>()
     private var loading: Job? = null
     private var ticking: Job? = null
 
@@ -120,7 +121,7 @@ internal class MediaPlaybackController(
     fun play(item: PlaybackItem, queue: List<PlaybackItem>, positionMs: Long = 0) {
         if (recording) return
         resetPlayer()
-        voiceQueue = queue
+        this.queue = queue
         publish(
             PlaybackControls(item, PlaybackPhase.Downloading, playRequested = true, speed = controls.value.speed),
             positionMs, item.durationMs
@@ -149,11 +150,11 @@ internal class MediaPlaybackController(
         }
     }
 
-    fun updateVoiceQueue(chatId: Long, queue: List<PlaybackItem>) {
+    fun updateQueue(chatId: Long, queue: List<PlaybackItem>) {
         val item = controls.value.item ?: return
-        if (item.key.kind != PlaybackKind.Voice || item.key.chatId != chatId) return
+        if (item.key.chatId != chatId) return
         val updatedItem = queue.firstOrNull { it.key == item.key } ?: return
-        voiceQueue = queue
+        this.queue = queue
         if (item.sender != updatedItem.sender) publish(controls.value.copy(item = item.copy(sender = updatedItem.sender)))
     }
 
@@ -162,7 +163,7 @@ internal class MediaPlaybackController(
         val item = current.item ?: return
         if (recording) return
         if (current.phase == PlaybackPhase.Failed) {
-            play(item, voiceQueue, state.value.positionMs)
+            play(item, queue, state.value.positionMs)
         } else if (current.playRequested) {
             pause()
         } else if (prepared) {
@@ -197,7 +198,7 @@ internal class MediaPlaybackController(
 
     fun stop() {
         resetPlayer()
-        voiceQueue = emptyList()
+        queue = emptyList()
         publish(PlaybackControls(speed = controls.value.speed), 0, 0)
     }
 
@@ -232,10 +233,10 @@ internal class MediaPlaybackController(
             return
         }
         if (source.playbackState == Player.STATE_ENDED) {
-            val next = voiceQueue.firstOrNull {
+            val next = queue.firstOrNull {
                 it.key.chatId == item.key.chatId && it.key.messageId > item.key.messageId
             }
-            if (item.key.kind == PlaybackKind.Voice && next != null && !recording) play(next, voiceQueue)
+            if (next != null && !recording) play(next, queue)
             else stop()
             return
         }

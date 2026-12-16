@@ -72,6 +72,16 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         if (!entry.receivedFile) entry.applyFile(file)
     }
 
+    internal fun invalidateMissing(fileId: Int, path: String) {
+        scope.launch {
+            val entry = entries[fileId] ?: return@launch
+            if (entry.path.value == path && !File(path).isFile) {
+                entry.path.value = null
+                entry.progress.value = null
+            }
+        }
+    }
+
     fun requestDownload(fileId: Int) {
         scope.launch {
             val entry = entries.computeIfAbsent(fileId) { Entry() }
@@ -82,7 +92,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     // Offscreen rows stop waiting for a slot. Transfers already started fill the disk cache.
     suspend fun loadVisible(fileId: Int) = loadVisible(fileId, 16)
 
-    internal suspend fun prefetchVoice(fileId: Int) = loadVisible(fileId, 8)
+    internal suspend fun prefetchMedia(fileId: Int) = loadVisible(fileId, 8)
 
     private suspend fun loadVisible(fileId: Int, priority: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
         val entry = entries.computeIfAbsent(fileId) { Entry() }

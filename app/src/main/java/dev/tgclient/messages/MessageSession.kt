@@ -3,9 +3,13 @@ package dev.tgclient.messages
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.RecordedFiles
+import dev.tgclient.media.RecordedVideoNote
 import dev.tgclient.media.RecordedVoice
+import dev.tgclient.media.VIDEO_NOTE_THUMBNAIL_SIZE
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
+import java.io.File
 import java.time.Instant
 import java.util.Collections
 import java.util.TreeMap
@@ -30,6 +34,7 @@ internal class MessageSession(
     private val context: Context,
     private val client: TdClient,
     private val files: FileRepository,
+    private val recordedFiles: RecordedFiles,
     private val appScope: CoroutineScope,
     val chatId: Long,
     initialTitle: String,
@@ -195,12 +200,12 @@ internal class MessageSession(
         }
     }
 
-    suspend fun prefetchVoices(keys: List<Long>) = withContext(appScope.coroutineContext.minusKey(Job)) {
+    suspend fun prefetchMedia(keys: List<Long>) = withContext(appScope.coroutineContext.minusKey(Job)) {
         if (!active || !initialized) return@withContext
         coroutineScope {
             for (key in keys) {
-                val fileId = timeline.row(key)?.voiceItem?.fileId ?: continue
-                launch { files.prefetchVoice(fileId) }
+                val fileId = timeline.row(key)?.playbackItem?.fileId ?: continue
+                launch { files.prefetchMedia(fileId) }
             }
         }
     }
@@ -214,7 +219,7 @@ internal class MessageSession(
 
     fun reply(id: Long) = scope.launch {
         val composer = mutableComposer.value
-        if (!composer.allowed && !composer.voiceAllowed) return@launch
+        if (!composer.allowed && !composer.voiceAllowed && !composer.videoNoteAllowed) return@launch
         val item = timeline[replacements[id] ?: id] ?: return@launch
         draftReply = MessageRef(chatId, item.message.id)
         draftTopic = item.message.topicId
@@ -238,23 +243,41 @@ internal class MessageSession(
 
     fun sendVoice(recording: RecordedVoice) = appScope.launch {
         if (!active || !mutableComposer.value.voiceAllowed || sendJob?.isActive == true) {
-            recording.file.delete()
+            recordedFiles.discard(listOf(recording.file))
             return@launch
         }
         val voice = TdApi.InputVoiceNote(
             TdApi.InputFileLocal(recording.file.absolutePath), recording.duration, recording.waveform
         )
-        sendContent(TdApi.InputMessageVoiceNote(voice, null, null), recording = recording)
+        sendContent(TdApi.InputMessageVoiceNote(voice, null, null), recordings = listOf(recording.file))
     }
 
-    private fun sendContent(content: TdApi.InputMessageContent, text: String? = null, recording: RecordedVoice? = null) {
+    fun sendVideoNote(recording: RecordedVideoNote) = appScope.launch {
+        val recordings = listOf(recording.file, recording.thumbnail)
+        if (!active || !mutableComposer.value.videoNoteAllowed || sendJob?.isActive == true) {
+            recordedFiles.discard(recordings)
+            return@launch
+        }
+        val thumbnail = TdApi.InputThumbnail(
+            TdApi.InputFileLocal(recording.thumbnail.absolutePath), VIDEO_NOTE_THUMBNAIL_SIZE, VIDEO_NOTE_THUMBNAIL_SIZE
+        )
+        val note = TdApi.InputVideoNote(
+            TdApi.InputFileLocal(recording.file.absolutePath), thumbnail, recording.duration, recording.length
+        )
+        sendContent(TdApi.InputMessageVideoNote(note, null), recordings = recordings)
+    }
+
+    private fun sendContent(
+        content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList()
+    ) {
         val reply = draftReply
         val topic = draftTopic
         mutableComposer.value = mutableComposer.value.copy(sending = true, sendError = null)
         sendJob = appScope.launch {
             try {
                 // TDLib can keep reading InputFileLocal throughout the upload and any retry.
-                val message = client.send(TdApi.SendMessage(chatId, topic, reply?.toInputReply(), null, null, content))
+                val request = TdApi.SendMessage(chatId, topic, reply?.toInputReply(), null, null, content)
+                val message = if (recordings.isEmpty()) client.send(request) else recordedFiles.send(request, recordings)
                 if (draftText == text) draftText = ""
                 if (draftReply == reply) {
                     draftReply = null
@@ -269,7 +292,6 @@ internal class MessageSession(
                     latest()
                 }
             } catch (failure: TdException) {
-                recording?.file?.delete()
                 if (active) {
                     mutableComposer.value = mutableComposer.value.copy(
                         sending = false, sendError = context.getString(R.string.message_send_error, failure.code)
@@ -317,6 +339,7 @@ internal class MessageSession(
             ready = true,
             allowed = channelId == null && chat.permissions.canSendBasicMessages,
             voiceAllowed = channelId == null && chat.permissions.canSendVoiceNotes,
+            videoNoteAllowed = channelId == null && chat.permissions.canSendVideoNotes,
             initialText = draftText
         )
         updateReplyBar()
@@ -339,7 +362,7 @@ internal class MessageSession(
             is TdApi.ChatMemberStatusAdministrator -> status.rights.canPostMessages
             else -> false
         }
-        mutableComposer.value = mutableComposer.value.copy(allowed = canPost, voiceAllowed = canPost)
+        mutableComposer.value = mutableComposer.value.copy(allowed = canPost, voiceAllowed = canPost, videoNoteAllowed = canPost)
     }
 
     private fun load(request: Load) {
@@ -603,7 +626,8 @@ internal class MessageSession(
             is TdApi.UpdateChatPermissions -> if (update.chatId == chatId && channelId == null && chatLoaded) {
                 mutableComposer.value = mutableComposer.value.copy(
                     allowed = update.permissions.canSendBasicMessages,
-                    voiceAllowed = update.permissions.canSendVoiceNotes
+                    voiceAllowed = update.permissions.canSendVoiceNotes,
+                    videoNoteAllowed = update.permissions.canSendVideoNotes
                 )
             }
         }
@@ -669,12 +693,12 @@ internal class MessageSession(
                 if (index >= 0) ScrollTarget(request, index) else null
             }
             val previous = mutableFeed.value
-            val voiceQueue = if (rows === previous.rows) previous.voiceQueue
-            else Collections.unmodifiableList(rows.asReversed().mapNotNull(MessageRow::voiceItem))
+            val playbackQueue = if (rows === previous.rows) previous.playbackQueue
+            else Collections.unmodifiableList(rows.asReversed().mapNotNull(MessageRow::playbackItem))
             mutableFeed.value = MessageFeedState(
                 title, rows, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
                 hasNewer = initialized && hasNewer, unread = unreadBadge(),
-                scrollTarget = scroll, error = error, voiceQueue = voiceQueue
+                scrollTarget = scroll, error = error, playbackQueue = playbackQueue
             )
             snapshotJob = null
         }

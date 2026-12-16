@@ -82,7 +82,8 @@ internal fun MessageImage(
     ratio: Float = image.aspectRatio,
     circle: Boolean = false,
     showPlay: Boolean = false,
-    wide: Boolean = false
+    wide: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val shape = if (circle) CircleShape else RoundedCornerShape(8.dp)
     val context = LocalContext.current
@@ -91,7 +92,7 @@ internal fun MessageImage(
     var revealed by remember(image) { mutableStateOf(!image.hasSpoiler) }
     val description = stringResource(image.descriptionId)
     Box(
-        Modifier.width(width).aspectRatio(ratio).clip(shape)
+        modifier.width(width).aspectRatio(ratio).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .semantics { contentDescription = description }
             .then(if (revealed) Modifier else Modifier.clickable(
@@ -127,7 +128,9 @@ internal fun MessageImage(
             }
             AsyncImage(
                 model = request, contentDescription = null, modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop, onSuccess = { fullImageShown = true }
+                contentScale = ContentScale.Crop,
+                onSuccess = { fullImageShown = true },
+                onError = { if (fileId != null) files.invalidateMissing(fileId, path) }
             )
         }
         if (showPlay && revealed) {

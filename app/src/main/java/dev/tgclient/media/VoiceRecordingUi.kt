@@ -18,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -78,16 +80,7 @@ internal fun RecordingContent(state: RecordingState, onCancel: () -> Unit, modif
             Modifier.size(9.dp).graphicsLayer { alpha = pulse.value }
                 .background(MaterialTheme.colorScheme.error, CircleShape)
         )
-        var seconds by remember(state.startedAt) { mutableIntStateOf(0) }
-        LaunchedEffect(state.startedAt) {
-            val started = state.startedAt ?: return@LaunchedEffect
-            while (true) {
-                val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0)
-                seconds = (elapsed / 1000).toInt()
-                delay(1000 - elapsed % 1000)
-            }
-        }
-        Text(mediaTime(seconds), style = MaterialTheme.typography.bodyMedium)
+        RecordingTimer(state.startedAt)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             if (state.locked && !state.finishing) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.voice_record_cancel)) }
@@ -108,44 +101,89 @@ internal fun RecordingContent(state: RecordingState, onCancel: () -> Unit, modif
 }
 
 @Composable
-internal fun VoiceRecordButton(recorder: VoiceRecorder, enabled: Boolean, barWidthPx: Int) {
+internal fun RecordingTimer(startedAt: Long?) {
+    var seconds by remember(startedAt) { mutableIntStateOf(0) }
+    LaunchedEffect(startedAt) {
+        val started = startedAt ?: return@LaunchedEffect
+        while (true) {
+            val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0)
+            seconds = (elapsed / 1000).toInt()
+            delay(1000 - elapsed % 1000)
+        }
+    }
+    Text(mediaTime(seconds), style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+internal fun NoteRecordButton(
+    recorder: NoteRecorder,
+    video: Boolean,
+    enabled: Boolean,
+    barWidthPx: Int,
+    onToggle: () -> Unit
+) {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    val permission = Manifest.permission.RECORD_AUDIO
-    val preferences = remember(context) { context.getSharedPreferences("voice_recording", Context.MODE_PRIVATE) }
-    var permissionDialog by remember { mutableStateOf(false) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val preferences = remember(context) { context.getSharedPreferences("note_recording", Context.MODE_PRIVATE) }
+    val permissions = remember(video) {
+        if (video) arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        else arrayOf(Manifest.permission.RECORD_AUDIO)
+    }
+    var settingsDialog by remember(video) { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     val haptics = LocalHapticFeedback.current
     val recording = recorder.state
-    val description = stringResource(R.string.voice_record)
+    val description = stringResource(if (video) R.string.video_note else R.string.voice_note)
+    val holdDescription = stringResource(if (video) R.string.video_record else R.string.voice_record)
+    val switchDescription = stringResource(if (video) R.string.switch_to_voice else R.string.switch_to_video)
     val canStart by rememberUpdatedState(enabled)
     val width by rememberUpdatedState(barWidthPx)
-    val coordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val toggle by rememberUpdatedState(onToggle)
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val start by rememberUpdatedState<(Boolean) -> Boolean> { locked ->
-        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+        val missing = permissions.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
             recorder.start(locked).also { if (it) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         } else {
-            permissionDialog = true
+            if (activity != null && missing.any {
+                    preferences.getBoolean(it, false) && !activity.shouldShowRequestPermissionRationale(it)
+                }
+            ) {
+                settingsDialog = true
+            } else {
+                preferences.edit().apply { missing.forEach { putBoolean(it, true) } }.apply()
+                launcher.launch(missing.toTypedArray())
+            }
             false
         }
     }
 
     Box(
         Modifier.padding(bottom = 4.dp).size(48.dp)
-            .onGloballyPositioned { coordinates.value = it }
+            .onGloballyPositioned { coordinates = it }
             .pointerInput(recorder) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!canStart || recorder.state != null) return@awaitEachGesture
                     down.consume()
+                    val origin = coordinates?.localToScreen(down.position) ?: Offset.Unspecified
+                    val tapped = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        waitForUpOrCancellation()?.let {
+                            it.consume()
+                            true
+                        } ?: false
+                    }
+                    if (tapped != null) {
+                        if (tapped) toggle()
+                        return@awaitEachGesture
+                    }
                     if (!start(false)) return@awaitEachGesture
-                    val origin = coordinates.value?.localToScreen(down.position) ?: Offset.Unspecified
                     var released = false
                     try {
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (change.isConsumed) break
-                            val point = coordinates.value?.localToScreen(change.position) ?: Offset.Unspecified
+                            val point = coordinates?.localToScreen(change.position) ?: Offset.Unspecified
                             val delta = if (origin != Offset.Unspecified && point != Offset.Unspecified) {
                                 point - origin
                             } else change.position - down.position
@@ -175,13 +213,14 @@ internal fun VoiceRecordButton(recorder: VoiceRecorder, enabled: Boolean, barWid
             .then(if (recording == null && enabled) Modifier.semantics {
                 role = Role.Button
                 contentDescription = description
-                onClick { start(true); true }
+                onClick(label = switchDescription) { toggle(); true }
+                onLongClick(label = holdDescription) { start(true) }
             } else Modifier),
         contentAlignment = Alignment.Center
     ) {
         when {
             recording?.finishing == true -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            recording?.locked == true -> FilledIconButton(onClick = recorder::sendLocked) {
+            recording?.locked == true && !video -> FilledIconButton(onClick = recorder::sendLocked) {
                 Icon(painterResource(R.drawable.ic_send), stringResource(R.string.voice_record_send))
             }
             else -> {
@@ -193,7 +232,7 @@ internal fun VoiceRecordButton(recorder: VoiceRecorder, enabled: Boolean, barWid
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painterResource(R.drawable.ic_mic), null,
+                        painterResource(if (video) R.drawable.ic_video_note else R.drawable.ic_mic), null,
                         tint = if (enabled) colors.onPrimary else colors.onSurface.copy(alpha = 0.38f)
                     )
                 }
@@ -201,30 +240,21 @@ internal fun VoiceRecordButton(recorder: VoiceRecorder, enabled: Boolean, barWid
         }
     }
 
-    if (permissionDialog) {
-        val openSettings = activity != null && preferences.getBoolean("asked_for_microphone", false) &&
-            !activity.shouldShowRequestPermissionRationale(permission)
+    if (settingsDialog) {
         AlertDialog(
-            onDismissRequest = { permissionDialog = false },
-            title = { Text(stringResource(R.string.voice_permission_title)) },
-            text = { Text(stringResource(R.string.voice_permission_rationale)) },
+            onDismissRequest = { settingsDialog = false },
+            title = { Text(stringResource(if (video) R.string.video_permission_title else R.string.voice_permission_title)) },
+            text = { Text(stringResource(if (video) R.string.video_permission_rationale else R.string.voice_permission_rationale)) },
             confirmButton = {
                 TextButton(onClick = {
-                    permissionDialog = false
-                    if (openSettings) {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                        )
-                    } else {
-                        preferences.edit().putBoolean("asked_for_microphone", true).apply()
-                        permissionLauncher.launch(permission)
-                    }
-                }) {
-                    Text(stringResource(if (openSettings) R.string.voice_permission_settings else R.string.voice_permission_allow))
-                }
+                    settingsDialog = false
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                    )
+                }) { Text(stringResource(R.string.voice_permission_settings)) }
             },
             dismissButton = {
-                TextButton(onClick = { permissionDialog = false }) {
+                TextButton(onClick = { settingsDialog = false }) {
                     Text(stringResource(R.string.voice_permission_cancel))
                 }
             }

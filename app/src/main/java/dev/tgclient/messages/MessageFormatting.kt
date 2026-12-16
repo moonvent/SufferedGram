@@ -94,13 +94,19 @@ internal class MessageFormatting(private val context: Context, private val files
                 )
             }
             is TdApi.MessageVideoNote -> with(content.videoNote) {
-                MessageBody(
-                    MessageKind.Circle,
-                    image = image(
-                        length, length, thumbnail?.file.takeUnless { content.isSecret }, minithumbnail,
-                        R.string.video_note, duration(duration), content.isSecret
+                if (content.isSecret) {
+                    MessageBody(MessageKind.Circle, title = context.getString(R.string.video_note))
+                } else {
+                    files.track(video)
+                    MessageBody(
+                        MessageKind.Circle,
+                        videoNote = VideoNoteContent(
+                            video.id, duration * 1000L,
+                            image(length, length, thumbnail?.file, minithumbnail, R.string.video_note),
+                            content.isViewed
+                        )
                     )
-                )
+                }
             }
             is TdApi.MessageSticker -> MessageBody(
                 MessageKind.Sticker,

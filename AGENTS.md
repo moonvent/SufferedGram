@@ -100,14 +100,20 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 3. ✅ Login (number → code → 2FA) and the list of chats/groups/channels (avatar, last message, time, unread).
 4. ✅ Message feed: formatted text, replies, forwards, photos, albums, service messages; history paging; sending text; read marks.
 5. ✅ Voice: playback with waveform and speeds; recording (hold, swipe to cancel), sending.
-6. 🟡 Video messages: playback in the feed with speeds; CameraX recording, square crop to 384px, sending.
-7. ⬜ Speed: release + Baseline Profile, measuring on the phone, fixing jank.
+6. ✅ Video messages: playback in the feed with speeds; CameraX recording, square crop to 384px, sending.
+7. 🟡 Speed: release + Baseline Profile, measuring on the phone, fixing jank.
 
 After the minimum (optional): notifications, stickers (rlottie), reactions, search, media viewer, editing and deleting.
 
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-16: step 6 written (Codex): video note bubble (circle, ring seek, speeds, auto-advance voice<->video),
+  recording overlay with CameraX (square ViewPort, Media3 Transformer 384x384 fallback), recordings deleted
+  after send/cancel. Builds, unit tests pass. NOT verified on the phone (it was locked): recording
+  dimensions, crop path, flip camera, sending of voice and video. The user tests recording themselves
+  (agents must not switch on the camera/mic of the user's phone unattended).
 
 - 2026-12-16: step 5 done (Codex): `media/MediaPlaybackController` (one ExoPlayer, global speed 1x/1.5x/2x,
   persisted), voice bubble with waveform and seeking, mini-player, auto-advance, hold-to-record with

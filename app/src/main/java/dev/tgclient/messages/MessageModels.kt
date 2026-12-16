@@ -50,6 +50,14 @@ internal data class VoiceContent(
 )
 
 @Immutable
+internal data class VideoNoteContent(
+    val fileId: Int,
+    val durationMs: Long,
+    val thumbnail: MediaImage,
+    val viewed: Boolean
+)
+
+@Immutable
 internal data class MessageBody(
     val kind: MessageKind,
     val blocks: List<TextBlock> = emptyList(),
@@ -58,7 +66,8 @@ internal data class MessageBody(
     val detail: String = "",
     val web: WebPreview? = null,
     val copyText: String = "",
-    val voice: VoiceContent? = null
+    val voice: VoiceContent? = null,
+    val videoNote: VideoNoteContent? = null
 )
 
 @Immutable
@@ -89,7 +98,7 @@ internal data class MessageRow(
     val views: String?,
     val viewsDescription: String?,
     val canCopy: Boolean,
-    val voiceItem: PlaybackItem?
+    val playbackItem: PlaybackItem?
 )
 
 @Immutable
@@ -108,7 +117,7 @@ internal data class MessageFeedState(
     val unread: UnreadBadge? = null,
     val scrollTarget: ScrollTarget? = null,
     val error: Int? = null,
-    val voiceQueue: List<PlaybackItem> = emptyList()
+    val playbackQueue: List<PlaybackItem> = emptyList()
 )
 
 @Immutable
@@ -116,6 +125,7 @@ internal data class ComposerState(
     val ready: Boolean = false,
     val allowed: Boolean = false,
     val voiceAllowed: Boolean = false,
+    val videoNoteAllowed: Boolean = false,
     val initialText: String = "",
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,

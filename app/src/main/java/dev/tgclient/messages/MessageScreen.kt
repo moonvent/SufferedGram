@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import android.content.ClipData
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +67,9 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
 import dev.tgclient.media.RecordingContent
-import dev.tgclient.media.VoiceRecordButton
+import dev.tgclient.media.NoteRecordButton
+import dev.tgclient.media.VideoNoteRecorder
+import dev.tgclient.media.VideoRecordingOverlay
 import dev.tgclient.media.VoiceRecorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -91,51 +94,76 @@ internal fun MessageScreen(
         repository.open(session)
         onDispose { repository.close(session) }
     }
+    val context = LocalContext.current.applicationContext
+    val voice = remember(session, playback, context) {
+        VoiceRecorder(context, playback) { session.sendVoice(it) }
+    }
+    val video = remember(session, playback, context) {
+        VideoNoteRecorder(context, playback) { session.sendVideoNote(it) }
+    }
+    DisposableEffect(voice, video) {
+        onDispose {
+            voice.cancel()
+            video.cancel()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        voice.cancel()
+        video.cancel()
+    }
     val feed by session.feed.collectAsStateWithLifecycle()
     val composer by session.composer.collectAsStateWithLifecycle()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    LaunchedEffect(playback, chatId, feed.voiceQueue) {
-        playback.updateVoiceQueue(chatId, feed.voiceQueue)
+    LaunchedEffect(playback, chatId, feed.playbackQueue) {
+        playback.updateQueue(chatId, feed.playbackQueue)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        feed.title.ifBlank { stringResource(R.string.untitled_chat) },
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+    LaunchedEffect(composer.voiceAllowed, composer.videoNoteAllowed) {
+        if (!composer.voiceAllowed) voice.cancel()
+        if (!composer.videoNoteAllowed) video.cancel()
+    }
+    val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            feed.title.ifBlank { stringResource(R.string.untitled_chat) },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                if (composer.ready && canCompose) {
+                    MessageComposer(session, composer, voice, video)
+                }
+            }
+        ) { insets ->
+            Column(Modifier.fillMaxSize().padding(insets)) {
+                MiniPlayer(playback)
+                val error = feed.error
+                if (error != null && feed.rows.isNotEmpty()) MessageError(error, { session.retry() }, { session.dismissError() })
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    when {
+                        feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
+                        feed.rows.isNotEmpty() -> MessageList(
+                            session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED,
+                            canCompose, onOpenReply
+                        )
+                        error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
+                        else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            )
-        },
-        bottomBar = {
-            if (composer.ready && (composer.allowed || composer.voiceAllowed)) {
-                MessageComposer(session, composer, playback)
             }
         }
-    ) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets)) {
-            MiniPlayer(playback)
-            val error = feed.error
-            if (error != null && feed.rows.isNotEmpty()) MessageError(error, { session.retry() }, { session.dismissError() })
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when {
-                    feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
-                    feed.rows.isNotEmpty() -> MessageList(
-                        session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED,
-                        composer.allowed || composer.voiceAllowed, onOpenReply
-                    )
-                    error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
-                    else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        VideoRecordingOverlay(video)
     }
 }
 
@@ -198,14 +226,14 @@ private fun MessageList(
             if (viewport.nearNewer || viewport.nearOlder) session.page(viewport.nearOlder, viewport.nearNewer)
             delay(40)
             session.visible(viewport.keys)
-            session.prefetchVoices(viewport.keys)
+            session.prefetchMedia(viewport.keys)
         }
     }
 
     val clipboard = LocalClipboard.current
     val clipLabel = stringResource(R.string.message_compose)
     val coroutineScope = rememberCoroutineScope()
-    val voiceQueue = remember(session) { { session.feed.value.voiceQueue } }
+    val playbackQueue = remember(session) { { session.feed.value.playbackQueue } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val availableWidth = maxWidth - 20.dp
         LazyColumn(
@@ -216,7 +244,7 @@ private fun MessageList(
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
                 MessageItemRow(
-                    row, files, playback, voiceQueue, availableWidth, composerAllowed = composerAllowed,
+                    row, files, playback, playbackQueue, availableWidth, composerAllowed = composerAllowed,
                     onReply = { session.reply(row.id) },
                     onJump = { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else onOpenReply(ref) },
                     onCopy = { coroutineScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, it))) } }
@@ -270,20 +298,18 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 }
 
 @Composable
-private fun MessageComposer(session: MessageSession, state: ComposerState, playback: MediaPlaybackController) {
+private fun MessageComposer(
+    session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder
+) {
     var text by remember(session) { mutableStateOf(state.initialText) }
     var submitted by remember(session) { mutableStateOf<String?>(null) }
-    val context = LocalContext.current.applicationContext
-    val recorder = remember(session, playback, context) {
-        VoiceRecorder(context, playback) { session.sendVoice(it) }
-    }
-    var barWidthPx by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("note_recording", Context.MODE_PRIVATE) }
+    var preferVideo by remember(preferences) { mutableStateOf(preferences.getBoolean("video_mode", false)) }
+    val videoMode = video.state != null || (voice.state == null && state.videoNoteAllowed && (preferVideo || !state.voiceAllowed))
+    val recorder = if (videoMode) video else voice
     val recording = recorder.state
-    DisposableEffect(recorder) { onDispose { recorder.cancel() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { recorder.cancel() }
-    LaunchedEffect(recorder, state.voiceAllowed) {
-        if (!state.voiceAllowed) recorder.cancel()
-    }
+    var barWidthPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(state.accepted) {
         if (submitted != null && text == submitted) text = ""
         submitted = null
@@ -307,7 +333,7 @@ private fun MessageComposer(session: MessageSession, state: ComposerState, playb
         }
         if (recorder.failed) {
             Text(
-                stringResource(R.string.voice_record_error),
+                stringResource(if (videoMode) R.string.video_record_error else R.string.voice_record_error),
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error
             )
         }
@@ -328,7 +354,11 @@ private fun MessageComposer(session: MessageSession, state: ComposerState, playb
                     enabled = state.allowed || text.isNotEmpty(),
                     modifier = Modifier.weight(1f),
                     placeholder = {
-                        Text(stringResource(if (state.allowed) R.string.message_compose else R.string.voice_note))
+                        Text(stringResource(when {
+                            state.allowed -> R.string.message_compose
+                            videoMode -> R.string.video_note
+                            else -> R.string.voice_note
+                        }))
                     },
                     maxLines = 6,
                     colors = TextFieldDefaults.colors(
@@ -350,8 +380,17 @@ private fun MessageComposer(session: MessageSession, state: ComposerState, playb
                 ) {
                     Icon(painterResource(R.drawable.ic_send), stringResource(R.string.message_send))
                 }
-            } else if (state.voiceAllowed || recording != null) {
-                VoiceRecordButton(recorder, state.voiceAllowed && !state.sending, barWidthPx)
+            } else if (state.voiceAllowed || state.videoNoteAllowed || recording != null) {
+                NoteRecordButton(
+                    recorder, videoMode,
+                    (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending,
+                    barWidthPx
+                ) {
+                    if (state.voiceAllowed && state.videoNoteAllowed) {
+                        preferVideo = !videoMode
+                        preferences.edit().putBoolean("video_mode", preferVideo).apply()
+                    }
+                }
             }
         }
     }

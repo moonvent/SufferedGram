@@ -7,6 +7,7 @@ import dev.tgclient.chats.preview
 import dev.tgclient.chats.previewText
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.VoiceWaveform
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -85,10 +86,13 @@ internal class MessageFormatting(private val context: Context, private val files
                     ), copyText = copy
                 )
             }
-            is TdApi.MessageVoiceNote -> MessageBody(
-                MessageKind.Voice, blocks, title = context.getString(R.string.voice_note),
-                detail = duration(content.voiceNote.duration), copyText = copy
-            )
+            is TdApi.MessageVoiceNote -> with(content.voiceNote) {
+                files.track(voice)
+                MessageBody(
+                    MessageKind.Voice, blocks, copyText = copy,
+                    voice = VoiceContent(voice.id, duration * 1000L, VoiceWaveform.decode(waveform), content.isListened)
+                )
+            }
             is TdApi.MessageVideoNote -> with(content.videoNote) {
                 MessageBody(
                     MessageKind.Circle,

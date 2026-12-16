@@ -3,6 +3,7 @@ package dev.tgclient.messages
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
 import dev.tgclient.chats.ChatAvatar
+import dev.tgclient.media.PlaybackItem
 
 internal enum class MessageKind {
     Text, Photo, Album, Video, Animation, Voice, Circle, Sticker, Document, Audio,
@@ -41,6 +42,14 @@ internal class MiniImage(data: ByteArray) {
 internal data class WebPreview(val site: String, val title: String, val url: String?)
 
 @Immutable
+internal data class VoiceContent(
+    val fileId: Int,
+    val durationMs: Long,
+    val waveform: IntArray,
+    val listened: Boolean
+)
+
+@Immutable
 internal data class MessageBody(
     val kind: MessageKind,
     val blocks: List<TextBlock> = emptyList(),
@@ -48,7 +57,8 @@ internal data class MessageBody(
     val title: String = "",
     val detail: String = "",
     val web: WebPreview? = null,
-    val copyText: String = ""
+    val copyText: String = "",
+    val voice: VoiceContent? = null
 )
 
 @Immutable
@@ -78,7 +88,8 @@ internal data class MessageRow(
     val delivery: Delivery?,
     val views: String?,
     val viewsDescription: String?,
-    val canCopy: Boolean
+    val canCopy: Boolean,
+    val voiceItem: PlaybackItem?
 )
 
 @Immutable
@@ -96,13 +107,15 @@ internal data class MessageFeedState(
     val hasNewer: Boolean = false,
     val unread: UnreadBadge? = null,
     val scrollTarget: ScrollTarget? = null,
-    val error: Int? = null
+    val error: Int? = null,
+    val voiceQueue: List<PlaybackItem> = emptyList()
 )
 
 @Immutable
 internal data class ComposerState(
     val ready: Boolean = false,
     val allowed: Boolean = false,
+    val voiceAllowed: Boolean = false,
     val initialText: String = "",
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,

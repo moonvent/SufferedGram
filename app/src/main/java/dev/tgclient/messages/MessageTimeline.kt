@@ -2,6 +2,9 @@ package dev.tgclient.messages
 
 import android.content.Context
 import dev.tgclient.R
+import dev.tgclient.media.PlaybackItem
+import dev.tgclient.media.PlaybackKey
+import dev.tgclient.media.PlaybackKind
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Collections
@@ -15,6 +18,7 @@ internal class MessagePatch {
     var editDate: Int? = null
     var views: Int? = null
     var pinned: Boolean? = null
+    var contentOpened = false
 }
 
 internal data class ReplySource(val sender: SenderKey?, val preview: String)
@@ -43,10 +47,15 @@ internal class MessageItem(
     var refresh = true
     private var cachedBody: MessageBody? = null
     private var cachedPreview: String? = null
+    private var contentOpened = false
     private val revealed = mutableSetOf<Int>()
 
     fun body(): MessageBody = cachedBody ?: formatting.body(content, album != 0L, revealed) {
         reveal(id, it)
+    }.let { body ->
+        val voice = body.voice
+        if (contentOpened && voice != null && !voice.listened) body.copy(voice = voice.copy(listened = true))
+        else body
     }.also { cachedBody = it }
 
     fun replySource(): ReplySource {
@@ -64,6 +73,12 @@ internal class MessageItem(
         patch.editDate?.let { editDate = it }
         patch.views?.let { views = it }
         patch.pinned?.let { pinned = it }
+        if (patch.contentOpened) {
+            contentOpened = true
+            cachedBody?.let { body ->
+                body.voice?.let { cachedBody = body.copy(voice = it.copy(listened = true)) }
+            }
+        }
         refresh = true
     }
 
@@ -336,7 +351,14 @@ internal class MessageTimeline(
             edited = albumItems?.any { it.editDate > 0 } ?: (newest.editDate > 0),
             pinned = albumItems?.any { it.pinned } ?: newest.pinned,
             delivery = delivery, views = views?.first, viewsDescription = views?.second,
-            canCopy = (albumItems?.all { it.message.canBeSaved } ?: message.canBeSaved) && body.copyText.isNotBlank()
+            canCopy = (albumItems?.all { it.message.canBeSaved } ?: message.canBeSaved) && body.copyText.isNotBlank(),
+            voiceItem = body.voice?.let {
+                PlaybackItem(
+                    PlaybackKey(message.chatId, message.id, PlaybackKind.Voice), it.fileId, it.durationMs,
+                    message.authorSignature.takeIf { signature -> channel && signature.isNotBlank() }
+                        ?: people.name(first.sender)
+                )
+            }
         )
     }
 

@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.messages.MessageRepository
 import dev.tgclient.td.TdClient
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,7 @@ class AppGraph(context: Context) {
     val files = FileRepository(tdClient, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)
     val messages = MessageRepository(context, tdClient, files, tdScope)
+    internal val playback = MediaPlaybackController(context.applicationContext, files, tdClient)
 
     init {
         auth.start()

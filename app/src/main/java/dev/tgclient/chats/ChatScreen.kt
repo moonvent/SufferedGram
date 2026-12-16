@@ -60,6 +60,8 @@ import coil3.size.Scale
 import dev.tgclient.R
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.MiniPlayer
 import dev.tgclient.messages.MessageRepository
 import dev.tgclient.messages.MessageScreen
 import java.io.File
@@ -69,7 +71,13 @@ private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}"
 private const val chatContentType = "chat"
 
 @Composable
-fun ChatNavigation(chats: ChatRepository, files: FileRepository, auth: AuthRepository, messages: MessageRepository) {
+internal fun ChatNavigation(
+    chats: ChatRepository,
+    files: FileRepository,
+    auth: AuthRepository,
+    messages: MessageRepository,
+    playback: MediaPlaybackController
+) {
     val navigation = rememberNavController()
     NavHost(navController = navigation, startDestination = listRoute) {
         composable(listRoute) {
@@ -78,6 +86,7 @@ fun ChatNavigation(chats: ChatRepository, files: FileRepository, auth: AuthRepos
             ChatListScreen(
                 state = state,
                 files = files,
+                playback = playback,
                 logoutBusy = authState.busy,
                 logoutError = authState.error,
                 onRetry = chats::retry,
@@ -110,6 +119,7 @@ fun ChatNavigation(chats: ChatRepository, files: FileRepository, auth: AuthRepos
                 title = arguments.getString("title").orEmpty(),
                 anchor = arguments.getLong("anchor"),
                 files = files,
+                playback = playback,
                 onBack = { navigation.popBackStack() },
                 onOpenReply = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
             )
@@ -122,6 +132,7 @@ fun ChatNavigation(chats: ChatRepository, files: FileRepository, auth: AuthRepos
 private fun ChatListScreen(
     state: ChatListState,
     files: FileRepository,
+    playback: MediaPlaybackController,
     logoutBusy: Boolean,
     logoutError: String?,
     onRetry: () -> Unit,
@@ -157,6 +168,7 @@ private fun ChatListScreen(
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
+            MiniPlayer(playback)
             if (logoutError != null) {
                 Text(
                     text = logoutError,

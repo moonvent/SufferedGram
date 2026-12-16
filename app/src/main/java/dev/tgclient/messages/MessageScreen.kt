@@ -46,8 +46,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,10 +58,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.MiniPlayer
+import dev.tgclient.media.RecordingContent
+import dev.tgclient.media.VoiceRecordButton
+import dev.tgclient.media.VoiceRecorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -74,6 +82,7 @@ internal fun MessageScreen(
     title: String,
     anchor: Long,
     files: FileRepository,
+    playback: MediaPlaybackController,
     onBack: () -> Unit,
     onOpenReply: (MessageRef) -> Unit
 ) {
@@ -85,6 +94,9 @@ internal fun MessageScreen(
     val feed by session.feed.collectAsStateWithLifecycle()
     val composer by session.composer.collectAsStateWithLifecycle()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    LaunchedEffect(playback, chatId, feed.voiceQueue) {
+        playback.updateVoiceQueue(chatId, feed.voiceQueue)
+    }
 
     Scaffold(
         topBar = {
@@ -103,17 +115,21 @@ internal fun MessageScreen(
             )
         },
         bottomBar = {
-            if (composer.ready && composer.allowed) MessageComposer(session, composer)
+            if (composer.ready && (composer.allowed || composer.voiceAllowed)) {
+                MessageComposer(session, composer, playback)
+            }
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
+            MiniPlayer(playback)
             val error = feed.error
             if (error != null && feed.rows.isNotEmpty()) MessageError(error, { session.retry() }, { session.dismissError() })
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
                     feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
                     feed.rows.isNotEmpty() -> MessageList(
-                        session, feed, files, lifecycle == Lifecycle.State.RESUMED, composer.allowed, onOpenReply
+                        session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED,
+                        composer.allowed || composer.voiceAllowed, onOpenReply
                     )
                     error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
                     else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -137,6 +153,7 @@ private fun MessageList(
     session: MessageSession,
     feed: MessageFeedState,
     files: FileRepository,
+    playback: MediaPlaybackController,
     foreground: Boolean,
     composerAllowed: Boolean,
     onOpenReply: (MessageRef) -> Unit
@@ -181,12 +198,14 @@ private fun MessageList(
             if (viewport.nearNewer || viewport.nearOlder) session.page(viewport.nearOlder, viewport.nearNewer)
             delay(40)
             session.visible(viewport.keys)
+            session.prefetchVoices(viewport.keys)
         }
     }
 
     val clipboard = LocalClipboard.current
     val clipLabel = stringResource(R.string.message_compose)
     val coroutineScope = rememberCoroutineScope()
+    val voiceQueue = remember(session) { { session.feed.value.voiceQueue } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val availableWidth = maxWidth - 20.dp
         LazyColumn(
@@ -197,7 +216,7 @@ private fun MessageList(
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
                 MessageItemRow(
-                    row, files, availableWidth, composerAllowed = composerAllowed,
+                    row, files, playback, voiceQueue, availableWidth, composerAllowed = composerAllowed,
                     onReply = { session.reply(row.id) },
                     onJump = { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else onOpenReply(ref) },
                     onCopy = { coroutineScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, it))) } }
@@ -251,9 +270,20 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 }
 
 @Composable
-private fun MessageComposer(session: MessageSession, state: ComposerState) {
+private fun MessageComposer(session: MessageSession, state: ComposerState, playback: MediaPlaybackController) {
     var text by remember(session) { mutableStateOf(state.initialText) }
     var submitted by remember(session) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current.applicationContext
+    val recorder = remember(session, playback, context) {
+        VoiceRecorder(context, playback) { session.sendVoice(it) }
+    }
+    var barWidthPx by remember { mutableIntStateOf(0) }
+    val recording = recorder.state
+    DisposableEffect(recorder) { onDispose { recorder.cancel() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { recorder.cancel() }
+    LaunchedEffect(recorder, state.voiceAllowed) {
+        if (!state.voiceAllowed) recorder.cancel()
+    }
     LaunchedEffect(state.accepted) {
         if (submitted != null && text == submitted) text = ""
         submitted = null
@@ -275,37 +305,53 @@ private fun MessageComposer(session: MessageSession, state: ComposerState) {
         state.sendError?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error)
         }
+        if (recorder.failed) {
+            Text(
+                stringResource(R.string.voice_record_error),
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error
+            )
+        }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().onSizeChanged { barWidthPx = it.width }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            TextField(
-                value = text,
-                onValueChange = { value ->
-                    text = value
-                    session.type(value)
-                },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.message_compose)) },
-                maxLines = 6,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = colors.surface,
-                    unfocusedContainerColor = colors.surface,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
+            if (recording != null) {
+                RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
+            } else {
+                TextField(
+                    value = text,
+                    onValueChange = { value ->
+                        text = value
+                        session.type(value)
+                    },
+                    enabled = state.allowed || text.isNotEmpty(),
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text(stringResource(if (state.allowed) R.string.message_compose else R.string.voice_note))
+                    },
+                    maxLines = 6,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = colors.surface,
+                        unfocusedContainerColor = colors.surface,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    )
                 )
-            )
-            if (text.isNotBlank()) {
+            }
+            if (recording == null && text.isNotBlank()) {
                 FilledIconButton(
                     onClick = {
                         submitted = text
                         session.send(text)
                     },
-                    enabled = !state.sending,
+                    enabled = state.allowed && !state.sending,
                     modifier = Modifier.padding(bottom = 4.dp)
                 ) {
                     Icon(painterResource(R.drawable.ic_send), stringResource(R.string.message_send))
                 }
+            } else if (state.voiceAllowed || recording != null) {
+                VoiceRecordButton(recorder, state.voiceAllowed && !state.sending, barWidthPx)
             }
         }
     }

@@ -2,10 +2,13 @@ package dev.tgclient.files
 
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,8 +21,11 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     private class Entry {
         val path = MutableStateFlow<String?>(null)
         val localPath = path.asStateFlow()
+        val progress = MutableStateFlow<Int?>(null)
+        val downloadProgress = progress.asStateFlow()
         var receivedFile = false
-        var download: Job? = null
+        var download: Deferred<String?>? = null
+        var priority = 0
     }
 
     private val entries = ConcurrentHashMap<Int, Entry>()
@@ -43,6 +49,23 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     fun localPath(fileId: Int): StateFlow<String?> =
         entries.computeIfAbsent(fileId) { Entry() }.localPath
 
+    internal fun downloadProgress(fileId: Int): StateFlow<Int?> =
+        entries.computeIfAbsent(fileId) { Entry() }.downloadProgress
+
+    internal suspend fun loadForPlayback(fileId: Int): String? =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val entry = entries.computeIfAbsent(fileId) { Entry() }
+            val path = entry.path.value
+            if (path != null && File(path).isFile) return@withContext path
+            if (path != null) {
+                entry.path.value = null
+                entry.progress.value = null
+            }
+            val download = entry.download
+            if (download != null && download.isActive && entry.priority == 32) download.await()
+            else startDownload(fileId, entry, 32).await()
+        }
+
     // The photo supplied with a chat includes the initial local file state.
     internal fun track(file: TdApi.File) {
         val entry = entries.computeIfAbsent(file.id) { Entry() }
@@ -52,19 +75,23 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     fun requestDownload(fileId: Int) {
         scope.launch {
             val entry = entries.computeIfAbsent(fileId) { Entry() }
-            if (entry.path.value == null && entry.download?.isActive != true) startDownload(fileId, entry)
+            if (entry.path.value == null && entry.download?.isActive != true) startDownload(fileId, entry, 16)
         }
     }
 
     // Offscreen rows stop waiting for a slot. Transfers already started fill the disk cache.
-    suspend fun loadVisible(fileId: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
+    suspend fun loadVisible(fileId: Int) = loadVisible(fileId, 16)
+
+    internal suspend fun prefetchVoice(fileId: Int) = loadVisible(fileId, 8)
+
+    private suspend fun loadVisible(fileId: Int, priority: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
         val entry = entries.computeIfAbsent(fileId) { Entry() }
         if (entry.path.value != null || entry.download?.isActive == true) return@withContext
         visibleDownloads.acquire()
         var releaseSlot = true
         try {
             if (entry.path.value == null && entry.download?.isActive != true) {
-                val download = startDownload(fileId, entry)
+                val download = startDownload(fileId, entry, priority)
                 download.invokeOnCompletion { visibleDownloads.release() }
                 releaseSlot = false
                 download.join()
@@ -74,25 +101,39 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         }
     }
 
-    private fun startDownload(fileId: Int, entry: Entry): Job = scope.launch {
-        try {
-            val file = client.send(TdApi.DownloadFile(fileId, 16, 0, 0, true))
-            entry.applyFile(file)
-        } catch (_: TdException) {
-            // The placeholder stays visible. Showing the item again can retry.
-        }
-    }.also { entry.download = it }
+    private fun startDownload(fileId: Int, entry: Entry, priority: Int): Deferred<String?> {
+        entry.download?.cancel()
+        entry.priority = priority
+        return scope.async {
+            try {
+                val file = client.send(TdApi.DownloadFile(fileId, priority, 0, 0, true))
+                if (file.local.isDownloadingCompleted) entry.applyFile(file)
+                entry.path.value
+            } catch (_: TdException) {
+                // A later request can retry.
+                null
+            }
+        }.also { entry.download = it }
+    }
 
     private fun Entry.applyFile(file: TdApi.File) {
         receivedFile = true
         val local = file.local
         path.value = local.path.takeIf { local.isDownloadingCompleted && it.isNotBlank() }
+        val total = file.size.takeIf { it > 0 } ?: file.expectedSize
+        progress.value = when {
+            local.isDownloadingCompleted -> 100
+            total > 0 && local.downloadedSize > 0 ->
+                (local.downloadedSize.toDouble() / total * 100).toInt().coerceIn(0, 99)
+            else -> null
+        }
     }
 
     private fun clear() {
         for (entry in entries.values) {
             entry.download?.cancel()
             entry.path.value = null
+            entry.progress.value = null
         }
         entries.clear()
     }

@@ -99,8 +99,8 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 2. ✅ Skeleton: Gradle project, `:app` + `:tdlib`, TdClient (coroutines/Flow), login logic.
 3. ✅ Login (number → code → 2FA) and the list of chats/groups/channels (avatar, last message, time, unread).
 4. ✅ Message feed: formatted text, replies, forwards, photos, albums, service messages; history paging; sending text; read marks.
-5. 🟡 Voice: playback with waveform and speeds; recording (hold, swipe to cancel), sending.
-6. ⬜ Video messages: playback in the feed with speeds; CameraX recording, square crop to 384px, sending.
+5. ✅ Voice: playback with waveform and speeds; recording (hold, swipe to cancel), sending.
+6. 🟡 Video messages: playback in the feed with speeds; CameraX recording, square crop to 384px, sending.
 7. ⬜ Speed: release + Baseline Profile, measuring on the phone, fixing jank.
 
 After the minimum (optional): notifications, stickers (rlottie), reactions, search, media viewer, editing and deleting.
@@ -108,6 +108,11 @@ After the minimum (optional): notifications, stickers (rlottie), reactions, sear
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-16: step 5 done (Codex): `media/MediaPlaybackController` (one ExoPlayer, global speed 1x/1.5x/2x,
+  persisted), voice bubble with waveform and seeking, mini-player, auto-advance, hold-to-record with
+  cancel/lock, 5-bit waveform codec with unit tests. Verified on the phone: playback, seeking, speeds.
+  Not yet verified: recording and sending.
 
 - 2026-12-16: step 4 done (Codex): package `messages/` (MessageSession = data, MessageTimeline/Screen/Bubble = UI).
   UI moved to English strings.xml. Checked on the phone: channel feed with photos, formatting, links,

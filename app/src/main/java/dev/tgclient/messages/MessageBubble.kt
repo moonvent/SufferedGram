@@ -47,11 +47,16 @@ import dev.tgclient.R
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.avatarColors
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.PlaybackItem
+import dev.tgclient.media.VoiceBubble
 
 @Composable
 internal fun MessageItemRow(
     message: MessageRow,
     files: FileRepository,
+    playback: MediaPlaybackController,
+    voiceQueue: () -> List<PlaybackItem>,
     availableWidth: Dp,
     composerAllowed: Boolean,
     onReply: () -> Unit,
@@ -64,7 +69,7 @@ internal fun MessageItemRow(
         if (message.kind == MessageKind.Service) {
             FeedPill(message.body.title)
         } else {
-            MessageBubble(message, files, availableWidth, composerAllowed, onReply, onCopy, onJump)
+            MessageBubble(message, files, playback, voiceQueue, availableWidth, composerAllowed, onReply, onCopy, onJump)
         }
     }
 }
@@ -107,6 +112,8 @@ private val bubbleShapes = buildMap {
 private fun MessageBubble(
     message: MessageRow,
     files: FileRepository,
+    playback: MediaPlaybackController,
+    voiceQueue: () -> List<PlaybackItem>,
     availableWidth: Dp,
     composerAllowed: Boolean,
     onReply: () -> Unit,
@@ -177,6 +184,11 @@ private fun MessageBubble(
                     ReplyHeader(reply, if (ref == null) Modifier else Modifier.clickable { onJump(ref) })
                 }
                 val widthInside = width - 18.dp
+                val voice = message.body.voice
+                val voiceItem = message.voiceItem
+                if (voice != null && voiceItem != null) {
+                    VoiceBubble(voiceItem, voice, outgoing, widthInside, playback, voiceQueue)
+                }
                 when {
                     message.album.isNotEmpty() -> {
                         AlbumGrid(message.album, widthInside, files)
@@ -245,7 +257,6 @@ private fun BodyContent(
     }
     if (body.title.isNotBlank()) {
         val icon = when (body.kind) {
-            MessageKind.Voice -> R.drawable.ic_mic
             MessageKind.Document -> R.drawable.ic_document
             MessageKind.Audio -> R.drawable.ic_audio
             else -> null

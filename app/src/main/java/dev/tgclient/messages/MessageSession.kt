@@ -3,18 +3,22 @@ package dev.tgclient.messages
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.RecordedVoice
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.time.Instant
+import java.util.Collections
 import java.util.TreeMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 private const val pageSize = 48
@@ -25,7 +29,7 @@ private const val beforeFirstMessage = 1L
 internal class MessageSession(
     private val context: Context,
     private val client: TdClient,
-    files: FileRepository,
+    private val files: FileRepository,
     private val appScope: CoroutineScope,
     val chatId: Long,
     initialTitle: String,
@@ -191,6 +195,16 @@ internal class MessageSession(
         }
     }
 
+    suspend fun prefetchVoices(keys: List<Long>) = withContext(appScope.coroutineContext.minusKey(Job)) {
+        if (!active || !initialized) return@withContext
+        coroutineScope {
+            for (key in keys) {
+                val fileId = timeline.row(key)?.voiceItem?.fileId ?: continue
+                launch { files.prefetchVoice(fileId) }
+            }
+        }
+    }
+
     fun type(text: String) = scope.launch {
         if (draftText != text) {
             draftText = text
@@ -199,7 +213,8 @@ internal class MessageSession(
     }
 
     fun reply(id: Long) = scope.launch {
-        if (!mutableComposer.value.allowed) return@launch
+        val composer = mutableComposer.value
+        if (!composer.allowed && !composer.voiceAllowed) return@launch
         val item = timeline[replacements[id] ?: id] ?: return@launch
         draftReply = MessageRef(chatId, item.message.id)
         draftTopic = item.message.topicId
@@ -216,17 +231,30 @@ internal class MessageSession(
 
     fun send(text: String) = scope.launch {
         if (text.isBlank() || !mutableComposer.value.allowed || sendJob?.isActive == true) return@launch
-        val reply = draftReply
-        val topic = draftTopic
         draftText = text
         draftChanged = true
+        sendContent(TdApi.InputMessageText(plainText(text), null, false), text = text)
+    }
+
+    fun sendVoice(recording: RecordedVoice) = appScope.launch {
+        if (!active || !mutableComposer.value.voiceAllowed || sendJob?.isActive == true) {
+            recording.file.delete()
+            return@launch
+        }
+        val voice = TdApi.InputVoiceNote(
+            TdApi.InputFileLocal(recording.file.absolutePath), recording.duration, recording.waveform
+        )
+        sendContent(TdApi.InputMessageVoiceNote(voice, null, null), recording = recording)
+    }
+
+    private fun sendContent(content: TdApi.InputMessageContent, text: String? = null, recording: RecordedVoice? = null) {
+        val reply = draftReply
+        val topic = draftTopic
         mutableComposer.value = mutableComposer.value.copy(sending = true, sendError = null)
         sendJob = appScope.launch {
             try {
-                val message = client.send(TdApi.SendMessage(
-                    chatId, topic, reply?.toInputReply(), null, null,
-                    TdApi.InputMessageText(plainText(text), null, false)
-                ))
+                // TDLib can keep reading InputFileLocal throughout the upload and any retry.
+                val message = client.send(TdApi.SendMessage(chatId, topic, reply?.toInputReply(), null, null, content))
                 if (draftText == text) draftText = ""
                 if (draftReply == reply) {
                     draftReply = null
@@ -241,6 +269,7 @@ internal class MessageSession(
                     latest()
                 }
             } catch (failure: TdException) {
+                recording?.file?.delete()
                 if (active) {
                     mutableComposer.value = mutableComposer.value.copy(
                         sending = false, sendError = context.getString(R.string.message_send_error, failure.code)
@@ -287,6 +316,7 @@ internal class MessageSession(
         mutableComposer.value = ComposerState(
             ready = true,
             allowed = channelId == null && chat.permissions.canSendBasicMessages,
+            voiceAllowed = channelId == null && chat.permissions.canSendVoiceNotes,
             initialText = draftText
         )
         updateReplyBar()
@@ -309,7 +339,7 @@ internal class MessageSession(
             is TdApi.ChatMemberStatusAdministrator -> status.rights.canPostMessages
             else -> false
         }
-        mutableComposer.value = mutableComposer.value.copy(allowed = canPost)
+        mutableComposer.value = mutableComposer.value.copy(allowed = canPost, voiceAllowed = canPost)
     }
 
     private fun load(request: Load) {
@@ -537,6 +567,7 @@ internal class MessageSession(
         when (update) {
             is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) insertLive(update.message)
             is TdApi.UpdateMessageContent -> patch(update.chatId, update.messageId) { content = update.newContent }
+            is TdApi.UpdateMessageContentOpened -> patch(update.chatId, update.messageId) { contentOpened = true }
             is TdApi.UpdateMessageEdited -> patch(update.chatId, update.messageId) { editDate = update.editDate }
             is TdApi.UpdateMessageInteractionInfo -> patch(update.chatId, update.messageId) {
                 views = update.interactionInfo?.viewCount ?: 0
@@ -570,7 +601,10 @@ internal class MessageSession(
             is TdApi.UpdateUser -> people.update(update.user)
             is TdApi.UpdateSupergroup -> applyChannelRights(update.supergroup)
             is TdApi.UpdateChatPermissions -> if (update.chatId == chatId && channelId == null && chatLoaded) {
-                mutableComposer.value = mutableComposer.value.copy(allowed = update.permissions.canSendBasicMessages)
+                mutableComposer.value = mutableComposer.value.copy(
+                    allowed = update.permissions.canSendBasicMessages,
+                    voiceAllowed = update.permissions.canSendVoiceNotes
+                )
             }
         }
     }
@@ -634,10 +668,13 @@ internal class MessageSession(
                 val index = if (id == 0L) 0 else timeline.indexOfMessage(id)
                 if (index >= 0) ScrollTarget(request, index) else null
             }
+            val previous = mutableFeed.value
+            val voiceQueue = if (rows === previous.rows) previous.voiceQueue
+            else Collections.unmodifiableList(rows.asReversed().mapNotNull(MessageRow::voiceItem))
             mutableFeed.value = MessageFeedState(
                 title, rows, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
                 hasNewer = initialized && hasNewer, unread = unreadBadge(),
-                scrollTarget = scroll, error = error
+                scrollTarget = scroll, error = error, voiceQueue = voiceQueue
             )
             snapshotJob = null
         }

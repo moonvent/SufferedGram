@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     val auth by graph.auth.state.collectAsStateWithLifecycle()
                     if (auth.step == AuthStep.Ready) {
-                        ChatNavigation(graph.chats, graph.files, graph.auth, graph.messages)
+                        ChatNavigation(graph.chats, graph.files, graph.auth, graph.messages, graph.playback)
                     } else {
                         AuthScreen(auth, graph.auth)
                     }

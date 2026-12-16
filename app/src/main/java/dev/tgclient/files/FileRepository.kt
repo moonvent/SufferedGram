@@ -1,5 +1,6 @@
 package dev.tgclient.files
 
+import androidx.compose.runtime.Stable
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
@@ -17,6 +18,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
+@Stable
 class FileRepository(private val client: TdClient, private val scope: CoroutineScope) {
     private class Entry {
         val path = MutableStateFlow<String?>(null)

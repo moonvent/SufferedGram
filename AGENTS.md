@@ -109,6 +109,12 @@ After the minimum (optional): notifications, stickers (rlottie), reactions, sear
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-16: step 7 prepared (Codex), not yet run on the phone: `:baselineprofile` module (generator journey +
+  6 macrobenchmarks), profileinstaller, Compose stability fixes, startup IO off main. Runbook:
+  `baselineprofile/README.md`. ALWAYS pass `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`
+  to connected tasks, otherwise AGP uninstalls the app and the login (TDLib DB) is lost. Run only with the
+  phone unlocked and the user present. The journey opens the first two chats, which marks them read.
+
 - 2026-12-16: step 6 written (Codex): video note bubble (circle, ring seek, speeds, auto-advance voice<->video),
   recording overlay with CameraX (square ViewPort, Media3 Transformer 384x384 fallback), recordings deleted
   after send/cancel. Builds, unit tests pass. NOT verified on the phone (it was locked): recording

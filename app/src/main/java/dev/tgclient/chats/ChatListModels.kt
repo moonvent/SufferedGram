@@ -1,6 +1,8 @@
 package dev.tgclient.chats
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 @Immutable
 data class ChatRow(
@@ -20,7 +22,7 @@ data class ChatAvatar(val fileId: Int?, val initials: String, val colorIndex: In
 
 @Immutable
 data class ChatListState(
-    val rows: List<ChatRow> = emptyList(),
+    val rows: ImmutableList<ChatRow> = persistentListOf(),
     val loading: Boolean = true,
     val error: String? = null
 )

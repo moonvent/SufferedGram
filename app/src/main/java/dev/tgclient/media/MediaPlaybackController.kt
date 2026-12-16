@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.compose.runtime.Stable
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +56,7 @@ internal data class PlaybackState(
 )
 
 @MainThread
+@Stable
 @OptIn(UnstableApi::class)
 internal class MediaPlaybackController(
     private val context: Context,
@@ -61,10 +64,7 @@ internal class MediaPlaybackController(
     private val client: TdClient
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val preferences = context.getSharedPreferences("media_playback", Context.MODE_PRIVATE)
-    private val mutableControls = MutableStateFlow(
-        PlaybackControls(speed = preferences.getFloat("speed", 1f).takeIf { it == 1.5f || it == 2f } ?: 1f)
-    )
+    private val mutableControls = MutableStateFlow(PlaybackControls())
     val controls = mutableControls.asStateFlow()
     private val mutableState = MutableStateFlow(PlaybackState(controls.value, 0, 0))
     val state = mutableState.asStateFlow()
@@ -86,12 +86,22 @@ internal class MediaPlaybackController(
             }
     }
     private val player by lazyPlayer
-    val videoPlayer: Player get() = player
+    fun videoPlayer(): Player = player
     private var prepared = false
     private var recording = false
     private var queue = emptyList<PlaybackItem>()
     private var loading: Job? = null
     private var ticking: Job? = null
+
+    private val playbackPreferences = scope.async(Dispatchers.IO) {
+        val preferences = context.getSharedPreferences("media_playback", Context.MODE_PRIVATE)
+        val speed = preferences.getFloat("speed", 1f).takeIf { it == 1.5f || it == 2f } ?: 1f
+        preferences to speed
+    }
+    private val loadSpeed = scope.launch {
+        val (_, speed) = playbackPreferences.await()
+        if (speed != controls.value.speed) setSpeed(speed)
+    }
 
     init {
         scope.launch {
@@ -108,12 +118,20 @@ internal class MediaPlaybackController(
     }
 
     fun cycleSpeed() {
-        val speed = when (controls.value.speed) {
-            1f -> 1.5f
-            1.5f -> 2f
-            else -> 1f
+        scope.launch {
+            loadSpeed.join()
+            val (preferences) = playbackPreferences.await()
+            val speed = when (controls.value.speed) {
+                1f -> 1.5f
+                1.5f -> 2f
+                else -> 1f
+            }
+            preferences.edit().putFloat("speed", speed).apply()
+            setSpeed(speed)
         }
-        preferences.edit().putFloat("speed", speed).apply()
+    }
+
+    private fun setSpeed(speed: Float) {
         publish(controls.value.copy(speed = speed))
         if (lazyPlayer.isInitialized()) player.setPlaybackSpeed(speed)
     }
@@ -141,6 +159,7 @@ internal class MediaPlaybackController(
                 fail()
                 return@launch
             }
+            loadSpeed.join()
             val requested = controls.value.playRequested
             publish(controls.value.copy(phase = PlaybackPhase.Buffering, downloadPercent = null))
             player.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))), state.value.positionMs)

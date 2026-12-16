@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import android.content.Context
+import androidx.compose.runtime.Stable
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.RecordedFiles
@@ -11,8 +12,8 @@ import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
 import java.time.Instant
-import java.util.Collections
 import java.util.TreeMap
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +31,7 @@ private const val aroundOffset = -10
 // Zero asks TDLib for the latest messages. ID 1 is its first valid history cursor.
 private const val beforeFirstMessage = 1L
 
+@Stable
 internal class MessageSession(
     private val context: Context,
     private val client: TdClient,
@@ -694,7 +696,7 @@ internal class MessageSession(
             }
             val previous = mutableFeed.value
             val playbackQueue = if (rows === previous.rows) previous.playbackQueue
-            else Collections.unmodifiableList(rows.asReversed().mapNotNull(MessageRow::playbackItem))
+            else rows.asReversed().mapNotNull(MessageRow::playbackItem).toImmutableList()
             mutableFeed.value = MessageFeedState(
                 title, rows, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
                 hasNewer = initialized && hasNewer, unread = unreadBadge(),

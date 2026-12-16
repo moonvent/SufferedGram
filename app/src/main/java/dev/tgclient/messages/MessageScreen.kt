@@ -1,7 +1,6 @@
 package dev.tgclient.messages
 
 import android.content.ClipData
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +38,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
@@ -68,6 +69,7 @@ import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
 import dev.tgclient.media.RecordingContent
 import dev.tgclient.media.NoteRecordButton
+import dev.tgclient.media.NoteRecordingPreferences
 import dev.tgclient.media.VideoNoteRecorder
 import dev.tgclient.media.VideoRecordingOverlay
 import dev.tgclient.media.VoiceRecorder
@@ -234,20 +236,27 @@ private fun MessageList(
     val clipLabel = stringResource(R.string.message_compose)
     val coroutineScope = rememberCoroutineScope()
     val playbackQueue = remember(session) { { session.feed.value.playbackQueue } }
+    val openReply by rememberUpdatedState(onOpenReply)
+    val jump: (MessageRef) -> Unit = remember(session) {
+        { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else openReply(ref) }
+    }
+    val copy: (String) -> Unit = remember(coroutineScope, clipboard, clipLabel) {
+        { text -> coroutineScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, text))) } }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val availableWidth = maxWidth - 20.dp
         LazyColumn(
             state = list,
             reverseLayout = true,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("message_feed"),
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 8.dp)
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
+                val id = row.id
+                val reply: () -> Unit = remember(session, id) { { session.reply(id) } }
                 MessageItemRow(
                     row, files, playback, playbackQueue, availableWidth, composerAllowed = composerAllowed,
-                    onReply = { session.reply(row.id) },
-                    onJump = { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else onOpenReply(ref) },
-                    onCopy = { coroutineScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, it))) } }
+                    onReply = reply, onJump = jump, onCopy = copy
                 )
             }
         }
@@ -303,10 +312,13 @@ private fun MessageComposer(
 ) {
     var text by remember(session) { mutableStateOf(state.initialText) }
     var submitted by remember(session) { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    val preferences = remember(context) { context.getSharedPreferences("note_recording", Context.MODE_PRIVATE) }
-    var preferVideo by remember(preferences) { mutableStateOf(preferences.getBoolean("video_mode", false)) }
-    val videoMode = video.state != null || (voice.state == null && state.videoNoteAllowed && (preferVideo || !state.voiceAllowed))
+    val context = LocalContext.current.applicationContext
+    val preferences by produceState<NoteRecordingPreferences?>(null, context) {
+        value = NoteRecordingPreferences.load(context)
+    }
+    val videoMode = video.state != null || (
+        voice.state == null && state.videoNoteAllowed && (preferences?.preferVideo == true || !state.voiceAllowed)
+    )
     val recorder = if (videoMode) video else voice
     val recording = recorder.state
     var barWidthPx by remember { mutableIntStateOf(0) }
@@ -384,12 +396,9 @@ private fun MessageComposer(
                 NoteRecordButton(
                     recorder, videoMode,
                     (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending,
-                    barWidthPx
+                    barWidthPx, preferences
                 ) {
-                    if (state.voiceAllowed && state.videoNoteAllowed) {
-                        preferVideo = !videoMode
-                        preferences.edit().putBoolean("video_mode", preferVideo).apply()
-                    }
+                    if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)
                 }
             }
         }

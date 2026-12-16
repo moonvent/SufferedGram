@@ -3,6 +3,7 @@ package dev.tgclient.media
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.SystemClock
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +20,7 @@ internal data class RecordedVoice(val file: File, val duration: Int, val wavefor
 
 internal data class RecordingState(val startedAt: Long? = null, val locked: Boolean = false, val finishing: Boolean = false)
 
+@Stable
 internal interface NoteRecorder {
     val state: RecordingState?
     val failed: Boolean
@@ -29,6 +31,7 @@ internal interface NoteRecorder {
     fun sendLocked()
 }
 
+@Stable
 internal class VoiceRecorder(
     private val context: Context,
     private val playback: MediaPlaybackController,

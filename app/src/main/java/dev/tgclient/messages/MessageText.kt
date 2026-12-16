@@ -10,7 +10,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import java.util.Collections
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import org.drinkless.tdlib.TdApi
 
 private val monospace = SpanStyle(fontFamily = FontFamily.Monospace)
@@ -42,17 +43,17 @@ internal fun formatMessageText(
     mask: Char,
     revealed: Set<Int>,
     reveal: (Int) -> Unit
-): List<TextBlock> {
+): ImmutableList<TextBlock> {
     val raw = formatted?.text.orEmpty()
-    if (raw.isEmpty()) return emptyList()
-    if (formatted?.entities.isNullOrEmpty()) return listOf(TextBlock(AnnotatedString(raw), false))
-    val entities = formatted?.entities.orEmpty().mapNotNull { entity ->
+    if (raw.isEmpty()) return persistentListOf()
+    if (formatted?.entities.isNullOrEmpty()) return persistentListOf(TextBlock(AnnotatedString(raw), false))
+    val entities = formatted.entities.orEmpty().mapNotNull { entity ->
         val start = entity.offset
         val end = start.toLong() + entity.length
         if (start < 0 || end <= start || end > raw.length) null else Entity(start, end.toInt(), entity.type)
     }
     val spoilers = entities.filter { it.type is TdApi.TextEntityTypeSpoiler && it.start !in revealed }
-    val blocks = ArrayList<TextBlock>()
+    val blocks = persistentListOf<TextBlock>().builder()
 
     fun addBlock(from: Int, to: Int, code: Boolean) {
         if (from >= to) return
@@ -111,5 +112,5 @@ internal fun formatMessageText(
         if (cursor < raw.length && raw[cursor] == '\n') cursor++
     }
     addBlock(cursor, raw.length, false)
-    return Collections.unmodifiableList(blocks)
+    return blocks.build()
 }

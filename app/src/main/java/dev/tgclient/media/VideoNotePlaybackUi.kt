@@ -34,12 +34,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -75,7 +79,7 @@ internal fun VideoNoteBubble(
     val current = controls
     val expanded = current?.phase == PlaybackPhase.Ready || current?.phase == PlaybackPhase.Buffering
     val maxDiameter = minOf(260.dp, availableWidth)
-    val diameter by animateDpAsState(if (expanded) maxDiameter else minOf(220.dp, availableWidth), label = "video note size")
+    val diameter = animateDpAsState(if (expanded) maxDiameter else minOf(220.dp, availableWidth), label = "video note size")
     val action = stringResource(
         when {
             current?.phase == PlaybackPhase.Failed -> R.string.media_retry
@@ -84,7 +88,14 @@ internal fun VideoNoteBubble(
         }
     )
     Box(
-        Modifier.size(diameter).clip(CircleShape).combinedClickable(
+        Modifier.layout { measurable, constraints ->
+            // Read the animation during measurement so it does not recompose the bubble each frame.
+            val size = diameter.value.roundToPx()
+            val width = constraints.constrainWidth(size)
+            val height = constraints.constrainHeight(size)
+            val content = measurable.measure(Constraints.fixed(width, height))
+            layout(content.width, content.height) { content.placeRelative(0, 0) }
+        }.clip(CircleShape).combinedClickable(
             onClickLabel = action, role = Role.Button, onLongClick = onLongClick,
             onClick = {
                 if (playback.controls.value.item?.key == item.key) playback.toggle()
@@ -96,7 +107,7 @@ internal fun VideoNoteBubble(
         MessageImage(note.thumbnail, maxDiameter, files, circle = true, modifier = Modifier.matchParentSize())
         if (expanded) {
             val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-            if (lifecycle == Lifecycle.State.RESUMED) VideoNoteSurface(playback.videoPlayer)
+            if (lifecycle == Lifecycle.State.RESUMED) VideoNoteSurface(playback)
             VideoNoteProgress(playback, item, queue)
             Box(Modifier.align(Alignment.TopCenter).padding(top = 20.dp)) {
                 SpeedButton(current.speed, playback::cycleSpeed)
@@ -117,7 +128,8 @@ internal fun VideoNoteBubble(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoNoteSurface(player: Player) {
+private fun VideoNoteSurface(playback: MediaPlaybackController) {
+    val player = remember(playback) { playback.videoPlayer() }
     var rendered by remember(player) { mutableStateOf(false) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {

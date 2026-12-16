@@ -7,8 +7,10 @@ import dev.tgclient.media.PlaybackKey
 import dev.tgclient.media.PlaybackKind
 import java.text.NumberFormat
 import java.time.LocalDate
-import java.util.Collections
 import java.util.TreeMap
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import org.drinkless.tdlib.TdApi
 
 internal enum class ChatKind { Private, Group, Channel }
@@ -35,7 +37,7 @@ internal class MessageItem(
     val sender = message.senderId.senderKey()
     val album = message.mediaAlbumId
     val replyTarget = (message.replyTo as? TdApi.MessageReplyToMessage)?.target()
-    val singleId = listOf(id)
+    val singleId = persistentListOf(id)
     var content = message.content
         private set
     var editDate = message.editDate
@@ -103,7 +105,7 @@ internal class MessageTimeline(
     private val items = TreeMap<Long, MessageItem>()
     private val albumKeys = mutableMapOf<Long, Long>()
     private val repliesByTarget = mutableMapOf<MessageRef, MutableSet<Long>>()
-    private var cachedRows = emptyList<MessageRow>()
+    private var cachedRows: ImmutableList<MessageRow> = persistentListOf()
     private var rowsByKey = emptyMap<Long, MessageRow>()
     private var dirty = true
     private var labelsDirty = true
@@ -226,9 +228,9 @@ internal class MessageTimeline(
         people: MessagePeople,
         replySource: (MessageRef) -> ReplySource?,
         replyUnavailable: (MessageRef) -> Boolean
-    ): List<MessageRow> {
+    ): ImmutableList<MessageRow> {
         if (!dirty) return cachedRows
-        val rows = ArrayList<MessageRow>(items.size)
+        val rows = persistentListOf<MessageRow>().builder()
         val byKey = HashMap<Long, MessageRow>(items.size)
         val iterator = items.descendingMap().values.iterator()
         var below: MessageItem? = null
@@ -241,7 +243,7 @@ internal class MessageTimeline(
             val album = if (newest.album != 0L && next?.album == newest.album && day(newest) == day(next)) {
                 arrayListOf(newest).apply {
                     while (next?.album == newest.album && size < 10) {
-                        val item = next ?: break
+                        val item = next
                         if (day(item) != day(newest)) break
                         add(item)
                         oldest = item
@@ -250,7 +252,7 @@ internal class MessageTimeline(
                 }
             } else null
 
-            val ids = album?.map(MessageItem::id)?.let(Collections::unmodifiableList) ?: newest.singleId
+            val ids = album?.map(MessageItem::id)?.toImmutableList() ?: newest.singleId
             val key = if (album == null) newest.id else {
                 albumKeys[newest.album]?.takeIf { it in ids } ?: oldest.id.also { albumKeys[newest.album] = it }
             }
@@ -275,7 +277,7 @@ internal class MessageTimeline(
             album?.forEach { it.refresh = false }
             below = oldest
         }
-        cachedRows = Collections.unmodifiableList(rows)
+        cachedRows = rows.build()
         rowsByKey = byKey
         dirty = false
         labelsDirty = false
@@ -294,7 +296,7 @@ internal class MessageTimeline(
 
     private fun makeRow(
         key: Long,
-        ids: List<Long>,
+        ids: ImmutableList<Long>,
         newest: MessageItem,
         first: MessageItem,
         albumItems: List<MessageItem>?,
@@ -314,7 +316,7 @@ internal class MessageTimeline(
         val albumParts = albumItems?.asReversed()?.map(MessageItem::body).orEmpty()
         val body = if (albumParts.isNotEmpty()) {
             base.copy(
-                blocks = Collections.unmodifiableList(albumParts.flatMap(MessageBody::blocks)),
+                blocks = albumParts.flatMap(MessageBody::blocks).toImmutableList(),
                 copyText = albumParts.map(MessageBody::copyText).filter(String::isNotBlank).joinToString("\n")
             )
         } else base
@@ -346,7 +348,9 @@ internal class MessageTimeline(
         }
         return MessageRow(
             id = key, messageIds = ids, kind = if (albumParts.isNotEmpty()) MessageKind.Album else base.kind,
-            body = body, album = if (media.size > 1) Collections.unmodifiableList(media) else emptyList(), albumBodies = Collections.unmodifiableList(albumText),
+            body = body,
+            album = if (media.size > 1) media.toImmutableList() else persistentListOf(),
+            albumBodies = albumText.toImmutableList(),
             outgoing = outgoing, channel = channel, connectedAbove = joinedAbove, connectedBelow = joinedBelow,
             date = date, unread = unread, sender = senderName.takeUnless { joinedAbove },
             senderColor = Math.floorMod(first.sender?.id?.hashCode() ?: 0, 8), groupIncoming = groupIncoming,

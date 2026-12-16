@@ -4,6 +4,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
 import dev.tgclient.chats.ChatAvatar
 import dev.tgclient.media.PlaybackItem
+import dev.tgclient.media.VoiceSamples
+import java.security.MessageDigest
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 internal enum class MessageKind {
     Text, Photo, Album, Video, Animation, Voice, Circle, Sticker, Document, Audio,
@@ -35,7 +39,10 @@ internal data class MediaImage(
 // TDLib's JPEG data is copied once and is only passed to Coil for decoding.
 @Immutable
 internal class MiniImage(data: ByteArray) {
-    internal val bytes = data.copyOf()
+    private val bytes = data.copyOf()
+    val cacheKey = "mini:" + MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
+
+    fun coilData(): Any = bytes
 }
 
 @Immutable
@@ -45,7 +52,7 @@ internal data class WebPreview(val site: String, val title: String, val url: Str
 internal data class VoiceContent(
     val fileId: Int,
     val durationMs: Long,
-    val waveform: IntArray,
+    val waveform: VoiceSamples,
     val listened: Boolean
 )
 
@@ -60,7 +67,7 @@ internal data class VideoNoteContent(
 @Immutable
 internal data class MessageBody(
     val kind: MessageKind,
-    val blocks: List<TextBlock> = emptyList(),
+    val blocks: ImmutableList<TextBlock> = persistentListOf(),
     val image: MediaImage? = null,
     val title: String = "",
     val detail: String = "",
@@ -73,11 +80,11 @@ internal data class MessageBody(
 @Immutable
 internal data class MessageRow(
     val id: Long,
-    val messageIds: List<Long>,
+    val messageIds: ImmutableList<Long>,
     val kind: MessageKind,
     val body: MessageBody,
-    val album: List<MediaImage>,
-    val albumBodies: List<MessageBody>,
+    val album: ImmutableList<MediaImage>,
+    val albumBodies: ImmutableList<MessageBody>,
     val outgoing: Boolean,
     val channel: Boolean,
     val connectedAbove: Boolean,
@@ -110,14 +117,14 @@ internal data class UnreadBadge(val count: String, val jumpDescription: String)
 @Immutable
 internal data class MessageFeedState(
     val title: String,
-    val rows: List<MessageRow> = emptyList(),
+    val rows: ImmutableList<MessageRow> = persistentListOf(),
     val loading: Boolean = true,
     val hasOlder: Boolean = false,
     val hasNewer: Boolean = false,
     val unread: UnreadBadge? = null,
     val scrollTarget: ScrollTarget? = null,
     val error: Int? = null,
-    val playbackQueue: List<PlaybackItem> = emptyList()
+    val playbackQueue: ImmutableList<PlaybackItem> = persistentListOf()
 )
 
 @Immutable

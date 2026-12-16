@@ -1,7 +1,6 @@
 package dev.tgclient.media
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -120,11 +119,11 @@ internal fun NoteRecordButton(
     video: Boolean,
     enabled: Boolean,
     barWidthPx: Int,
+    preferences: NoteRecordingPreferences?,
     onToggle: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    val preferences = remember(context) { context.getSharedPreferences("note_recording", Context.MODE_PRIVATE) }
     val permissions = remember(video) {
         if (video) arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         else arrayOf(Manifest.permission.RECORD_AUDIO)
@@ -136,22 +135,24 @@ internal fun NoteRecordButton(
     val description = stringResource(if (video) R.string.video_note else R.string.voice_note)
     val holdDescription = stringResource(if (video) R.string.video_record else R.string.voice_record)
     val switchDescription = stringResource(if (video) R.string.switch_to_voice else R.string.switch_to_video)
-    val canStart by rememberUpdatedState(enabled)
+    val ready = enabled && preferences != null
+    val canStart by rememberUpdatedState(ready)
     val width by rememberUpdatedState(barWidthPx)
     val toggle by rememberUpdatedState(onToggle)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val start by rememberUpdatedState<(Boolean) -> Boolean> { locked ->
+        if (preferences == null) return@rememberUpdatedState false
         val missing = permissions.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) {
             recorder.start(locked).also { if (it) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         } else {
             if (activity != null && missing.any {
-                    preferences.getBoolean(it, false) && !activity.shouldShowRequestPermissionRationale(it)
+                    preferences.wasRequested(it) && !activity.shouldShowRequestPermissionRationale(it)
                 }
             ) {
                 settingsDialog = true
             } else {
-                preferences.edit().apply { missing.forEach { putBoolean(it, true) } }.apply()
+                preferences.markRequested(missing)
                 launcher.launch(missing.toTypedArray())
             }
             false
@@ -210,7 +211,7 @@ internal fun NoteRecordButton(
                     }
                 }
             }
-            .then(if (recording == null && enabled) Modifier.semantics {
+            .then(if (recording == null && ready) Modifier.semantics {
                 role = Role.Button
                 contentDescription = description
                 onClick(label = switchDescription) { toggle(); true }
@@ -227,13 +228,13 @@ internal fun NoteRecordButton(
                 val colors = MaterialTheme.colorScheme
                 Box(
                     Modifier.size(40.dp).background(
-                        if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.12f), CircleShape
+                        if (ready) colors.primary else colors.onSurface.copy(alpha = 0.12f), CircleShape
                     ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painterResource(if (video) R.drawable.ic_video_note else R.drawable.ic_mic), null,
-                        tint = if (enabled) colors.onPrimary else colors.onSurface.copy(alpha = 0.38f)
+                        tint = if (ready) colors.onPrimary else colors.onSurface.copy(alpha = 0.38f)
                     )
                 }
             }

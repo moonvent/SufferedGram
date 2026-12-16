@@ -1,5 +1,14 @@
 package dev.tgclient.media
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
+internal class VoiceSamples(packed: ByteArray) {
+    private val values = VoiceWaveform.decode(packed)
+
+    fun resample(count: Int): IntArray = VoiceWaveform.resample(values, count)
+}
+
 internal object VoiceWaveform {
     private const val bitsPerSample = 5
     private const val maxValue = 31

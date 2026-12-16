@@ -1,12 +1,14 @@
 package dev.tgclient.media
 
 import android.content.Context
+import android.content.SharedPreferences
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
@@ -22,15 +24,22 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
         override fun toString() = "$chatId/$id"
     }
 
-    private val directory = context.recordingDirectory()
-    private val preferences = context.getSharedPreferences("recorded_files", Context.MODE_PRIVATE)
-    private val pending by lazy(LazyThreadSafetyMode.NONE) {
-        preferences.all.mapNotNull { (key, value) ->
+    private class Storage(
+        val directory: File,
+        val preferences: SharedPreferences,
+        val pending: MutableMap<MessageKey, List<File>>
+    )
+
+    private val storage = scope.async(Dispatchers.IO) {
+        val directory = context.recordingDirectory()
+        val preferences = context.getSharedPreferences("recorded_files", Context.MODE_PRIVATE)
+        val pending = preferences.all.mapNotNull { (key, value) ->
             val chatId = key.substringBefore('/').toLongOrNull() ?: return@mapNotNull null
             val id = key.substringAfter('/').toLongOrNull() ?: return@mapNotNull null
             val names = (value as? Set<*>)?.filterIsInstance<String>() ?: return@mapNotNull null
             MessageKey(chatId, id) to names.map { File(directory, it) }
         }.toMap().toMutableMap()
+        Storage(directory, preferences, pending)
     }
     private var submitting = 0
 
@@ -57,10 +66,12 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
             }
         }
         scope.launch {
-            val registered = pending.values.flatten().toSet()
+            val stored = storage.await()
+            val registered = stored.pending.values.flatten().toSet()
+            val cache = stored.directory
             withContext(Dispatchers.IO) {
                 val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
-                directory.listFiles()?.forEach { file ->
+                cache.listFiles()?.forEach { file ->
                     if (file !in registered && file.lastModified() < cutoff) file.delete()
                 }
             }
@@ -68,14 +79,15 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
     }
 
     suspend fun send(request: TdApi.SendMessage, files: List<File>): TdApi.Message {
+        val stored = storage.await()
         submitting++
         try {
             val message = client.send(request)
             var key: MessageKey? = MessageKey(message.chatId, message.id).takeIf { message.sendingState != null }
             while (key != null && earlyUpdates.containsKey(key)) key = earlyUpdates[key]
             if (key == null) discard(files) else {
-                pending[key] = files
-                preferences.edit().putStringSet(key.toString(), files.map(File::getName).toSet()).apply()
+                stored.pending[key] = files
+                stored.preferences.edit().putStringSet(key.toString(), files.map(File::getName).toSet()).apply()
             }
             return message
         } catch (failure: TdException) {
@@ -90,15 +102,16 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
         scope.launch(Dispatchers.IO) { files.forEach(File::delete) }
     }
 
-    private fun update(old: MessageKey, replacement: MessageKey?) {
-        val files = pending.remove(old)
+    private suspend fun update(old: MessageKey, replacement: MessageKey?) {
+        val stored = storage.await()
+        val files = stored.pending.remove(old)
         if (files == null) {
             if (submitting > 0) earlyUpdates[old] = replacement
             return
         }
-        preferences.edit().remove(old.toString()).apply {
+        stored.preferences.edit().remove(old.toString()).apply {
             if (replacement != null) {
-                pending[replacement] = files
+                stored.pending[replacement] = files
                 putStringSet(replacement.toString(), files.map(File::getName).toSet())
             }
         }.apply()
@@ -106,7 +119,7 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
     }
 
     private suspend fun reconcile() {
-        for (key in pending.keys.toList()) {
+        for (key in storage.await().pending.keys.toList()) {
             try {
                 if (client.send(TdApi.GetMessage(key.chatId, key.id)).sendingState == null) update(key, null)
             } catch (failure: TdException) {

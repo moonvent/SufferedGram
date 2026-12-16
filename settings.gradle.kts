@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "tg_client"
-include(":app", ":tdlib")
+include(":app", ":tdlib", ":baselineprofile")

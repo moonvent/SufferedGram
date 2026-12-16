@@ -46,9 +46,10 @@ import coil3.size.Scale
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
 import java.io.File
+import kotlinx.collections.immutable.ImmutableList
 
 @Composable
-internal fun AlbumGrid(pictures: List<MediaImage>, width: Dp, files: FileRepository) {
+internal fun AlbumGrid(pictures: ImmutableList<MediaImage>, width: Dp, files: FileRepository) {
     val gap = 3.dp
     val tileWidth = (width - gap) / 2
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -111,7 +112,8 @@ internal fun MessageImage(
         val miniature = image.minithumbnail
         if (!fullImageShown && miniature != null) {
             val placeholder = remember(context, miniature, pixelWidth, pixelHeight) {
-                ImageRequest.Builder(context).data(miniature.bytes).size(pixelWidth, pixelHeight)
+                ImageRequest.Builder(context).data(miniature.coilData()).size(pixelWidth, pixelHeight)
+                    .memoryCacheKey("${miniature.cacheKey}:${pixelWidth}x${pixelHeight}")
                     .scale(Scale.FILL).crossfade(false).build()
             }
             AsyncImage(

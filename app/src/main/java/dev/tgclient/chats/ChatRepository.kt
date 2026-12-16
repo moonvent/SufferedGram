@@ -6,8 +6,8 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.time.ZoneId
-import java.util.Collections
 import java.util.TreeSet
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -75,7 +75,7 @@ class ChatRepository(
     private var loadJob: Job? = null
     private var notificationJob: Job? = null
     private var snapshotJob: Job? = null
-    private var clock = ChatClock(ZoneId.systemDefault())
+    private var clock: ChatClock? = null
     private val mutableState = MutableStateFlow(ChatListState())
     val state = mutableState.asStateFlow()
 
@@ -288,13 +288,13 @@ class ChatRepository(
                 clock = now
                 ordered.forEach { it.row = null }
             }
-            val rows = ordered.map { it.row ?: makeRow(it).also { row -> it.row = row } }
-            mutableState.value = ChatListState(Collections.unmodifiableList(rows), loading, error)
+            val rows = ordered.map { it.row ?: makeRow(it, now).also { row -> it.row = row } }
+            mutableState.value = ChatListState(rows.toImmutableList(), loading, error)
             snapshotJob = null
         }
     }
 
-    private fun makeRow(entry: Entry): ChatRow {
+    private fun makeRow(entry: Entry, clock: ChatClock): ChatRow {
         val draft = entry.draft
         val body = entry.content?.preview(context).orEmpty()
         val sender = when (val author = entry.sender) {

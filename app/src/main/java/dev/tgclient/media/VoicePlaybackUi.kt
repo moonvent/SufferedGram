@@ -197,7 +197,7 @@ internal fun SpeedButton(speed: Float, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Waveform(samples: IntArray, position: () -> Float, onSeek: (Float) -> Unit) {
+private fun Waveform(samples: VoiceSamples, position: () -> Float, onSeek: (Float) -> Unit) {
     val seek by rememberUpdatedState(onSeek)
     val playedPosition by rememberUpdatedState(position)
     val dragPosition = remember { mutableFloatStateOf(Float.NaN) }
@@ -252,7 +252,7 @@ private fun Waveform(samples: IntArray, position: () -> Float, onSeek: (Float) -
                 val stroke = 2.5.dp.toPx()
                 val count = (size.width / (stroke + 2.dp.toPx())).toInt().coerceAtLeast(1)
                 val step = size.width / count
-                val bars = VoiceWaveform.resample(samples, count)
+                val bars = samples.resample(count)
                 val heightScale = (size.height - stroke) / 62f
                 onDrawBehind {
                     val fraction = dragPosition.floatValue.takeUnless(Float::isNaN) ?: playedPosition()

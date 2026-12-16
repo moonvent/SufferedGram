@@ -2,6 +2,7 @@ package dev.tgclient.chats
 
 import androidx.compose.ui.res.stringResource
 import android.net.Uri
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -37,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -139,6 +141,7 @@ private fun ChatListScreen(
     onLogout: () -> Unit,
     onChat: (ChatRow) -> Unit
 ) {
+    ReportDrawnWhen { state.rows.isNotEmpty() || !state.loading }
     var menuOpen by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
@@ -187,11 +190,16 @@ private fun ChatListScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().testTag("chat_list"),
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
-                    items(state.rows, key = { it.id }, contentType = { chatContentType }) { chat ->
-                        ChatRowItem(chat, files, onChat)
+                    itemsIndexed(state.rows, key = { _, chat -> chat.id }, contentType = { _, _ -> chatContentType }) { index, chat ->
+                        val tag = when (index) {
+                            0 -> "chat_row_first"
+                            1 -> "chat_row_second"
+                            else -> null
+                        }
+                        ChatRowItem(chat, tag, files, onChat)
                     }
                     if (state.error != null) {
                         item(key = "loadError", contentType = "status") { LoadError(state.error, onRetry) }
@@ -214,11 +222,12 @@ private fun LoadError(error: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun ChatRowItem(row: ChatRow, files: FileRepository, onChat: (ChatRow) -> Unit) {
+private fun ChatRowItem(row: ChatRow, tag: String?, files: FileRepository, onChat: (ChatRow) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val rowTag = if (tag != null) Modifier.testTag(tag) else Modifier
     Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp).clickable { onChat(row) }.padding(horizontal = 16.dp),
+        modifier = rowTag.fillMaxWidth().height(72.dp).clickable { onChat(row) }.padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

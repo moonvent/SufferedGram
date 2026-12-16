@@ -1,0 +1,355 @@
+package dev.tgclient.messages
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.tgclient.R
+import dev.tgclient.chats.Avatar
+import dev.tgclient.chats.avatarColors
+import dev.tgclient.files.FileRepository
+
+@Composable
+internal fun MessageItemRow(
+    message: MessageRow,
+    files: FileRepository,
+    availableWidth: Dp,
+    composerAllowed: Boolean,
+    onReply: () -> Unit,
+    onCopy: (String) -> Unit,
+    onJump: (MessageRef) -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        message.date?.let { FeedPill(it) }
+        if (message.unread) FeedPill(stringResource(R.string.message_unread_divider), accent = true)
+        if (message.kind == MessageKind.Service) {
+            FeedPill(message.body.title)
+        } else {
+            MessageBubble(message, files, availableWidth, composerAllowed, onReply, onCopy, onJump)
+        }
+    }
+}
+
+@Composable
+private fun FeedPill(label: String, accent: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            Modifier.background(if (accent) colors.secondaryContainer else colors.surfaceContainerHigh, CircleShape)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            color = if (accent) colors.onSecondaryContainer else colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium
+        )
+    }
+}
+
+private data class BubbleCorners(val above: Boolean, val below: Boolean, val outgoing: Boolean, val channel: Boolean)
+
+private val bubbleShapes = buildMap {
+    for (above in listOf(false, true)) for (below in listOf(false, true)) {
+        for (outgoing in listOf(false, true)) for (channel in listOf(false, true)) {
+            val left = channel || !outgoing
+            val right = channel || outgoing
+            put(BubbleCorners(above, below, outgoing, channel), RoundedCornerShape(
+                topStart = if (above && left) 5.dp else 16.dp,
+                topEnd = if (above && right) 5.dp else 16.dp,
+                bottomEnd = if (below && right) 5.dp else 16.dp,
+                bottomStart = if (below && left) 5.dp else 16.dp
+            ))
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(
+    message: MessageRow,
+    files: FileRepository,
+    availableWidth: Dp,
+    composerAllowed: Boolean,
+    onReply: () -> Unit,
+    onCopy: (String) -> Unit,
+    onJump: (MessageRef) -> Unit
+) {
+    val outgoing = message.outgoing
+    val channel = message.channel
+    val colors = MaterialTheme.colorScheme
+    val background = if (outgoing && !channel) colors.primaryContainer else colors.surfaceContainerHigh
+    val foreground = if (outgoing && !channel) colors.onPrimaryContainer else colors.onSurface
+    val shape = remember(message.connectedAbove, message.connectedBelow, outgoing, channel) {
+        bubbleShapes.getValue(BubbleCorners(message.connectedAbove, message.connectedBelow, outgoing, channel))
+    }
+    var menu by remember(message.id) { mutableStateOf(false) }
+    val allowMenu by rememberUpdatedState(composerAllowed || message.canCopy)
+
+    val showAvatarSlot = message.groupIncoming
+    val width = if (channel) minOf(availableWidth, 540.dp)
+        else minOf(availableWidth * 0.81f, 424.dp, availableWidth - if (showAvatarSlot) 38.dp else 0.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(top = if (message.connectedAbove) 2.dp else 6.dp),
+        horizontalArrangement = when {
+            channel -> Arrangement.Center
+            outgoing -> Arrangement.End
+            else -> Arrangement.Start
+        },
+        verticalAlignment = Alignment.Bottom
+    ) {
+        if (showAvatarSlot) {
+            Box(Modifier.width(38.dp).heightIn(min = 30.dp), contentAlignment = Alignment.BottomStart) {
+                message.avatar?.let { Avatar(it, files, 30.dp) }
+            }
+        }
+        Box {
+            Column(
+                Modifier.widthIn(max = width)
+                    .then(if (channel) Modifier.width(width) else Modifier)
+                    .clip(shape).background(background)
+                    .pointerInput(message.id) {
+                        detectTapGestures(onLongPress = { if (allowMenu) menu = true })
+                    }
+                    .semantics {
+                        if (allowMenu) onLongClick {
+                            menu = true
+                            true
+                        }
+                    }
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                message.sender?.let { name ->
+                    val color = avatarColors[message.senderColor]
+                    Text(
+                        name, color = lerp(color, foreground, 0.42f), style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                message.forwarded?.let {
+                    Text(
+                        it, color = colors.primary, style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                message.reply?.let { reply ->
+                    val ref = reply.target
+                    ReplyHeader(reply, if (ref == null) Modifier else Modifier.clickable { onJump(ref) })
+                }
+                val widthInside = width - 18.dp
+                when {
+                    message.album.isNotEmpty() -> {
+                        AlbumGrid(message.album, widthInside, files)
+                        BodyContent(message.body, widthInside, foreground, files, showImage = false)
+                    }
+                    message.albumBodies.isNotEmpty() -> {
+                        message.albumBodies.forEach { BodyContent(it, widthInside, foreground, files) }
+                    }
+                    else -> BodyContent(message.body, widthInside, foreground, files)
+                }
+                MessageMeta(message, Modifier.align(Alignment.End))
+            }
+
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (composerAllowed) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_reply)) },
+                        onClick = { menu = false; onReply() }
+                    )
+                }
+                if (message.canCopy) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_copy)) },
+                        onClick = { menu = false; onCopy(message.body.copyText) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReplyHeader(reply: ReplyPreview, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(3.dp).height(32.dp).background(colors.primary, CircleShape))
+        Column(Modifier.padding(start = 7.dp, end = 5.dp)) {
+            reply.sender?.let {
+                Text(
+                    it, style = MaterialTheme.typography.labelLarge, color = colors.primary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                reply.text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun BodyContent(
+    body: MessageBody,
+    width: Dp,
+    foreground: Color,
+    files: FileRepository,
+    showImage: Boolean = true
+) {
+    if (showImage) body.image?.let { media ->
+        val circle = body.kind == MessageKind.Circle
+        MessageImage(
+            media, if (circle) minOf(144.dp, width) else width, files,
+            circle = circle, showPlay = body.kind != MessageKind.Photo
+        )
+    }
+    if (body.title.isNotBlank()) {
+        val icon = when (body.kind) {
+            MessageKind.Voice -> R.drawable.ic_mic
+            MessageKind.Document -> R.drawable.ic_document
+            MessageKind.Audio -> R.drawable.ic_audio
+            else -> null
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) {
+                Icon(
+                    painterResource(icon), null,
+                    Modifier.size(34.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape).padding(7.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(
+                    body.title, color = foreground, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (body.detail.isNotBlank()) {
+                    Text(
+                        body.detail, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+    for (block in body.blocks) {
+        if (block.isCode) {
+            Text(
+                block.text,
+                Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(6.dp)).padding(8.dp),
+                color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+            )
+        } else {
+            Text(block.text, color = foreground, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+    body.web?.let { preview ->
+        val uri = LocalUriHandler.current
+        val url = preview.url
+        val modifier = if (url == null) Modifier else Modifier.clickable {
+            try {
+                uri.openUri(url)
+            } catch (_: IllegalArgumentException) {
+                // There may be no browser available for this URL.
+            }
+        }
+        Column(modifier.padding(vertical = 2.dp)) {
+            if (preview.site.isNotBlank()) {
+                Text(
+                    preview.site, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (preview.title.isNotBlank()) {
+                Text(
+                    preview.title, style = MaterialTheme.typography.bodyMedium, color = foreground,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageMeta(message: MessageRow, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.labelSmall
+    val tint = colors.onSurfaceVariant
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        message.signature?.let {
+            Text(it, Modifier.weight(1f, false), color = tint, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (message.pinned) {
+            Icon(painterResource(R.drawable.ic_pin), stringResource(R.string.pinned), Modifier.size(13.dp), tint)
+        }
+        message.views?.let {
+            Icon(painterResource(R.drawable.ic_views), message.viewsDescription, Modifier.size(14.dp), tint)
+            Text(it, color = tint, style = style, maxLines = 1)
+        }
+        if (message.edited) Text(stringResource(R.string.message_edited), color = tint, style = style, maxLines = 1)
+        Text(message.time, color = tint, style = style, maxLines = 1)
+        val delivery = message.delivery
+        if (delivery != null) {
+            val icon = when (delivery) {
+                Delivery.Sending -> R.drawable.ic_clock
+                Delivery.Sent -> R.drawable.ic_tick
+                Delivery.Read -> R.drawable.ic_ticks
+                Delivery.Failed -> R.drawable.ic_failed
+            }
+            val label = when (delivery) {
+                Delivery.Sending -> R.string.message_sending
+                Delivery.Sent -> R.string.message_sent
+                Delivery.Read -> R.string.message_read
+                Delivery.Failed -> R.string.message_failed
+            }
+            Icon(
+                painterResource(icon), stringResource(label), Modifier.size(15.dp),
+                if (delivery == Delivery.Failed) colors.error else if (delivery == Delivery.Read) colors.primary else tint
+            )
+        }
+    }
+}

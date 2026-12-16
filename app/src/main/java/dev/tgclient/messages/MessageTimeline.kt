@@ -1,0 +1,362 @@
+package dev.tgclient.messages
+
+import android.content.Context
+import dev.tgclient.R
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.util.Collections
+import java.util.TreeMap
+import org.drinkless.tdlib.TdApi
+
+internal enum class ChatKind { Private, Group, Channel }
+
+internal class MessagePatch {
+    var content: TdApi.MessageContent? = null
+    var editDate: Int? = null
+    var views: Int? = null
+    var pinned: Boolean? = null
+}
+
+internal data class ReplySource(val sender: SenderKey?, val preview: String)
+
+internal fun MessageFormatting.source(message: TdApi.Message) =
+    ReplySource(message.senderId.senderKey(), preview(message.content))
+
+internal class MessageItem(
+    val message: TdApi.Message,
+    private val formatting: MessageFormatting,
+    private val reveal: (Long, Int) -> Unit
+) {
+    val id = message.id
+    val sender = message.senderId.senderKey()
+    val album = message.mediaAlbumId
+    val replyTarget = (message.replyTo as? TdApi.MessageReplyToMessage)?.target()
+    val singleId = listOf(id)
+    var content = message.content
+        private set
+    var editDate = message.editDate
+        private set
+    var views = message.interactionInfo?.viewCount ?: 0
+        private set
+    var pinned = message.isPinned
+        private set
+    var refresh = true
+    private var cachedBody: MessageBody? = null
+    private var cachedPreview: String? = null
+    private val revealed = mutableSetOf<Int>()
+
+    fun body(): MessageBody = cachedBody ?: formatting.body(content, album != 0L, revealed) {
+        reveal(id, it)
+    }.also { cachedBody = it }
+
+    fun replySource(): ReplySource {
+        val preview = cachedPreview ?: formatting.preview(content).also { cachedPreview = it }
+        return ReplySource(sender, preview)
+    }
+
+    fun apply(patch: MessagePatch) {
+        patch.content?.let {
+            content = it
+            cachedBody = null
+            cachedPreview = null
+            revealed.clear()
+        }
+        patch.editDate?.let { editDate = it }
+        patch.views?.let { views = it }
+        patch.pinned?.let { pinned = it }
+        refresh = true
+    }
+
+    fun reveal(offset: Int) {
+        if (revealed.add(offset)) {
+            cachedBody = null
+            refresh = true
+        }
+    }
+}
+
+private fun TdApi.MessageReplyToMessage.target(): MessageRef? =
+    if (chatId != 0L && messageId != 0L) MessageRef(chatId, messageId) else null
+
+internal class MessageTimeline(
+    private val context: Context,
+    private val formatting: MessageFormatting,
+    private val reveal: (Long, Int) -> Unit
+) {
+    private val items = TreeMap<Long, MessageItem>()
+    private val albumKeys = mutableMapOf<Long, Long>()
+    private val repliesByTarget = mutableMapOf<MessageRef, MutableSet<Long>>()
+    private var cachedRows = emptyList<MessageRow>()
+    private var rowsByKey = emptyMap<Long, MessageRow>()
+    private var dirty = true
+    private var labelsDirty = true
+    private var unreadDivider: Long? = null
+    private var outbox = 0L
+    private var clock = MessageClock(context)
+    private var numbers = NumberFormat.getIntegerInstance()
+    private val dates = mutableMapOf<LocalDate, String>()
+    private val days = mutableMapOf<Int, LocalDate>()
+    private val times = mutableMapOf<Int, String>()
+    private val viewsLabels = mutableMapOf<Int, Pair<String, String>>()
+
+    val size: Int get() = items.size
+    val newestId: Long get() = if (items.isEmpty()) 0L else items.lastKey()
+    val oldestId: Long get() = if (items.isEmpty()) 0L else items.firstKey()
+
+    operator fun get(id: Long) = items[id]
+    fun contains(id: Long): Boolean = items.containsKey(id)
+    fun row(key: Long): MessageRow? = rowsByKey[key]
+    fun indexOfMessage(id: Long): Int = cachedRows.indexOfFirst { id in it.messageIds }
+
+    fun firstIncomingAfter(id: Long): Long? =
+        items.tailMap(id, false).values.firstOrNull { !it.message.isOutgoing }?.id
+
+    fun add(message: TdApi.Message, patch: MessagePatch?) {
+        if (message.id in items) {
+            if (patch != null) patch(message.id, patch)
+            return
+        }
+        val item = MessageItem(message, formatting, reveal)
+        patch?.let(item::apply)
+        items[message.id] = item
+        item.replyTarget?.let { repliesByTarget.getOrPut(it, ::mutableSetOf).add(item.id) }
+        invalidateReply(MessageRef(message.chatId, message.id))
+        dirty = true
+    }
+
+    fun replace(oldId: Long, message: TdApi.Message, patch: MessagePatch?) {
+        if (oldId == message.id || !contains(message.id)) {
+            remove(oldId)
+            add(message, patch)
+        } else {
+            remove(oldId)
+            if (patch != null) patch(message.id, patch)
+        }
+    }
+
+    fun patch(id: Long, patch: MessagePatch) {
+        val item = items[id] ?: return
+        item.apply(patch)
+        if (patch.content != null) invalidateReply(MessageRef(item.message.chatId, id))
+        dirty = true
+    }
+
+    fun reveal(id: Long, offset: Int) {
+        items[id]?.reveal(offset)
+        dirty = true
+    }
+
+    fun remove(id: Long) {
+        val item = items.remove(id) ?: return
+        item.replyTarget?.let { target ->
+            val ids = repliesByTarget[target]
+            ids?.remove(id)
+            if (ids?.isEmpty() == true) repliesByTarget.remove(target)
+        }
+        invalidateReply(MessageRef(item.message.chatId, id))
+        dirty = true
+    }
+
+    fun invalidateReply(target: MessageRef) {
+        val ids = repliesByTarget[target] ?: return
+        for (id in ids) items[id]?.refresh = true
+        dirty = true
+    }
+
+    fun clear() {
+        items.clear()
+        albumKeys.clear()
+        repliesByTarget.clear()
+        days.clear()
+        times.clear()
+        dirty = true
+        labelsDirty = true
+    }
+
+    fun setUnread(id: Long?) {
+        unreadDivider = id
+        dirty = true
+    }
+
+    fun updateReadOutbox(id: Long) {
+        if (id <= outbox) return
+        for (item in items.subMap(outbox, false, id, true).values) {
+            if (item.message.isOutgoing) item.refresh = true
+        }
+        outbox = id
+        dirty = true
+    }
+
+    fun refreshClock() {
+        clock = MessageClock(context)
+        numbers = NumberFormat.getIntegerInstance()
+        dates.clear()
+        days.clear()
+        times.clear()
+        viewsLabels.clear()
+        invalidateLabels()
+    }
+
+    fun invalidateLabels() {
+        labelsDirty = true
+        dirty = true
+    }
+
+    private fun day(item: MessageItem): LocalDate = days.getOrPut(item.message.date) { clock.day(item.message.date) }
+
+    fun rows(
+        kind: ChatKind,
+        people: MessagePeople,
+        replySource: (MessageRef) -> ReplySource?,
+        replyUnavailable: (MessageRef) -> Boolean
+    ): List<MessageRow> {
+        if (!dirty) return cachedRows
+        val rows = ArrayList<MessageRow>(items.size)
+        val byKey = HashMap<Long, MessageRow>(items.size)
+        val iterator = items.descendingMap().values.iterator()
+        var below: MessageItem? = null
+        var next = if (iterator.hasNext()) iterator.next() else null
+        while (next != null) {
+            val newest = next
+            var oldest = newest
+            next = if (iterator.hasNext()) iterator.next() else null
+
+            val album = if (newest.album != 0L && next?.album == newest.album && day(newest) == day(next)) {
+                arrayListOf(newest).apply {
+                    while (next?.album == newest.album && size < 10) {
+                        val item = next ?: break
+                        if (day(item) != day(newest)) break
+                        add(item)
+                        oldest = item
+                        next = if (iterator.hasNext()) iterator.next() else null
+                    }
+                }
+            } else null
+
+            val ids = album?.map(MessageItem::id)?.let(Collections::unmodifiableList) ?: newest.singleId
+            val key = if (album == null) newest.id else {
+                albumKeys[newest.album]?.takeIf { it in ids } ?: oldest.id.also { albumKeys[newest.album] = it }
+            }
+            val unread = unreadDivider?.let { it in ids } == true
+            val belowUnread = rows.lastOrNull()?.unread == true
+            val joinedAbove = !unread && joins(next, oldest)
+            val joinedBelow = !belowUnread && joins(newest, below)
+            val day = day(oldest)
+            val date = if (next == null || day(next) != day) dates.getOrPut(day) { clock.dayLabel(day) } else null
+
+            val cached = rowsByKey[key]
+            val reusable = !labelsDirty && !newest.refresh && album?.none { it.refresh } != false &&
+                cached != null && cached.messageIds == ids && cached.connectedAbove == joinedAbove &&
+                cached.connectedBelow == joinedBelow && cached.unread == unread && cached.date == date
+            val row = if (reusable) cached else makeRow(
+                key, ids, newest, oldest, album, kind, people, replySource, replyUnavailable,
+                date, unread, joinedAbove, joinedBelow
+            )
+            rows.add(row)
+            byKey[key] = row
+            newest.refresh = false
+            album?.forEach { it.refresh = false }
+            below = oldest
+        }
+        cachedRows = Collections.unmodifiableList(rows)
+        rowsByKey = byKey
+        dirty = false
+        labelsDirty = false
+        return cachedRows
+    }
+
+    private fun joins(older: MessageItem?, newer: MessageItem?): Boolean {
+        if (older == null || newer == null || older.sender == null || older.sender != newer.sender ||
+            older.message.isOutgoing != newer.message.isOutgoing ||
+            older.message.isChannelPost != newer.message.isChannelPost
+        ) return false
+        val seconds = newer.message.date.toLong() - older.message.date
+        return seconds in 0..300 && day(older) == day(newer) &&
+            older.body().kind != MessageKind.Service && newer.body().kind != MessageKind.Service
+    }
+
+    private fun makeRow(
+        key: Long,
+        ids: List<Long>,
+        newest: MessageItem,
+        first: MessageItem,
+        albumItems: List<MessageItem>?,
+        chatKind: ChatKind,
+        people: MessagePeople,
+        replySource: (MessageRef) -> ReplySource?,
+        replyUnavailable: (MessageRef) -> Boolean,
+        date: String?,
+        unread: Boolean,
+        joinedAbove: Boolean,
+        joinedBelow: Boolean
+    ): MessageRow {
+        val message = first.message
+        val channel = chatKind == ChatKind.Channel || message.isChannelPost
+        val base = first.body()
+        val media = albumItems?.asReversed()?.mapNotNull { it.body().image }.orEmpty()
+        val albumParts = albumItems?.asReversed()?.map(MessageItem::body).orEmpty()
+        val body = if (albumParts.isNotEmpty()) {
+            base.copy(
+                blocks = Collections.unmodifiableList(albumParts.flatMap(MessageBody::blocks)),
+                copyText = albumParts.map(MessageBody::copyText).filter(String::isNotBlank).joinToString("\n")
+            )
+        } else base
+        // Files and audio can also form albums. Preserve each summary when there is no image grid.
+        val albumText = albumParts.takeIf { media.size <= 1 }.orEmpty()
+        val groupIncoming = chatKind == ChatKind.Group && !message.isOutgoing && !channel && base.kind != MessageKind.Service
+        val person = if (groupIncoming && (!joinedAbove || !joinedBelow)) people.person(first.sender) else null
+        val senderName = if (groupIncoming && (!joinedAbove || !joinedBelow)) person?.name ?: people.name(first.sender) else null
+        val reply = (message.replyTo as? TdApi.MessageReplyToMessage)?.let {
+            reply(it, people, replySource, replyUnavailable)
+        }
+        val origin = people.name(message.forwardInfo?.origin)
+        val outgoing = message.isOutgoing
+        val delivery = if (!outgoing) null else when (newest.message.sendingState) {
+            is TdApi.MessageSendingStatePending -> Delivery.Sending
+            is TdApi.MessageSendingStateFailed -> Delivery.Failed
+            else -> if (newest.id <= outbox) Delivery.Read else Delivery.Sent
+        }
+        val views = if (channel) viewsLabels.getOrPut(newest.views) {
+            val count = numbers.format(newest.views)
+            count to context.resources.getQuantityString(R.plurals.message_view_count, newest.views, count)
+        } else null
+
+        return MessageRow(
+            id = key, messageIds = ids, kind = if (albumParts.isNotEmpty()) MessageKind.Album else base.kind,
+            body = body, album = if (media.size > 1) Collections.unmodifiableList(media) else emptyList(), albumBodies = Collections.unmodifiableList(albumText),
+            outgoing = outgoing, channel = channel, connectedAbove = joinedAbove, connectedBelow = joinedBelow,
+            date = date, unread = unread, sender = senderName.takeUnless { joinedAbove },
+            senderColor = Math.floorMod(first.sender?.id?.hashCode() ?: 0, 8), groupIncoming = groupIncoming,
+            avatar = if (groupIncoming && !joinedBelow) {
+                person?.avatar ?: people.fallbackAvatar(first.sender, senderName.orEmpty())
+            } else null,
+            reply = reply, forwarded = origin?.let { context.getString(R.string.message_forwarded, it) },
+            time = times.getOrPut(newest.message.date) { clock.time(newest.message.date) },
+            signature = message.authorSignature.takeIf { channel && it.isNotBlank() },
+            edited = albumItems?.any { it.editDate > 0 } ?: (newest.editDate > 0),
+            pinned = albumItems?.any { it.pinned } ?: newest.pinned,
+            delivery = delivery, views = views?.first, viewsDescription = views?.second,
+            canCopy = (albumItems?.all { it.message.canBeSaved } ?: message.canBeSaved) && body.copyText.isNotBlank()
+        )
+    }
+
+    private fun reply(
+        ref: TdApi.MessageReplyToMessage,
+        people: MessagePeople,
+        replySource: (MessageRef) -> ReplySource?,
+        replyUnavailable: (MessageRef) -> Boolean
+    ): ReplyPreview {
+        val target = ref.target()
+        val original = target?.let(replySource)
+        val unavailable = target?.let(replyUnavailable) ?: true
+        val fallback = context.getString(if (unavailable) R.string.message_reply_unavailable else R.string.message_reply_loading)
+        return ReplyPreview(
+            target,
+            people.name(ref.origin) ?: original?.let { people.name(it.sender) },
+            formatting.quotePreview(ref.quote).ifBlank {
+                ref.content?.let(formatting::preview)?.takeIf(String::isNotBlank)
+                    ?: original?.preview?.takeIf(String::isNotBlank) ?: fallback
+            }
+        )
+    }
+}

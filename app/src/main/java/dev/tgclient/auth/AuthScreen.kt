@@ -1,5 +1,8 @@
 package dev.tgclient.auth
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.tgclient.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,29 +54,29 @@ fun AuthScreen(state: AuthState, auth: AuthRepository) {
             key(step) {
                 when (step) {
                     AuthStep.MissingCredentials -> {
-                        AuthHeading("Нет ключей Telegram API")
-                        AuthDescription("Добавьте TG_API_ID и TG_API_HASH в secrets.properties и пересоберите приложение.")
+                        AuthHeading(stringResource(R.string.auth_missing_keys))
+                        AuthDescription(stringResource(R.string.auth_add_keys))
                     }
                     AuthStep.Starting -> {
-                        AuthHeading("Подключение")
+                        AuthHeading(stringResource(R.string.auth_connecting))
                         if (state.error == null) CircularProgressIndicator(Modifier.size(24.dp))
                         else AuthError(state.error)
                     }
                     AuthStep.SigningOut -> {
-                        AuthHeading("Выход из аккаунта")
+                        AuthHeading(stringResource(R.string.auth_signing_out))
                         CircularProgressIndicator(Modifier.size(24.dp))
                     }
                     AuthStep.Phone -> {
                         var phone by rememberSaveable { mutableStateOf("") }
-                        AuthHeading("Вход")
-                        AuthDescription("Введите номер телефона в международном формате.")
+                        AuthHeading(stringResource(R.string.auth_sign_in_title))
+                        AuthDescription(stringResource(R.string.auth_phone_instruction))
                         AuthField(
-                            label = "Номер телефона",
+                            label = stringResource(R.string.auth_phone),
                             value = phone,
                             onValueChange = { phone = it.filter { char -> char in '0'..'9' } },
                             keyboard = KeyboardType.Phone,
-                            prefix = { Text("+") },
-                            buttonText = "Получить код",
+                            placeholder = stringResource(R.string.phone_placeholder),
+                            buttonText = stringResource(R.string.auth_get_code),
                             valid = phone.isNotEmpty(),
                             state = state,
                             onSubmit = { auth.submitPhone(phone) }
@@ -81,20 +84,25 @@ fun AuthScreen(state: AuthState, auth: AuthRepository) {
                     }
                     is AuthStep.Code -> {
                         var code by remember { mutableStateOf("") }
-                        AuthHeading("Код подтверждения")
-                        val phone = step.phone.takeIf { it.isNotBlank() }
-                            ?.let { " · +${it.removePrefix("+")}" }.orEmpty()
-                        AuthDescription(step.destination + phone)
-                        if (step.length > 0) AuthDescription("Длина кода: ${step.length}")
+                        AuthHeading(stringResource(R.string.auth_code_title))
+                        val phone = step.phone
+                        AuthDescription(
+                            if (phone.isBlank()) step.destination else stringResource(
+                                R.string.phone_with_destination, step.destination, phone.trimStart('+')
+                            )
+                        )
+                        if (step.length > 0) {
+                            AuthDescription(pluralStringResource(R.plurals.auth_code_length, step.length, step.length))
+                        }
                         if (step.instruction.isNotBlank()) AuthDescription(step.instruction)
                         AuthField(
-                            label = "Код",
+                            label = stringResource(R.string.auth_code),
                             value = code,
                             onValueChange = { text ->
                                 code = if (step.numeric) text.filter { it in '0'..'9' } else text
                             },
                             keyboard = if (step.numeric) KeyboardType.Number else KeyboardType.Text,
-                            buttonText = "Продолжить",
+                            buttonText = stringResource(R.string.continue_action),
                             valid = code.isNotBlank() && (step.length == 0 || code.length == step.length),
                             state = state,
                             onSubmit = { auth.submitCode(code.trim()) }
@@ -102,23 +110,23 @@ fun AuthScreen(state: AuthState, auth: AuthRepository) {
                     }
                     is AuthStep.Password -> {
                         var password by remember { mutableStateOf("") }
-                        AuthHeading("Двухэтапная аутентификация")
-                        AuthDescription("Введите облачный пароль Telegram.")
-                        if (step.hint.isNotBlank()) AuthDescription("Подсказка: ${step.hint}")
+                        AuthHeading(stringResource(R.string.auth_password_title))
+                        AuthDescription(stringResource(R.string.auth_password_instruction))
+                        if (step.hint.isNotBlank()) AuthDescription(stringResource(R.string.auth_password_hint, step.hint))
                         AuthField(
-                            label = "Пароль",
+                            label = stringResource(R.string.auth_password),
                             value = password,
                             onValueChange = { password = it },
                             keyboard = KeyboardType.Password,
                             transformation = PasswordVisualTransformation(),
-                            buttonText = "Войти",
+                            buttonText = stringResource(R.string.auth_sign_in),
                             valid = password.isNotEmpty(),
                             state = state,
                             onSubmit = { auth.submitPassword(password) }
                         )
                     }
                     is AuthStep.Unsupported -> {
-                        AuthHeading("Требуется дополнительная проверка")
+                        AuthHeading(stringResource(R.string.auth_verification_required))
                         AuthDescription(step.message)
                     }
                     AuthStep.Ready -> Unit
@@ -153,7 +161,7 @@ private fun AuthField(
     valid: Boolean,
     state: AuthState,
     onSubmit: () -> Unit,
-    prefix: @Composable (() -> Unit)? = null,
+    placeholder: String? = null,
     transformation: VisualTransformation = VisualTransformation.None
 ) {
     val canSubmit = valid && !state.busy
@@ -164,7 +172,7 @@ private fun AuthField(
         enabled = !state.busy,
         singleLine = true,
         label = { Text(label) },
-        prefix = prefix,
+        placeholder = placeholder?.let { { Text(it) } },
         visualTransformation = transformation,
         isError = state.error != null,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done),

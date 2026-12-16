@@ -1,0 +1,115 @@
+package dev.tgclient.messages
+
+import android.net.Uri
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import java.util.Collections
+import org.drinkless.tdlib.TdApi
+
+private val monospace = SpanStyle(fontFamily = FontFamily.Monospace)
+private val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
+private val schemePrefix = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
+private val bareHostPort = Regex("^[^/:?#]+:[0-9]+(?:[/?#]|$)")
+
+internal fun browserUrl(value: String): String? {
+    val input = value.trim()
+    if (input.isEmpty() || input.any { it.isWhitespace() || it.isISOControl() }) return null
+    val hasScheme = schemePrefix.containsMatchIn(input)
+    if (!hasScheme && ':' in input.substringBefore('/').substringBefore('?').substringBefore('#') &&
+        !bareHostPort.containsMatchIn(input)
+    ) return null
+    val uri = Uri.parse(when {
+        hasScheme -> input
+        input.startsWith("//") -> "https:$input"
+        else -> "https://$input"
+    })
+    return uri.toString().takeIf {
+        (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) && !uri.host.isNullOrBlank()
+    }
+}
+
+private data class Entity(val start: Int, val end: Int, val type: TdApi.TextEntityType)
+
+internal fun formatMessageText(
+    formatted: TdApi.FormattedText?,
+    mask: Char,
+    revealed: Set<Int>,
+    reveal: (Int) -> Unit
+): List<TextBlock> {
+    val raw = formatted?.text.orEmpty()
+    if (raw.isEmpty()) return emptyList()
+    if (formatted?.entities.isNullOrEmpty()) return listOf(TextBlock(AnnotatedString(raw), false))
+    val entities = formatted?.entities.orEmpty().mapNotNull { entity ->
+        val start = entity.offset
+        val end = start.toLong() + entity.length
+        if (start < 0 || end <= start || end > raw.length) null else Entity(start, end.toInt(), entity.type)
+    }
+    val spoilers = entities.filter { it.type is TdApi.TextEntityTypeSpoiler && it.start !in revealed }
+    val blocks = ArrayList<TextBlock>()
+
+    fun addBlock(from: Int, to: Int, code: Boolean) {
+        if (from >= to) return
+        val activeSpoilers = spoilers.filter { it.start < to && it.end > from }
+        val display = if (activeSpoilers.isEmpty()) raw.substring(from, to) else {
+            val chars = raw.substring(from, to).toCharArray()
+            for (spoiler in activeSpoilers) {
+                for (i in maxOf(from, spoiler.start) until minOf(to, spoiler.end)) {
+                    if (!chars[i - from].isWhitespace()) chars[i - from] = mask
+                }
+            }
+            chars.concatToString()
+        }
+        val styled = buildAnnotatedString {
+            append(display)
+            for ((start, end, type) in entities) {
+                if (start >= to || end <= from) continue
+                val left = maxOf(start, from) - from
+                val right = minOf(end, to) - from
+                when (type) {
+                    is TdApi.TextEntityTypeBold -> addStyle(SpanStyle(fontWeight = FontWeight.Bold), left, right)
+                    is TdApi.TextEntityTypeItalic -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), left, right)
+                    is TdApi.TextEntityTypeUnderline ->
+                        addStyle(SpanStyle(textDecoration = TextDecoration.Underline), left, right)
+                    is TdApi.TextEntityTypeStrikethrough ->
+                        addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), left, right)
+                    is TdApi.TextEntityTypeCode -> addStyle(monospace, left, right)
+                    is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName, is TdApi.TextEntityTypeHashtag ->
+                        addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), left, right)
+                    is TdApi.TextEntityTypeUrl, is TdApi.TextEntityTypeTextUrl -> {
+                        if (activeSpoilers.none { it.start < end && it.end > start }) {
+                            val url = if (type is TdApi.TextEntityTypeTextUrl) type.url else raw.substring(start, end)
+                            browserUrl(url)?.let { addLink(LinkAnnotation.Url(it, linkStyle), left, right) }
+                        }
+                    }
+                }
+            }
+            for (spoiler in activeSpoilers) {
+                val link = LinkAnnotation.Clickable(spoiler.start.toString(), linkStyle) { reveal(spoiler.start) }
+                addLink(link, maxOf(spoiler.start, from) - from, minOf(spoiler.end, to) - from)
+            }
+        }
+        blocks += TextBlock(styled, code)
+    }
+
+    var cursor = 0
+    for (entity in entities.sortedBy(Entity::start)) {
+        if (entity.start < cursor ||
+            (entity.type !is TdApi.TextEntityTypePre && entity.type !is TdApi.TextEntityTypePreCode)
+        ) continue
+        val before = if (entity.start > cursor && raw[entity.start - 1] == '\n') entity.start - 1 else entity.start
+        addBlock(cursor, before, false)
+        val after = if (raw[entity.end - 1] == '\n') entity.end - 1 else entity.end
+        addBlock(entity.start, after, true)
+        cursor = entity.end
+        if (cursor < raw.length && raw[cursor] == '\n') cursor++
+    }
+    addBlock(cursor, raw.length, false)
+    return Collections.unmodifiableList(blocks)
+}

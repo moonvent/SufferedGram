@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 class FileRepository(private val client: TdClient, private val scope: CoroutineScope) {
@@ -21,6 +23,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     }
 
     private val entries = ConcurrentHashMap<Int, Entry>()
+    private val visibleDownloads = Semaphore(6)
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -49,17 +52,36 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     fun requestDownload(fileId: Int) {
         scope.launch {
             val entry = entries.computeIfAbsent(fileId) { Entry() }
-            if (entry.path.value != null || entry.download?.isActive == true) return@launch
-            entry.download = scope.launch {
-                try {
-                    val file = client.send(TdApi.DownloadFile(fileId, 16, 0, 0, true))
-                    entry.applyFile(file)
-                } catch (_: TdException) {
-                    // The initial remains visible. Showing the row again can retry.
-                }
-            }
+            if (entry.path.value == null && entry.download?.isActive != true) startDownload(fileId, entry)
         }
     }
+
+    // Offscreen rows stop waiting for a slot. Transfers already started fill the disk cache.
+    suspend fun loadVisible(fileId: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
+        val entry = entries.computeIfAbsent(fileId) { Entry() }
+        if (entry.path.value != null || entry.download?.isActive == true) return@withContext
+        visibleDownloads.acquire()
+        var releaseSlot = true
+        try {
+            if (entry.path.value == null && entry.download?.isActive != true) {
+                val download = startDownload(fileId, entry)
+                download.invokeOnCompletion { visibleDownloads.release() }
+                releaseSlot = false
+                download.join()
+            }
+        } finally {
+            if (releaseSlot) visibleDownloads.release()
+        }
+    }
+
+    private fun startDownload(fileId: Int, entry: Entry): Job = scope.launch {
+        try {
+            val file = client.send(TdApi.DownloadFile(fileId, 16, 0, 0, true))
+            entry.applyFile(file)
+        } catch (_: TdException) {
+            // The placeholder stays visible. Showing the item again can retry.
+        }
+    }.also { entry.download = it }
 
     private fun Entry.applyFile(file: TdApi.File) {
         receivedFile = true

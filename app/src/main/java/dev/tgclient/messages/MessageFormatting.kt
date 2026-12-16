@@ -1,0 +1,247 @@
+package dev.tgclient.messages
+
+import android.content.Context
+import android.text.format.Formatter
+import dev.tgclient.R
+import dev.tgclient.chats.preview
+import dev.tgclient.chats.previewText
+import dev.tgclient.chats.singleLine
+import dev.tgclient.files.FileRepository
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import org.drinkless.tdlib.TdApi
+
+internal class MessageClock(
+    private val context: Context,
+    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val locale: Locale = Locale.getDefault()
+) {
+    private val today = LocalDate.now(zone)
+    private val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withZone(zone)
+    private val weekday = DateTimeFormatter.ofPattern("EEEE", locale)
+    private val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+
+    fun day(seconds: Int): LocalDate = Instant.ofEpochSecond(seconds.toLong()).atZone(zone).toLocalDate()
+    fun time(seconds: Int): String = time.format(Instant.ofEpochSecond(seconds.toLong()))
+
+    fun dayLabel(day: LocalDate): String = when {
+        day == today -> context.getString(R.string.message_today)
+        day == today.minusDays(1) -> context.getString(R.string.message_yesterday)
+        day > today.minusDays(7) && day < today -> weekday.format(day)
+        else -> date.format(day)
+    }
+}
+
+internal class MessageFormatting(private val context: Context, private val files: FileRepository) {
+    private val spoilerMask = context.getString(R.string.message_spoiler_mask).first()
+
+    fun preview(content: TdApi.MessageContent): String =
+        singleLine(content.formattedText()?.previewText(context).orEmpty()).ifBlank { content.preview(context) }
+
+    fun quotePreview(quote: TdApi.TextQuote?): String = singleLine(quote?.text?.previewText(context).orEmpty())
+
+    fun body(
+        content: TdApi.MessageContent,
+        album: Boolean,
+        revealed: Set<Int>,
+        reveal: (Int) -> Unit
+    ): MessageBody {
+        val service = serviceLabel(content)
+        if (service != null) return MessageBody(MessageKind.Service, title = service)
+
+        val formatted = content.formattedText()
+        val blocks = formatMessageText(formatted, spoilerMask, revealed, reveal)
+        val copy = formatted?.text.orEmpty()
+        return when (content) {
+            is TdApi.MessageText -> MessageBody(
+                MessageKind.Text, blocks, web = content.linkPreview?.let {
+                    WebPreview(singleLine(it.siteName), singleLine(it.title), browserUrl(it.url))
+                        .takeIf { preview -> preview.site.isNotEmpty() || preview.title.isNotEmpty() }
+                }, copyText = copy
+            )
+            is TdApi.MessagePhoto -> MessageBody(
+                MessageKind.Photo, blocks,
+                image = photo(content.photo, album, content.hasSpoiler, content.isSecret), copyText = copy
+            )
+            is TdApi.MessageVideo -> with(content.video) {
+                MessageBody(
+                    MessageKind.Video, blocks,
+                    image = image(
+                        width, height, thumbnail?.file.takeUnless { content.isSecret },
+                        minithumbnail, R.string.video, duration(duration), content.hasSpoiler || content.isSecret
+                    ), copyText = copy
+                )
+            }
+            is TdApi.MessageAnimation -> with(content.animation) {
+                MessageBody(
+                    MessageKind.Animation, blocks,
+                    image = image(
+                        width, height, thumbnail?.file.takeUnless { content.isSecret },
+                        minithumbnail, R.string.animation, duration(duration), content.hasSpoiler || content.isSecret
+                    ), copyText = copy
+                )
+            }
+            is TdApi.MessageVoiceNote -> MessageBody(
+                MessageKind.Voice, blocks, title = context.getString(R.string.voice_note),
+                detail = duration(content.voiceNote.duration), copyText = copy
+            )
+            is TdApi.MessageVideoNote -> with(content.videoNote) {
+                MessageBody(
+                    MessageKind.Circle,
+                    image = image(
+                        length, length, thumbnail?.file.takeUnless { content.isSecret }, minithumbnail,
+                        R.string.video_note, duration(duration), content.isSecret
+                    )
+                )
+            }
+            is TdApi.MessageSticker -> MessageBody(
+                MessageKind.Sticker,
+                title = content.sticker.emoji.takeIf(String::isNotBlank)?.let {
+                    context.getString(R.string.message_sticker_emoji, it)
+                } ?: context.getString(R.string.sticker)
+            )
+            is TdApi.MessageDocument -> with(content.document) {
+                MessageBody(
+                    MessageKind.Document, blocks, title = fileName.ifBlank { context.getString(R.string.file) },
+                    detail = Formatter.formatShortFileSize(context, document.size), copyText = copy
+                )
+            }
+            is TdApi.MessageAudio -> with(content.audio) {
+                MessageBody(
+                    MessageKind.Audio, blocks,
+                    title = title.ifBlank { fileName.ifBlank { context.getString(R.string.audio) } },
+                    detail = context.getString(
+                        R.string.message_audio_detail, performer, duration(duration)
+                    ).takeIf { performer.isNotBlank() } ?: duration(duration),
+                    copyText = copy
+                )
+            }
+            is TdApi.MessageLocation -> location(content.location.latitude, content.location.longitude)
+            is TdApi.MessageLiveLocation -> content.location.location.let { location(it.latitude, it.longitude) }
+            is TdApi.MessageVenue -> summary(MessageKind.Location, R.string.location, content.venue.title)
+            is TdApi.MessageContact -> summary(
+                MessageKind.Contact, R.string.contact,
+                singleLine("${content.contact.firstName} ${content.contact.lastName}")
+            )
+            is TdApi.MessagePoll -> summary(MessageKind.Poll, R.string.poll, singleLine(content.poll.question.previewText(context)))
+            else -> MessageBody(MessageKind.Other, title = context.getString(R.string.message_unsupported))
+        }
+    }
+
+    private fun location(latitude: Double, longitude: Double) = MessageBody(
+        MessageKind.Location, title = context.getString(R.string.message_location_coordinates, latitude, longitude)
+    )
+
+    private fun summary(kind: MessageKind, labelId: Int, value: String): MessageBody {
+        val label = context.getString(labelId)
+        return MessageBody(kind, title = if (value.isBlank()) label else
+            context.getString(R.string.message_labeled_value, label, value))
+    }
+
+    private fun photo(photo: TdApi.Photo, album: Boolean, spoiler: Boolean, secret: Boolean): MediaImage {
+        val largest = photo.sizes.maxByOrNull { maxOf(it.width, it.height) }
+        val displayWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        fun fileForWidth(target: Int): TdApi.File? = photo.sizes.asSequence()
+            .filter { it.width >= target }
+            .minByOrNull { it.width }?.photo ?: largest?.photo
+        val wide = fileForWidth(displayWidth * 82 / 100).takeUnless { secret }
+        val tile = if (album) fileForWidth(displayWidth * 45 / 100).takeUnless { secret } else wide
+        return image(
+            largest?.width ?: photo.minithumbnail?.width ?: 1,
+            largest?.height ?: photo.minithumbnail?.height ?: 1,
+            tile, photo.minithumbnail, R.string.photo,
+            hasSpoiler = spoiler || secret, wideFileId = if (album) track(wide) else null
+        )
+    }
+
+    private fun track(file: TdApi.File?): Int? {
+        if (file == null) return null
+        if (file.local.isDownloadingCompleted) files.track(file)
+        return file.id.takeIf { file.local.canBeDownloaded || file.local.isDownloadingCompleted }
+    }
+
+    private fun image(
+        width: Int,
+        height: Int,
+        file: TdApi.File?,
+        mini: TdApi.Minithumbnail?,
+        description: Int,
+        duration: String? = null,
+        hasSpoiler: Boolean = false,
+        wideFileId: Int? = null
+    ): MediaImage {
+        val ratio = (width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)).coerceIn(0.65f, 1.9f)
+        return MediaImage(track(file), mini?.let { MiniImage(it.data) }, ratio, description, duration, hasSpoiler, wideFileId)
+    }
+
+    private fun duration(seconds: Int): String {
+        if (seconds < 3600) return context.getString(R.string.message_duration, seconds / 60, seconds % 60)
+        return context.getString(R.string.message_duration_hours, seconds / 3600, seconds / 60 % 60, seconds % 60)
+    }
+
+    private fun serviceLabel(content: TdApi.MessageContent): String? {
+        val id = when (content) {
+            is TdApi.MessageChatChangeTitle ->
+                return context.getString(R.string.message_title_changed, singleLine(content.title))
+            is TdApi.MessageChatJoinByLink, is TdApi.MessageChatJoinByRequest,
+            is TdApi.MessageChatJoinFromCommunity -> R.string.message_joined
+            is TdApi.MessageChatAddMembers -> if (content.memberUserIds.size == 1) R.string.message_joined else R.string.chat_joined
+            is TdApi.MessageChatDeleteMember -> R.string.chat_left
+            is TdApi.MessageBasicGroupChatCreate, is TdApi.MessageSupergroupChatCreate -> R.string.chat_created
+            is TdApi.MessageChatChangePhoto -> R.string.chat_photo_changed
+            is TdApi.MessageChatDeletePhoto -> R.string.message_photo_removed
+            is TdApi.MessagePinMessage -> R.string.message_pinned
+            is TdApi.MessageChatUpgradeFrom, is TdApi.MessageChatUpgradeTo -> R.string.message_chat_upgraded
+            is TdApi.MessageChatSetBackground -> R.string.message_background_changed
+            is TdApi.MessageChatSetTheme -> R.string.message_theme_changed
+            is TdApi.MessageChatSetMessageAutoDeleteTime -> R.string.message_auto_delete_changed
+            is TdApi.MessageForumTopicCreated -> R.string.message_topic_created
+            is TdApi.MessageForumTopicEdited, is TdApi.MessageForumTopicIsClosedToggled,
+            is TdApi.MessageForumTopicIsHiddenToggled -> R.string.message_topic_changed
+            is TdApi.MessageContactRegistered -> R.string.message_contact_registered
+            is TdApi.MessageVideoChatStarted -> R.string.message_video_chat_started
+            is TdApi.MessageVideoChatEnded -> R.string.message_video_chat_ended
+            is TdApi.MessageScreenshotTaken -> R.string.message_screenshot
+            is TdApi.MessageCustomServiceAction, is TdApi.MessageVideoChatScheduled,
+            is TdApi.MessageInviteVideoChatParticipants, is TdApi.MessageChatOwnerLeft,
+            is TdApi.MessageChatOwnerChanged, is TdApi.MessageChatHasProtectedContentToggled,
+            is TdApi.MessageChatHasProtectedContentDisableRequested, is TdApi.MessageChatBoost,
+            is TdApi.MessageChatAddedToCommunity, is TdApi.MessageChatRemovedFromCommunity,
+            is TdApi.MessageChecklistTasksDone, is TdApi.MessageChecklistTasksAdded,
+            is TdApi.MessagePollOptionAdded, is TdApi.MessagePollOptionDeleted,
+            is TdApi.MessageProximityAlertTriggered, is TdApi.MessageCall, is TdApi.MessageGroupCall,
+            is TdApi.MessageGameScore, is TdApi.MessageManagedBotCreated, is TdApi.MessageBotInvite,
+            is TdApi.MessagePaymentSuccessful, is TdApi.MessagePaymentSuccessfulBot, is TdApi.MessagePaymentRefunded,
+            is TdApi.MessageGiftedPremium, is TdApi.MessagePremiumGiftCode, is TdApi.MessageGiveawayCreated,
+            is TdApi.MessageGiveawayCompleted, is TdApi.MessageGiveawayPrizeStars, is TdApi.MessageGiftedStars,
+            is TdApi.MessageGiftedGrams, is TdApi.MessageGift, is TdApi.MessageUpgradedGift,
+            is TdApi.MessageRefundedUpgradedGift, is TdApi.MessageUpgradedGiftPurchaseOffer,
+            is TdApi.MessageUpgradedGiftPurchaseOfferRejected, is TdApi.MessageUpgradedGiftOnChainPurchaseOffer,
+            is TdApi.MessagePaidMessagesRefunded, is TdApi.MessagePaidMessagePriceChanged,
+            is TdApi.MessageDirectMessagePriceChanged, is TdApi.MessageSuggestedPostApprovalFailed,
+            is TdApi.MessageSuggestedPostApproved, is TdApi.MessageSuggestedPostDeclined,
+            is TdApi.MessageSuggestedPostPaid, is TdApi.MessageSuggestedPostRefunded,
+            is TdApi.MessageSuggestProfilePhoto, is TdApi.MessageSuggestBirthdate, is TdApi.MessageUsersShared,
+            is TdApi.MessageChatShared, is TdApi.MessageBotWriteAccessAllowed, is TdApi.MessageWebAppDataSent,
+            is TdApi.MessageWebAppDataReceived, is TdApi.MessagePassportDataSent, is TdApi.MessagePassportDataReceived,
+            is TdApi.MessageTonWalletTransfer, is TdApi.MessageTonConnectRequest -> R.string.message_service
+            else -> return null
+        }
+        return context.getString(id)
+    }
+}
+
+private fun TdApi.MessageContent.formattedText(): TdApi.FormattedText? = when (this) {
+    is TdApi.MessageText -> text
+    is TdApi.MessagePhoto -> caption
+    is TdApi.MessageVideo -> caption
+    is TdApi.MessageAnimation -> caption
+    is TdApi.MessageAudio -> caption
+    is TdApi.MessageDocument -> caption
+    is TdApi.MessageVoiceNote -> caption
+    else -> null
+}

@@ -1,5 +1,6 @@
 package dev.tgclient.auth
 
+import dev.tgclient.R
 import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Immutable
@@ -65,9 +66,9 @@ class AuthRepository(
         try {
             client.start()
         } catch (error: TdException) {
-            mutableState.value = AuthState(AuthStep.Starting, error = error.message)
+            mutableState.value = AuthState(AuthStep.Starting, error = context.getString(R.string.request_error, error.code))
         } catch (_: LinkageError) {
-            mutableState.value = AuthState(AuthStep.Starting, error = "Не удалось загрузить TDLib.")
+            mutableState.value = AuthState(AuthStep.Starting, error = context.getString(R.string.auth_tdlib_load_error))
         }
     }
 
@@ -86,7 +87,7 @@ class AuthRepository(
                 when (state.codeInfo.type) {
                     is TdApi.AuthenticationCodeTypeFirebaseAndroid,
                     is TdApi.AuthenticationCodeTypeFirebaseIos -> unsupported(
-                        "Telegram запрашивает проверку устройства для отправки СМС. Продолжите вход в официальном приложении."
+                        context.getString(R.string.auth_device_verification)
                     )
                     else -> publish(codeStep(state.codeInfo))
                 }
@@ -97,18 +98,18 @@ class AuthRepository(
             is TdApi.AuthorizationStateClosing -> publish(AuthStep.SigningOut)
             is TdApi.AuthorizationStateClosed -> openClient()
             is TdApi.AuthorizationStateWaitRegistration -> unsupported(
-                "Этот номер ещё не зарегистрирован. Зарегистрируйтесь в официальном приложении Telegram."
+                context.getString(R.string.auth_registration)
             )
             is TdApi.AuthorizationStateWaitEmailAddress -> unsupported(
-                "Telegram запрашивает адрес электронной почты. Продолжите вход в официальном приложении."
+                context.getString(R.string.auth_email_address)
             )
             is TdApi.AuthorizationStateWaitEmailCode -> unsupported(
-                "Telegram запрашивает код из электронной почты. Продолжите вход в официальном приложении."
+                context.getString(R.string.auth_email_code)
             )
             is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> unsupported(
-                "Telegram запрашивает подтверждение на другом устройстве. Продолжите вход в официальном приложении."
+                context.getString(R.string.auth_other_device)
             )
-            else -> unsupported("Для этого способа входа воспользуйтесь официальным приложением Telegram.")
+            else -> unsupported(context.getString(R.string.auth_unsupported))
         }
     }
 
@@ -124,7 +125,7 @@ class AuthRepository(
         useSecretChats = false
         apiId = BuildConfig.TG_API_ID
         apiHash = BuildConfig.TG_API_HASH
-        systemLanguageCode = Locale.getDefault().language.ifBlank { "ru" }
+        systemLanguageCode = Locale.getDefault().language.ifBlank { "en" }
         deviceModel = Build.MODEL
         systemVersion = Build.VERSION.RELEASE
         applicationVersion = BuildConfig.VERSION_NAME
@@ -134,36 +135,36 @@ class AuthRepository(
         val phone = info.phoneNumber
         return when (val type = info.type) {
             is TdApi.AuthenticationCodeTypeTelegramMessage ->
-                AuthStep.Code("Код отправлен в приложение Telegram", phone, type.length)
+                AuthStep.Code(context.getString(R.string.auth_code_telegram), phone, type.length)
             is TdApi.AuthenticationCodeTypeSms ->
-                AuthStep.Code("Код отправлен по СМС", phone, type.length)
+                AuthStep.Code(context.getString(R.string.auth_code_sms), phone, type.length)
             is TdApi.AuthenticationCodeTypeSmsWord ->
                 AuthStep.Code(
-                    "По СМС отправлено кодовое слово",
+                    context.getString(R.string.auth_code_word),
                     phone,
                     numeric = false,
                     instruction = type.firstLetter.takeIf { it.isNotBlank() }
-                        ?.let { "Первая буква: $it" }.orEmpty()
+                        ?.let { context.getString(R.string.auth_first_letter, it) }.orEmpty()
                 )
             is TdApi.AuthenticationCodeTypeSmsPhrase ->
                 AuthStep.Code(
-                    "По СМС отправлена кодовая фраза",
+                    context.getString(R.string.auth_code_phrase),
                     phone,
                     numeric = false,
                     instruction = type.firstWord.takeIf { it.isNotBlank() }
-                        ?.let { "Первое слово: $it" }.orEmpty()
+                        ?.let { context.getString(R.string.auth_first_word, it) }.orEmpty()
                 )
             is TdApi.AuthenticationCodeTypeCall ->
-                AuthStep.Code("Код продиктуют по телефону", phone, type.length)
+                AuthStep.Code(context.getString(R.string.auth_code_call), phone, type.length)
             is TdApi.AuthenticationCodeTypeMissedCall ->
                 AuthStep.Code(
-                    "Код состоит из последних цифр номера входящего звонка", phone, type.length
+                    context.getString(R.string.auth_code_missed_call), phone, type.length
                 )
             is TdApi.AuthenticationCodeTypeFlashCall ->
-                AuthStep.Code("Введите номер входящего звонка целиком", phone)
+                AuthStep.Code(context.getString(R.string.auth_code_flash_call), phone)
             is TdApi.AuthenticationCodeTypeFragment ->
-                AuthStep.Code("Код доступен на Fragment", phone, type.length, instruction = type.url)
-            else -> AuthStep.Code("Введите код подтверждения", phone)
+                AuthStep.Code(context.getString(R.string.auth_code_fragment), phone, type.length, instruction = type.url)
+            else -> AuthStep.Code(context.getString(R.string.auth_code_prompt), phone)
         }
     }
 
@@ -187,7 +188,7 @@ class AuthRepository(
                 client.send(function)
             } catch (error: TdException) {
                 if (mutableState.value === pending) {
-                    mutableState.value = current.copy(error = error.message)
+                    mutableState.value = current.copy(error = context.getString(R.string.request_error, error.code))
                 }
             }
         }

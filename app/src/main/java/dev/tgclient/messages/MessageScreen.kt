@@ -1,0 +1,312 @@
+package dev.tgclient.messages
+
+import android.content.ClipData
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
+import dev.tgclient.R
+import dev.tgclient.files.FileRepository
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+private const val pagingThreshold = 20
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MessageScreen(
+    repository: MessageRepository,
+    chatId: Long,
+    title: String,
+    anchor: Long,
+    files: FileRepository,
+    onBack: () -> Unit,
+    onOpenReply: (MessageRef) -> Unit
+) {
+    val session = remember(repository, chatId, anchor) { repository.session(chatId, title, anchor) }
+    DisposableEffect(session) {
+        repository.open(session)
+        onDispose { repository.close(session) }
+    }
+    val feed by session.feed.collectAsStateWithLifecycle()
+    val composer by session.composer.collectAsStateWithLifecycle()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        feed.title.ifBlank { stringResource(R.string.untitled_chat) },
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            if (composer.ready && composer.allowed) MessageComposer(session, composer)
+        }
+    ) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets)) {
+            val error = feed.error
+            if (error != null && feed.rows.isNotEmpty()) MessageError(error, { session.retry() }, { session.dismissError() })
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                when {
+                    feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
+                    feed.rows.isNotEmpty() -> MessageList(
+                        session, feed, files, lifecycle == Lifecycle.State.RESUMED, composer.allowed, onOpenReply
+                    )
+                    error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
+                    else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+private data class Viewport(
+    val keys: List<Long>,
+    val atLatest: Boolean,
+    val nearOlder: Boolean,
+    val nearNewer: Boolean,
+    val newestId: Long?,
+    val oldestId: Long?
+)
+
+@Composable
+private fun MessageList(
+    session: MessageSession,
+    feed: MessageFeedState,
+    files: FileRepository,
+    foreground: Boolean,
+    composerAllowed: Boolean,
+    onOpenReply: (MessageRef) -> Unit
+) {
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
+    val latestFeed by rememberUpdatedState(feed)
+    var appliedScroll by remember(session) { mutableIntStateOf(-1) }
+    val endThreshold = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val atLatest by remember(list, endThreshold) {
+        derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= endThreshold }
+    }
+
+    val target = feed.scrollTarget
+    LaunchedEffect(session, target?.request) {
+        if (target != null && target.index in latestFeed.rows.indices) {
+            list.scrollToItem(target.index)
+        }
+        appliedScroll = target?.request ?: 0
+    }
+
+    LaunchedEffect(session, list, foreground, endThreshold) {
+        if (!foreground) return@LaunchedEffect
+        snapshotFlow {
+            val state = latestFeed
+            val layout = list.layoutInfo
+            if (appliedScroll != (state.scrollTarget?.request ?: 0) || layout.visibleItemsInfo.isEmpty()) {
+                return@snapshotFlow null
+            }
+            val first = layout.visibleItemsInfo.minOf { it.index }
+            val last = layout.visibleItemsInfo.maxOf { it.index }
+            Viewport(
+                keys = layout.visibleItemsInfo.mapNotNull { it.key as? Long },
+                atLatest = atLatest && !state.hasNewer,
+                nearOlder = state.hasOlder && layout.totalItemsCount - 1 - last <= pagingThreshold,
+                nearNewer = state.hasNewer && first <= pagingThreshold,
+                newestId = state.rows.firstOrNull()?.id,
+                oldestId = state.rows.lastOrNull()?.id
+            )
+        }.collectLatest { viewport ->
+            if (viewport == null) return@collectLatest
+            session.setAtLatest(viewport.atLatest)
+            if (viewport.nearNewer || viewport.nearOlder) session.page(viewport.nearOlder, viewport.nearNewer)
+            delay(40)
+            session.visible(viewport.keys)
+        }
+    }
+
+    val clipboard = LocalClipboard.current
+    val clipLabel = stringResource(R.string.message_compose)
+    val coroutineScope = rememberCoroutineScope()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val availableWidth = maxWidth - 20.dp
+        LazyColumn(
+            state = list,
+            reverseLayout = true,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 8.dp)
+        ) {
+            items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
+                MessageItemRow(
+                    row, files, availableWidth, composerAllowed = composerAllowed,
+                    onReply = { session.reply(row.id) },
+                    onJump = { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else onOpenReply(ref) },
+                    onCopy = { coroutineScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, it))) } }
+                )
+            }
+        }
+        if (feed.hasNewer || !atLatest) {
+            JumpToLatest(
+                feed.unread, onClick = { session.latest() },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun JumpToLatest(unread: UnreadBadge?, onClick: () -> Unit, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val description = unread?.jumpDescription ?: stringResource(R.string.message_jump_latest)
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
+        FilledIconButton(onClick = onClick, modifier = Modifier.padding(top = 8.dp)) {
+            Icon(painterResource(R.drawable.ic_down), description)
+        }
+        if (unread != null) {
+            Text(
+                unread.count,
+                modifier = Modifier.clearAndSetSemantics {}
+                    .background(colors.tertiaryContainer, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+                color = colors.onTertiaryContainer, style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(error), Modifier.weight(1f, fill = false),
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium
+        )
+        if (error == R.string.message_loading_error) {
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        } else {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+        }
+    }
+}
+
+@Composable
+private fun MessageComposer(session: MessageSession, state: ComposerState) {
+    var text by remember(session) { mutableStateOf(state.initialText) }
+    var submitted by remember(session) { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.accepted) {
+        if (submitted != null && text == submitted) text = ""
+        submitted = null
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().background(colors.surface)
+            .navigationBarsPadding().imePadding()
+    ) {
+        HorizontalDivider(color = colors.outlineVariant)
+        state.reply?.let { reply ->
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                ReplyHeader(reply, Modifier.weight(1f))
+                IconButton(onClick = { session.cancelReply() }) {
+                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.message_reply_cancel))
+                }
+            }
+        }
+        state.sendError?.let {
+            Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error)
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            TextField(
+                value = text,
+                onValueChange = { value ->
+                    text = value
+                    session.type(value)
+                },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(stringResource(R.string.message_compose)) },
+                maxLines = 6,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                )
+            )
+            if (text.isNotBlank()) {
+                FilledIconButton(
+                    onClick = {
+                        submitted = text
+                        session.send(text)
+                    },
+                    enabled = !state.sending,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                ) {
+                    Icon(painterResource(R.drawable.ic_send), stringResource(R.string.message_send))
+                }
+            }
+        }
+    }
+}

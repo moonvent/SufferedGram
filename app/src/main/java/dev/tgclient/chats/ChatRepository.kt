@@ -1,5 +1,7 @@
 package dev.tgclient.chats
 
+import android.content.Context
+import dev.tgclient.R
 import dev.tgclient.files.FileRepository
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
@@ -16,6 +18,7 @@ import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
 class ChatRepository(
+    private val context: Context,
     private val client: TdClient,
     private val files: FileRepository,
     private val scope: CoroutineScope
@@ -169,7 +172,7 @@ class ChatRepository(
             try {
                 while (true) client.send(TdApi.LoadChats(TdApi.ChatListMain(), 100))
             } catch (failure: TdException) {
-                if (failure.code != 404) error = failure.message
+                if (failure.code != 404) error = context.getString(R.string.request_error, failure.code)
             }
             loading = false
             scheduleSnapshot()
@@ -293,19 +296,19 @@ class ChatRepository(
 
     private fun makeRow(entry: Entry): ChatRow {
         val draft = entry.draft
-        val body = entry.content?.preview().orEmpty()
+        val body = entry.content?.preview(context).orEmpty()
         val sender = when (val author = entry.sender) {
-            Sender.Self -> "Вы"
-            is Sender.User -> userNames[author.id]?.ifBlank { "Пользователь" } ?: "Пользователь"
-            is Sender.Chat -> chats[author.id]?.title?.ifBlank { "Участник" } ?: "Участник"
+            Sender.Self -> context.getString(R.string.you)
+            is Sender.User -> userNames[author.id]?.ifBlank { context.getString(R.string.user_unknown) } ?: context.getString(R.string.user_unknown)
+            is Sender.Chat -> chats[author.id]?.title?.ifBlank { context.getString(R.string.sender_unknown) } ?: context.getString(R.string.sender_unknown)
             null -> null
         }
-        val preview = draft?.preview() ?: if (body.isNotEmpty() && sender != null) "$sender: $body" else body
+        val preview = draft?.preview(context) ?: if (body.isNotEmpty() && sender != null) context.getString(R.string.author_preview, sender, body) else body
         val unread = when {
-            entry.unread > 0 && entry.mentions > 0 -> "@ ${entry.unread}"
+            entry.unread > 0 && entry.mentions > 0 -> context.getString(R.string.mention_count, entry.unread)
             entry.unread > 0 -> entry.unread.toString()
-            entry.mentions > 0 -> "@"
-            entry.markedUnread -> "•"
+            entry.mentions > 0 -> context.getString(R.string.mention_badge)
+            entry.markedUnread -> context.getString(R.string.unread_badge)
             else -> null
         }
         val muted = if (entry.notifications.useDefaultMuteFor) {
@@ -316,10 +319,10 @@ class ChatRepository(
 
         return ChatRow(
             id = entry.id,
-            title = entry.title.ifBlank { "Без названия" },
+            title = entry.title.ifBlank { context.getString(R.string.untitled_chat) },
             preview = preview,
             time = clock.time(draft?.date ?: entry.message?.date ?: 0),
-            avatar = ChatAvatar(entry.avatarFileId, chatInitials(entry.title), Math.floorMod(entry.id.hashCode(), 8)),
+            avatar = ChatAvatar(entry.avatarFileId, chatInitials(context, entry.title), Math.floorMod(entry.id.hashCode(), 8)),
             unread = unread,
             muted = muted,
             pinned = entry.pinned,

@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.FileRepository
+import dev.tgclient.messages.MessageRepository
 import dev.tgclient.td.TdClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,10 +25,12 @@ class TgApplication : Application() {
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
                     graph.chats.onClockChanged()
+                    graph.messages.onClockChanged()
                 }
             },
             IntentFilter().apply {
                 addAction(Intent.ACTION_DATE_CHANGED)
+                addAction(Intent.ACTION_LOCALE_CHANGED)
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
             },
@@ -41,7 +44,8 @@ class AppGraph(context: Context) {
     private val tdClient = TdClient(tdScope)
     val auth = AuthRepository(context, tdClient, tdScope)
     val files = FileRepository(tdClient, tdScope)
-    val chats = ChatRepository(tdClient, files, tdScope)
+    val chats = ChatRepository(context, tdClient, files, tdScope)
+    val messages = MessageRepository(context, tdClient, files, tdScope)
 
     init {
         auth.start()

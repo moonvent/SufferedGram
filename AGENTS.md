@@ -98,8 +98,8 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 1. ✅ TDLib build (`tools/build_tdlib.sh`), module `:tdlib`.
 2. ✅ Skeleton: Gradle project, `:app` + `:tdlib`, TdClient (coroutines/Flow), login logic.
 3. ✅ Login (number → code → 2FA) and the list of chats/groups/channels (avatar, last message, time, unread).
-4. ⬜ Message feed: formatted text, replies, forwards, photos, albums, service messages; history paging; sending text; read marks.
-5. ⬜ Voice: playback with waveform and speeds; recording (hold, swipe to cancel), sending.
+4. ✅ Message feed: formatted text, replies, forwards, photos, albums, service messages; history paging; sending text; read marks.
+5. 🟡 Voice: playback with waveform and speeds; recording (hold, swipe to cancel), sending.
 6. ⬜ Video messages: playback in the feed with speeds; CameraX recording, square crop to 384px, sending.
 7. ⬜ Speed: release + Baseline Profile, measuring on the phone, fixing jank.
 
@@ -108,6 +108,10 @@ After the minimum (optional): notifications, stickers (rlottie), reactions, sear
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-16: step 4 done (Codex): package `messages/` (MessageSession = data, MessageTimeline/Screen/Bubble = UI).
+  UI moved to English strings.xml. Checked on the phone: channel feed with photos, formatting, links,
+  views, signatures, replies. Not yet checked: sending, first-unread positioning, long photo-heavy scroll.
 
 - 2026-12-16: the user logged in on the phone, the chat list works ("looks good at first glance").
   The user asked: everything in English (UI text too, via strings.xml), no country-specific defaults.

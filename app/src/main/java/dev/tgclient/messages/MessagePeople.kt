@@ -1,0 +1,102 @@
+package dev.tgclient.messages
+
+import android.content.Context
+import dev.tgclient.R
+import dev.tgclient.chats.ChatAvatar
+import dev.tgclient.chats.chatInitials
+import dev.tgclient.chats.singleLine
+import dev.tgclient.files.FileRepository
+import dev.tgclient.td.TdClient
+import dev.tgclient.td.TdException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import org.drinkless.tdlib.TdApi
+
+internal data class SenderKey(val id: Long, val user: Boolean)
+
+internal fun TdApi.MessageSender?.senderKey(): SenderKey? = when (this) {
+    is TdApi.MessageSenderUser -> SenderKey(userId, user = true)
+    is TdApi.MessageSenderChat -> SenderKey(chatId, user = false)
+    else -> null
+}
+
+internal class MessagePeople(
+    private val context: Context,
+    private val client: TdClient,
+    private val files: FileRepository,
+    private val scope: CoroutineScope,
+    private val changed: () -> Unit
+) {
+    internal data class Person(val name: String, val avatar: ChatAvatar)
+
+    private val people = HashMap<SenderKey, Person?>()
+    private val unknownUser = context.getString(R.string.user_unknown)
+    private val unknownSender = context.getString(R.string.sender_unknown)
+
+    fun person(key: SenderKey?): Person? {
+        if (key == null) return null
+        if (!people.containsKey(key)) {
+            people[key] = null
+            scope.launch {
+                try {
+                    if (key.user) update(client.send(TdApi.GetUser(key.id)))
+                    else update(client.send(TdApi.GetChat(key.id)))
+                } catch (_: TdException) {
+                    // A deleted or inaccessible sender keeps the fallback name.
+                }
+            }
+        }
+        return people[key]
+    }
+
+    fun name(key: SenderKey?): String = person(key)?.name ?: if (key?.user == true) unknownUser else unknownSender
+
+    fun name(origin: TdApi.MessageOrigin?): String? = when (origin) {
+        is TdApi.MessageOriginUser -> name(SenderKey(origin.senderUserId, user = true))
+        is TdApi.MessageOriginChat -> name(SenderKey(origin.senderChatId, user = false))
+        is TdApi.MessageOriginChannel -> name(SenderKey(origin.chatId, user = false))
+        is TdApi.MessageOriginHiddenUser -> singleLine(origin.senderName).ifBlank { unknownSender }
+        else -> null
+    }
+
+    fun update(user: TdApi.User) {
+        val key = SenderKey(user.id, user = true)
+        if (!people.containsKey(key)) return
+        val name = singleLine("${user.firstName} ${user.lastName}").ifBlank { unknownUser }
+        val photo = user.profilePhoto?.small
+        if (photo != null) files.track(photo)
+        store(key, Person(name, avatar(key, name, photo?.id)))
+    }
+
+    fun update(chat: TdApi.Chat) {
+        val key = SenderKey(chat.id, user = false)
+        if (!people.containsKey(key)) return
+        val photo = chat.photo?.small
+        if (photo != null) files.track(photo)
+        val name = singleLine(chat.title).ifBlank { unknownSender }
+        store(key, Person(name, avatar(key, name, photo?.id)))
+    }
+
+    fun updateTitle(chatId: Long, title: String) {
+        val key = SenderKey(chatId, user = false)
+        val person = people[key] ?: return
+        val name = singleLine(title).ifBlank { unknownSender }
+        store(key, Person(name, avatar(key, name, person.avatar.fileId)))
+    }
+
+    fun updatePhoto(chatId: Long, photo: TdApi.ChatPhotoInfo?) {
+        val key = SenderKey(chatId, user = false)
+        val person = people[key] ?: return
+        photo?.small?.let(files::track)
+        store(key, person.copy(avatar = person.avatar.copy(fileId = photo?.small?.id)))
+    }
+
+    fun fallbackAvatar(key: SenderKey?, name: String): ChatAvatar = avatar(key, name, null)
+
+    private fun avatar(key: SenderKey?, name: String, fileId: Int?) =
+        ChatAvatar(fileId, chatInitials(context, name), Math.floorMod(key?.id?.hashCode() ?: 0, 8))
+
+    private fun store(key: SenderKey, person: Person) {
+        if (people.put(key, person) != person) changed()
+    }
+}

@@ -1,0 +1,657 @@
+package dev.tgclient.messages
+
+import android.content.Context
+import dev.tgclient.R
+import dev.tgclient.files.FileRepository
+import dev.tgclient.td.TdClient
+import dev.tgclient.td.TdException
+import java.time.Instant
+import java.util.TreeMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.drinkless.tdlib.TdApi
+
+private const val pageSize = 48
+private const val aroundOffset = -10
+// Zero asks TDLib for the latest messages. ID 1 is its first valid history cursor.
+private const val beforeFirstMessage = 1L
+
+internal class MessageSession(
+    private val context: Context,
+    private val client: TdClient,
+    files: FileRepository,
+    private val appScope: CoroutineScope,
+    val chatId: Long,
+    initialTitle: String,
+    private val initialAnchor: Long
+) {
+    private sealed interface Load {
+        data object Initial : Load
+        data object Older : Load
+        data object Newer : Load
+        data object Latest : Load
+        data class Around(val id: Long) : Load
+    }
+
+    private val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
+    private val formatting by lazy(LazyThreadSafetyMode.NONE) { MessageFormatting(context, files) }
+    private val timeline by lazy(LazyThreadSafetyMode.NONE) { MessageTimeline(context, formatting, ::reveal) }
+    private val people by lazy(LazyThreadSafetyMode.NONE) {
+        MessagePeople(context, client, files, scope) {
+            timeline.invalidateLabels()
+            updateReplyBar()
+            publish()
+        }
+    }
+    private val mutableFeed = MutableStateFlow(MessageFeedState(initialTitle))
+    val feed = mutableFeed.asStateFlow()
+    private val mutableComposer = MutableStateFlow(ComposerState())
+    val composer = mutableComposer.asStateFlow()
+
+    private var title = initialTitle
+    private var opened = false
+    private var chatLoaded = false
+    private var kind = ChatKind.Private
+    private var channelId: Long? = null
+    private var initialized = false
+    private var hasOlder = true
+    private var hasNewer = false
+    private var exhaustedNewerFrom: Long? = null
+    private var latestId = 0L
+    private var lastReadInbox = 0L
+    private var inboxUpdated = false
+    private var unreadCount = 0
+    private var openingUnread = false
+    private var openingReadId = 0L
+    private var unreadDivider: Long? = null
+    private var error: Int? = null
+    private var retryLoad: Load? = null
+
+    private var historyJob: Job? = null
+    private var queuedLoad: Load? = null
+    private var snapshotJob: Job? = null
+    private var scrollRequest = 0
+    private var requestedScroll: Pair<Int, Long>? = null
+    private var onLatest = false
+
+    private val deleted = HashSet<Long>()
+    private val replacements = HashMap<Long, Long>()
+    private val pendingPatches = HashMap<Long, MessagePatch>()
+    private val liveTail = TreeMap<Long, TdApi.Message>()
+    private val seen = HashSet<Long>()
+    private val viewing = HashSet<Long>()
+    private val unseenLive = HashSet<Long>()
+    private val replyLookup = HashSet<MessageRef>()
+    private val missingReplies = HashSet<MessageRef>()
+    private val resolvedReplies = HashMap<MessageRef, ReplySource>()
+
+    private var originalDraft: TdApi.DraftMessage? = null
+    private var draftText = ""
+    private var draftReply: MessageRef? = null
+    private var draftTopic: TdApi.MessageTopic? = null
+    private var draftChanged = false
+    private var sendJob: Job? = null
+    private var active = true
+
+    internal fun startAfter(previous: Job?) {
+        scope.launch {
+            previous?.join()
+            scope.launch { client.updates.collect(::handle) }
+            load(Load.Initial)
+        }
+    }
+
+    internal fun stop() {
+        active = false
+        scope.cancel()
+    }
+
+    internal suspend fun finish() {
+        sendJob?.join()
+        if (!opened) return
+        try {
+            if (draftChanged) {
+                val original = originalDraft?.content as? TdApi.DraftMessageContentText
+                val formatted = original?.text?.takeIf { it.text == draftText } ?: plainText(draftText)
+                val draft = if (draftText.isBlank()) null else TdApi.DraftMessage(
+                    draftReply?.toInputReply(), Instant.now().epochSecond.toInt(),
+                    TdApi.DraftMessageContentText(formatted, original?.linkPreviewOptions), 0, null
+                )
+                client.send(TdApi.SetChatDraftMessage(chatId, null, draft))
+            }
+        } catch (_: TdException) {
+            // Closing the chat must still run if TDLib rejects the draft.
+        } finally {
+            try {
+                client.send(TdApi.CloseChat(chatId))
+            } catch (_: TdException) {
+                // The chat may already be gone after an authorization change.
+            }
+        }
+    }
+
+    internal fun refreshClock() {
+        timeline.refreshClock()
+        publish()
+    }
+
+    fun retry() = scope.launch { retryLoad?.let(::load) }
+
+    fun dismissError() = scope.launch {
+        if (retryLoad == null && error != null) {
+            error = null
+            publish()
+        }
+    }
+    fun page(nearOlder: Boolean, nearNewer: Boolean) = scope.launch {
+        if (!initialized || retryLoad != null) return@launch
+        if (nearNewer && hasNewer && timeline.newestId != exhaustedNewerFrom) load(Load.Newer)
+        else if (nearOlder && hasOlder) load(Load.Older)
+    }
+
+    fun latest() = scope.launch {
+        if (hasNewer || historyJob?.isActive == true) load(Load.Latest)
+        else requestScroll(0L)
+    }
+
+    fun jump(id: Long) = scope.launch {
+        val target = replacements[id] ?: id
+        if (timeline.contains(target) && historyJob?.isActive != true) requestScroll(target)
+        else load(Load.Around(target))
+    }
+
+    fun setAtLatest(atLatest: Boolean) = scope.launch { onLatest = atLatest && !hasNewer }
+
+    fun visible(keys: List<Long>) = scope.launch {
+        if (!initialized) return@launch
+        val ids = ArrayList<Long>()
+        for (key in keys) {
+            val row = timeline.row(key) ?: continue
+            for (id in row.messageIds) {
+                val item = timeline[id] ?: continue
+                requestOriginal(item.message)
+                if (id !in seen && item.message.sendingState == null && viewing.add(id)) ids += id
+            }
+        }
+        if (ids.isNotEmpty()) {
+            try {
+                client.send(TdApi.ViewMessages(chatId, ids.toLongArray(), TdApi.MessageSourceChatHistory(), false))
+                seen.addAll(ids)
+            } catch (_: TdException) {
+                // A later viewport change can retry the read receipt.
+            } finally {
+                viewing.removeAll(ids.toSet())
+            }
+        }
+    }
+
+    fun type(text: String) = scope.launch {
+        if (draftText != text) {
+            draftText = text
+            draftChanged = true
+        }
+    }
+
+    fun reply(id: Long) = scope.launch {
+        if (!mutableComposer.value.allowed) return@launch
+        val item = timeline[replacements[id] ?: id] ?: return@launch
+        draftReply = MessageRef(chatId, item.message.id)
+        draftTopic = item.message.topicId
+        draftChanged = true
+        updateReplyBar()
+    }
+
+    fun cancelReply() = scope.launch {
+        draftReply = null
+        draftTopic = null
+        draftChanged = true
+        updateReplyBar()
+    }
+
+    fun send(text: String) = scope.launch {
+        if (text.isBlank() || !mutableComposer.value.allowed || sendJob?.isActive == true) return@launch
+        val reply = draftReply
+        val topic = draftTopic
+        draftText = text
+        draftChanged = true
+        mutableComposer.value = mutableComposer.value.copy(sending = true, sendError = null)
+        sendJob = appScope.launch {
+            try {
+                val message = client.send(TdApi.SendMessage(
+                    chatId, topic, reply?.toInputReply(), null, null,
+                    TdApi.InputMessageText(plainText(text), null, false)
+                ))
+                if (draftText == text) draftText = ""
+                if (draftReply == reply) {
+                    draftReply = null
+                    draftTopic = null
+                }
+                if (active) {
+                    if (!timeline.contains(message.id) && message.id !in deleted) insertLive(message)
+                    updateReplyBar()
+                    mutableComposer.value = mutableComposer.value.copy(
+                        sending = false, accepted = mutableComposer.value.accepted + 1
+                    )
+                    latest()
+                }
+            } catch (failure: TdException) {
+                if (active) {
+                    mutableComposer.value = mutableComposer.value.copy(
+                        sending = false, sendError = context.getString(R.string.message_send_error, failure.code)
+                    )
+                }
+            }
+        }
+    }
+
+    private fun plainText(text: String) = TdApi.FormattedText(text, emptyArray())
+    private fun MessageRef.toInputReply() = TdApi.InputMessageReplyToMessage(id, null, 0, "")
+
+    private suspend fun openChat() {
+        if (chatLoaded) return
+        val chat = client.send(TdApi.GetChat(chatId))
+        if (!opened) {
+            // Queue CloseChat even if the screen leaves before OpenChat returns.
+            opened = true
+            client.send(TdApi.OpenChat(chatId))
+        }
+        title = chat.title
+        kind = when (val type = chat.type) {
+            is TdApi.ChatTypeBasicGroup -> ChatKind.Group
+            is TdApi.ChatTypeSupergroup -> if (type.isChannel) ChatKind.Channel else ChatKind.Group
+            else -> ChatKind.Private
+        }
+        if (kind == ChatKind.Channel) channelId = (chat.type as TdApi.ChatTypeSupergroup).supergroupId
+        latestId = maxOf(latestId, chat.lastMessage?.id ?: 0L)
+        if (!inboxUpdated) {
+            lastReadInbox = chat.lastReadInboxMessageId
+            unreadCount = chat.unreadCount
+        }
+        timeline.updateReadOutbox(chat.lastReadOutboxMessageId)
+        openingUnread = initialAnchor == 0L && unreadCount > 0
+        openingReadId = lastReadInbox
+
+        originalDraft = chat.draftMessage
+        draftText = (originalDraft?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
+        (originalDraft?.replyTo as? TdApi.InputMessageReplyToMessage)?.let {
+            val target = MessageRef(chatId, it.messageId)
+            draftReply = target
+            requestOriginal(target)
+        }
+        mutableComposer.value = ComposerState(
+            ready = true,
+            allowed = channelId == null && chat.permissions.canSendBasicMessages,
+            initialText = draftText
+        )
+        updateReplyBar()
+        channelId?.let { id ->
+            scope.launch {
+                try {
+                    applyChannelRights(client.send(TdApi.GetSupergroup(id)))
+                } catch (_: TdException) {
+                    // A channel with unknown posting permissions remains read-only.
+                }
+            }
+        }
+        chatLoaded = true
+    }
+
+    private fun applyChannelRights(group: TdApi.Supergroup) {
+        if (group.id != channelId) return
+        val canPost = when (val status = group.status) {
+            is TdApi.ChatMemberStatusCreator -> true
+            is TdApi.ChatMemberStatusAdministrator -> status.rights.canPostMessages
+            else -> false
+        }
+        mutableComposer.value = mutableComposer.value.copy(allowed = canPost)
+    }
+
+    private fun load(request: Load) {
+        if (historyJob?.isActive == true) {
+            if (request is Load.Around || request == Load.Latest) queuedLoad = request
+            return
+        }
+        error = null
+        retryLoad = null
+        historyJob = scope.launch {
+            try {
+                when (request) {
+                    Load.Initial -> {
+                        openChat()
+                        val loaded = when {
+                            initialAnchor != 0L -> loadAround(initialAnchor)
+                            openingUnread -> loadUnread()
+                            else -> false
+                        }
+                        if (!loaded) loadLatest()
+                        if (initialAnchor != 0L && !loaded) error = R.string.message_unavailable
+                        initialized = true
+                    }
+                    Load.Older -> hasOlder = loadOlder(timeline.oldestId)
+                    Load.Newer -> loadNewer()
+                    Load.Latest -> {
+                        if (hasNewer || !initialized) loadLatest()
+                        else requestScroll(0L)
+                    }
+                    is Load.Around -> {
+                        if (timeline.contains(request.id)) requestScroll(request.id)
+                        else if (!loadAround(request.id)) error = R.string.message_unavailable
+                    }
+                }
+            } catch (_: TdException) {
+                error = R.string.message_loading_error
+                retryLoad = request
+            } finally {
+                pendingPatches.keys.retainAll(liveTail.keys)
+                historyJob = null
+                publish()
+                val next = queuedLoad
+                queuedLoad = null
+                if (next != null) load(next)
+            }
+        }
+        publish()
+    }
+
+    private suspend fun history(from: Long, offset: Int, limit: Int): Array<TdApi.Message> =
+        client.send(TdApi.GetChatHistory(chatId, from, offset, limit, false)).messages
+
+    private suspend fun loadLatest() {
+        val page = history(0L, 0, pageSize)
+        timeline.clear()
+        hasNewer = false
+        exhaustedNewerFrom = null
+        addPage(page)
+        mergeTail()
+        requestScroll(0L)
+        hasOlder = page.isNotEmpty() && loadOlder(page.last().id, pageSize - page.size)
+        mergeTail()
+    }
+
+    private suspend fun loadOlder(from: Long, count: Int = pageSize): Boolean {
+        var cursor = from
+        var fetched = 0
+        while (fetched < count) {
+            val page = history(cursor, 0, count - fetched)
+            if (page.isEmpty()) return false
+            addPage(page)
+            val oldest = page.last().id
+            if (cursor != 0L && oldest >= cursor) return false
+            cursor = oldest
+            fetched += page.size
+        }
+        return true
+    }
+
+    private suspend fun loadUnread(): Boolean {
+        val from = openingReadId.takeIf { it > 0 } ?: beforeFirstMessage
+        val page = history(from, -20, pageSize)
+        if (page.isEmpty()) return false
+        addPage(page)
+        hasNewer = timeline.newestId < latestId
+        var firstUnread = timeline.firstIncomingAfter(openingReadId)
+        while (firstUnread == null && hasNewer && loadNewer()) {
+            firstUnread = timeline.firstIncomingAfter(openingReadId)
+        }
+        if (firstUnread == null) return false
+        unreadDivider = firstUnread
+        timeline.setUnread(firstUnread)
+        requestScroll(firstUnread)
+        val count = pageSize - timeline.size
+        hasOlder = count <= 0 || loadOlder(timeline.oldestId, count)
+        if (!hasNewer) mergeTail()
+        return true
+    }
+
+    private suspend fun loadAround(id: Long): Boolean {
+        val target = try {
+            client.send(TdApi.GetMessage(chatId, id))
+        } catch (failure: TdException) {
+            if (failure.code == 404) return false
+            throw failure
+        }
+        if (target.id in deleted) return false
+        val page = history(id, aroundOffset, pageSize)
+        if (target.id in deleted) return false
+        timeline.clear()
+        if (page.isEmpty() || page.last().id <= id && page.first().id >= id) addPage(page)
+        addPage(arrayOf(target))
+        exhaustedNewerFrom = null
+        hasNewer = timeline.newestId < latestId
+        if (!hasNewer) mergeTail()
+        requestScroll(target.id)
+        val count = pageSize - timeline.size
+        hasOlder = count <= 0 || loadOlder(timeline.oldestId, count)
+        if (!hasNewer) mergeTail()
+        return true
+    }
+
+    private suspend fun loadNewer(): Boolean {
+        val from = timeline.newestId
+        if (from == 0L) {
+            loadLatest()
+            return false
+        }
+        val page = history(from, -pageSize, pageSize)
+        addPage(page.filter { it.id > from }.toTypedArray())
+        val advanced = timeline.newestId > from
+        exhaustedNewerFrom = if (advanced) null else from
+        hasNewer = timeline.newestId < latestId
+        if (!hasNewer) mergeTail()
+        return advanced
+    }
+
+    private fun addPage(page: Array<TdApi.Message>) {
+        for (message in page) if (message.id !in deleted) {
+            timeline.add(message, pendingPatches.remove(message.id))
+        }
+    }
+
+    private fun mergeTail() {
+        for (message in liveTail.values) if (message.id !in deleted) {
+            timeline.add(message, pendingPatches.remove(message.id))
+        }
+        liveTail.clear()
+    }
+
+    private fun insertLive(message: TdApi.Message) {
+        if (message.schedulingState != null || message.id in deleted) return
+        latestId = maxOf(latestId, message.id)
+        if (!message.isOutgoing && message.id > lastReadInbox) unseenLive += message.id
+        if (!initialized || hasNewer) {
+            liveTail[message.id] = message
+        } else {
+            val newest = message.id > timeline.newestId
+            timeline.add(message, pendingPatches.remove(message.id))
+            if (newest && onLatest) requestScroll(0L)
+        }
+        publish()
+    }
+
+    private fun requestScroll(id: Long) {
+        requestedScroll = ++scrollRequest to id
+        publish()
+    }
+
+    private fun requestOriginal(message: TdApi.Message) {
+        val reply = message.replyTo as? TdApi.MessageReplyToMessage ?: return
+        if (reply.messageId == 0L || reply.chatId == 0L || reply.content != null && reply.origin != null) return
+        requestOriginal(MessageRef(reply.chatId, reply.messageId), message.id)
+    }
+
+    private fun requestOriginal(target: MessageRef, replyingMessage: Long? = null) {
+        if (target.chatId == chatId && timeline.contains(target.id)) return
+        if (!replyLookup.add(target)) return
+        scope.launch {
+            try {
+                val original = client.send(TdApi.GetMessage(target.chatId, target.id))
+                resolvedReplies[target] = formatting.source(original)
+            } catch (_: TdException) {
+                if (replyingMessage != null) {
+                    try {
+                        val original = client.send(TdApi.GetRepliedMessage(chatId, replyingMessage))
+                        resolvedReplies[target] = formatting.source(original)
+                    } catch (_: TdException) {
+                        // Quotes or embedded content remain available when the original cannot be fetched.
+                    }
+                }
+            }
+            if (target !in resolvedReplies) missingReplies += target
+            timeline.invalidateReply(target)
+            updateReplyBar()
+            publish()
+        }
+    }
+
+    private fun updateReplyBar() {
+        val reply = draftReply?.let { ref ->
+            val source = replySource(ref)
+            ReplyPreview(
+                ref, source?.let { people.name(it.sender) },
+                source?.preview ?: context.getString(
+                    if (replyUnavailable(ref)) R.string.message_reply_unavailable else R.string.message_reply_loading
+                )
+            )
+        }
+        mutableComposer.value = mutableComposer.value.copy(reply = reply)
+    }
+
+    private fun replySource(target: MessageRef): ReplySource? =
+        if (target.chatId == chatId && target.id in deleted) null
+        else (if (target.chatId == chatId) timeline[target.id]?.replySource() else null) ?: resolvedReplies[target]
+
+    private fun reveal(id: Long, offset: Int) {
+        scope.launch {
+            timeline.reveal(replacements[id] ?: id, offset)
+            publish()
+        }
+    }
+
+    private fun handle(update: TdApi.Update) {
+        when (update) {
+            is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) insertLive(update.message)
+            is TdApi.UpdateMessageContent -> patch(update.chatId, update.messageId) { content = update.newContent }
+            is TdApi.UpdateMessageEdited -> patch(update.chatId, update.messageId) { editDate = update.editDate }
+            is TdApi.UpdateMessageInteractionInfo -> patch(update.chatId, update.messageId) {
+                views = update.interactionInfo?.viewCount ?: 0
+            }
+            is TdApi.UpdateMessageIsPinned -> patch(update.chatId, update.messageId) { pinned = update.isPinned }
+            is TdApi.UpdateMessageSendSucceeded -> replace(update.message, update.oldMessageId)
+            is TdApi.UpdateMessageSendFailed -> replace(update.message, update.oldMessageId)
+            is TdApi.UpdateDeleteMessages -> if (update.chatId == chatId && !update.fromCache) remove(update.messageIds)
+            is TdApi.UpdateChatLastMessage -> if (update.chatId == chatId) {
+                latestId = update.lastMessage?.id ?: 0L
+            }
+            is TdApi.UpdateChatReadInbox -> if (update.chatId == chatId) {
+                inboxUpdated = true
+                lastReadInbox = update.lastReadInboxMessageId
+                unreadCount = update.unreadCount
+                unseenLive.removeAll { it <= lastReadInbox }
+                publish()
+            }
+            is TdApi.UpdateChatReadOutbox -> if (update.chatId == chatId) {
+                timeline.updateReadOutbox(update.lastReadOutboxMessageId)
+                publish()
+            }
+            is TdApi.UpdateChatTitle -> {
+                people.updateTitle(update.chatId, update.title)
+                if (update.chatId == chatId) {
+                    title = update.title
+                    publish()
+                }
+            }
+            is TdApi.UpdateChatPhoto -> people.updatePhoto(update.chatId, update.photo)
+            is TdApi.UpdateUser -> people.update(update.user)
+            is TdApi.UpdateSupergroup -> applyChannelRights(update.supergroup)
+            is TdApi.UpdateChatPermissions -> if (update.chatId == chatId && channelId == null && chatLoaded) {
+                mutableComposer.value = mutableComposer.value.copy(allowed = update.permissions.canSendBasicMessages)
+            }
+        }
+    }
+
+    private inline fun patch(id: Long, messageId: Long, apply: MessagePatch.() -> Unit) {
+        if (id != chatId || messageId in deleted) return
+        if (timeline.contains(messageId)) {
+            timeline.patch(messageId, MessagePatch().apply(apply))
+            if (draftReply?.id == messageId) updateReplyBar()
+            publish()
+        } else if (historyJob?.isActive == true || messageId in liveTail) {
+            pendingPatches.getOrPut(messageId, ::MessagePatch).apply(apply)
+        }
+    }
+
+    private fun replace(message: TdApi.Message, oldId: Long) {
+        if (message.chatId != chatId) return
+        if (oldId != message.id) {
+            replacements[oldId] = message.id
+            deleted += oldId
+            val scroll = requestedScroll
+            if (scroll?.second == oldId) requestedScroll = scroll.first to message.id
+            if (draftReply?.id == oldId) draftReply = MessageRef(chatId, message.id)
+        }
+        liveTail.remove(oldId)
+        if (timeline.contains(oldId)) {
+            timeline.replace(oldId, message, pendingPatches.remove(message.id))
+            if (onLatest && !hasNewer) requestScroll(0L)
+        } else {
+            insertLive(message)
+        }
+        updateReplyBar()
+        publish()
+    }
+
+    private fun remove(ids: LongArray) {
+        for (id in ids) {
+            deleted += id
+            liveTail.remove(id)
+            unseenLive.remove(id)
+            pendingPatches.remove(id)
+            if (!timeline.contains(id)) timeline.invalidateReply(MessageRef(chatId, id))
+            timeline.remove(id)
+        }
+        if (unreadDivider in deleted) {
+            unreadDivider = timeline.firstIncomingAfter(openingReadId)
+            timeline.setUnread(unreadDivider)
+        }
+        if (draftReply?.id in deleted) cancelReply()
+        publish()
+    }
+
+    private fun publish() {
+        if (snapshotJob != null || !active) return
+        snapshotJob = scope.launch {
+            awaitFrame()
+            val rows = timeline.rows(
+                kind, people, ::replySource, ::replyUnavailable
+            )
+            val scroll = requestedScroll?.let { (request, id) ->
+                val index = if (id == 0L) 0 else timeline.indexOfMessage(id)
+                if (index >= 0) ScrollTarget(request, index) else null
+            }
+            mutableFeed.value = MessageFeedState(
+                title, rows, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
+                hasNewer = initialized && hasNewer, unread = unreadBadge(),
+                scrollTarget = scroll, error = error
+            )
+            snapshotJob = null
+        }
+    }
+
+    private fun unreadBadge(): UnreadBadge? {
+        val count = maxOf(unreadCount, unseenLive.size)
+        if (count == 0) return null
+        return UnreadBadge(
+            context.getString(R.string.message_count, count),
+            context.resources.getQuantityString(R.plurals.message_jump_unread, count, count)
+        )
+    }
+
+    private fun replyUnavailable(target: MessageRef): Boolean =
+        target.chatId == chatId && target.id in deleted || target in missingReplies
+}

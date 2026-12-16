@@ -1,5 +1,6 @@
 package dev.tgclient.chats
 
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,14 +60,16 @@ import coil3.size.Scale
 import dev.tgclient.R
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.files.FileRepository
+import dev.tgclient.messages.MessageRepository
+import dev.tgclient.messages.MessageScreen
 import java.io.File
 
 private const val listRoute = "chats"
-private const val detailRoute = "chat/{id}?title={title}"
+private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}"
 private const val chatContentType = "chat"
 
 @Composable
-fun ChatNavigation(chats: ChatRepository, files: FileRepository, auth: AuthRepository) {
+fun ChatNavigation(chats: ChatRepository, files: FileRepository, auth: AuthRepository, messages: MessageRepository) {
     val navigation = rememberNavController()
     NavHost(navController = navigation, startDestination = listRoute) {
         composable(listRoute) {
@@ -89,10 +93,26 @@ fun ChatNavigation(chats: ChatRepository, files: FileRepository, auth: AuthRepos
             route = detailRoute,
             arguments = listOf(
                 navArgument("id") { type = NavType.LongType },
-                navArgument("title") { type = NavType.StringType }
+                navArgument("title") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+                navArgument("anchor") {
+                    type = NavType.LongType
+                    defaultValue = 0L
+                }
             )
         ) { entry ->
-            ChatPlaceholder(entry.arguments?.getString("title").orEmpty()) { navigation.popBackStack() }
+            val arguments = entry.arguments
+            MessageScreen(
+                repository = messages,
+                chatId = arguments?.getLong("id") ?: return@composable,
+                title = arguments.getString("title").orEmpty(),
+                anchor = arguments.getLong("anchor"),
+                files = files,
+                onBack = { navigation.popBackStack() },
+                onOpenReply = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
+            )
         }
     }
 }
@@ -112,19 +132,19 @@ private fun ChatListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Чаты") },
+                title = { Text(stringResource(R.string.chats_title)) },
                 actions = {
                     Box {
                         IconButton(onClick = { menuOpen = true }, enabled = !logoutBusy) {
                             if (logoutBusy) {
                                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                             } else {
-                                Icon(painterResource(R.drawable.ic_overflow), "Меню")
+                                Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.menu))
                             }
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Выйти из аккаунта") },
+                                text = { Text(stringResource(R.string.sign_out)) },
                                 onClick = {
                                     menuOpen = false
                                     onLogout()
@@ -150,7 +170,7 @@ private fun ChatListScreen(
                     when {
                         state.error != null -> LoadError(state.error, onRetry)
                         state.loading -> CircularProgressIndicator(Modifier.size(28.dp))
-                        else -> Text("Нет чатов", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else -> Text(stringResource(R.string.chats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -177,7 +197,7 @@ private fun LoadError(error: String, onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = onRetry) { Text("Повторить") }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
     }
 }
 
@@ -238,27 +258,27 @@ private fun ChatRowItem(row: ChatRow, files: FileRepository, onChat: (ChatRow) -
                         )
                     }
                 } else if (row.pinned) {
-                    Icon(painterResource(R.drawable.ic_pin), "Закреплён", tint = colors.onSurfaceVariant)
+                    Icon(painterResource(R.drawable.ic_pin), stringResource(R.string.pinned), tint = colors.onSurfaceVariant)
                 }
             }
         }
     }
 }
 
-private val avatarColors = listOf(
+internal val avatarColors = listOf(
     Color(0xFF3B7773), Color(0xFF8A586D), Color(0xFF4E6F95), Color(0xFF8B603D),
     Color(0xFF5D7352), Color(0xFF765F90), Color(0xFF49737F), Color(0xFF8A5652)
 )
 
 @Composable
-private fun Avatar(avatar: ChatAvatar, files: FileRepository) {
+internal fun Avatar(avatar: ChatAvatar, files: FileRepository, diameter: Dp = 52.dp) {
     Box(
-        Modifier.size(52.dp).clip(CircleShape).background(avatarColors[avatar.colorIndex]),
+        Modifier.size(diameter).clip(CircleShape).background(avatarColors[avatar.colorIndex]),
         contentAlignment = Alignment.Center
     ) {
         Text(
             avatar.initials,
-            style = MaterialTheme.typography.titleMedium,
+            style = if (diameter < 40.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
             color = Color.White,
             maxLines = 1
         )
@@ -269,15 +289,15 @@ private fun Avatar(avatar: ChatAvatar, files: FileRepository) {
             if (path == null) {
                 LaunchedEffect(files, id) { files.requestDownload(id) }
             }
-            path?.let { AvatarImage(it) }
+            path?.let { AvatarImage(it, diameter) }
         }
     }
 }
 
 @Composable
-private fun AvatarImage(path: String) {
+private fun AvatarImage(path: String, diameter: Dp) {
     val context = LocalContext.current
-    val size = with(LocalDensity.current) { 52.dp.roundToPx() }
+    val size = with(LocalDensity.current) { diameter.roundToPx() }
     val request = remember(context, path, size) {
         ImageRequest.Builder(context).data(File(path)).size(size, size).scale(Scale.FILL).build()
     }
@@ -287,23 +307,4 @@ private fun AvatarImage(path: String) {
         modifier = Modifier.fillMaxSize(),
         contentScale = ContentScale.Crop
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ChatPlaceholder(title: String, onBack: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), "Назад") }
-                }
-            )
-        }
-    ) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets).padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("Сообщения появятся позже", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }

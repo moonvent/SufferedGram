@@ -1,6 +1,8 @@
 package dev.tgclient.messages
 
 import android.content.ClipData
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -89,7 +92,7 @@ internal fun MessageScreen(
     files: FileRepository,
     playback: MediaPlaybackController,
     onBack: () -> Unit,
-    onOpenReply: (MessageRef) -> Unit
+    onOpenMessage: (MessageRef) -> Unit
 ) {
     val session = remember(repository, chatId, anchor) { repository.session(chatId, title, anchor) }
     DisposableEffect(session) {
@@ -149,7 +152,10 @@ internal fun MessageScreen(
             }
         ) { insets ->
             Column(Modifier.fillMaxSize().padding(insets)) {
-                MiniPlayer(playback)
+                MiniPlayer(playback) { targetChatId, messageId ->
+                    if (targetChatId == session.chatId) session.jump(messageId)
+                    else onOpenMessage(MessageRef(targetChatId, messageId))
+                }
                 val error = feed.error
                 if (error != null && feed.rows.isNotEmpty()) MessageError(error, { session.retry() }, { session.dismissError() })
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -157,7 +163,7 @@ internal fun MessageScreen(
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
                         feed.rows.isNotEmpty() -> MessageList(
                             session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED,
-                            canCompose, onOpenReply
+                            canCompose, onOpenMessage
                         )
                         error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
                         else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -186,7 +192,7 @@ private fun MessageList(
     playback: MediaPlaybackController,
     foreground: Boolean,
     composerAllowed: Boolean,
-    onOpenReply: (MessageRef) -> Unit
+    onOpenMessage: (MessageRef) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
     val latestFeed by rememberUpdatedState(feed)
@@ -196,12 +202,22 @@ private fun MessageList(
         derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= endThreshold }
     }
 
+    val highlight = remember(session) { Animatable(0f) }
+    var highlightedMessage by remember(session) { mutableStateOf<Long?>(null) }
+    val flashColor = MaterialTheme.colorScheme.primary
     val target = feed.scrollTarget
     LaunchedEffect(session, target?.request) {
+        highlightedMessage = null
         if (target != null && target.index in latestFeed.rows.indices) {
             list.scrollToItem(target.index)
         }
         appliedScroll = target?.request ?: 0
+        target?.highlightId?.let { id ->
+            highlight.snapTo(1f)
+            highlightedMessage = id
+            highlight.animateTo(0f, tween(900))
+            highlightedMessage = null
+        }
     }
 
     LaunchedEffect(session, list, foreground, endThreshold) {
@@ -236,7 +252,7 @@ private fun MessageList(
     val clipLabel = stringResource(R.string.message_compose)
     val coroutineScope = rememberCoroutineScope()
     val playbackQueue = remember(session) { { session.feed.value.playbackQueue } }
-    val openReply by rememberUpdatedState(onOpenReply)
+    val openReply by rememberUpdatedState(onOpenMessage)
     val jump: (MessageRef) -> Unit = remember(session) {
         { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else openReply(ref) }
     }
@@ -256,7 +272,10 @@ private fun MessageList(
                 val reply: () -> Unit = remember(session, id) { { session.reply(id) } }
                 MessageItemRow(
                     row, files, playback, playbackQueue, availableWidth, composerAllowed = composerAllowed,
-                    onReply = reply, onJump = jump, onCopy = copy
+                    onReply = reply, onJump = jump, onCopy = copy,
+                    modifier = if (highlightedMessage in row.messageIds) {
+                        Modifier.drawBehind { drawRect(flashColor.copy(alpha = 0.24f * highlight.value)) }
+                    } else Modifier
                 )
             }
         }

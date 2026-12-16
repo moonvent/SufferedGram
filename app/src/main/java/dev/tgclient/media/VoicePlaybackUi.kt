@@ -2,6 +2,7 @@ package dev.tgclient.media
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -55,12 +56,20 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Composable
-internal fun MiniPlayer(playback: MediaPlaybackController) {
+internal fun MiniPlayer(
+    playback: MediaPlaybackController,
+    onOpenMessage: (chatId: Long, messageId: Long) -> Unit
+) {
     val controls by playback.controls.collectAsStateWithLifecycle()
     val item = controls.item ?: return
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)) {
+        val openMessage = stringResource(R.string.media_open_message)
         Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(48.dp)
+                .clickable(onClickLabel = openMessage) {
+                    playback.controls.value.item?.key?.let { onOpenMessage(it.chatId, it.messageId) }
+                }
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = playback::toggle) { PlaybackIcon(controls) }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
@@ -41,6 +42,7 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
         }.toMap().toMutableMap()
         Storage(directory, preferences, pending)
     }
+    private val changes = Channel<Pair<MessageKey, MessageKey?>>(Channel.UNLIMITED)
     private var submitting = 0
 
     // A send can finish before the SendMessage response resumes its coroutine.
@@ -50,20 +52,24 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
                 when (update) {
-                    is TdApi.UpdateMessageSendSucceeded -> update(MessageKey(update.message.chatId, update.oldMessageId), null)
+                    is TdApi.UpdateMessageSendSucceeded -> enqueue(MessageKey(update.message.chatId, update.oldMessageId), null)
                     is TdApi.UpdateMessageSendFailed -> {
                         val current = MessageKey(update.message.chatId, update.message.id)
                         val old = current.copy(id = update.oldMessageId)
-                        if (current != old) update(old, current)
+                        if (current != old) enqueue(old, current)
                     }
                     is TdApi.UpdateDeleteMessages -> if (update.isPermanent) {
-                        update.messageIds.forEach { update(MessageKey(update.chatId, it), null) }
+                        update.messageIds.forEach { enqueue(MessageKey(update.chatId, it), null) }
                     }
                     is TdApi.UpdateAuthorizationState -> if (update.authorizationState is TdApi.AuthorizationStateReady) {
                         scope.launch { reconcile() }
                     }
                 }
             }
+        }
+        scope.launch {
+            val stored = storage.await()
+            for ((old, replacement) in changes) update(stored, old, replacement)
         }
         scope.launch {
             val stored = storage.await()
@@ -102,8 +108,11 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
         scope.launch(Dispatchers.IO) { files.forEach(File::delete) }
     }
 
-    private suspend fun update(old: MessageKey, replacement: MessageKey?) {
-        val stored = storage.await()
+    private fun enqueue(old: MessageKey, replacement: MessageKey?) {
+        changes.trySend(old to replacement).getOrThrow()
+    }
+
+    private fun update(stored: Storage, old: MessageKey, replacement: MessageKey?) {
         val files = stored.pending.remove(old)
         if (files == null) {
             if (submitting > 0) earlyUpdates[old] = replacement
@@ -119,11 +128,12 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
     }
 
     private suspend fun reconcile() {
-        for (key in storage.await().pending.keys.toList()) {
+        val stored = storage.await()
+        for (key in stored.pending.keys.toList()) {
             try {
-                if (client.send(TdApi.GetMessage(key.chatId, key.id)).sendingState == null) update(key, null)
+                if (client.send(TdApi.GetMessage(key.chatId, key.id)).sendingState == null) update(stored, key, null)
             } catch (failure: TdException) {
-                if (failure.code == 404 || failure.code == 400 && failure.message == "Message not found") update(key, null)
+                if (failure.code == 404 || failure.code == 400 && failure.message == "Message not found") update(stored, key, null)
             }
         }
     }

@@ -17,7 +17,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,7 +89,9 @@ internal class MessageSession(
     private var queuedLoad: Load? = null
     private var snapshotJob: Job? = null
     private var scrollRequest = 0
-    private var requestedScroll: Pair<Int, Long>? = null
+    private data class ScrollRequest(val request: Int, val id: Long, val highlight: Boolean)
+
+    private var requestedScroll: ScrollRequest? = null
     private var onLatest = false
 
     private val deleted = HashSet<Long>()
@@ -113,7 +116,7 @@ internal class MessageSession(
     internal fun startAfter(previous: Job?) {
         scope.launch {
             previous?.join()
-            scope.launch { client.updates.collect(::handle) }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { client.updates.collect(::handle) }
             load(Load.Initial)
         }
     }
@@ -173,8 +176,13 @@ internal class MessageSession(
 
     fun jump(id: Long) = scope.launch {
         val target = replacements[id] ?: id
-        if (timeline.contains(target) && historyJob?.isActive != true) requestScroll(target)
-        else load(Load.Around(target))
+        if (!initialized && historyJob?.isActive != true && retryLoad == null) {
+            queuedLoad = Load.Around(target)
+        } else if (timeline.contains(target) && historyJob?.isActive != true) {
+            requestScroll(target, highlight = true)
+        } else {
+            load(Load.Around(target))
+        }
     }
 
     fun setAtLatest(atLatest: Boolean) = scope.launch { onLatest = atLatest && !hasNewer }
@@ -395,8 +403,10 @@ internal class MessageSession(
                         else requestScroll(0L)
                     }
                     is Load.Around -> {
-                        if (timeline.contains(request.id)) requestScroll(request.id)
+                        if (!chatLoaded) openChat()
+                        if (timeline.contains(request.id)) requestScroll(request.id, highlight = true)
                         else if (!loadAround(request.id)) error = R.string.message_unavailable
+                        initialized = true
                     }
                 }
             } catch (_: TdException) {
@@ -480,7 +490,7 @@ internal class MessageSession(
         exhaustedNewerFrom = null
         hasNewer = timeline.newestId < latestId
         if (!hasNewer) mergeTail()
-        requestScroll(target.id)
+        requestScroll(target.id, highlight = true)
         val count = pageSize - timeline.size
         hasOlder = count <= 0 || loadOlder(timeline.oldestId, count)
         if (!hasNewer) mergeTail()
@@ -529,8 +539,8 @@ internal class MessageSession(
         publish()
     }
 
-    private fun requestScroll(id: Long) {
-        requestedScroll = ++scrollRequest to id
+    private fun requestScroll(id: Long, highlight: Boolean = false) {
+        requestedScroll = ScrollRequest(++scrollRequest, id, highlight)
         publish()
     }
 
@@ -652,7 +662,7 @@ internal class MessageSession(
             replacements[oldId] = message.id
             deleted += oldId
             val scroll = requestedScroll
-            if (scroll?.second == oldId) requestedScroll = scroll.first to message.id
+            if (scroll?.id == oldId) requestedScroll = scroll.copy(id = message.id)
             if (draftReply?.id == oldId) draftReply = MessageRef(chatId, message.id)
         }
         liveTail.remove(oldId)
@@ -686,13 +696,13 @@ internal class MessageSession(
     private fun publish() {
         if (snapshotJob != null || !active) return
         snapshotJob = scope.launch {
-            awaitFrame()
+            delay(16)
             val rows = timeline.rows(
                 kind, people, ::replySource, ::replyUnavailable
             )
-            val scroll = requestedScroll?.let { (request, id) ->
+            val scroll = requestedScroll?.let { (request, id, highlight) ->
                 val index = if (id == 0L) 0 else timeline.indexOfMessage(id)
-                if (index >= 0) ScrollTarget(request, index) else null
+                if (index >= 0) ScrollTarget(request, index, id.takeIf { highlight }) else null
             }
             val previous = mutableFeed.value
             val playbackQueue = if (rows === previous.rows) previous.playbackQueue

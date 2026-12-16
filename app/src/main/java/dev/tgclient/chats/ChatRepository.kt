@@ -11,7 +11,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -69,6 +69,7 @@ class ChatRepository(
     private val chatsBySender = mutableMapOf<Sender, MutableSet<Entry>>()
     private val scopeMuted = mutableMapOf<NotificationScope, Boolean>()
 
+    private var connectionStatus: Int? = null
     private var ready = false
     private var loading = true
     private var error: String? = null
@@ -98,6 +99,16 @@ class ChatRepository(
                 is TdApi.AuthorizationStateClosed -> reset()
             }
 
+            is TdApi.UpdateConnectionState -> {
+                connectionStatus = when (update.state) {
+                    is TdApi.ConnectionStateWaitingForNetwork -> R.string.chats_waiting_for_network
+                    is TdApi.ConnectionStateConnecting,
+                    is TdApi.ConnectionStateConnectingToProxy -> R.string.chats_connecting
+                    is TdApi.ConnectionStateUpdating -> R.string.chats_updating
+                    else -> null
+                }
+                scheduleSnapshot()
+            }
             is TdApi.UpdateNewChat -> addChat(update.chat)
             is TdApi.UpdateChatPosition -> if (update.position.list is TdApi.ChatListMain) {
                 updateChat(update.chatId) { setPosition(it, update.position) }
@@ -282,14 +293,14 @@ class ChatRepository(
     private fun scheduleSnapshot() {
         if (snapshotJob != null) return
         snapshotJob = scope.launch {
-            awaitFrame()
+            delay(16)
             val now = ChatClock(ZoneId.systemDefault())
             if (clock != now) {
                 clock = now
                 ordered.forEach { it.row = null }
             }
             val rows = ordered.map { it.row ?: makeRow(it, now).also { row -> it.row = row } }
-            mutableState.value = ChatListState(rows.toImmutableList(), loading, error)
+            mutableState.value = ChatListState(rows.toImmutableList(), loading, error, connectionStatus)
             snapshotJob = null
         }
     }
@@ -332,6 +343,7 @@ class ChatRepository(
 
     private fun reset() {
         ready = false
+        connectionStatus = null
         loading = true
         error = null
         loadJob?.cancel()

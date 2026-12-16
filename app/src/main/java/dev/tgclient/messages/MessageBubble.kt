@@ -62,9 +62,10 @@ internal fun MessageItemRow(
     composerAllowed: Boolean,
     onReply: () -> Unit,
     onCopy: (String) -> Unit,
-    onJump: (MessageRef) -> Unit
+    onJump: (MessageRef) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         message.date?.let { FeedPill(it) }
         if (message.unread) FeedPill(stringResource(R.string.message_unread_divider), accent = true)
         if (message.kind == MessageKind.Service) {

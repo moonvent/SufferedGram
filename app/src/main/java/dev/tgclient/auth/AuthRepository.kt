@@ -96,7 +96,7 @@ class AuthRepository(
             is TdApi.AuthorizationStateReady -> publish(AuthStep.Ready)
             is TdApi.AuthorizationStateLoggingOut,
             is TdApi.AuthorizationStateClosing -> publish(AuthStep.SigningOut)
-            is TdApi.AuthorizationStateClosed -> openClient()
+            is TdApi.AuthorizationStateClosed -> scope.launch { openClient() }
             is TdApi.AuthorizationStateWaitRegistration -> unsupported(
                 context.getString(R.string.auth_registration)
             )

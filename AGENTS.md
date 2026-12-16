@@ -103,11 +103,28 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 6. ✅ Video messages: playback in the feed with speeds; CameraX recording, square crop to 384px, sending.
 7. 🟡 Speed: release + Baseline Profile, measuring on the phone, fixing jank.
 
-After the minimum (optional): notifications, stickers (rlottie), reactions, search, media viewer, editing and deleting.
+8. 🟡 User requests (2026-12-16), in this order:
+   - fixes: live updates bug, mini-player tap opens the message, mute icon in the list, launcher icon;
+   - chat folders as a left rail (icons with labels), archive;
+   - chat header: avatar, name, last seen, typing; profile screen (bio, phone as spoiler, usernames,
+     birthdate, groups in common, share contact, mute); mute button in channels;
+   - keep every message, also deleted ones, and every version of edited ones (own local DB);
+   - "observed activity" for users whose last seen is hidden: when we saw them act (typing, a message,
+     reading our message, online status) — the server hides real last seen, so this is derived;
+   - notifications (foreground service keeping TDLib connected + TDLib notification API);
+   - then: run step 7 benchmarks with the user present.
+
+After that (optional): notifications, stickers (rlottie), reactions, search, media viewer, editing and deleting.
 
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-16: fixes (Codex): live updates — TdClient now emits into a buffered SharedFlow with tryEmit (a
+  recording-cleanup collector awaited storage and stalled delivery for everyone); the chat list keeps new
+  arrivals visible when scrolled to the top. RULE: collectors of `updates` never suspend; awaiting work goes
+  into a separate job. Also: connection-state line, mini-player tap jumps to the message, mute icon,
+  adaptive launcher icon.
 
 - 2026-12-16: step 7 prepared (Codex), not yet run on the phone: `:baselineprofile` module (generator journey +
   6 macrobenchmarks), profileinstaller, Compose stability fixes, startup IO off main. Runbook:

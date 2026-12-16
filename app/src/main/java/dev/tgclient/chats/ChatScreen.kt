@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -89,6 +90,9 @@ internal fun ChatNavigation(
                 state = state,
                 files = files,
                 playback = playback,
+                onOpenPlayback = { chatId, messageId ->
+                    navigation.navigate("chat/$chatId?anchor=$messageId")
+                },
                 logoutBusy = authState.busy,
                 logoutError = authState.error,
                 onRetry = chats::retry,
@@ -123,7 +127,7 @@ internal fun ChatNavigation(
                 files = files,
                 playback = playback,
                 onBack = { navigation.popBackStack() },
-                onOpenReply = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
+                onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
             )
         }
     }
@@ -135,6 +139,7 @@ private fun ChatListScreen(
     state: ChatListState,
     files: FileRepository,
     playback: MediaPlaybackController,
+    onOpenPlayback: (Long, Long) -> Unit,
     logoutBusy: Boolean,
     logoutError: String?,
     onRetry: () -> Unit,
@@ -143,10 +148,30 @@ private fun ChatListScreen(
 ) {
     ReportDrawnWhen { state.rows.isNotEmpty() || !state.loading }
     var menuOpen by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val firstChat = state.rows.firstOrNull()?.id
+    val wasAtTop = remember(firstChat) {
+        list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+    }
+    LaunchedEffect(firstChat) {
+        // Keep new arrivals visible at the top and preserve the anchor while browsing.
+        if (firstChat != null && wasAtTop) list.requestScrollToItem(0)
+    }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.chats_title)) },
+                title = {
+                    Column {
+                        Text(stringResource(R.string.chats_title))
+                        state.connectionStatus?.let { status ->
+                            Text(
+                                stringResource(status),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
                 actions = {
                     Box {
                         IconButton(onClick = { menuOpen = true }, enabled = !logoutBusy) {
@@ -171,7 +196,7 @@ private fun ChatListScreen(
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            MiniPlayer(playback)
+            MiniPlayer(playback, onOpenPlayback)
             if (logoutError != null) {
                 Text(
                     text = logoutError,
@@ -190,6 +215,7 @@ private fun ChatListScreen(
                 }
             } else {
                 LazyColumn(
+                    state = list,
                     modifier = Modifier.fillMaxSize().testTag("chat_list"),
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
@@ -237,15 +263,27 @@ private fun ChatRowItem(row: ChatRow, tag: String?, files: FileRepository, onCha
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = row.title,
-                    modifier = Modifier.weight(1f),
-                    style = type.titleMedium,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = row.title,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = type.titleMedium,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (row.muted) {
+                        Icon(
+                            painterResource(R.drawable.ic_muted), stringResource(R.string.chat_muted),
+                            Modifier.size(14.dp), tint = colors.onSurfaceVariant
+                        )
+                    }
+                }
                 if (row.time.isNotEmpty()) {
                     Text(row.time, style = type.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
                 }

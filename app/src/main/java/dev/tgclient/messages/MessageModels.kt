@@ -109,7 +109,7 @@ internal data class MessageRow(
 )
 
 @Immutable
-internal data class ScrollTarget(val request: Int, val index: Int)
+internal data class ScrollTarget(val request: Int, val index: Int, val highlightId: Long?)
 
 @Immutable
 internal data class UnreadBadge(val count: String, val jumpDescription: String)

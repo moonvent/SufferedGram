@@ -110,7 +110,7 @@ internal class MediaPlaybackController(
                     when (update.authorizationState) {
                         is TdApi.AuthorizationStateLoggingOut,
                         is TdApi.AuthorizationStateClosing,
-                        is TdApi.AuthorizationStateClosed -> stop()
+                        is TdApi.AuthorizationStateClosed -> scope.launch(Dispatchers.Main) { stop() }
                     }
                 }
             }

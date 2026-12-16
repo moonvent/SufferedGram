@@ -42,7 +42,7 @@ class TgApplication : Application() {
 
 class AppGraph(context: Context) {
     private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-    private val tdClient = TdClient(tdScope)
+    private val tdClient = TdClient()
     val auth = AuthRepository(context, tdClient, tdScope)
     val files = FileRepository(tdClient, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)

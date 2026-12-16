@@ -24,5 +24,6 @@ data class ChatAvatar(val fileId: Int?, val initials: String, val colorIndex: In
 data class ChatListState(
     val rows: ImmutableList<ChatRow> = persistentListOf(),
     val loading: Boolean = true,
-    val error: String? = null
+    val error: String? = null,
+    val connectionStatus: Int? = null
 )

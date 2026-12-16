@@ -1,0 +1,309 @@
+package dev.tgclient.chats
+
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Scale
+import dev.tgclient.R
+import dev.tgclient.auth.AuthRepository
+import dev.tgclient.files.FileRepository
+import java.io.File
+
+private const val listRoute = "chats"
+private const val detailRoute = "chat/{id}?title={title}"
+private const val chatContentType = "chat"
+
+@Composable
+fun ChatNavigation(chats: ChatRepository, files: FileRepository, auth: AuthRepository) {
+    val navigation = rememberNavController()
+    NavHost(navController = navigation, startDestination = listRoute) {
+        composable(listRoute) {
+            val state by chats.state.collectAsStateWithLifecycle()
+            val authState by auth.state.collectAsStateWithLifecycle()
+            ChatListScreen(
+                state = state,
+                files = files,
+                logoutBusy = authState.busy,
+                logoutError = authState.error,
+                onRetry = chats::retry,
+                onLogout = auth::logout,
+                onChat = { chat ->
+                    navigation.navigate("chat/${chat.id}?title=${Uri.encode(chat.title)}") {
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+        composable(
+            route = detailRoute,
+            arguments = listOf(
+                navArgument("id") { type = NavType.LongType },
+                navArgument("title") { type = NavType.StringType }
+            )
+        ) { entry ->
+            ChatPlaceholder(entry.arguments?.getString("title").orEmpty()) { navigation.popBackStack() }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatListScreen(
+    state: ChatListState,
+    files: FileRepository,
+    logoutBusy: Boolean,
+    logoutError: String?,
+    onRetry: () -> Unit,
+    onLogout: () -> Unit,
+    onChat: (ChatRow) -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Чаты") },
+                actions = {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, enabled = !logoutBusy) {
+                            if (logoutBusy) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(painterResource(R.drawable.ic_overflow), "Меню")
+                            }
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Выйти из аккаунта") },
+                                onClick = {
+                                    menuOpen = false
+                                    onLogout()
+                                }
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    ) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets)) {
+            if (logoutError != null) {
+                Text(
+                    text = logoutError,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            if (state.rows.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        state.error != null -> LoadError(state.error, onRetry)
+                        state.loading -> CircularProgressIndicator(Modifier.size(28.dp))
+                        else -> Text("Нет чатов", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 8.dp)
+                ) {
+                    items(state.rows, key = { it.id }, contentType = { chatContentType }) { chat ->
+                        ChatRowItem(chat, files, onChat)
+                    }
+                    if (state.error != null) {
+                        item(key = "loadError", contentType = "status") { LoadError(state.error, onRetry) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadError(error: String, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = onRetry) { Text("Повторить") }
+    }
+}
+
+@Composable
+private fun ChatRowItem(row: ChatRow, files: FileRepository, onChat: (ChatRow) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Row(
+        modifier = Modifier.fillMaxWidth().height(72.dp).clickable { onChat(row) }.padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Avatar(row.avatar, files)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = row.title,
+                    modifier = Modifier.weight(1f),
+                    style = type.titleMedium,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (row.time.isNotEmpty()) {
+                    Text(row.time, style = type.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.height(22.dp)
+            ) {
+                Text(
+                    text = row.preview,
+                    modifier = Modifier.weight(1f),
+                    style = type.bodyMedium,
+                    fontSize = 14.sp,
+                    color = if (row.draft) colors.primary else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (row.unread != null) {
+                    Box(
+                        Modifier.widthIn(min = 22.dp).height(22.dp)
+                            .background(if (row.muted) colors.surfaceVariant else colors.primary, CircleShape)
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            row.unread,
+                            color = if (row.muted) colors.onSurfaceVariant else colors.onPrimary,
+                            style = type.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                } else if (row.pinned) {
+                    Icon(painterResource(R.drawable.ic_pin), "Закреплён", tint = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+private val avatarColors = listOf(
+    Color(0xFF3B7773), Color(0xFF8A586D), Color(0xFF4E6F95), Color(0xFF8B603D),
+    Color(0xFF5D7352), Color(0xFF765F90), Color(0xFF49737F), Color(0xFF8A5652)
+)
+
+@Composable
+private fun Avatar(avatar: ChatAvatar, files: FileRepository) {
+    Box(
+        Modifier.size(52.dp).clip(CircleShape).background(avatarColors[avatar.colorIndex]),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            avatar.initials,
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White,
+            maxLines = 1
+        )
+        val id = avatar.fileId
+        if (id != null) {
+            val pathFlow = remember(files, id) { files.localPath(id) }
+            val path by pathFlow.collectAsStateWithLifecycle()
+            if (path == null) {
+                LaunchedEffect(files, id) { files.requestDownload(id) }
+            }
+            path?.let { AvatarImage(it) }
+        }
+    }
+}
+
+@Composable
+private fun AvatarImage(path: String) {
+    val context = LocalContext.current
+    val size = with(LocalDensity.current) { 52.dp.roundToPx() }
+    val request = remember(context, path, size) {
+        ImageRequest.Builder(context).data(File(path)).size(size, size).scale(Scale.FILL).build()
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatPlaceholder(title: String, onBack: () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), "Назад") }
+                }
+            )
+        }
+    ) { insets ->
+        Box(Modifier.fillMaxSize().padding(insets).padding(24.dp), contentAlignment = Alignment.Center) {
+            Text("Сообщения появятся позже", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

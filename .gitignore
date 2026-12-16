@@ -1,0 +1,22 @@
+# Secrets
+secrets.properties
+local.properties
+
+# Gradle / build
+.gradle/
+.kotlin/
+build/
+/captures/
+*.apk
+*.aab
+
+# TDLib build output (produced by tools/build_tdlib.sh)
+/build-tdlib/
+/tdlib/src/main/jniLibs/
+/tdlib/src/main/java/org/drinkless/tdlib/TdApi.java
+/tdlib/src/main/java/org/drinkless/tdlib/Client.java
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store

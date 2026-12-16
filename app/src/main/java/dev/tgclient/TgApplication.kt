@@ -1,0 +1,49 @@
+package dev.tgclient
+
+import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import dev.tgclient.auth.AuthRepository
+import dev.tgclient.chats.ChatRepository
+import dev.tgclient.files.FileRepository
+import dev.tgclient.td.TdClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+class TgApplication : Application() {
+    lateinit var graph: AppGraph
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        graph = AppGraph(this)
+        registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    graph.chats.onClockChanged()
+                }
+            },
+            IntentFilter().apply {
+                addAction(Intent.ACTION_DATE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            },
+            Context.RECEIVER_NOT_EXPORTED
+        )
+    }
+}
+
+class AppGraph(context: Context) {
+    private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    private val tdClient = TdClient(tdScope)
+    val auth = AuthRepository(context, tdClient, tdScope)
+    val files = FileRepository(tdClient, tdScope)
+    val chats = ChatRepository(tdClient, files, tdScope)
+
+    init {
+        auth.start()
+    }
+}

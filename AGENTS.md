@@ -1,0 +1,119 @@
+# tg_client: a personal Telegram client for Android
+
+The project's main notes file. Claude Code reads it through CLAUDE.md, Codex reads it directly.
+It holds the decisions, the plan and the current state. Update it after every notable step.
+
+## Goal
+
+A fast personal client for one phone (Android 16, arm64):
+- chats, groups, channels: reading and sending;
+- voice messages and video messages (round "circles"): recording and playback at 1x / 1.5x / 2x;
+- the main requirement: everything must be fast (instant opening, smooth scrolling).
+
+Out of scope: calls, secret chats, older Android versions and other ABIs.
+Unsupported message types show a placeholder such as "[Sticker]".
+
+## Language
+
+Everything is in English: code, comments, UI text, notes, commit messages.
+All UI text lives in `res/values/strings.xml` (no hard-coded strings in Kotlin), so translations
+can be added later as `values-xx/` resources.
+Never use country-specific defaults or examples (no "+7" or any other specific phone code, no
+locale assumptions): use neutral placeholders such as `+<country code> <number>`.
+
+## Decisions (do not revisit without the user)
+
+| What | Decision |
+|---|---|
+| Language | Kotlin |
+| Protocol | TDLib (C++), built from source by `tools/build_tdlib.sh` |
+| UI | Jetpack Compose + Material 3 (own look, Material only as a base) |
+| Async | Coroutines + Flow; TDLib updates go into a SharedFlow |
+| DI | no framework, a manual graph in the Application |
+| Images | Coil 3 (files on disk, downloaded by TDLib) |
+| Media | Media3 ExoPlayer (playback, speed), MediaRecorder OGG/Opus (voice), CameraX + Media3 Transformer (video messages) |
+| minSdk / targetSdk | 36 / 36 (Android 16) |
+| ABI | arm64-v8a only |
+| Build | Gradle Kotlin DSL, version catalog, release with R8, Baseline Profile later |
+| applicationId | `dev.tgclient` (never use the name "Telegram" or its logo: Telegram API terms) |
+
+## Environment (the user's machine: Fedora, Hyprland)
+
+- Android SDK: `~/Android/Sdk` (platforms android-36, build-tools 36.1.0).
+- NDK: `~/Android/Sdk/ndk/30.0.16248370`, CMake: `~/Android/Sdk/cmake/4.1.2` (and system `/usr/bin/cmake`).
+- Java: system OpenJDK 25 (works with the current Gradle/AGP/Kotlin).
+- No Android Studio: everything through the Gradle wrapper and the terminal. No global Gradle.
+- Phone: Motorola razr 40 ultra (1080x2640), via adb (`adb devices`), screen on the PC via `scrcpy`.
+  It has two displays (a small outer one): take screenshots with
+  `adb shell screencap -d <id> -p /sdcard/x.png` + `adb pull` (`adb exec-out screencap` without `-d`
+  corrupts the PNG with a warning). Display ids: `adb shell dumpsys SurfaceFlinger --display-id`.
+- Install on the phone: `./gradlew :app:installRelease` (release with R8, signed with the debug key;
+  much faster than debug). The user is logged in on the phone: do not log out.
+- 16 cores, 60 GB RAM.
+- Agents never run `sudo`: the user installs system packages; give them the exact command.
+
+## Secrets
+
+`secrets.properties` in the root (gitignored):
+```
+TG_API_ID=<id>
+TG_API_HASH=<hash>
+```
+Template: `secrets.properties.example`. The build puts the values into BuildConfig.
+Without the file the project still builds and the app says the API keys are missing.
+Never write the key values into code, notes, logs or commit messages.
+The keys are the same as in the user's other client, vimgram (`~/.config/vimgram/config.toml`).
+
+## Layout
+
+```
+tools/build_tdlib.sh     builds TDLib for arm64-v8a (version pinned in tools/tdlib.version)
+tdlib/                   Android library module: org.drinkless.tdlib (Client.java, TdApi.java, libtdjni.so)
+                         generated files (TdApi.java, Client.java, .so) are not in git: run the script
+app/                     the app, package dev.tgclient
+  td/                    TdClient: suspend send(), updates as SharedFlow
+  auth/                  login state and screens
+  chats/                 chat list
+  files/                 TDLib file downloads (avatars, media)
+  ui/                    theme, shared components
+```
+
+## Who does what
+
+- **User**: decisions, testing on the phone, `sudo` commands.
+- **Claude Code** (Opus 5.5): architecture, briefs for Codex, review, look and smoothness, debugging on the phone.
+- **Codex** (usually gpt-6.2-sol; the hardest parts gpt-6.3-astra; trivial ones gpt-6-luna): bulk and draft work from a brief.
+
+Rules for all agents:
+- Work only in the files of your task. Do not touch someone else's uncommitted changes.
+- Do not commit unless asked. When committing: only your own paths, never `git add -A` / `git add .` / `git commit -a`.
+- Build from the terminal: `./gradlew :app:assembleDebug` / `:app:assembleRelease`.
+- Before saying "done": the project builds, and you say what was checked and what was not.
+
+## Plan
+
+Status: ⬜ not started, 🟡 in progress, ✅ done.
+
+0. ✅ Setup: folder, git, this file, NDK and CMake.
+1. ✅ TDLib build (`tools/build_tdlib.sh`), module `:tdlib`.
+2. ✅ Skeleton: Gradle project, `:app` + `:tdlib`, TdClient (coroutines/Flow), login logic.
+3. ✅ Login (number → code → 2FA) and the list of chats/groups/channels (avatar, last message, time, unread).
+4. ⬜ Message feed: formatted text, replies, forwards, photos, albums, service messages; history paging; sending text; read marks.
+5. ⬜ Voice: playback with waveform and speeds; recording (hold, swipe to cancel), sending.
+6. ⬜ Video messages: playback in the feed with speeds; CameraX recording, square crop to 384px, sending.
+7. ⬜ Speed: release + Baseline Profile, measuring on the phone, fixing jank.
+
+After the minimum (optional): notifications, stickers (rlottie), reactions, search, media viewer, editing and deleting.
+
+## State and notes
+
+(Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-16: the user logged in on the phone, the chat list works ("looks good at first glance").
+  The user asked: everything in English (UI text too, via strings.xml), no country-specific defaults.
+- 2026-12-16: steps 2–3 written by Codex: Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0, Compose BOM 2026.06.01,
+  runs on JDK 25. Release APK 37 MB (almost all of it libtdjni.so).
+- 2026-12-16: TDLib v1.8.71 (b04fce43) built for arm64: `./tools/build_tdlib.sh`, ~2.5 min;
+  libtdjni.so 33 MB, 16 KB alignment verified. The script builds gperf and missing Perl modules
+  itself in build-tdlib/, no sudo needed.
+- 2026-12-16: project created, plan approved by the user.

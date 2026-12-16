@@ -10,6 +10,8 @@ import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.messages.MessageRepository
+import dev.tgclient.profile.ChatActionTracker
+import dev.tgclient.profile.ProfileRepository
 import dev.tgclient.td.TdClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +49,8 @@ class AppGraph(context: Context) {
     val files = FileRepository(tdClient, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)
     val messages = MessageRepository(context, tdClient, files, tdScope)
+    internal val chatActions = ChatActionTracker(context, tdClient, tdScope)
+    internal val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
     internal val playback = MediaPlaybackController(context.applicationContext, files, tdClient)
 
     init {

@@ -1,0 +1,324 @@
+package dev.tgclient.profile
+
+import android.content.Context
+import dev.tgclient.chats.ChatAvatar
+import dev.tgclient.chats.chatInitials
+import dev.tgclient.chats.singleLine
+import dev.tgclient.files.FileRepository
+import dev.tgclient.td.TdClient
+import dev.tgclient.td.TdException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.drinkless.tdlib.TdApi
+
+internal data class ProfileChat(
+    val title: String,
+    val type: TdApi.ChatType,
+    val photo: TdApi.ChatPhotoInfo?,
+    val notifications: TdApi.ChatNotificationSettings
+) {
+    val userId: Long? get() = (type as? TdApi.ChatTypePrivate)?.userId
+    val isChannel: Boolean get() = (type as? TdApi.ChatTypeSupergroup)?.isChannel == true
+    val isGroup: Boolean get() = type is TdApi.ChatTypeBasicGroup || type is TdApi.ChatTypeSupergroup && !isChannel
+    val notificationScope: TdApi.NotificationSettingsScope
+        get() = when {
+            isChannel -> TdApi.NotificationSettingsScopeChannelChats()
+            isGroup -> TdApi.NotificationSettingsScopeGroupChats()
+            else -> TdApi.NotificationSettingsScopePrivateChats()
+        }
+}
+
+internal data class ProfileState(
+    val chat: ProfileChat? = null,
+    val user: TdApi.User? = null,
+    val status: TdApi.UserStatus? = null,
+    val userInfo: TdApi.UserFullInfo? = null,
+    val basicGroup: TdApi.BasicGroup? = null,
+    val basicInfo: TdApi.BasicGroupFullInfo? = null,
+    val supergroup: TdApi.Supergroup? = null,
+    val superInfo: TdApi.SupergroupFullInfo? = null,
+    val onlineCount: Int = 0,
+    val muteBusy: Boolean = false,
+    val muteError: Boolean = false,
+    val detailsError: Boolean = false
+) {
+    val memberCount: Int?
+        get() = basicInfo?.members?.size ?: superInfo?.memberCount?.takeIf { it > 0 }
+            ?: basicGroup?.memberCount ?: supergroup?.memberCount?.takeIf { it > 0 }
+    val description: String? get() = basicInfo?.description ?: superInfo?.description
+    val username: String? get() = supergroup?.usernames?.activeUsernames?.firstOrNull()
+    val invite: String? get() = (basicInfo?.inviteLink ?: superInfo?.inviteLink)?.inviteLink
+    val fullPhoto: TdApi.ChatPhoto?
+        get() = userInfo?.let { it.personalPhoto ?: it.photo ?: it.publicPhoto } ?: basicInfo?.photo ?: superInfo?.photo
+
+    fun muted(scopes: Map<Int, Boolean>): Boolean {
+        val chat = chat ?: return false
+        return if (chat.notifications.useDefaultMuteFor) scopes[chat.notificationScope.constructor] == true
+        else chat.notifications.muteFor > 0
+    }
+
+    fun avatar(context: Context, id: Long, title: String): ChatAvatar = ChatAvatar(
+        chat?.photo?.small?.id ?: user?.profilePhoto?.small?.id,
+        chatInitials(context, title), Math.floorMod(id.hashCode(), 8)
+    )
+}
+
+internal class ProfileRepository(
+    private val client: TdClient,
+    private val files: FileRepository,
+    private val scope: CoroutineScope,
+    val actions: ChatActionTracker
+) {
+    private val mutableScopes = MutableStateFlow<Map<Int, Boolean>>(emptyMap())
+    val notificationScopes = mutableScopes.asStateFlow()
+
+    init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            client.updates.collect { update ->
+                when (update) {
+                    is TdApi.UpdateScopeNotificationSettings -> setScope(update.scope, update.notificationSettings)
+                    is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
+                        is TdApi.AuthorizationStateReady -> loadScopes()
+                        is TdApi.AuthorizationStateLoggingOut, is TdApi.AuthorizationStateClosed -> {
+                            mutableScopes.value = emptyMap()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun session(chatId: Long) = ProfileSession(chatId, client, files, this)
+
+    private fun loadScopes() {
+        for (kind in listOf(
+            TdApi.NotificationSettingsScopePrivateChats(), TdApi.NotificationSettingsScopeGroupChats(),
+            TdApi.NotificationSettingsScopeChannelChats()
+        )) {
+            scope.launch {
+                val settings = tdResult { client.send(TdApi.GetScopeNotificationSettings(kind)) } ?: return@launch
+                if (kind.constructor !in mutableScopes.value) setScope(kind, settings)
+            }
+        }
+    }
+
+    private fun setScope(kind: TdApi.NotificationSettingsScope, settings: TdApi.ScopeNotificationSettings) {
+        mutableScopes.update { it + (kind.constructor to (settings.muteFor > 0)) }
+    }
+
+    suspend fun commonGroups(userId: Long, offset: Long): LongArray =
+        client.send(TdApi.GetGroupsInCommon(userId, offset, 40)).chatIds
+
+    suspend fun chatRows(ids: LongArray, writable: Boolean = false): List<ProfileChatRow> = coroutineScope {
+        ids.map { id ->
+            async {
+                val chat = tdResult { client.send(TdApi.GetChat(id)) } ?: return@async null
+                if (writable && !canShareTo(chat)) return@async null
+                val photo = chat.photo?.small
+                photo?.let(files::track)
+                ProfileChatRow(chat.id, singleLine(chat.title), photo?.id)
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    suspend fun shareTargets(query: String): List<ProfileChatRow> = coroutineScope {
+        val savedId = actions.myId.value.takeIf { it != 0L } ?: client.send(TdApi.GetMe()).id
+        if (query.isBlank()) {
+            val main = async { client.send(TdApi.GetChats(TdApi.ChatListMain(), 80)).chatIds }
+            val archive = async { client.send(TdApi.GetChats(TdApi.ChatListArchive(), 30)).chatIds }
+            tdResult { client.send(TdApi.CreatePrivateChat(savedId, false)) }
+            chatRows((longArrayOf(savedId) + main.await() + archive.await()).distinct().toLongArray(), writable = true)
+        } else {
+            val ids = client.send(TdApi.SearchChats(query, null, 80)).chatIds
+            chatRows(ids, writable = true)
+        }
+    }
+
+    suspend fun shareContact(user: TdApi.User, target: Long) {
+        val content = if (!user.phoneNumber.isNullOrBlank()) {
+            TdApi.InputMessageContact(TdApi.Contact(user.phoneNumber, user.firstName, user.lastName, "", user.id))
+        } else {
+            val username = checkNotNull(user.usernames?.activeUsernames?.firstOrNull())
+            TdApi.InputMessageText(TdApi.FormattedText(profileLink(username), emptyArray()), null, false)
+        }
+        client.send(TdApi.SendMessage(target, null, null, null, null, content))
+    }
+
+    private suspend fun canShareTo(chat: TdApi.Chat): Boolean {
+        val type = chat.type
+        if (type is TdApi.ChatTypeSecret) return false
+        if (type is TdApi.ChatTypeSupergroup && type.isChannel) {
+            val group = tdResult { client.send(TdApi.GetSupergroup(type.supergroupId)) } ?: return false
+            return when (val membership = group.status) {
+                is TdApi.ChatMemberStatusCreator -> true
+                is TdApi.ChatMemberStatusAdministrator -> membership.rights.canPostMessages
+                else -> false
+            }
+        }
+        return chat.permissions.canSendBasicMessages
+    }
+}
+
+internal data class ProfileChatRow(val id: Long, val title: String, val photoId: Int?)
+
+internal class ProfileSession(
+    val chatId: Long,
+    private val client: TdClient,
+    private val files: FileRepository,
+    val repository: ProfileRepository
+) {
+    private val detailsLock = Mutex()
+    private val mutableState = MutableStateFlow(ProfileState())
+    val state = mutableState.asStateFlow()
+
+    suspend fun watch() = coroutineScope {
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            client.updates.collect(::onUpdate)
+        }
+        val chat = tdResult { client.send(TdApi.GetChat(chatId)) } ?: return@coroutineScope
+        chat.photo?.small?.let(files::track)
+        mutableState.update { it.copy(chat = ProfileChat(chat.title, chat.type, chat.photo, chat.notificationSettings)) }
+        when (val type = chat.type) {
+            is TdApi.ChatTypePrivate -> {
+                val user = tdResult { client.send(TdApi.GetUser(type.userId)) }
+                user?.profilePhoto?.small?.let(files::track)
+                mutableState.update { it.copy(user = it.user ?: user) }
+            }
+            is TdApi.ChatTypeBasicGroup -> {
+                launch {
+                    val group = tdResult { client.send(TdApi.GetBasicGroup(type.basicGroupId)) }
+                    mutableState.update { it.copy(basicGroup = it.basicGroup ?: group) }
+                }
+                loadDetails()
+            }
+            is TdApi.ChatTypeSupergroup -> {
+                launch {
+                    val group = tdResult { client.send(TdApi.GetSupergroup(type.supergroupId)) }
+                    mutableState.update { it.copy(supergroup = it.supergroup ?: group) }
+                }
+                loadDetails()
+            }
+        }
+        Unit
+    }
+
+    suspend fun loadDetails() = detailsLock.withLock {
+        val type = state.value.chat?.type ?: return@withLock
+        mutableState.update { it.copy(detailsError = false) }
+        try {
+            when (type) {
+                is TdApi.ChatTypePrivate -> if (state.value.userInfo == null) {
+                    val info = client.send(TdApi.GetUserFullInfo(type.userId))
+                    mutableState.update { it.copy(userInfo = it.userInfo ?: info) }
+                }
+                is TdApi.ChatTypeBasicGroup -> if (state.value.basicInfo == null) {
+                    val info = client.send(TdApi.GetBasicGroupFullInfo(type.basicGroupId))
+                    mutableState.update { it.copy(basicInfo = it.basicInfo ?: info) }
+                }
+                is TdApi.ChatTypeSupergroup -> if (state.value.superInfo == null) {
+                    val info = client.send(TdApi.GetSupergroupFullInfo(type.supergroupId))
+                    mutableState.update { it.copy(superInfo = it.superInfo ?: info) }
+                }
+            }
+        } catch (_: TdException) {
+            mutableState.update {
+                if (it.userInfo == null && it.basicInfo == null && it.superInfo == null) it.copy(detailsError = true) else it
+            }
+        }
+    }
+
+    private fun onUpdate(update: TdApi.Update) {
+        if (update is TdApi.UpdateChatOnlineMemberCount && update.chatId == chatId) {
+            mutableState.update { it.copy(onlineCount = update.onlineMemberCount) }
+            return
+        }
+        val chat = state.value.chat ?: return
+        val basicId = (chat.type as? TdApi.ChatTypeBasicGroup)?.basicGroupId
+        val superId = (chat.type as? TdApi.ChatTypeSupergroup)?.supergroupId
+        when (update) {
+            is TdApi.UpdateChatTitle -> if (update.chatId == chatId) {
+                mutableState.update { it.copy(chat = it.chat?.copy(title = update.title)) }
+            }
+            is TdApi.UpdateChatPhoto -> if (update.chatId == chatId) {
+                update.photo?.small?.let(files::track)
+                mutableState.update { it.copy(chat = it.chat?.copy(photo = update.photo)) }
+            }
+            is TdApi.UpdateChatNotificationSettings -> if (update.chatId == chatId) {
+                mutableState.update { it.copy(chat = it.chat?.copy(notifications = update.notificationSettings)) }
+            }
+            is TdApi.UpdateUser -> if (update.user.id == chat.userId) {
+                update.user.profilePhoto?.small?.let(files::track)
+                mutableState.update { it.copy(user = update.user, status = update.user.status) }
+            }
+            is TdApi.UpdateUserStatus -> if (update.userId == chat.userId) {
+                mutableState.update { it.copy(status = update.status) }
+            }
+            is TdApi.UpdateUserFullInfo -> if (update.userId == chat.userId) {
+                mutableState.update { it.copy(userInfo = update.userFullInfo, detailsError = false) }
+            }
+            is TdApi.UpdateBasicGroup -> if (update.basicGroup.id == basicId) {
+                mutableState.update { it.copy(basicGroup = update.basicGroup) }
+            }
+            is TdApi.UpdateBasicGroupFullInfo -> if (update.basicGroupId == basicId) {
+                mutableState.update { it.copy(basicInfo = update.basicGroupFullInfo, detailsError = false) }
+            }
+            is TdApi.UpdateSupergroup -> if (update.supergroup.id == superId) {
+                mutableState.update { it.copy(supergroup = update.supergroup) }
+            }
+            is TdApi.UpdateSupergroupFullInfo -> if (update.supergroupId == superId) {
+                mutableState.update { it.copy(superInfo = update.supergroupFullInfo, detailsError = false) }
+            }
+        }
+    }
+
+    suspend fun toggleMute() {
+        val before = state.value
+        val existing = before.chat?.notifications ?: return
+        if (before.muteBusy) return
+        val scopes = repository.notificationScopes.value
+        val mute = !before.muted(scopes)
+        val useDefault = !mute && scopes[before.chat.notificationScope.constructor] == false
+        val next = TdApi.ChatNotificationSettings(
+            useDefault, if (mute) Int.MAX_VALUE else 0,
+            existing.useDefaultSound, existing.soundId, existing.useDefaultShowPreview, existing.showPreview,
+            existing.useDefaultMuteStories, existing.muteStories, existing.useDefaultStorySound, existing.storySoundId,
+            existing.useDefaultShowStoryPoster, existing.showStoryPoster,
+            existing.useDefaultDisablePinnedMessageNotifications, existing.disablePinnedMessageNotifications,
+            existing.useDefaultDisableMentionNotifications, existing.disableMentionNotifications
+        )
+        mutableState.update { it.copy(muteBusy = true, muteError = false) }
+        try {
+            client.send(TdApi.SetChatNotificationSettings(chatId, next))
+            mutableState.update {
+                if (it.chat?.notifications === existing) it.copy(chat = it.chat.copy(notifications = next)) else it
+            }
+        } catch (_: TdException) {
+            mutableState.update { it.copy(muteError = true) }
+        } finally {
+            mutableState.update { it.copy(muteBusy = false) }
+        }
+    }
+
+    suspend fun userPhotos(userId: Long, offset: Int): TdApi.ChatPhotos =
+        client.send(TdApi.GetUserProfilePhotos(userId, offset, 24))
+
+    suspend fun chatPhotos(fromMessage: Long): TdApi.FoundChatMessages =
+        client.send(TdApi.SearchChatMessages(chatId, null, "", null, fromMessage, 0, 24, TdApi.SearchMessagesFilterChatPhoto()))
+}
+
+internal suspend fun <T> tdResult(block: suspend () -> T): T? = try {
+    block()
+} catch (_: TdException) {
+    null
+}
+
+internal fun profileLink(username: String): String = "https://t.me/$username"

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_all_chats">All chats</string>
+    <string name="folder_archive">Archive</string>
+    <plurals name="folder_unread_chats">
+        <item quantity="one">%d unread chat</item>
+        <item quantity="other">%d unread chats</item>
+    </plurals>
+    <plurals name="folder_muted_unread_chats">
+        <item quantity="one">%d muted unread chat</item>
+        <item quantity="other">%d muted unread chats</item>
+    </plurals>
+</resources>

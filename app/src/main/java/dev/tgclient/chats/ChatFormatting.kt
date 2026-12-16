@@ -1,5 +1,6 @@
 package dev.tgclient.chats
 
+import dev.tgclient.td.toFormattedText
 import android.content.Context
 import dev.tgclient.R
 import java.time.Instant
@@ -75,7 +76,8 @@ internal fun TdApi.MessageContent.preview(context: Context): String = when (this
     is TdApi.MessageAnimation -> context.getString(R.string.animation)
     is TdApi.MessageAudio -> context.getString(R.string.audio)
     is TdApi.MessagePaidMedia -> context.getString(R.string.paid_media)
-    is TdApi.MessageRichMessage -> context.getString(R.string.rich_text)
+    is TdApi.MessageRichMessage -> singleLine(message.toFormattedText().previewText(context))
+        .ifEmpty { context.getString(R.string.rich_text) }
     is TdApi.MessageLocation, is TdApi.MessageVenue -> context.getString(R.string.location)
     is TdApi.MessageContact -> context.getString(R.string.contact)
     is TdApi.MessageAnimatedEmoji -> emoji

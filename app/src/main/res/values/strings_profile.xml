@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_open">Open profile</string>
+    <string name="profile_title">Profile</string>
+    <string name="profile_online">online</string>
+    <string name="profile_bot">bot</string>
+    <string name="profile_seen_today">last seen at %1$s</string>
+    <string name="profile_seen_yesterday">last seen yesterday at %1$s</string>
+    <string name="profile_seen_date">last seen %1$s</string>
+    <string name="profile_recently">last seen recently</string>
+    <string name="profile_within_week">last seen within a week</string>
+    <string name="profile_within_month">last seen within a month</string>
+    <string name="profile_long_ago">last seen a long time ago</string>
+    <plurals name="profile_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <plurals name="profile_members_online">
+        <item quantity="one">%1$d member, %2$d online</item>
+        <item quantity="other">%1$d members, %2$d online</item>
+    </plurals>
+    <plurals name="profile_subscribers">
+        <item quantity="one">%1$d subscriber</item>
+        <item quantity="other">%1$d subscribers</item>
+    </plurals>
+    <plurals name="profile_common_groups">
+        <item quantity="one">%1$d group in common</item>
+        <item quantity="other">%1$d groups in common</item>
+    </plurals>
+    <string name="profile_action_one">%1$s is %2$s</string>
+    <string name="profile_action_two">%1$s and %2$s are %3$s</string>
+    <string name="profile_action_someone">Someone is %1$s</string>
+    <string name="profile_action_many">%1$d people are %2$s</string>
+    <string name="profile_action_typing">typing</string>
+    <string name="profile_action_record_video">recording a video message</string>
+    <string name="profile_action_record_voice">recording a voice message</string>
+    <string name="profile_action_send_video">sending a video</string>
+    <string name="profile_action_send_voice">sending a voice message</string>
+    <string name="profile_action_send_photo">sending a photo</string>
+    <string name="profile_action_send_file">sending a file</string>
+    <string name="profile_action_sticker">choosing a sticker</string>
+    <string name="profile_action_location">choosing a location</string>
+    <string name="profile_action_contact">choosing a contact</string>
+    <string name="profile_action_game">playing a game</string>
+    <string name="profile_action_animation">watching an animation</string>
+    <string name="profile_mute">Mute</string>
+    <string name="profile_unmute">Unmute</string>
+    <string name="profile_mute_error">Couldn’t change notification settings.</string>
+    <string name="profile_load_error">Couldn’t load the details.</string>
+    <string name="profile_phone">Phone</string>
+    <string name="profile_phone_value">+%1$s</string>
+    <string name="profile_reveal_phone">Tap to reveal</string>
+    <string name="profile_copy">Copy</string>
+    <string name="profile_username">Username</string>
+    <string name="profile_username_value">@%1$s</string>
+    <string name="profile_bio">Bio</string>
+    <string name="profile_description">Description</string>
+    <string name="profile_birthdate">Birthdate</string>
+    <string name="profile_personal_channel">Personal channel</string>
+    <string name="profile_business_location">Business location</string>
+    <string name="profile_business_hours">Opening hours</string>
+    <string name="profile_hour_range">%1$s - %2$s</string>
+    <string name="profile_day_time">%1$s %2$s</string>
+    <string name="profile_groups">Groups in common</string>
+    <string name="profile_no_groups">No groups in common</string>
+    <string name="profile_public_link">Public link</string>
+    <string name="profile_invite_link">Invite link</string>
+    <string name="profile_share_contact">Share contact</string>
+    <string name="profile_share_link">Share link</string>
+    <string name="profile_search_chats">Search chats</string>
+    <string name="profile_no_chats">No matching chats</string>
+    <string name="profile_share_error">Couldn’t share the contact.</string>
+    <string name="profile_share_sent">Contact shared</string>
+    <string name="profile_photo_open">View profile photos</string>
+    <string name="profile_photo">Profile photo</string>
+    <string name="profile_photo_count">%1$d / %2$d</string>
+    <string name="profile_photo_error">Couldn’t load more photos.</string>
+</resources>

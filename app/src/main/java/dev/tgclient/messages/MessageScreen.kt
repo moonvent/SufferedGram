@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -76,9 +77,16 @@ import dev.tgclient.media.NoteRecordingPreferences
 import dev.tgclient.media.VideoNoteRecorder
 import dev.tgclient.media.VideoRecordingOverlay
 import dev.tgclient.media.VoiceRecorder
+import dev.tgclient.profile.ChatHeader
+import dev.tgclient.profile.LocalOpenProfile
+import dev.tgclient.profile.LocalProfileRepository
+import dev.tgclient.profile.OutgoingChatActions
+import dev.tgclient.profile.ProfileDestination
+import dev.tgclient.profile.ProfileSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.drinkless.tdlib.TdApi
 
 private const val pagingThreshold = 20
 
@@ -99,6 +107,12 @@ internal fun MessageScreen(
         repository.open(session)
         onDispose { repository.close(session) }
     }
+    val profiles = LocalProfileRepository.current
+    val openProfile = LocalOpenProfile.current
+    val profile = remember(profiles, chatId) { profiles.session(chatId) }
+    LaunchedEffect(profile) { profile.watch() }
+    val senderScope = rememberCoroutineScope()
+    val actions = remember(profile) { OutgoingChatActions(profiles.actions, chatId, senderScope) }
     val context = LocalContext.current.applicationContext
     val voice = remember(session, playback, context) {
         VoiceRecorder(context, playback) { session.sendVoice(it) }
@@ -106,13 +120,15 @@ internal fun MessageScreen(
     val video = remember(session, playback, context) {
         VideoNoteRecorder(context, playback) { session.sendVideoNote(it) }
     }
-    DisposableEffect(voice, video) {
+    DisposableEffect(voice, video, actions) {
         onDispose {
+            actions.stop()
             voice.cancel()
             video.cancel()
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        actions.stop()
         voice.cancel()
         video.cancel()
     }
@@ -127,16 +143,27 @@ internal fun MessageScreen(
         if (!composer.voiceAllowed) voice.cancel()
         if (!composer.videoNoteAllowed) video.cancel()
     }
+    val voiceRecording = voice.state?.let { it.startedAt != null && !it.finishing } == true
+    val videoRecording = video.state?.let { it.startedAt != null && !it.finishing } == true
+    LaunchedEffect(actions, voiceRecording, videoRecording) {
+        actions.record(when {
+            voiceRecording -> TdApi.ChatActionRecordingVoiceNote()
+            videoRecording -> TdApi.ChatActionRecordingVideoNote()
+            else -> null
+        })
+    }
     val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            feed.title.ifBlank { stringResource(R.string.untitled_chat) },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                        ChatHeader(profile, feed.title, files) {
+                            actions.stop()
+                            openProfile(ProfileDestination(profile, feed.title) { target ->
+                                onOpenMessage(MessageRef(target, 0L))
+                            })
+                        }
                     },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
@@ -147,7 +174,9 @@ internal fun MessageScreen(
             },
             bottomBar = {
                 if (composer.ready && canCompose) {
-                    MessageComposer(session, composer, voice, video)
+                    MessageComposer(session, composer, voice, video, actions)
+                } else if (composer.ready) {
+                    ChannelMuteBar(profile)
                 }
             }
         ) { insets ->
@@ -327,8 +356,10 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 
 @Composable
 private fun MessageComposer(
-    session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder
+    session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder,
+    actions: OutgoingChatActions
 ) {
+    DisposableEffect(actions) { onDispose { actions.stop() } }
     var text by remember(session) { mutableStateOf(state.initialText) }
     var submitted by remember(session) { mutableStateOf<String?>(null) }
     val context = LocalContext.current.applicationContext
@@ -381,6 +412,7 @@ private fun MessageComposer(
                     onValueChange = { value ->
                         text = value
                         session.type(value)
+                        if (state.allowed) actions.edit(value)
                     },
                     enabled = state.allowed || text.isNotEmpty(),
                     modifier = Modifier.weight(1f),
@@ -403,6 +435,7 @@ private fun MessageComposer(
             if (recording == null && text.isNotBlank()) {
                 FilledIconButton(
                     onClick = {
+                        actions.stop()
                         submitted = text
                         session.send(text)
                     },
@@ -420,6 +453,29 @@ private fun MessageComposer(
                     if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChannelMuteBar(profile: ProfileSession) {
+    val state by profile.state.collectAsStateWithLifecycle()
+    if (state.chat?.isChannel != true) return
+    val scopes by profile.repository.notificationScopes.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+            .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        if (state.muteError) Text(
+            stringResource(R.string.profile_mute_error), color = MaterialTheme.colorScheme.error
+        )
+        Button(
+            onClick = { scope.launch { profile.toggleMute() } },
+            enabled = !state.muteBusy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(if (state.muted(scopes)) R.string.profile_unmute else R.string.profile_mute))
         }
     }
 }

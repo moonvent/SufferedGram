@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.td.toFormattedText
 import android.content.Context
 import android.text.format.Formatter
 import dev.tgclient.R
@@ -64,6 +65,7 @@ internal class MessageFormatting(private val context: Context, private val files
                         .takeIf { preview -> preview.site.isNotEmpty() || preview.title.isNotEmpty() }
                 }, copyText = copy
             )
+            is TdApi.MessageRichMessage -> MessageBody(MessageKind.Text, blocks, copyText = copy)
             is TdApi.MessagePhoto -> MessageBody(
                 MessageKind.Photo, blocks,
                 image = photo(content.photo, album, content.hasSpoiler, content.isSecret), copyText = copy
@@ -247,6 +249,7 @@ internal class MessageFormatting(private val context: Context, private val files
 
 private fun TdApi.MessageContent.formattedText(): TdApi.FormattedText? = when (this) {
     is TdApi.MessageText -> text
+    is TdApi.MessageRichMessage -> message.toFormattedText()
     is TdApi.MessagePhoto -> caption
     is TdApi.MessageVideo -> caption
     is TdApi.MessageAnimation -> caption

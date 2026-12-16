@@ -7,6 +7,8 @@ import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.time.ZoneId
 import java.util.TreeSet
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -43,8 +45,7 @@ class ChatRepository(
                 if (type.isChannel) NotificationScope.Channel else NotificationScope.Group
             else -> NotificationScope.Private
         }
-        var order = 0L
-        var pinned = false
+        val positions = mutableMapOf<ChatListId, Position>()
         var title = singleLine(chat.title)
         var avatarFileId: Int? = null
         var message: TdApi.Message? = null
@@ -56,29 +57,44 @@ class ChatRepository(
         var markedUnread = chat.isMarkedAsUnread
         var notifications = chat.notificationSettings
         var row: ChatRow? = null
+        var pinnedRow: ChatRow? = null
+    }
+
+    private data class Position(val entry: Entry, val order: Long, val pinned: Boolean)
+
+    private class ChatListCache {
+        val ordered = TreeSet(compareByDescending<Position> { it.order }.thenByDescending { it.entry.id })
+        var rows: ImmutableList<ChatRow> = persistentListOf()
+        var dirty = false
+        var loaded = false
+        var error: String? = null
+        var loadJob: Job? = null
+        var unread = 0
+        var unreadUnmuted = 0
     }
 
     // Only the app's serialized TDLib dispatcher accesses these collections.
     private val chats = mutableMapOf<Long, Entry>()
-    private val ordered = TreeSet(
-        compareByDescending<Entry> { it.pinned }
-            .thenByDescending { it.order }
-            .thenByDescending { it.id }
-    )
+    private val lists = mutableMapOf<ChatListId, ChatListCache>()
     private val userNames = mutableMapOf<Long, String>()
     private val chatsBySender = mutableMapOf<Sender, MutableSet<Entry>>()
     private val scopeMuted = mutableMapOf<NotificationScope, Boolean>()
 
     private var connectionStatus: Int? = null
     private var ready = false
-    private var loading = true
-    private var error: String? = null
-    private var loadJob: Job? = null
+    private val preferences by lazy { context.getSharedPreferences("chat_folders", Context.MODE_PRIVATE) }
+    private var preferredList: ChatListId? = null
+    private var selected = ChatListId.Main
+    private var tabs = emptyList<ChatFolderTab>()
+    private var railDirty = false
+    private var rail: ImmutableList<ChatFolderTab> = persistentListOf()
+    private val defaultIcons = mutableMapOf<ChatListId, Int>()
+    private var folderIconsJob: Job? = null
     private var notificationJob: Job? = null
     private var snapshotJob: Job? = null
     private var clock: ChatClock? = null
     private val mutableState = MutableStateFlow(ChatListState())
-    val state = mutableState.asStateFlow()
+    internal val state = mutableState.asStateFlow()
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -92,9 +108,12 @@ class ChatRepository(
                 is TdApi.AuthorizationStateReady -> if (!ready) {
                     ready = true
                     loadNotificationScopes()
-                    loadChats()
+                    loadChats(selected)
                 }
-                is TdApi.AuthorizationStateLoggingOut,
+                is TdApi.AuthorizationStateLoggingOut -> {
+                    preferences.edit().remove("selected_list").apply()
+                    reset()
+                }
                 is TdApi.AuthorizationStateClosing,
                 is TdApi.AuthorizationStateClosed -> reset()
             }
@@ -110,16 +129,16 @@ class ChatRepository(
                 scheduleSnapshot()
             }
             is TdApi.UpdateNewChat -> addChat(update.chat)
-            is TdApi.UpdateChatPosition -> if (update.position.list is TdApi.ChatListMain) {
-                updateChat(update.chatId) { setPosition(it, update.position) }
-            }
+            is TdApi.UpdateChatFolders -> updateFolders(update)
+            is TdApi.UpdateUnreadChatCount -> updateUnreadCount(update)
+            is TdApi.UpdateChatPosition -> chats[update.chatId]?.let { setPosition(it, update.position) }
             is TdApi.UpdateChatLastMessage -> updateChat(update.chatId) {
                 setLastMessage(it, update.lastMessage)
-                setPosition(it, mainPosition(update.positions))
+                setPositions(it, update.positions)
             }
             is TdApi.UpdateChatDraftMessage -> updateChat(update.chatId) {
                 it.draft = update.draftMessage
-                setPosition(it, mainPosition(update.positions))
+                setPositions(it, update.positions)
             }
             is TdApi.UpdateChatTitle -> updateChat(update.chatId) {
                 it.title = singleLine(update.title)
@@ -164,28 +183,117 @@ class ChatRepository(
 
     fun retry() {
         scope.launch {
-            if (ready && loadJob?.isActive != true) loadChats()
+            loadChats(selected)
+        }
+    }
+
+    internal fun select(id: ChatListId) {
+        scope.launch {
+            if (tabs.any { it.id == id } && selected != id) {
+                rememberSelection(id)
+                selectList(id)
+            }
         }
     }
 
     internal fun onClockChanged() {
         scope.launch {
-            ordered.forEach { it.row = null }
+            discardFormattedRows()
             scheduleSnapshot()
         }
     }
 
-    private fun loadChats() {
-        loading = true
-        error = null
+    private fun list(id: ChatListId) = lists.getOrPut(id, ::ChatListCache)
+
+    private fun loadChats(id: ChatListId) {
+        if (!ready) return
+        val list = list(id)
+        if (list.loaded || list.loadJob != null) return
+        list.error = null
         scheduleSnapshot()
-        loadJob = scope.launch {
+        list.loadJob = scope.launch {
             try {
-                while (true) client.send(TdApi.LoadChats(TdApi.ChatListMain(), 100))
+                val tdList = id.toTdList()
+                while (true) client.send(TdApi.LoadChats(tdList, 100))
             } catch (failure: TdException) {
-                if (failure.code != 404) error = context.getString(R.string.request_error, failure.code)
+                if (failure.code == 404) {
+                    list.loaded = true
+                } else {
+                    list.error = context.getString(R.string.request_error, failure.code)
+                }
             }
-            loading = false
+            list.loadJob = null
+            if (id == selected) scheduleSnapshot()
+        }
+    }
+
+    private fun rememberSelection(id: ChatListId) {
+        preferredList = id
+        preferences.edit().putInt("selected_list", id.value).apply()
+    }
+
+    private fun selectList(id: ChatListId) {
+        if (selected == id) return
+        selected = id
+        if (list(id).error == null) loadChats(id)
+        scheduleSnapshot()
+    }
+
+    private fun updateFolders(update: TdApi.UpdateChatFolders) {
+        val folders = update.chatFolders.map { folder ->
+            ChatFolderTab(ChatListId(folder.id), folder.name.text.text, folderIcon(folder.icon?.name), folder.colorId)
+        }
+        val newTabs = if (folders.isEmpty()) emptyList() else folders.toMutableList().apply {
+            add(update.mainChatListPosition.coerceIn(0, size), ChatFolderTab(ChatListId.Main, "", R.drawable.ic_folder_all))
+            add(ChatFolderTab(ChatListId.Archive, "", R.drawable.ic_folder_archive))
+        }
+        for (oldTab in tabs) {
+            val id = oldTab.id
+            if (id == ChatListId.Main || id == ChatListId.Archive || newTabs.any { it.id == id }) continue
+            val removed = lists.remove(id) ?: continue
+            removed.loadJob?.cancel()
+            removed.ordered.forEach { it.entry.positions.remove(id) }
+        }
+
+        val preferred = preferredList ?: ChatListId(preferences.getInt("selected_list", ChatListId.Main.value))
+            .also { preferredList = it }
+        val next = if (newTabs.any { it.id == preferred }) preferred else ChatListId.Main
+        if (preferred != next && tabs.any { it.id == preferred }) rememberSelection(next)
+        tabs = newTabs
+        selectList(next)
+        loadDefaultIcons(update.chatFolders)
+        railDirty = true
+        scheduleSnapshot()
+    }
+
+    private fun loadDefaultIcons(folders: Array<TdApi.ChatFolderInfo>) {
+        folderIconsJob?.cancel()
+        defaultIcons.clear()
+        val missing = folders.filter { it.icon?.name.isNullOrBlank() }
+        if (missing.isEmpty()) return
+        folderIconsJob = scope.launch {
+            for (info in missing) launch {
+                try {
+                    val folder = client.send(TdApi.GetChatFolder(info.id))
+                    val icon = client.send(TdApi.GetChatFolderDefaultIconName(folder))
+                    defaultIcons[ChatListId(info.id)] = folderIcon(icon.name)
+                    railDirty = true
+                    scheduleSnapshot()
+                } catch (_: TdException) {
+                    // Keep the generic icon if the folder is no longer available.
+                }
+            }
+        }
+    }
+
+    private fun updateUnreadCount(update: TdApi.UpdateUnreadChatCount) {
+        val id = ChatListId.from(update.chatList) ?: return
+        val list = list(id)
+        if (list.unread == update.unreadCount && list.unreadUnmuted == update.unreadUnmutedCount) return
+        list.unread = update.unreadCount
+        list.unreadUnmuted = update.unreadUnmutedCount
+        if (tabs.any { it.id == id }) {
+            railDirty = true
             scheduleSnapshot()
         }
     }
@@ -205,7 +313,7 @@ class ChatRepository(
 
     private fun setScopeMuted(kind: NotificationScope, muted: Boolean) {
         if (scopeMuted.put(kind, muted) == muted) return
-        for (chat in ordered) {
+        for (chat in chats.values) {
             if (chat.notificationScope == kind && chat.notifications.useDefaultMuteFor) invalidate(chat)
         }
     }
@@ -214,28 +322,51 @@ class ChatRepository(
         val entry = Entry(chat)
         val old = chats.put(chat.id, entry)
         if (old != null) {
-            ordered.remove(old)
+            for ((id, position) in old.positions) {
+                lists.getValue(id).ordered.remove(position)
+                invalidateList(id)
+            }
             setLastMessage(old, null)
         }
         setPhoto(entry, chat.photo)
         setLastMessage(entry, chat.lastMessage)
-        setPosition(entry, mainPosition(chat.positions))
+        setPositions(entry, chat.positions)
         invalidateSender(Sender.Chat(chat.id))
-        if (old != null && old.order != 0L) scheduleSnapshot()
     }
 
-    private fun mainPosition(positions: Array<TdApi.ChatPosition>): TdApi.ChatPosition? =
-        positions.firstOrNull { it.list is TdApi.ChatListMain }
+    private fun setPositions(entry: Entry, positions: Array<TdApi.ChatPosition>) {
+        val current = entry.positions.iterator()
+        while (current.hasNext()) {
+            val (id, position) = current.next()
+            if (positions.none { ChatListId.from(it.list) == id }) {
+                current.remove()
+                lists.getValue(id).ordered.remove(position)
+                invalidateList(id)
+            }
+        }
+        for (position in positions) setPosition(entry, position)
+    }
 
-    private fun setPosition(entry: Entry, position: TdApi.ChatPosition?) {
-        val order = position?.order ?: 0L
-        val pinned = position?.isPinned == true
-        if (entry.order == order && entry.pinned == pinned) return
-        if (entry.order != 0L) ordered.remove(entry)
-        entry.order = order
-        entry.pinned = pinned
-        if (order != 0L) ordered.add(entry)
-        scheduleSnapshot()
+    private fun setPosition(entry: Entry, position: TdApi.ChatPosition) {
+        val id = ChatListId.from(position.list) ?: return
+        val previous = entry.positions[id]
+        if (position.order == 0L && previous == null) return
+        if (previous?.order == position.order && previous.pinned == position.isPinned) return
+        val list = list(id)
+        if (previous != null) list.ordered.remove(previous)
+        if (position.order == 0L) {
+            entry.positions.remove(id)
+        } else {
+            val next = Position(entry, position.order, position.isPinned)
+            entry.positions[id] = next
+            list.ordered.add(next)
+        }
+        invalidateList(id)
+    }
+
+    private fun invalidateList(id: ChatListId) {
+        lists.getValue(id).dirty = true
+        if (id == selected) scheduleSnapshot()
     }
 
     private fun setPhoto(entry: Entry, photo: TdApi.ChatPhotoInfo?) {
@@ -287,7 +418,16 @@ class ChatRepository(
 
     private fun invalidate(entry: Entry) {
         entry.row = null
-        if (entry.order != 0L) scheduleSnapshot()
+        entry.pinnedRow = null
+        entry.positions.keys.forEach(::invalidateList)
+    }
+
+    private fun discardFormattedRows() {
+        for (entry in chats.values) {
+            entry.row = null
+            entry.pinnedRow = null
+        }
+        lists.values.forEach { it.dirty = true }
     }
 
     private fun scheduleSnapshot() {
@@ -297,10 +437,33 @@ class ChatRepository(
             val now = ChatClock(ZoneId.systemDefault())
             if (clock != now) {
                 clock = now
-                ordered.forEach { it.row = null }
+                discardFormattedRows()
             }
-            val rows = ordered.map { it.row ?: makeRow(it, now).also { row -> it.row = row } }
-            mutableState.value = ChatListState(rows.toImmutableList(), loading, error, connectionStatus)
+            val list = list(selected)
+            if (list.dirty) {
+                list.rows = persistentListOf<ChatRow>().builder().apply {
+                    for ((entry, _, pinned) in list.ordered) {
+                        val row = entry.row ?: makeRow(entry, now).also { entry.row = it }
+                        val displayRow = if (pinned) {
+                            entry.pinnedRow ?: row.copy(pinned = true).also { entry.pinnedRow = it }
+                        } else row
+                        add(displayRow)
+                    }
+                }.build()
+                list.dirty = false
+            }
+            if (railDirty) {
+                rail = tabs.map { tab ->
+                    val counts = lists[tab.id]
+                    tab.copy(
+                        icon = defaultIcons[tab.id] ?: tab.icon,
+                        unread = counts?.unread ?: 0,
+                        unreadUnmuted = counts?.unreadUnmuted ?: 0
+                    )
+                }.toImmutableList()
+                railDirty = false
+            }
+            mutableState.value = ChatListState(list.rows, !list.loaded && list.error == null, list.error, connectionStatus, selected, rail)
             snapshotJob = null
         }
     }
@@ -336,7 +499,7 @@ class ChatRepository(
             avatar = ChatAvatar(entry.avatarFileId, chatInitials(context, entry.title), Math.floorMod(entry.id.hashCode(), 8)),
             unread = unread,
             muted = muted,
-            pinned = entry.pinned,
+            pinned = false,
             draft = draft != null
         )
     }
@@ -344,12 +507,16 @@ class ChatRepository(
     private fun reset() {
         ready = false
         connectionStatus = null
-        loading = true
-        error = null
-        loadJob?.cancel()
+        preferredList = null
+        selected = ChatListId.Main
+        tabs = emptyList()
+        railDirty = true
+        defaultIcons.clear()
+        folderIconsJob?.cancel()
         notificationJob?.cancel()
+        lists.values.forEach { it.loadJob?.cancel() }
+        lists.clear()
         chats.clear()
-        ordered.clear()
         userNames.clear()
         chatsBySender.clear()
         scopeMuted.clear()

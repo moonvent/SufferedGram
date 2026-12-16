@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +96,7 @@ internal fun ChatNavigation(
                 },
                 logoutBusy = authState.busy,
                 logoutError = authState.error,
+                onSelectFolder = chats::select,
                 onRetry = chats::retry,
                 onLogout = auth::logout,
                 onChat = { chat ->
@@ -142,21 +144,14 @@ private fun ChatListScreen(
     onOpenPlayback: (Long, Long) -> Unit,
     logoutBusy: Boolean,
     logoutError: String?,
+    onSelectFolder: (ChatListId) -> Unit,
     onRetry: () -> Unit,
     onLogout: () -> Unit,
     onChat: (ChatRow) -> Unit
 ) {
     ReportDrawnWhen { state.rows.isNotEmpty() || !state.loading }
     var menuOpen by remember { mutableStateOf(false) }
-    val list = rememberLazyListState()
-    val firstChat = state.rows.firstOrNull()?.id
-    val wasAtTop = remember(firstChat) {
-        list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
-    }
-    LaunchedEffect(firstChat) {
-        // Keep new arrivals visible at the top and preserve the anchor while browsing.
-        if (firstChat != null && wasAtTop) list.requestScrollToItem(0)
-    }
+    val listStates = rememberSaveableStateHolder()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -205,32 +200,55 @@ private fun ChatListScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
-            if (state.rows.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        state.error != null -> LoadError(state.error, onRetry)
-                        state.loading -> CircularProgressIndicator(Modifier.size(28.dp))
-                        else -> Text(stringResource(R.string.chats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxSize()) {
+                if (state.folders.isNotEmpty()) {
+                    ChatFolderRail(state.folders, state.selected, onSelectFolder)
+                }
+                Box(Modifier.weight(1f).fillMaxSize()) {
+                    listStates.SaveableStateProvider(state.selected.value) {
+                        ChatRows(state, files, onRetry, onChat)
                     }
                 }
-            } else {
-                LazyColumn(
-                    state = list,
-                    modifier = Modifier.fillMaxSize().testTag("chat_list"),
-                    contentPadding = PaddingValues(bottom = 8.dp)
-                ) {
-                    itemsIndexed(state.rows, key = { _, chat -> chat.id }, contentType = { _, _ -> chatContentType }) { index, chat ->
-                        val tag = when (index) {
-                            0 -> "chat_row_first"
-                            1 -> "chat_row_second"
-                            else -> null
-                        }
-                        ChatRowItem(chat, tag, files, onChat)
-                    }
-                    if (state.error != null) {
-                        item(key = "loadError", contentType = "status") { LoadError(state.error, onRetry) }
-                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatRows(state: ChatListState, files: FileRepository, onRetry: () -> Unit, onChat: (ChatRow) -> Unit) {
+    val list = rememberLazyListState()
+    val firstChat = state.rows.firstOrNull()?.id
+    val wasAtTop = remember(firstChat) {
+        list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+    }
+    LaunchedEffect(firstChat) {
+        // Keep new arrivals visible at the top and preserve the anchor while browsing.
+        if (firstChat != null && wasAtTop) list.requestScrollToItem(0)
+    }
+    if (state.rows.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            when {
+                state.error != null -> LoadError(state.error, onRetry)
+                state.loading -> CircularProgressIndicator(Modifier.size(28.dp))
+                else -> Text(stringResource(R.string.chats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    } else {
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize().testTag("chat_list"),
+            contentPadding = PaddingValues(bottom = 8.dp)
+        ) {
+            itemsIndexed(state.rows, key = { _, chat -> chat.id }, contentType = { _, _ -> chatContentType }) { index, chat ->
+                val tag = when (index) {
+                    0 -> "chat_row_first"
+                    1 -> "chat_row_second"
+                    else -> null
                 }
+                ChatRowItem(chat, tag, files, onChat)
+            }
+            if (state.error != null) {
+                item(key = "loadError", contentType = "status") { LoadError(state.error, onRetry) }
             }
         }
     }

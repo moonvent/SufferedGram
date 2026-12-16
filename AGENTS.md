@@ -120,6 +120,13 @@ After that (optional): notifications, stickers (rlottie), reactions, search, med
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-16: folders rail (`chats/ChatFolderRail.kt`), chat header with status/typing (`profile/ChatActionTracker`),
+  profile screen (phone spoiler, usernames, share contact/link, mute), channel mute bar — by Codex; both runs
+  hit the Codex Plus usage limit (resets 00:59) during their final checks, Claude verified on the phone.
+  Claude added `td/RichMessageText.kt`: TDLib 1.8.71 `MessageRichMessage` (page blocks) flattened to
+  FormattedText for previews and the feed (media blocks skipped for now); rail labels auto-shrink.
+  Next: archive of deleted/edited messages + observed activity, notifications (briefs ready).
+
 - 2026-12-16: fixes (Codex): live updates — TdClient now emits into a buffered SharedFlow with tryEmit (a
   recording-cleanup collector awaited storage and stalled delivery for everyone); the chat list keeps new
   arrivals visible when scrolled to the top. RULE: collectors of `updates` never suspend; awaiting work goes

@@ -49,6 +49,8 @@ internal class MessagePeople(
         return people[key]
     }
 
+    fun cachedName(key: SenderKey?): String? = people[key]?.name
+
     fun name(key: SenderKey?): String = person(key)?.name ?: if (key?.user == true) unknownUser else unknownSender
 
     fun name(origin: TdApi.MessageOrigin?): String? = when (origin) {

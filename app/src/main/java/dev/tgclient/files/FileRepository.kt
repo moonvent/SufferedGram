@@ -25,6 +25,9 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         val localPath = path.asStateFlow()
         val progress = MutableStateFlow<Int?>(null)
         val downloadProgress = progress.asStateFlow()
+        val upload = MutableStateFlow<Int?>(null)
+        val uploadProgress = upload.asStateFlow()
+        var revision = 0
         var receivedFile = false
         var download: Deferred<String?>? = null
         var priority = 0
@@ -53,6 +56,20 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
 
     internal fun downloadProgress(fileId: Int): StateFlow<Int?> =
         entries.computeIfAbsent(fileId) { Entry() }.downloadProgress
+
+    internal fun uploadProgress(fileId: Int): StateFlow<Int?> =
+        entries.computeIfAbsent(fileId) { Entry() }.uploadProgress
+
+    internal suspend fun refreshUpload(fileId: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
+        val entry = entries.computeIfAbsent(fileId) { Entry() }
+        val revision = entry.revision
+        try {
+            val file = client.send(TdApi.GetFile(fileId))
+            if (entry.revision == revision) entry.applyFile(file)
+        } catch (_: TdException) {
+            // Subsequent UpdateFile events can still supply progress.
+        }
+    }
 
     internal suspend fun loadForPlayback(fileId: Int): String? =
         withContext(scope.coroutineContext.minusKey(Job)) {
@@ -130,9 +147,17 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
 
     private fun Entry.applyFile(file: TdApi.File) {
         receivedFile = true
+        revision++
         val local = file.local
         path.value = local.path.takeIf { local.isDownloadingCompleted && it.isNotBlank() }
         val total = file.size.takeIf { it > 0 } ?: file.expectedSize
+        val remote = file.remote
+        upload.value = when {
+            remote.isUploadingCompleted -> 100
+            total > 0 && remote.uploadedSize > 0 ->
+                (remote.uploadedSize.toDouble() / total * 100).toInt().coerceIn(0, 99)
+            else -> null
+        }
         progress.value = when {
             local.isDownloadingCompleted -> 100
             total > 0 && local.downloadedSize > 0 ->
@@ -146,6 +171,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
             entry.download?.cancel()
             entry.path.value = null
             entry.progress.value = null
+            entry.upload.value = null
         }
         entries.clear()
     }

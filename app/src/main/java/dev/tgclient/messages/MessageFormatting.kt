@@ -31,6 +31,9 @@ internal class MessageClock(
     fun day(seconds: Int): LocalDate = Instant.ofEpochSecond(seconds.toLong()).atZone(zone).toLocalDate()
     fun time(seconds: Int): String = time.format(Instant.ofEpochSecond(seconds.toLong()))
 
+    fun dateTime(seconds: Int): String =
+        context.getString(R.string.media_date_time, date.format(day(seconds)), time(seconds))
+
     fun dayLabel(day: LocalDate): String = when {
         day == today -> context.getString(R.string.message_today)
         day == today.minusDays(1) -> context.getString(R.string.message_yesterday)
@@ -68,27 +71,14 @@ internal class MessageFormatting(private val context: Context, private val files
             )
             is TdApi.MessageRichMessage -> MessageBody(MessageKind.Text, blocks, copyText = copy)
             is TdApi.MessagePhoto -> MessageBody(
-                MessageKind.Photo, blocks,
-                image = photo(content.photo, album, content.hasSpoiler, content.isSecret), copyText = copy
+                MessageKind.Photo, blocks, image = viewerImage(content, album), copyText = copy
             )
-            is TdApi.MessageVideo -> with(content.video) {
-                MessageBody(
-                    MessageKind.Video, blocks,
-                    image = image(
-                        width, height, thumbnail?.file.takeUnless { content.isSecret },
-                        minithumbnail, R.string.video, duration(duration), content.hasSpoiler || content.isSecret
-                    ), copyText = copy
-                )
-            }
-            is TdApi.MessageAnimation -> with(content.animation) {
-                MessageBody(
-                    MessageKind.Animation, blocks,
-                    image = image(
-                        width, height, thumbnail?.file.takeUnless { content.isSecret },
-                        minithumbnail, R.string.animation, duration(duration), content.hasSpoiler || content.isSecret
-                    ), copyText = copy
-                )
-            }
+            is TdApi.MessageVideo -> MessageBody(
+                MessageKind.Video, blocks, image = viewerImage(content, album), copyText = copy
+            )
+            is TdApi.MessageAnimation -> MessageBody(
+                MessageKind.Animation, blocks, image = viewerImage(content, album), copyText = copy
+            )
             is TdApi.MessageVoiceNote -> with(content.voiceNote) {
                 files.track(voice)
                 MessageBody(
@@ -120,7 +110,8 @@ internal class MessageFormatting(private val context: Context, private val files
             is TdApi.MessageDocument -> with(content.document) {
                 MessageBody(
                     MessageKind.Document, blocks, title = fileName.ifBlank { context.getString(R.string.file) },
-                    detail = Formatter.formatShortFileSize(context, document.size), copyText = copy
+                    detail = Formatter.formatShortFileSize(context, document.size), copyText = copy,
+                    image = viewerImage(content, album)
                 )
             }
             is TdApi.MessageAudio -> with(content.audio) {
@@ -177,7 +168,8 @@ internal class MessageFormatting(private val context: Context, private val files
             MediaImage(
                 null, media.minithumbnail?.let(::MiniImage), aspect.coerceIn(0.65f, 2.4f), label,
                 hasSpoiler = content.spoiler,
-                archivedPath = media.localPath.takeIf { kind == MessageKind.Photo }
+                archivedPath = media.localPath.takeIf { kind == MessageKind.Photo },
+                originalAspectRatio = aspect
             )
         } else null
         return MessageBody(
@@ -201,6 +193,28 @@ internal class MessageFormatting(private val context: Context, private val files
             context.getString(R.string.message_labeled_value, label, value))
     }
 
+    fun viewerImage(content: TdApi.MessageContent, album: Boolean): MediaImage? = when (content) {
+        is TdApi.MessagePhoto -> photo(content.photo, album, content.hasSpoiler, content.isSecret)
+        is TdApi.MessageVideo -> with(content.video) {
+            image(
+                width, height, thumbnail?.file.takeUnless { content.isSecret },
+                minithumbnail, R.string.video, duration(duration), content.hasSpoiler || content.isSecret
+            )
+        }
+        is TdApi.MessageAnimation -> with(content.animation) {
+            image(
+                width, height, thumbnail?.file.takeUnless { content.isSecret },
+                minithumbnail, R.string.animation, duration(duration), content.hasSpoiler || content.isSecret
+            )
+        }
+        is TdApi.MessageDocument -> with(content.document) {
+            thumbnail?.let { image(it.width, it.height, it.file, minithumbnail, R.string.file) }
+                ?: minithumbnail?.let { image(it.width, it.height, null, it, R.string.file) }
+                ?: if (mimeType.startsWith("image/")) image(1, 1, document, null, R.string.file) else null
+        }
+        else -> null
+    }
+
     private fun photo(photo: TdApi.Photo, album: Boolean, spoiler: Boolean, secret: Boolean): MediaImage {
         val largest = photo.sizes.maxByOrNull { maxOf(it.width, it.height) }
         val displayWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(1)
@@ -215,6 +229,11 @@ internal class MessageFormatting(private val context: Context, private val files
             tile, photo.minithumbnail, R.string.photo,
             hasSpoiler = spoiler || secret, wideFileId = if (album) track(wide) else null
         )
+    }
+
+    fun trackUpload(file: TdApi.File): Int {
+        files.track(file)
+        return file.id
     }
 
     private fun track(file: TdApi.File?): Int? {
@@ -233,8 +252,11 @@ internal class MessageFormatting(private val context: Context, private val files
         hasSpoiler: Boolean = false,
         wideFileId: Int? = null
     ): MediaImage {
-        val ratio = (width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)).coerceIn(0.65f, 1.9f)
-        return MediaImage(track(file), mini?.let { MiniImage(it.data) }, ratio, description, duration, hasSpoiler, wideFileId)
+        val ratio = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
+        return MediaImage(
+            track(file), mini?.let { MiniImage(it.data) }, ratio.coerceIn(0.65f, 1.9f),
+            description, duration, hasSpoiler, wideFileId, originalAspectRatio = ratio
+        )
     }
 
     private fun duration(seconds: Int): String {

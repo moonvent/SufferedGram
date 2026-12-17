@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -67,6 +68,7 @@ internal fun MessageItemRow(
     onJump: (MessageRef) -> Unit,
     onHistory: (List<Long>) -> Unit,
     onArchivedMedia: (ArchivedPlayback) -> Unit,
+    onMedia: (MediaTap) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -87,7 +89,7 @@ internal fun MessageItemRow(
             Box(Modifier.fillMaxWidth()) {
                 MessageBubble(
                     message, session, files, playback, playbackQueue, availableWidth, menu, quick,
-                    onWho, onJump, onHistory, onArchivedMedia,
+                    onWho, onJump, onHistory, onArchivedMedia, onMedia,
                     if (selecting) Modifier.clearAndSetSemantics {} else Modifier
                 )
                 if (selecting) {
@@ -154,6 +156,7 @@ private fun MessageBubble(
     onJump: (MessageRef) -> Unit,
     onHistory: (List<Long>) -> Unit,
     onArchivedMedia: (ArchivedPlayback) -> Unit,
+    onMedia: (MediaTap) -> Unit,
     modifier: Modifier
 ) {
     val outgoing = message.outgoing
@@ -235,22 +238,28 @@ private fun MessageBubble(
                         playbackItem, voice, outgoing, widthInside, playback, playbackQueue, onMenu, onQuickReaction
                     )
                 }
+                val openMedia: (MediaImage, String?) -> Unit = { image, path ->
+                    image.viewerMessageId?.let { onMedia(MediaTap(it, message.messageIds, image, path)) }
+                }
                 when {
                     videoNote != null && playbackItem != null -> VideoNoteBubble(
                         playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
                         onLongClick = onMenu, onDoubleClick = onQuickReaction
                     )
                     message.album.isNotEmpty() -> {
-                        AlbumGrid(message.album, widthInside, files)
+                        AlbumGrid(message.album, widthInside, files, openMedia, onMenu)
                         BodyContent(message.body, widthInside, foreground, files, showImage = false)
                     }
                     message.albumBodies.isNotEmpty() -> {
-                        message.albumBodies.forEach { BodyContent(it, widthInside, foreground, files) }
+                        message.albumBodies.forEach { BodyContent(it, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu) }
                     }
-                    else -> BodyContent(message.body, widthInside, foreground, files)
+                    else -> BodyContent(message.body, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu)
                 }
-                message.body.archivedMedia?.let { media ->
+                message.body.archivedMedia?.takeIf { message.body.image?.viewerMessageId == null }?.let { media ->
                     ArchivedMediaButton { onArchivedMedia(media) }
+                }
+                for (upload in message.uploads) {
+                    key(upload.messageId) { AttachmentUpload(upload, files, session) }
                 }
                 MessageMeta(message, Modifier.align(Alignment.End), onHistory)
             }
@@ -286,12 +295,16 @@ internal fun BodyContent(
     width: Dp,
     foreground: Color,
     files: FileRepository,
-    showImage: Boolean = true
+    showImage: Boolean = true,
+    onOpen: ((MediaImage, String?) -> Unit)? = null,
+    onMenu: (() -> Unit)? = null
 ) {
     if (showImage) body.image?.let { media ->
         MessageImage(
             media, width, files, circle = body.kind == MessageKind.Circle,
-            showPlay = body.kind != MessageKind.Photo && (body.archivedMedia != null || media.fileId != null)
+            showPlay = (body.kind == MessageKind.Video || body.kind == MessageKind.Animation) &&
+                (body.archivedMedia != null || media.viewerMessageId != null),
+            onOpen = onOpen, onMenu = onMenu
         )
     }
     if (body.title.isNotBlank()) {

@@ -12,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import org.drinkless.tdlib.TdApi
 
 private fun Context.recordingDirectory() = File(cacheDir, "recordings")
@@ -20,7 +21,7 @@ internal fun Context.newRecordingFile(prefix: String, extension: String): File =
     File.createTempFile(prefix, extension, recordingDirectory().apply { mkdirs() })
 
 // Called on the TDLib dispatcher. Uploads and their source files can outlive a chat screen.
-internal class RecordedFiles(context: Context, private val client: TdClient, private val scope: CoroutineScope) {
+internal class RecordedFiles(private val context: Context, private val client: TdClient, private val scope: CoroutineScope) {
     private data class MessageKey(val chatId: Long, val id: Long) {
         override fun toString() = "$chatId/$id"
     }
@@ -78,26 +79,47 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
             withContext(Dispatchers.IO) {
                 val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
                 cache.listFiles()?.forEach { file ->
-                    if (file !in registered && file.lastModified() < cutoff) file.delete()
+                    if (registered.none { it == file || it.parentFile == file } && file.lastModified() < cutoff) {
+                        file.deleteRecursively()
+                    }
                 }
             }
         }
     }
 
-    suspend fun send(request: TdApi.SendMessage, files: List<File>): TdApi.Message {
-        val stored = storage.await()
+    fun newAttachmentFile(name: String): File {
+        val directory = File(context.recordingDirectory(), java.util.UUID.randomUUID().toString())
+        check(directory.mkdirs())
+        return File(directory, name)
+    }
+
+    suspend fun send(request: TdApi.SendMessage, files: List<File>): TdApi.Message =
+        submit(listOf(files)) { listOf(client.send(request)) }.single()
+
+    suspend fun sendAlbum(request: TdApi.SendMessageAlbum, files: List<File>): List<TdApi.Message> =
+        submit(files.map { listOf(it) }) { client.send(request).messages.asList() }
+
+    private suspend fun submit(
+        sourceFiles: List<List<File>>, send: suspend () -> List<TdApi.Message>
+    ): List<TdApi.Message> = withContext(NonCancellable) {
         submitting++
         try {
-            val message = client.send(request)
-            var key: MessageKey? = MessageKey(message.chatId, message.id).takeIf { message.sendingState != null }
-            while (key != null && earlyUpdates.containsKey(key)) key = earlyUpdates[key]
-            if (key == null) discard(files) else {
-                stored.pending[key] = files
-                stored.preferences.edit().putStringSet(key.toString(), files.map(File::getName).toSet()).apply()
+            val stored = storage.await()
+            val messages = send()
+            val editor = stored.preferences.edit()
+            messages.forEachIndexed { index, message ->
+                val files = sourceFiles[index]
+                var key: MessageKey? = MessageKey(message.chatId, message.id).takeIf { message.sendingState != null }
+                while (key != null && earlyUpdates.containsKey(key)) key = earlyUpdates[key]
+                if (key == null) discard(files) else {
+                    stored.pending[key] = files
+                    editor.putStringSet(key.toString(), files.map { it.relativeTo(stored.directory).path }.toSet())
+                }
             }
-            return message
+            editor.apply()
+            messages
         } catch (failure: TdException) {
-            discard(files)
+            discard(sourceFiles.flatten())
             throw failure
         } finally {
             if (--submitting == 0) earlyUpdates.clear()
@@ -105,7 +127,12 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
     }
 
     fun discard(files: List<File>) {
-        scope.launch(Dispatchers.IO) { files.forEach(File::delete) }
+        scope.launch(Dispatchers.IO) {
+            files.forEach { file ->
+                file.delete()
+                file.parentFile?.takeIf { it.parentFile == context.recordingDirectory() }?.delete()
+            }
+        }
     }
 
     private fun enqueue(old: MessageKey, replacement: MessageKey?) {
@@ -121,7 +148,7 @@ internal class RecordedFiles(context: Context, private val client: TdClient, pri
         stored.preferences.edit().remove(old.toString()).apply {
             if (replacement != null) {
                 stored.pending[replacement] = files
-                putStringSet(replacement.toString(), files.map(File::getName).toSet())
+                putStringSet(replacement.toString(), files.map { it.relativeTo(stored.directory).path }.toSet())
             }
         }.apply()
         if (replacement == null) discard(files)

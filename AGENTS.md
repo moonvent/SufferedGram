@@ -120,6 +120,15 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t3): feed photos, videos, animations and document previews open in a full-screen
+  pager. Albums seed the pager and TDLib supplies neighboring photos and videos in both directions.
+  The viewer reuses the playback speed and supports gallery export, sharing and forwarding. The
+  composer sends picker media in groups of up to ten and sends documents individually. The first
+  item takes the caption, pending rows show cancellable upload progress, and the upload tracker keeps
+  source copies until TDLib succeeds or deletes the pending message. All 20 unit tests and the release
+  build passed with zero Kotlin warnings in the changed files. Phone checks remain for gestures, playback,
+  gallery and share actions, mixed albums, document picking, and mid-upload cancellation.
+
 - 2026-12-17 (Codex, t2): message actions add a long-press sheet, quick reactions, reaction chips and
   paged reactor lists, forwarding to multiple chats, and a live pinned bar with a paged pinned list.
   TDLib message properties gate reply, forwarding and pinning. Reaction updates replace the affected

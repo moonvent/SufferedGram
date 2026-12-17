@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,25 +50,28 @@ import java.io.File
 import kotlinx.collections.immutable.ImmutableList
 
 @Composable
-internal fun AlbumGrid(pictures: ImmutableList<MediaImage>, width: Dp, files: FileRepository) {
+internal fun AlbumGrid(
+    pictures: ImmutableList<MediaImage>, width: Dp, files: FileRepository,
+    onOpen: (MediaImage, String?) -> Unit, onMenu: (() -> Unit)?
+) {
     val gap = 3.dp
     val tileWidth = (width - gap) / 2
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(gap)) {
         var index = 0
         if (pictures.size % 2 != 0) {
             val lead = pictures[0]
-            key(0) {
-                MessageImage(lead, width, files, ratio = 1.65f, showPlay = lead.duration != null, wide = true)
+            key(lead.viewerMessageId ?: 0L) {
+                MessageImage(lead, width, files, ratio = 1.65f, showPlay = lead.duration != null, wide = true, onOpen = onOpen, onMenu = onMenu)
             }
             index++
         }
         while (index < pictures.size) {
             val left = pictures[index]
             val right = pictures[index + 1]
-            key(index) {
+            key(left.viewerMessageId ?: index.toLong(), right.viewerMessageId) {
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    MessageImage(left, tileWidth, files, ratio = 1.14f, showPlay = left.duration != null)
-                    MessageImage(right, tileWidth, files, ratio = 1.14f, showPlay = right.duration != null)
+                    MessageImage(left, tileWidth, files, ratio = 1.14f, showPlay = left.duration != null, onOpen = onOpen, onMenu = onMenu)
+                    MessageImage(right, tileWidth, files, ratio = 1.14f, showPlay = right.duration != null, onOpen = onOpen, onMenu = onMenu)
                 }
             }
             index += 2
@@ -84,7 +88,9 @@ internal fun MessageImage(
     circle: Boolean = false,
     showPlay: Boolean = false,
     wide: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpen: ((MediaImage, String?) -> Unit)? = null,
+    onMenu: (() -> Unit)? = null
 ) {
     val shape = if (circle) CircleShape else RoundedCornerShape(8.dp)
     val context = LocalContext.current
@@ -92,22 +98,29 @@ internal fun MessageImage(
     val pixelHeight = remember(pixelWidth, ratio) { (pixelWidth / ratio).toInt().coerceAtLeast(1) }
     var revealed by remember(image) { mutableStateOf(!image.hasSpoiler) }
     val description = stringResource(image.descriptionId)
+    val fileId = if (wide) image.wideFileId ?: image.fileId else image.fileId
+    val path = if (fileId != null && revealed) {
+        val flow = remember(files, fileId) { files.localPath(fileId) }
+        val local by flow.collectAsStateWithLifecycle()
+        if (local == null) LaunchedEffect(files, fileId) { files.loadVisible(fileId) }
+        local
+    } else image.archivedPath.takeIf { revealed }
+    val interaction = when {
+        !revealed -> Modifier.clickable(onClickLabel = stringResource(R.string.message_media_spoiler)) { revealed = true }
+        image.viewerMessageId != null && onOpen != null -> Modifier.combinedClickable(
+            onClickLabel = stringResource(R.string.media_open),
+            onLongClickLabel = stringResource(R.string.message_actions),
+            onLongClick = onMenu,
+            onClick = { onOpen(image.copy(fileId = fileId), path) }
+        )
+        else -> Modifier
+    }
     Box(
         modifier.width(width).aspectRatio(ratio).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .semantics { contentDescription = description }
-            .then(if (revealed) Modifier else Modifier.clickable(
-                onClickLabel = stringResource(R.string.message_media_spoiler)
-            ) { revealed = true }),
+            .semantics { contentDescription = description }.then(interaction),
         contentAlignment = Alignment.Center
     ) {
-        val fileId = if (wide) image.wideFileId ?: image.fileId else image.fileId
-        val path = if (fileId != null && revealed) {
-            val flow = remember(files, fileId) { files.localPath(fileId) }
-            val local by flow.collectAsStateWithLifecycle()
-            if (local == null) LaunchedEffect(files, fileId) { files.loadVisible(fileId) }
-            local
-        } else image.archivedPath.takeIf { revealed }
         var fullImageShown by remember(path, image) { mutableStateOf(false) }
         val miniature = image.minithumbnail
         if (!fullImageShown && miniature != null) {

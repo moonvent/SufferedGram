@@ -1,0 +1,505 @@
+package dev.tgclient.messages
+
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.drawable.AnimatedImageDrawable
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.repeatCount
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import dev.tgclient.R
+import dev.tgclient.files.FileRepository
+import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.td.TdException
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.min
+
+@Composable
+internal fun ChatMediaViewer(
+    tap: MediaTap,
+    session: MessageSession,
+    files: FileRepository,
+    playback: MediaPlaybackController,
+    onForward: (Long) -> Unit,
+    onClose: () -> Unit
+) {
+    BackHandler(onBack = onClose)
+    val window = LocalActivity.current?.window
+    DisposableEffect(window) {
+        val insets = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val lightStatus = insets?.isAppearanceLightStatusBars
+        val lightNavigation = insets?.isAppearanceLightNavigationBars
+        insets?.isAppearanceLightStatusBars = false
+        insets?.isAppearanceLightNavigationBars = false
+        onDispose {
+            if (insets != null && lightStatus != null && lightNavigation != null) {
+                insets.isAppearanceLightStatusBars = lightStatus
+                insets.isAppearanceLightNavigationBars = lightNavigation
+            }
+        }
+    }
+    val context = LocalContext.current
+    val currentClose by rememberUpdatedState(onClose)
+    val seed by produceState<List<ViewerMedia>?>(null, tap, session) { value = session.viewerSeed(tap) }
+    val start = seed
+    LaunchedEffect(start) {
+        if (start?.isEmpty() == true) {
+            Toast.makeText(context, R.string.media_load_error, Toast.LENGTH_SHORT).show()
+            currentClose()
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (start.isNullOrEmpty()) {
+            ViewerThumbnail(tap.thumbnail, tap.path, Modifier.fillMaxSize())
+            ViewerClose(onClose, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+        } else {
+            ViewerPager(start, tap, session, files, playback, onForward, onClose)
+        }
+    }
+}
+
+@Composable
+private fun ViewerPager(
+    seed: List<ViewerMedia>,
+    tap: MediaTap,
+    session: MessageSession,
+    files: FileRepository,
+    playback: MediaPlaybackController,
+    onForward: (Long) -> Unit,
+    onClose: () -> Unit
+) {
+    var items by remember(seed) { mutableStateOf(seed) }
+    val initial = remember(seed) { seed.firstOrNull { it.id == tap.messageId } ?: seed.first() }
+    val pager = rememberPagerState(initialPage = seed.indexOf(initial)) { items.size }
+    var pagingError by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var olderFrom by remember(seed) { mutableStateOf(seed.first().id) }
+    var newerFrom by remember(seed) { mutableStateOf(seed.last().id) }
+    var firstLoad by remember(seed) { mutableStateOf(true) }
+    LaunchedEffect(session, pager, retry) {
+        pagingError = false
+        snapshotFlow { pager.settledPage }.collect { index ->
+            if (index !in items.indices) return@collect
+            try {
+                for (newer in listOf(false, true)) {
+                    val nearEdge = if (newer) index >= items.lastIndex - 4 else index <= 4
+                    if (!firstLoad && !nearEdge) continue
+                    var cursor = if (newer) newerFrom else olderFrom
+                    while (cursor != 0L) {
+                        val page = session.viewerPage(cursor, newer)
+                        val next = if (newer) page.edge?.takeIf { it > cursor }
+                        else page.nextOlder.takeIf { it in 1 until cursor }
+                        if (newer) newerFrom = next ?: 0L else olderFrom = next ?: 0L
+                        val existing = items
+                        val merged = mergeViewerItems(existing, page.items)
+                        if (merged.size != existing.size) {
+                            items = merged
+                            break
+                        }
+                        cursor = next ?: 0L
+                    }
+                }
+                firstLoad = false
+            } catch (_: TdException) {
+                pagingError = true
+            }
+        }
+    }
+
+    var zoomed by remember { mutableStateOf(false) }
+    val currentId by remember(pager) {
+        derivedStateOf {
+            val page = pager.settledPage
+            pager.layoutInfo.visiblePagesInfo.firstOrNull { it.index == page }?.key as? Long
+                ?: items.getOrNull(page)?.id
+        }
+    }
+    HorizontalPager(
+        state = pager,
+        key = { items[it].id },
+        userScrollEnabled = !zoomed,
+        modifier = Modifier.fillMaxSize()
+    ) { index ->
+        val item = items[index]
+        val active = item.id == currentId
+        ViewerMediaPage(
+            item, tap.path.takeIf { item.id == initial.id }, revealedAtOpen = item.id == initial.id,
+            active, files, playback,
+            onZoom = { if (active) zoomed = it },
+            onClose = onClose
+        )
+    }
+
+    val now = items.getOrNull(pager.currentPage) ?: return
+    ViewerHeader(
+        now, pager.currentPage, items.size, session, files, onForward, onClose,
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+    )
+    if (pagingError) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 74.dp)) {
+            ViewerRetry(R.string.media_nearby_error, Modifier.align(Alignment.BottomCenter)) { retry++ }
+        }
+    }
+}
+
+@Composable
+private fun ViewerHeader(
+    item: ViewerMedia,
+    index: Int,
+    count: Int,
+    session: MessageSession,
+    files: FileRepository,
+    onForward: (Long) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sender by produceState(item.sender, item.id) {
+        value = item.sender
+        value = session.viewerSender(item)
+    }
+    var menu by remember(item.id) { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    val canForward by produceState(false, item.id, menu) {
+        value = menu && item.canForward && try {
+            session.viewerCanForward(item.id)
+        } catch (_: TdException) {
+            false
+        }
+    }
+    val export: (Boolean) -> Unit = { save ->
+        menu = false
+        scope.launch {
+            exporting = true
+            try {
+                val path = item.archivedPath ?: run {
+                    if (!session.viewerCanSave(item.id)) error("Media cannot be exported")
+                    item.fileId?.let { files.loadForPlayback(it) } ?: error("Media could not be downloaded")
+                }
+                if (save) {
+                    item.saveToGallery(context, path)
+                    Toast.makeText(context, R.string.media_saved, Toast.LENGTH_SHORT).show()
+                } else {
+                    val uri = item.shareUri(context, path)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = item.mime
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newRawUri("", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, null))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Toast.makeText(context, R.string.media_export_error, Toast.LENGTH_SHORT).show()
+            } finally {
+                exporting = false
+            }
+        }
+    }
+    Row(
+        modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ViewerClose(onClose)
+        Column(Modifier.weight(1f)) {
+            Text(sender, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.date, color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+        }
+        Text(stringResource(R.string.media_counter, index + 1, count), Modifier.padding(horizontal = 8.dp), color = Color.White)
+        Box {
+            if (exporting) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), color = Color.White)
+            else if (item.canSave || item.canForward) IconButton(onClick = { menu = true }) {
+                Icon(painterResource(R.drawable.ic_media_more), stringResource(R.string.media_actions), tint = Color.White)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (item.canSave) {
+                    if (item.mime.startsWith("image/") || item.mime.startsWith("video/")) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.media_save)) }, onClick = { export(true) })
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.media_share)) }, onClick = { export(false) })
+                }
+                if (item.canForward) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_action_forward)) },
+                        enabled = canForward,
+                        onClick = { menu = false; onForward(item.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewerClose(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClose, modifier = modifier) {
+        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.viewer_close), tint = Color.White)
+    }
+}
+
+@Composable
+private fun ViewerMediaPage(
+    item: ViewerMedia,
+    immediatePath: String?,
+    revealedAtOpen: Boolean,
+    active: Boolean,
+    files: FileRepository,
+    playback: MediaPlaybackController,
+    onZoom: (Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    var revealed by remember(item.id) { mutableStateOf(revealedAtOpen || !item.image.hasSpoiler) }
+    val transform = remember(item.id) { ViewerTransform() }
+    val close by rememberUpdatedState(onClose)
+    val zoomChanged by rememberUpdatedState(onZoom)
+    val thumbnailId = item.image.fileId
+    val fileId = item.fileId
+    val thumbnailPath = if (thumbnailId == null || !revealed) immediatePath else {
+        val path by remember(files, thumbnailId) { files.localPath(thumbnailId) }.collectAsStateWithLifecycle()
+        if (active && path == null && (thumbnailId != item.fileId || item.previewOnly)) {
+            LaunchedEffect(files, thumbnailId) { files.loadVisible(thumbnailId) }
+        }
+        path ?: immediatePath
+    }
+    var attempt by remember { mutableIntStateOf(0) }
+    var failed by remember(item.id, attempt) { mutableStateOf(false) }
+    val showFull = revealed && !item.previewOnly && (active || !item.motion && !item.loop)
+    val fullPath = if (!showFull) null else if (fileId == null) item.archivedPath else {
+        val path by remember(files, fileId) { files.localPath(fileId) }.collectAsStateWithLifecycle()
+        if (active) {
+            LaunchedEffect(fileId, attempt) {
+                if (files.loadForPlayback(fileId) == null) failed = true
+            }
+        }
+        path
+    }
+    var fitRatio by remember(item.id) { mutableFloatStateOf(item.image.originalAspectRatio) }
+    val swipeThreshold = with(LocalDensity.current) { 110.dp.toPx() }
+    LaunchedEffect(active) { if (active) zoomChanged(transform.scale > 1f) }
+
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize()
+                .pointerInput(item.id, revealed) {
+                    if (revealed) detectTapGestures(onDoubleTap = { point ->
+                        transform.changeZoom(if (transform.scale > 1f) 1f else 2.5f, point, Offset.Zero, size, fitRatio)
+                        zoomChanged(transform.scale > 1f)
+                    })
+                }
+                .pointerInput(item.id, revealed, swipeThreshold) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var movement = Offset.Zero
+                        var draggingDown = false
+                        var transformed = false
+                        var released = false
+                        do {
+                            val event = awaitPointerEvent()
+                            val changes = event.changes
+                            val pressed = changes.count { it.pressed }
+                            if (changes.any { it.isConsumed && it.pressed }) break
+                            if (pressed == 0) {
+                                released = true
+                                break
+                            }
+                            if (revealed && (pressed > 1 || transform.scale > 1f || transformed)) {
+                                transformed = true
+                                val pan = event.calculatePan()
+                                val center = if (pressed > 1) event.calculateCentroid(useCurrent = false) else changes.first().position
+                                if (center != Offset.Unspecified) {
+                                    transform.changeZoom(transform.scale * event.calculateZoom(), center, pan, size, fitRatio)
+                                }
+                                zoomChanged(transform.scale > 1f)
+                                changes.forEach { it.consume() }
+                            } else {
+                                val delta = changes.first().positionChange()
+                                movement += delta
+                                if (!draggingDown && abs(movement.x) > viewConfiguration.touchSlop &&
+                                    abs(movement.x) >= abs(movement.y)) break
+                                if (draggingDown || movement.y > viewConfiguration.touchSlop && movement.y > abs(movement.x)) {
+                                    draggingDown = true
+                                    transform.dismissOffset = movement.y.coerceAtLeast(0f)
+                                    changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (true)
+                        if (draggingDown && released && transform.dismissOffset > swipeThreshold) close()
+                        transform.dismissOffset = 0f
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            val layer = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = transform.scale
+                scaleY = transform.scale
+                translationX = transform.offset.x
+                translationY = transform.offset.y + transform.dismissOffset
+            }
+            if (revealed) {
+                ViewerThumbnail(item.image, thumbnailPath, layer)
+                if (fullPath != null && !item.motion) {
+                    val context = LocalContext.current
+                    val pixelWidth = (constraints.maxWidth * 2).coerceIn(1, 4096)
+                    val pixelHeight = (constraints.maxHeight * 2).coerceIn(1, 4096)
+                    val request = remember(context, fullPath, pixelWidth, pixelHeight, attempt) {
+                        ImageRequest.Builder(context).data(File(fullPath)).size(pixelWidth, pixelHeight)
+                            .decoderFactory(AnimatedImageDecoder.Factory())
+                            .apply { if (item.loop) repeatCount(AnimatedImageDrawable.REPEAT_INFINITE) }
+                            .crossfade(false).build()
+                    }
+                    AsyncImage(
+                        request, stringResource(item.image.descriptionId), layer,
+                        contentScale = ContentScale.Fit,
+                        onSuccess = { success ->
+                            val image = success.result.image
+                            if (image.width > 0 && image.height > 0) fitRatio = image.width.toFloat() / image.height
+                        },
+                        onError = {
+                            if (fileId != null) files.invalidateMissing(fileId, fullPath)
+                            failed = true
+                        }
+                    )
+                }
+            } else {
+                TextButton(onClick = { revealed = true }) {
+                    Text(stringResource(R.string.message_media_spoiler), color = Color.White)
+                }
+            }
+            if (active && fullPath != null && item.motion) {
+                key(attempt) { ViewerVideo(fullPath, item.loop, playback, layer, onError = { failed = true }) }
+            }
+        }
+        if (active && revealed && !failed) {
+            val loading = if (item.previewOnly) thumbnailId.takeIf { thumbnailPath == null }
+                else fileId.takeIf { fullPath == null }
+            if (loading != null) ViewerProgress(files, loading, Modifier.align(Alignment.Center))
+        }
+        if (active && failed) {
+            ViewerRetry(R.string.media_load_error, Modifier.align(Alignment.Center)) { attempt++ }
+        }
+    }
+}
+
+@Composable
+private fun ViewerRetry(error: Int, modifier: Modifier, retry: () -> Unit) {
+    Column(
+        modifier.background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(stringResource(error), color = Color.White)
+        TextButton(onClick = retry) { Text(stringResource(R.string.retry), color = Color.White) }
+    }
+}
+
+@Composable
+private fun ViewerThumbnail(image: MediaImage, path: String?, modifier: Modifier) {
+    val description = stringResource(image.descriptionId)
+    var loaded by remember(path) { mutableStateOf(false) }
+    val mini = remember(image.minithumbnail) { image.minithumbnail?.coilData() }
+    if (mini != null && !loaded) {
+        AsyncImage(mini, description, modifier, contentScale = ContentScale.Fit)
+    }
+    if (path != null) {
+        val file = remember(path) { File(path) }
+        AsyncImage(file, description, modifier, contentScale = ContentScale.Fit, onSuccess = { loaded = true })
+    }
+}
+
+@Composable
+private fun ViewerProgress(files: FileRepository, fileId: Int, modifier: Modifier) {
+    val progress by remember(files, fileId) { files.downloadProgress(fileId) }.collectAsStateWithLifecycle()
+    val percent = progress
+    if (percent == null) CircularProgressIndicator(modifier.size(42.dp), color = Color.White)
+    else CircularProgressIndicator({ percent / 100f }, modifier.size(42.dp), color = Color.White)
+}
+
+private class ViewerTransform {
+    var scale by mutableFloatStateOf(1f)
+        private set
+    var offset by mutableStateOf(Offset.Zero)
+        private set
+    var dismissOffset by mutableFloatStateOf(0f)
+
+    fun changeZoom(value: Float, focus: Offset, pan: Offset, viewport: IntSize, aspect: Float) {
+        val next = value.coerceIn(1f, 4f)
+        val center = Offset(viewport.width / 2f, viewport.height / 2f)
+        val moved = (offset + center - focus) * (next / scale) + focus - center + pan
+        val width = min(viewport.width.toFloat(), viewport.height * aspect)
+        val height = min(viewport.height.toFloat(), viewport.width / aspect)
+        val x = ((width * next - viewport.width) / 2f).coerceAtLeast(0f)
+        val y = ((height * next - viewport.height) / 2f).coerceAtLeast(0f)
+        scale = next
+        offset = Offset(moved.x.coerceIn(-x, x), moved.y.coerceIn(-y, y))
+    }
+}

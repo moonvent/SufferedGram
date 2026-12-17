@@ -79,25 +79,32 @@ internal suspend fun prepareVideoNote(
 
 @OptIn(UnstableApi::class)
 private suspend fun cropVideoNote(context: Context, input: File, output: File) =
-    suspendCancellableCoroutine<Unit> { continuation ->
-        val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(input)))
-            .setEffects(Effects(emptyList(), listOf(Presentation.createForWidthAndHeight(
-                384, 384, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-            ))))
-            .build()
-        val transformer = Transformer.Builder(context)
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    continuation.resume(Unit)
-                }
+    exportH264(context, input, output, Effects(emptyList(), listOf(Presentation.createForWidthAndHeight(
+        384, 384, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+    ))))
 
-                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                    continuation.resumeWithException(exportException)
-                }
-            })
-            .build()
-        transformer.start(item, output.absolutePath)
-        continuation.invokeOnCancellation { transformer.cancel() }
+@OptIn(UnstableApi::class)
+internal suspend fun exportH264(context: Context, input: File, output: File, effects: Effects? = null) =
+    withContext(Dispatchers.Main.immediate) {
+        suspendCancellableCoroutine<Unit> { continuation ->
+            val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(input))).apply {
+                if (effects != null) setEffects(effects)
+            }.build()
+            val transformer = Transformer.Builder(context)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        continuation.resume(Unit)
+                    }
+
+                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                        continuation.resumeWithException(IOException("Video conversion failed", exportException))
+                    }
+                })
+                .build()
+            transformer.start(item, output.absolutePath)
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            continuation.invokeOnCancellation { handler.post { transformer.cancel() } }
+        }
     }

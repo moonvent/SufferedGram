@@ -162,7 +162,7 @@ internal fun MessageScreen(
             else -> null
         })
     }
-    val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed
+    val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed || composer.attachmentsAllowed
     val selection = remember(session) { MessageSelection() }
     val screenScope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -170,6 +170,8 @@ internal fun MessageScreen(
     var menuId by remember(session) { mutableStateOf<Long?>(null) }
     var who by remember(session) { mutableStateOf<ReactionChip?>(null) }
     var pinPrompt by remember(session) { mutableStateOf<PinPrompt?>(null) }
+    var media by remember(session) { mutableStateOf<MediaTap?>(null) }
+    val showMedia: (MediaTap) -> Unit = remember(session) { { media = it } }
     var forward by remember(session) { mutableStateOf<ForwardRequest?>(null) }
     var forwardPreparation by remember(session) { mutableStateOf<Job?>(null) }
     val clearSelection: () -> Unit = {
@@ -185,7 +187,10 @@ internal fun MessageScreen(
             forwardPreparation = screenScope.launch {
                 try {
                     val request = session.prepareForward(ids)
-                    if (request != null) forward = request else {
+                    if (request != null) {
+                        media = null
+                        forward = request
+                    } else {
                         Toast.makeText(context, R.string.message_forward_restricted, Toast.LENGTH_SHORT).show()
                     }
                 } catch (_: TdException) {
@@ -202,7 +207,7 @@ internal fun MessageScreen(
     BackHandler(enabled = allPinned || selection.active) {
         if (allPinned) allPinned = false else clearSelection()
     }
-    val overlay = allPinned || forward != null
+    val overlay = allPinned || forward != null || media != null
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
@@ -248,7 +253,7 @@ internal fun MessageScreen(
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
                         feed.rows.isNotEmpty() -> MessageList(
                             session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED && !overlay,
-                            selection, showMenu, showWho, onOpenMessage
+                            selection, showMenu, showWho, showMedia, onOpenMessage
                         )
                         error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
                         else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -258,6 +263,11 @@ internal fun MessageScreen(
         }
         VideoRecordingOverlay(video)
         if (allPinned) PinnedMessageList(session) { allPinned = false }
+        media?.let { tap ->
+            ChatMediaViewer(tap, session, files, playback, onForward = { prepareForward(listOf(it)) }) {
+                media = null
+            }
+        }
         forward?.let { request ->
             MessageForwardPicker(
                 request, session, profiles, files,
@@ -304,6 +314,7 @@ private fun MessageList(
     selection: MessageSelection,
     onMenu: (Long) -> Unit,
     onWho: (ReactionChip) -> Unit,
+    onMedia: (MediaTap) -> Unit,
     onOpenMessage: (MessageRef) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
@@ -394,7 +405,7 @@ private fun MessageList(
                 MessageItemRow(
                     row, files, playback, playbackQueue, availableWidth, session, selection, onMenu, onWho,
                     onJump = jump,
-                    onHistory = showHistory, onArchivedMedia = showArchivedMedia,
+                    onHistory = showHistory, onArchivedMedia = showArchivedMedia, onMedia = onMedia,
                     modifier = if (highlightedMessage in row.messageIds) {
                         Modifier.drawBehind { drawRect(flashColor.copy(alpha = 0.24f * highlight.value)) }
                     } else Modifier
@@ -500,6 +511,13 @@ private fun MessageComposer(
             if (recording != null) {
                 RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
             } else {
+                if (state.attachmentsAllowed) {
+                    AttachmentMenu(state) { uris, asMedia ->
+                        actions.stop()
+                        submitted = text
+                        session.sendAttachments(uris, asMedia, text)
+                    }
+                }
                 TextField(
                     value = text,
                     onValueChange = { value ->

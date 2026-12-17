@@ -1,0 +1,24 @@
+<resources>
+    <string name="media_open">Open media</string>
+    <string name="viewer_close">Close media viewer</string>
+    <string name="media_actions">Media actions</string>
+    <string name="media_date_time">%1$s, %2$s</string>
+    <string name="media_counter">%1$d of %2$d</string>
+    <string name="media_save">Save to gallery</string>
+    <string name="media_saved">Saved to gallery</string>
+    <string name="media_share">Share</string>
+    <string name="media_export_error">Could not save or share this media.</string>
+    <string name="media_load_error">Could not load this media.</string>
+    <string name="media_nearby_error">Could not load nearby media.</string>
+    <string name="viewer_play">Play video</string>
+    <string name="viewer_pause">Pause video</string>
+    <string name="media_seek">Video position</string>
+    <string name="attachment_open">Attach</string>
+    <string name="attachment_media">Photo or video</string>
+    <string name="attachment_file">File</string>
+    <string name="attachment_prepare_error">Could not prepare the selected attachments.</string>
+    <string name="attachment_cancel">Cancel upload</string>
+    <string name="attachment_cancel_error">Could not cancel this upload.</string>
+    <string name="attachment_uploading">Uploading</string>
+    <string name="attachment_upload_percent">Uploading %1$d%%</string>
+</resources>

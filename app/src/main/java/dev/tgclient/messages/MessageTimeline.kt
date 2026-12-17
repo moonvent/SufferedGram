@@ -59,13 +59,27 @@ internal class MessageItem(
     private var contentOpened = false
     private val revealed = mutableSetOf<Int>()
 
-    fun body(): MessageBody = cachedBody ?: if (archived != null) {
-        formatting.archivedBody(archived.content, revealed) { reveal(id, it) }.also { cachedBody = it }
-    } else formatting.body(content, album != 0L, revealed) {
-        reveal(id, it)
-    }.let { body ->
-        if (contentOpened) body.markContentOpened() else body
+    fun body(): MessageBody = cachedBody ?: (
+        if (archived != null) {
+            formatting.archivedBody(archived.content, revealed) { reveal(id, it) }
+        } else {
+            formatting.body(content, album != 0L, revealed) { reveal(id, it) }.let { body ->
+                if (contentOpened) body.markContentOpened() else body
+            }
+        }
+    ).let { body ->
+        val retainedMedia = archived != null && (body.kind == MessageKind.Photo ||
+            body.kind == MessageKind.Video || body.kind == MessageKind.Animation)
+        if (body.image != null && (retainedMedia || message.selfDestructType == null && content.viewerSource() != null)) {
+            body.copy(image = body.image.copy(viewerMessageId = id))
+        } else body
     }.also { cachedBody = it }
+
+    fun pendingUpload(): PendingUpload? {
+        if (message.sendingState !is TdApi.MessageSendingStatePending) return null
+        val file = content.uploadFile() ?: return null
+        return PendingUpload(id, formatting.trackUpload(file))
+    }
 
     private fun MessageBody.markContentOpened() = when {
         voice?.listened == false -> copy(voice = voice.copy(listened = true))
@@ -419,6 +433,8 @@ internal class MessageTimeline(
             body = body,
             album = if (media.size > 1) media.toImmutableList() else persistentListOf(),
             albumBodies = albumText.toImmutableList(),
+            uploads = albumItems?.asReversed()?.mapNotNull(MessageItem::pendingUpload)?.toImmutableList()
+                ?: first.pendingUpload()?.let { persistentListOf(it) } ?: persistentListOf(),
             outgoing = outgoing, channel = channel, connectedAbove = joinedAbove, connectedBelow = joinedBelow,
             date = date, unread = unread, sender = senderName.takeUnless { joinedAbove },
             senderColor = Math.floorMod(first.sender?.id?.hashCode() ?: 0, 8), groupIncoming = groupIncoming,

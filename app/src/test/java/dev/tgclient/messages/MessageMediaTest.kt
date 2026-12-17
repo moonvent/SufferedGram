@@ -1,0 +1,69 @@
+package dev.tgclient.messages
+
+import java.io.File
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+class MessageMediaTest {
+    @Test
+    fun viewerUsesTheLargestPhotoAndExcludesSecretMedia() {
+        val small = TdApi.PhotoSize().apply {
+            width = 300
+            height = 200
+            photo = TdApi.File().apply { id = 1 }
+        }
+        val large = TdApi.PhotoSize().apply {
+            width = 1200
+            height = 800
+            photo = TdApi.File().apply { id = 2 }
+        }
+        val message = TdApi.MessagePhoto().apply {
+            photo = TdApi.Photo().apply { sizes = arrayOf(large, small) }
+        }
+        assertEquals(2, message.viewerSource()?.file?.id)
+        message.isSecret = true
+        assertNull(message.viewerSource())
+    }
+
+    @Test
+    fun overlappingMediaPagesKeepTheOpeningThumbnailAndUseChatOrder() {
+        val tapped = viewerItem(30, "feed")
+        val merged = mergeViewerItems(
+            listOf(tapped, viewerItem(31)),
+            listOf(viewerItem(32), viewerItem(30, "search"), viewerItem(20))
+        )
+
+        assertEquals(listOf(20L, 30L, 31L, 32L), merged.map { it.id })
+        assertSame(tapped, merged[1])
+    }
+
+    @Test
+    fun mediaBatchesCapAtTenAndDocumentsStaySeparate() {
+        assertEquals(emptyList<Int>(), attachmentBatchSizes(0, true))
+        assertEquals(listOf(10, 10, 1), attachmentBatchSizes(21, true))
+        assertEquals(listOf(1, 1, 1), attachmentBatchSizes(3, false))
+    }
+
+    @Test
+    fun attachmentContentUsesTheRequestedTelegramTypeAndCaption() {
+        val file = File("/tmp/test.mp4")
+        val caption = TdApi.FormattedText("Caption", emptyArray())
+        val video = Attachment(file, "video/mp4", 1280, 720, 16)
+        val media = video.content(true, caption) as TdApi.InputMessageVideo
+        val document = video.content(false, null) as TdApi.InputMessageDocument
+
+        assertSame(caption, media.caption)
+        assertEquals(16, media.video.duration)
+        assertEquals(file.absolutePath, (media.video.video as TdApi.InputFileLocal).path)
+        assertNull(document.caption)
+        assertEquals(file.absolutePath, (document.document.document as TdApi.InputFileLocal).path)
+    }
+
+    private fun viewerItem(id: Long, sender: String = "") = ViewerMedia(
+        id, sender, null, "", MediaImage(null, null, 1f, 0), 0, "image/jpeg", "",
+        motion = false, loop = false, previewOnly = false, canSave = true, canForward = true
+    )
+}

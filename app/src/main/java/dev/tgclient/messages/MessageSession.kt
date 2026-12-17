@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.Stable
 import dev.tgclient.R
 import dev.tgclient.archive.ArchivedMessage
@@ -63,6 +64,7 @@ internal class MessageSession(
 
     private val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
     private val archive = context.messageArchive()
+    private val viewerClock by lazy(LazyThreadSafetyMode.NONE) { MessageClock(context) }
     private val formatting by lazy(LazyThreadSafetyMode.NONE) { MessageFormatting(context, files) }
     private val timeline by lazy(LazyThreadSafetyMode.NONE) { MessageTimeline(context, formatting, ::reveal) }
     private val people by lazy(LazyThreadSafetyMode.NONE) {
@@ -266,7 +268,7 @@ internal class MessageSession(
 
     fun reply(id: Long) = scope.launch {
         val composer = mutableComposer.value
-        if (!composer.allowed && !composer.voiceAllowed && !composer.videoNoteAllowed) return@launch
+        if (!composer.allowed && !composer.voiceAllowed && !composer.videoNoteAllowed && !composer.attachmentsAllowed) return@launch
         val item = timeline[replacements[id] ?: id]?.takeIf { it.archived == null } ?: return@launch
         draftReply = MessageRef(chatId, item.message.id)
         draftTopic = item.message.topicId
@@ -286,6 +288,147 @@ internal class MessageSession(
         draftText = text
         draftChanged = true
         sendContent(TdApi.InputMessageText(plainText(text), null, false), text = text)
+    }
+
+    fun sendAttachments(uris: List<Uri>, asMedia: Boolean, text: String) = scope.launch {
+        val permissions = mutableComposer.value
+        if (!active || uris.isEmpty() || sendJob?.isActive == true || !permissions.attachmentsAllowed) return@launch
+        val reply = draftReply
+        val topic = draftTopic
+        mutableComposer.value = permissions.copy(sending = true, sendError = null)
+        sendJob = appScope.launch {
+            var accepted = 0
+            var error: String? = null
+            var remaining = emptyList<Attachment>()
+            try {
+                remaining = prepareAttachments(context, recordedFiles, uris, asMedia, permissions)
+                for (size in attachmentBatchSizes(remaining.size, asMedia)) {
+                    val batch = remaining.take(size)
+                    val contents = batch.mapIndexed { index, item ->
+                        val caption = text.takeIf { accepted == 0 && index == 0 && it.isNotBlank() }?.let(::plainText)
+                        item.content(asMedia, caption)
+                    }
+                    val inputReply = reply?.takeIf { accepted == 0 }?.toInputReply()
+                    val messages = if (size == 1) {
+                        val request = TdApi.SendMessage(chatId, topic, inputReply, null, null, contents.single())
+                        listOf(recordedFiles.send(request, listOf(batch.single().file)))
+                    } else {
+                        val request = TdApi.SendMessageAlbum(chatId, topic, inputReply, null, contents.toTypedArray())
+                        recordedFiles.sendAlbum(request, batch.map(Attachment::file))
+                    }
+                    remaining = remaining.drop(size)
+                    if (accepted == 0) {
+                        if (draftText == text || draftReply == reply && reply != null) draftChanged = true
+                        if (draftText == text) draftText = ""
+                        if (draftReply == reply) {
+                            draftReply = null
+                            draftTopic = null
+                        }
+                    }
+                    accepted += messages.size
+                    if (active) for (message in messages) {
+                        if (!timeline.contains(message.id) && message.id !in deleted) insertLive(message)
+                    }
+                }
+            } catch (failure: TdException) {
+                error = context.getString(R.string.message_send_error, failure.code)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: java.io.IOException) {
+                error = context.getString(R.string.attachment_prepare_error)
+            } catch (_: RuntimeException) {
+                error = context.getString(R.string.attachment_prepare_error)
+            } finally {
+                recordedFiles.discard(remaining.map(Attachment::file))
+                if (active) {
+                    updateReplyBar()
+                    val current = mutableComposer.value
+                    mutableComposer.value = current.copy(
+                        sending = false, accepted = current.accepted + if (accepted > 0) 1 else 0, sendError = error
+                    )
+                    if (accepted > 0) latest()
+                }
+            }
+        }
+    }
+
+    suspend fun viewerSeed(tap: MediaTap): List<ViewerMedia> = onSession {
+        (tap.albumIds + tap.messageId).distinct().sorted().mapNotNull { id ->
+            val item = timeline[replacements[id] ?: id] ?: return@mapNotNull null
+            val image = if (id == tap.messageId) tap.thumbnail else item.body().image
+            val archived = item.archived
+            if (archived != null && image != null) {
+                val kind = item.body().kind
+                val path = archived.content.media?.localPath
+                val gif = kind == MessageKind.Animation && path?.endsWith(".gif", ignoreCase = true) == true
+                val motion = kind == MessageKind.Video || kind == MessageKind.Animation && !gif
+                ViewerMedia(
+                    id, archived.signature.ifBlank { title }, item.sender.takeIf { archived.signature.isBlank() },
+                    viewerClock.dateTime(archived.date), image, null,
+                    if (gif) "image/gif" else if (motion) "video/mp4" else "image/jpeg", "",
+                    motion, kind == MessageKind.Animation, path == null, archived.canCopy && path != null,
+                    canForward = false, archivedPath = path
+                )
+            } else viewerMedia(item.message, item.content, image)
+        }
+    }
+
+    suspend fun viewerPage(from: Long, newer: Boolean): ViewerPage = onSession {
+        val result = client.send(TdApi.SearchChatMessages(
+            chatId, null, "", null, from, if (newer) -viewerPageSize else 0,
+            viewerPageSize + 1, TdApi.SearchMessagesFilterPhotoAndVideo()
+        ))
+        val messages = result.messages.filter { if (newer) it.id > from else it.id <= from }
+        val items = messages.mapNotNull { message ->
+            if (message.id in deleted) null else {
+                val image = formatting.viewerImage(message.content, message.mediaAlbumId != 0L)
+                viewerMedia(message, message.content, image)
+            }
+        }
+        ViewerPage(items, result.nextFromMessageId, messages.maxOfOrNull { it.id })
+    }
+
+    suspend fun viewerSender(media: ViewerMedia): String = onSession {
+        val key = media.senderKey ?: return@onSession media.sender
+        people.cachedName(key)?.let { return@onSession it }
+        try {
+            if (key.user) {
+                val user = client.send(TdApi.GetUser(key.id))
+                listOf(user.firstName, user.lastName).filter(String::isNotBlank).joinToString(" ").ifBlank { media.sender }
+            } else client.send(TdApi.GetChat(key.id)).title.ifBlank { media.sender }
+        } catch (_: TdException) {
+            media.sender
+        }
+    }
+
+    suspend fun viewerCanForward(id: Long): Boolean = onSession {
+        id !in deleted && client.send(TdApi.GetMessageProperties(chatId, id)).canBeForwarded
+    }
+
+    suspend fun viewerCanSave(id: Long): Boolean = onSession {
+        id !in deleted && client.send(TdApi.GetMessageProperties(chatId, id)).canBeSaved
+    }
+
+    private fun viewerMedia(message: TdApi.Message, content: TdApi.MessageContent, image: MediaImage?): ViewerMedia? {
+        if (image == null || message.selfDestructType != null) return null
+        val source = content.viewerSource() ?: return null
+        files.track(source.file)
+        val signature = message.authorSignature.takeIf { it.isNotBlank() }
+        val senderKey = message.senderId.senderKey().takeIf { signature == null }
+        val sender = signature ?: people.cachedName(senderKey) ?: title
+        return ViewerMedia(
+            message.id, sender, senderKey, viewerClock.dateTime(message.date), image, source.file.id, source.mime, source.name,
+            source.motion, source.loop, source.previewOnly, message.canBeSaved, message.sendingState == null
+        )
+    }
+
+    fun cancelUpload(id: Long) = scope.launch {
+        if (timeline[id]?.message?.sendingState !is TdApi.MessageSendingStatePending) return@launch
+        try {
+            client.send(TdApi.DeleteMessages(chatId, longArrayOf(id), true))
+        } catch (_: TdException) {
+            mutableActionErrors.tryEmit(R.string.attachment_cancel_error)
+        }
     }
 
     fun sendVoice(recording: RecordedVoice) = appScope.launch {
@@ -511,6 +654,9 @@ internal class MessageSession(
             allowed = channelId == null && chat.permissions.canSendBasicMessages,
             voiceAllowed = channelId == null && chat.permissions.canSendVoiceNotes,
             videoNoteAllowed = channelId == null && chat.permissions.canSendVideoNotes,
+            photosAllowed = channelId == null && chat.permissions.canSendPhotos,
+            videosAllowed = channelId == null && chat.permissions.canSendVideos,
+            documentsAllowed = channelId == null && chat.permissions.canSendDocuments,
             initialText = draftText
         )
         updateReplyBar()
@@ -534,7 +680,10 @@ internal class MessageSession(
             is TdApi.ChatMemberStatusAdministrator -> status.rights.canPostMessages
             else -> false
         }
-        mutableComposer.value = mutableComposer.value.copy(allowed = canPost, voiceAllowed = canPost, videoNoteAllowed = canPost)
+        mutableComposer.value = mutableComposer.value.copy(
+            allowed = canPost, voiceAllowed = canPost, videoNoteAllowed = canPost,
+            photosAllowed = canPost, videosAllowed = canPost, documentsAllowed = canPost
+        )
     }
 
     private fun load(request: Load) {
@@ -874,7 +1023,10 @@ internal class MessageSession(
                 mutableComposer.value = mutableComposer.value.copy(
                     allowed = update.permissions.canSendBasicMessages,
                     voiceAllowed = update.permissions.canSendVoiceNotes,
-                    videoNoteAllowed = update.permissions.canSendVideoNotes
+                    videoNoteAllowed = update.permissions.canSendVideoNotes,
+                    photosAllowed = update.permissions.canSendPhotos,
+                    videosAllowed = update.permissions.canSendVideos,
+                    documentsAllowed = update.permissions.canSendDocuments
                 )
             }
         }

@@ -34,7 +34,9 @@ internal data class MediaImage(
     val duration: String? = null,
     val hasSpoiler: Boolean = false,
     val wideFileId: Int? = null,
-    val archivedPath: String? = null
+    val archivedPath: String? = null,
+    val viewerMessageId: Long? = null,
+    val originalAspectRatio: Float = aspectRatio
 )
 
 // TDLib's JPEG data is copied once and is only passed to Coil for decoding.
@@ -83,6 +85,9 @@ internal data class MessageBody(
 internal data class ArchivedPlayback(val path: String, val video: Boolean)
 
 @Immutable
+internal data class PendingUpload(val messageId: Long, val fileId: Int)
+
+@Immutable
 internal data class MessageRow(
     val id: Long,
     val messageIds: ImmutableList<Long>,
@@ -90,6 +95,7 @@ internal data class MessageRow(
     val body: MessageBody,
     val album: ImmutableList<MediaImage>,
     val albumBodies: ImmutableList<MessageBody>,
+    val uploads: ImmutableList<PendingUpload>,
     val outgoing: Boolean,
     val channel: Boolean,
     val connectedAbove: Boolean,
@@ -142,9 +148,14 @@ internal data class ComposerState(
     val allowed: Boolean = false,
     val voiceAllowed: Boolean = false,
     val videoNoteAllowed: Boolean = false,
+    val photosAllowed: Boolean = false,
+    val videosAllowed: Boolean = false,
+    val documentsAllowed: Boolean = false,
     val initialText: String = "",
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,
     val accepted: Int = 0,
     val sendError: String? = null
-)
+) {
+    val attachmentsAllowed get() = photosAllowed || videosAllowed || documentsAllowed
+}

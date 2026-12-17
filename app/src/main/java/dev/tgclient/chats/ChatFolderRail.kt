@@ -1,9 +1,13 @@
 package dev.tgclient.chats
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +24,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +38,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -45,11 +56,33 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tgclient.R
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlin.math.abs
+
+internal val folderPageSpring = spring<Float>(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 1f)
+
+internal suspend fun PagerState.animateToFolder(index: Int) {
+    val firstVisible = layoutInfo.visiblePagesInfo.firstOrNull()?.index ?: currentPage
+    if (abs(index - firstVisible) < 3) {
+        animateScrollToPage(index, animationSpec = folderPageSpring)
+        return
+    }
+    // Compose pre-jumps on distant animateScrollToPage calls. Use one spring over the full distance.
+    scroll {
+        updateTargetPage(index)
+        val pixels = (index - currentPage - currentPageOffsetFraction) * (layoutInfo.pageSize + layoutInfo.pageSpacing)
+        var scrolled = 0f
+        animate(0f, pixels, animationSpec = folderPageSpring) { value, _ ->
+            scrolled += scrollBy(value - scrolled)
+        }
+    }
+}
 
 private val archiveAtBottom = object : Arrangement.Vertical {
     override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
@@ -83,19 +116,51 @@ internal fun ChatFolderRail(
 @Composable
 internal fun ChatFolderTabs(
     folders: ImmutableList<ChatFolderTab>,
-    selected: ChatListId,
+    pager: PagerState,
     enabled: Boolean,
     onSelect: (ChatListId) -> Unit
 ) {
     val list = rememberLazyListState()
-    KeepSelectedFolderVisible(list, folders, selected, fullyVisible = true)
+    val color = MaterialTheme.colorScheme.primaryContainer
+    fun position() = pager.currentPage + pager.currentPageOffsetFraction
+    LaunchedEffect(list, pager, folders.size) {
+        snapshotFlow { list.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+        snapshotFlow { position() }.collectLatest { page ->
+            val layout = list.layoutInfo
+            val first = layout.visibleItemsInfo.firstOrNull() ?: return@collectLatest
+            val start = first.offset + (page - first.index) * first.size
+            val end = start + first.size
+            val delta = when {
+                start < layout.viewportStartOffset -> start - layout.viewportStartOffset
+                end > layout.viewportEndOffset -> end - layout.viewportEndOffset
+                else -> 0f
+            }
+            if (abs(delta) >= 1f) list.scrollBy(delta)
+        }
+    }
     LazyRow(
         state = list,
-        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).selectableGroup(),
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .selectableGroup().clipToBounds().drawWithContent {
+                val layout = list.layoutInfo
+                val first = layout.visibleItemsInfo.firstOrNull()
+                if (first != null) {
+                    val center = layout.beforeContentPadding + first.offset + (position() - first.index + 0.5f) * first.size
+                    val x = if (layoutDirection == LayoutDirection.Ltr) center else size.width - center
+                    drawRoundRect(
+                        color, Offset(x - 24.dp.toPx(), 5.dp.toPx()),
+                        Size(48.dp.toPx(), 32.dp.toPx()), CornerRadius(16.dp.toPx())
+                    )
+                }
+                drawContent()
+            },
         contentPadding = PaddingValues(horizontal = 4.dp)
     ) {
-        items(folders, key = { it.id.value }) { tab ->
-            ChatFolderItem(tab, tab.id == selected, onSelect, modifier = Modifier.width(92.dp), minLabelLines = 2, enabled = enabled)
+        itemsIndexed(folders, key = { _, tab -> tab.id.value }) { index, tab ->
+            ChatFolderItem(
+                tab, index == pager.currentPage, onSelect, modifier = Modifier.width(92.dp),
+                minLabelLines = 2, enabled = enabled, showIndicator = false
+            )
         }
     }
 }
@@ -104,17 +169,14 @@ internal fun ChatFolderTabs(
 private fun KeepSelectedFolderVisible(
     list: LazyListState,
     folders: ImmutableList<ChatFolderTab>,
-    selected: ChatListId,
-    fullyVisible: Boolean = false
+    selected: ChatListId
 ) {
     LaunchedEffect(list, selected, folders.size) {
         val index = folders.indexOfFirst { it.id == selected }
         if (index >= 0) {
             val layout = snapshotFlow { list.layoutInfo }.first { it.totalItemsCount == folders.size }
             val item = layout.visibleItemsInfo.firstOrNull { it.key == selected.value }
-            if (item == null || fullyVisible &&
-                (item.offset < layout.viewportStartOffset || item.offset + item.size > layout.viewportEndOffset)
-            ) list.scrollToItem(index)
+            if (item == null) list.scrollToItem(index)
         }
     }
 }
@@ -126,7 +188,8 @@ private fun ChatFolderItem(
     onSelect: (ChatListId) -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth(),
     minLabelLines: Int = 1,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    showIndicator: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
     val label = when (tab.id) {
@@ -155,7 +218,7 @@ private fun ChatFolderItem(
         Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(width = 48.dp, height = 32.dp)
-                    .background(if (selected) colors.primaryContainer else Color.Transparent, CircleShape),
+                    .background(if (selected && showIndicator) colors.primaryContainer else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(painterResource(tab.icon), null, Modifier.size(22.dp), tint = iconTint)

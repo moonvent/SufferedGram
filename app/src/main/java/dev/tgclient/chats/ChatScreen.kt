@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
@@ -82,6 +84,7 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
 import dev.tgclient.messages.MessageScreen
+import dev.tgclient.messages.LocalMessageTagSearch
 import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.SettingsScreen
@@ -155,9 +158,23 @@ internal fun ChatNavigation(
                     onBack = { navigation.popBackStack() }
                 )
             }
-            composable(searchRoute) {
+            composable(
+                route = "$searchRoute?tag={tag}&sourceChat={sourceChat}",
+                arguments = listOf(
+                    navArgument("tag") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("sourceChat") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                )
+            ) { entry ->
                 SearchScreen(
                     graph.search, graph.files,
+                    initialQuery = entry.arguments?.getString("tag").orEmpty(),
+                    sourceChatId = entry.arguments?.getLong("sourceChat") ?: 0L,
                     onBack = { navigation.popBackStack() },
                     onOpen = { chatId, title, anchor ->
                         navigation.navigate("chat/$chatId?title=${Uri.encode(title)}&anchor=$anchor") {
@@ -180,25 +197,31 @@ internal fun ChatNavigation(
                     }
                 )
             ) { entry ->
-                val arguments = entry.arguments
-                MessageScreen(
-                    repository = graph.messages,
-                    chatId = arguments?.getLong("id") ?: return@composable,
-                    title = arguments.getString("title").orEmpty(),
-                    anchor = arguments.getLong("anchor"),
-                    files = graph.files,
-                    playback = graph.playback,
-                    onBack = { navigation.popBackStack() },
-                    onSwipeBack = { navigation.popBackStack(listRoute, inclusive = false) },
-                    swipeBackEnabled = !isProfileOpen,
-                    nextUnreadChannel = graph.chats::nextUnreadChannel,
-                    onNextChannel = { channel ->
-                        navigation.navigate("chat/${channel.id}?title=${Uri.encode(channel.title)}") {
-                            popUpTo(entry.destination.id) { inclusive = true }
-                        }
-                    },
-                    onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
-                )
+                val arguments = entry.arguments ?: return@composable
+                val chatId = arguments.getLong("id")
+                val searchTag: (String) -> Unit = remember(navigation, chatId) {
+                    { tag -> navigation.navigate("$searchRoute?tag=${Uri.encode(tag)}&sourceChat=$chatId") }
+                }
+                CompositionLocalProvider(LocalMessageTagSearch provides searchTag) {
+                    MessageScreen(
+                        repository = graph.messages,
+                        chatId = chatId,
+                        title = arguments.getString("title").orEmpty(),
+                        anchor = arguments.getLong("anchor"),
+                        files = graph.files,
+                        playback = graph.playback,
+                        onBack = { navigation.popBackStack() },
+                        onSwipeBack = { navigation.popBackStack(listRoute, inclusive = false) },
+                        swipeBackEnabled = !isProfileOpen,
+                        nextUnreadChannel = graph.chats::nextUnreadChannel,
+                        onNextChannel = { channel ->
+                            navigation.navigate("chat/${channel.id}?title=${Uri.encode(channel.title)}") {
+                                popUpTo(entry.destination.id) { inclusive = true }
+                            }
+                        },
+                        onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
+                    )
+                }
             }
         }
     }
@@ -325,6 +348,7 @@ private fun ChatListScreen(
             if (state.folders.isNotEmpty() && folderPosition == FolderPosition.TopTabs) {
                 val ids = remember(state.folders) { state.folders.map(ChatFolderTab::id) }
                 val pager = rememberPagerState(initialPage = ids.indexOf(state.selected).coerceAtLeast(0)) { ids.size }
+                val tabScope = rememberCoroutineScope()
                 DisposableEffect(onShowPages) { onDispose { onShowPages(emptySet()) } }
                 LaunchedEffect(pager, ids) {
                     val initial = ids.indexOf(state.selected)
@@ -334,21 +358,28 @@ private fun ChatListScreen(
                     }
                 }
                 LaunchedEffect(pager, ids) {
-                    snapshotFlow { pager.currentPage }.collect { index ->
-                        val page = index.coerceIn(ids.indices)
-                        onShowPages(ids.subList((page - 1).coerceAtLeast(0), (page + 2).coerceAtMost(ids.size)).toSet())
+                    snapshotFlow {
+                        val page = pager.currentPage.coerceIn(ids.indices)
+                        val target = pager.targetPage.coerceIn(ids.indices)
+                        val start = (minOf(page, target) - 1).coerceAtLeast(0)
+                        val end = (maxOf(page, target) + 2).coerceAtMost(ids.size)
+                        start until end
+                    }.collect { pages ->
+                        onShowPages(ids.subList(pages.first, pages.last + 1).toSet())
                     }
                 }
                 ChatFolderTabs(
-                    state.folders, ids.getOrElse(pager.currentPage) { state.selected }, enabled = browsing && !selecting
+                    state.folders, pager, enabled = browsing && !selecting
                 ) { id ->
-                    actionScope.launch { pager.animateScrollToPage(ids.indexOf(id)) }
+                    val index = ids.indexOf(id)
+                    if (index >= 0) tabScope.launch { pager.animateToFolder(index) }
                 }
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.fillMaxSize(),
                     key = { ids[it].value },
                     beyondViewportPageCount = 1,
+                    flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = folderPageSpring),
                     userScrollEnabled = browsing && !selecting
                 ) { index ->
                     val nearViewport by remember(pager, index) {

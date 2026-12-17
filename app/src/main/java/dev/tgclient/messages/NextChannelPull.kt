@@ -1,6 +1,8 @@
 package dev.tgclient.messages
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
@@ -34,6 +40,7 @@ internal class NextChannelPull(
     private val threshold: Float,
     private val canPull: () -> Boolean,
     private val nextChannel: () -> ChatRow?,
+    private val tick: () -> Unit,
     private val open: (ChatRow) -> Unit
 ) : NestedScrollConnection {
     var visible by mutableStateOf(false)
@@ -41,38 +48,74 @@ internal class NextChannelPull(
     var target by mutableStateOf<ChatRow?>(null)
         private set
     private var distance by mutableFloatStateOf(0f)
+    private var touching = false
+    private var ticked = false
     val progress get() = (distance / threshold).coerceIn(0f, 1f)
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (!visible || source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
         val consumed = minOf(distance, available.y)
         distance -= consumed
-        if (distance == 0f) reset()
+        if (distance == 0f) clearDistance()
         return Offset(0f, consumed)
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || available.y >= 0f || !canPull()) return Offset.Zero
+        if (!touching || source != NestedScrollSource.UserInput || available.y >= 0f || !canPull()) return Offset.Zero
         if (!visible) {
             target = nextChannel()
             visible = true
         }
         distance = (distance - available.y).coerceAtMost(threshold)
+        if (distance == threshold && target != null && !ticked) {
+            ticked = true
+            tick()
+        }
         return Offset(0f, available.y)
     }
 
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        if (!visible) return Velocity.Zero
-        val channel = target.takeIf { progress >= 1f && canPull() }
+    override suspend fun onPreFling(available: Velocity): Velocity =
+        if (visible) Velocity(0f, available.y) else Velocity.Zero
+
+    fun begin() {
+        touching = true
+    }
+
+    fun release() {
+        val channel = target.takeIf { touching && distance == threshold && canPull() }
         reset()
         if (channel != null) open(channel)
-        return Velocity(0f, available.y)
     }
 
     fun reset() {
+        touching = false
+        ticked = false
+        clearDistance()
+    }
+
+    private fun clearDistance() {
         distance = 0f
         visible = false
         target = null
+    }
+}
+
+internal fun Modifier.trackChannelPull(pull: NextChannelPull): Modifier = pointerInput(pull) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (down.type != PointerType.Touch) return@awaitEachGesture
+        pull.begin()
+        try {
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Final).changes.singleOrNull() ?: break
+                if (!change.pressed) {
+                    if (change.changedToUp()) pull.release()
+                    break
+                }
+            }
+        } finally {
+            pull.reset()
+        }
     }
 }
 

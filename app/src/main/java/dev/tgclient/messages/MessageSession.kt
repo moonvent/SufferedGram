@@ -397,7 +397,7 @@ internal class MessageSession(
                     viewerClock.dateTime(archived.date), image, null,
                     if (gif) "image/gif" else if (motion) "video/mp4" else "image/jpeg", "",
                     motion, kind == MessageKind.Animation, path == null, archived.canCopy && path != null,
-                    canForward = false, archivedPath = path
+                    canForward = false, archivedPath = path, isPhoto = kind == MessageKind.Photo
                 )
             } else viewerMedia(item.message, item.content, image)
         }
@@ -456,7 +456,8 @@ internal class MessageSession(
                 mime = source.mime,
                 size = source.file.size.takeIf { it > 0 } ?: source.file.expectedSize,
                 canExport = message.canBeSaved
-            ) else null
+            ) else null,
+            isPhoto = content is TdApi.MessagePhoto
         )
     }
 
@@ -532,7 +533,8 @@ internal class MessageSession(
     }
 
     private fun rememberSend(message: TdApi.Message, mode: SendMode) {
-        archive.recordSendMarks(chatId, message.id, mode.marks)
+        archive.recordSendMarks(message.chatId, message.id, mode.marks)
+        if (message.chatId != chatId) return
         if (mode.marks != 0 && active) {
             recentMarks[message.id] = (recentMarks[message.id] ?: 0) or mode.marks
             if (recentMarks.size > 1024) recentMarks.remove(recentMarks.keys.first())
@@ -699,18 +701,21 @@ internal class MessageSession(
         request: ForwardRequest,
         targets: Set<Long>,
         hideSender: Boolean,
+        silent: Boolean,
         comment: String,
         alreadyCommented: Set<Long>
     ): ForwardResult = onSession {
         var sent = 0
         val commented = alreadyCommented.toMutableSet()
+        val mode = SendMode(silent = silent)
         for (target in targets) {
             if (comment.isNotBlank() && target !in commented) {
                 try {
                     val message = client.send(TdApi.SendMessage(
-                        target, null, null, null, null, TdApi.InputMessageText(plainText(comment), null, false)
+                        target, null, null, mode.options(), null, TdApi.InputMessageText(plainText(comment), null, false)
                     ))
                     if (message.sendingState is TdApi.MessageSendingStateFailed) continue
+                    rememberSend(message, mode)
                     commented.add(target)
                 } catch (_: TdException) {
                     continue
@@ -719,9 +724,13 @@ internal class MessageSession(
             for (ids in request.ids.chunked(100)) {
                 try {
                     val result = client.send(
-                        TdApi.ForwardMessages(target, null, chatId, ids.toLongArray(), null, hideSender, false)
+                        TdApi.ForwardMessages(target, null, chatId, ids.toLongArray(), mode.options(), hideSender, false)
                     )
-                    sent += result.messages.count { it != null && it.sendingState !is TdApi.MessageSendingStateFailed }
+                    for (message in result.messages) {
+                        if (message == null || message.sendingState is TdApi.MessageSendingStateFailed) continue
+                        rememberSend(message, mode)
+                        sent++
+                    }
                 } catch (_: TdException) {
                     // A rejected destination must not stop forwarding to the other selected chats.
                     break

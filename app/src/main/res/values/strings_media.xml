@@ -1,4 +1,8 @@
 <resources>
+    <string name="media_copy">Copy</string>
+    <string name="media_photo_clip">Photo</string>
+    <string name="media_photo_copied">Photo copied</string>
+    <string name="media_photo_copy_error">Could not copy the photo</string>
     <string name="media_open">Open media</string>
     <string name="viewer_close">Close media viewer</string>
     <string name="media_actions">Media actions</string>

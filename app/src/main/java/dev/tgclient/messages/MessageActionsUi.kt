@@ -3,6 +3,7 @@ package dev.tgclient.messages
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -25,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
@@ -258,6 +261,7 @@ internal fun MessageForwardPicker(
     var comment by rememberSaveable(request) { mutableStateOf("") }
     var commented by remember(request) { mutableStateOf<Set<Long>>(emptySet()) }
     var hideSender by remember(request) { mutableStateOf(false) }
+    var silent by rememberSaveable(request) { mutableStateOf(false) }
     var sending by remember(request) { mutableStateOf(false) }
     var failed by remember(request) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -280,6 +284,16 @@ internal fun MessageForwardPicker(
                 enabled = !sending && commented.isEmpty(),
                 maxLines = 4
             )
+            val canChangeSound = !sending && commented.isEmpty()
+            Row(
+                Modifier.fillMaxWidth()
+                    .toggleable(silent, enabled = canChangeSound, role = Role.Switch) { silent = it }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.send_without_sound), Modifier.weight(1f))
+                Switch(checked = silent, onCheckedChange = null, enabled = canChangeSound)
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -300,7 +314,7 @@ internal fun MessageForwardPicker(
                             failed = false
                             scope.launch {
                                 try {
-                                    val result = session.forward(request, targets, hideSender, comment.trim(), commented)
+                                    val result = session.forward(request, targets, hideSender, silent, comment.trim(), commented)
                                     commented = result.commented
                                     if (result.sent == 0) failed = true else {
                                         val message = if (result.sent == result.attempted) {

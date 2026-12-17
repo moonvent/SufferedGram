@@ -64,7 +64,9 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -426,12 +428,14 @@ private fun MessageList(
     val canPull by rememberUpdatedState(offerChannelPull)
     val findChannel by rememberUpdatedState(nextUnreadChannel)
     val openChannel by rememberUpdatedState(onNextChannel)
-    val pullThreshold = with(LocalDensity.current) { 96.dp.toPx() }
-    val channelPull = remember(session, list, pullThreshold) {
+    val pullThreshold = with(LocalDensity.current) { 192.dp.toPx() }
+    val haptics = LocalHapticFeedback.current
+    val channelPull = remember(session, list, pullThreshold, haptics) {
         NextChannelPull(
             pullThreshold,
             canPull = { canPull && !list.canScrollBackward },
             nextChannel = { findChannel(session.chatId) },
+            tick = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
             open = { openChannel(it) }
         )
     }
@@ -519,7 +523,7 @@ private fun MessageList(
             state = list,
             reverseLayout = true,
             modifier = Modifier.fillMaxSize().testTag("message_feed").then(
-                if (offerChannelPull) Modifier.nestedScroll(channelPull) else Modifier
+                if (offerChannelPull) Modifier.trackChannelPull(channelPull).nestedScroll(channelPull) else Modifier
             ),
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 8.dp)
         ) {

@@ -120,6 +120,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t9): the next-channel gesture takes a 192 dp pull, ticks once at full progress,
+  and opens on release. Top folder tabs use the pager's snap spring and a continuous indicator.
+  The viewer copies full-size photos through FileProvider and shows download progress. Hashtags
+  and cashtags open search scoped to the current chat, all chats, and eligible public posts.
+  Silent forwarding records send marks for both the forwards and the optional comment.
+  All 47 unit tests and the release build passed with zero Kotlin warnings. Phone checks remain for
+  the pull threshold and haptics, folder animation, clipboard paste, live tag search, and silent forwarding.
+
 - 2026-12-17 (Codex, t8): document and audio bubbles support download progress, cancellation,
   opening via the system chooser, sharing, and saving numbered copies under Downloads/TG Client.
   Document previews in the media viewer offer the same file actions. Top folders use a horizontal

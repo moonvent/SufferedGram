@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import dev.tgclient.R
 import dev.tgclient.chats.Avatar
 import dev.tgclient.files.FileRepository
+import dev.tgclient.messages.isTagQuery
 import dev.tgclient.td.TdException
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
@@ -69,15 +71,17 @@ import kotlinx.coroutines.launch
 internal fun SearchScreen(
     repository: SearchRepository,
     files: FileRepository,
+    initialQuery: String,
+    sourceChatId: Long,
     onBack: () -> Unit,
     onOpen: (chatId: Long, title: String, anchor: Long) -> Unit
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     var requestedFocus by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
-        if (!requestedFocus) {
+        if (!requestedFocus && initialQuery.isEmpty()) {
             requestedFocus = true
             focus.requestFocus()
         }
@@ -149,9 +153,102 @@ internal fun SearchScreen(
         val term = query.trim()
         Box(Modifier.fillMaxSize().padding(insets)) {
             key(term) {
-                if (term.isEmpty()) RecentResults(repository, files) { open(it, 0) }
-                else SearchResults(term, repository, files, ::open)
+                when {
+                    term.isEmpty() -> RecentResults(repository, files) { open(it, 0) }
+                    sourceChatId != 0L -> TagResults(term, sourceChatId, repository, files, ::open)
+                    else -> SearchResults(term, repository, files, ::open)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun TagResults(
+    term: String,
+    chatId: Long,
+    repository: SearchRepository,
+    files: FileRepository,
+    onOpen: (SearchChat, Long) -> Unit
+) {
+    val inChat = rememberTagSection(term, chatId, MessageSearchScope.ThisChat, repository)
+    val allChats = rememberTagSection(term, chatId, MessageSearchScope.AllChats, repository)
+    var publicEnabled by remember { mutableStateOf(false) }
+    LaunchedEffect(repository, chatId) {
+        publicEnabled = isTagQuery(term) && repository.supportsPublicTagSearch(chatId)
+    }
+    val public = if (publicEnabled) rememberTagSection(term, chatId, MessageSearchScope.PublicPosts, repository) else null
+    LazyColumn(Modifier.fillMaxSize()) {
+        tagSection(R.string.search_in_this_chat, inChat, files, onOpen)
+        tagSection(R.string.search_all_chats, allChats, files, onOpen)
+        if (public != null) tagSection(R.string.search_public_posts, public, files, onOpen)
+    }
+}
+
+private data class TagSection(
+    val messages: List<SearchMessage>,
+    val loading: Boolean,
+    val failed: Boolean,
+    val hasMore: Boolean,
+    val load: () -> Unit
+)
+
+@Composable
+private fun rememberTagSection(
+    term: String,
+    chatId: Long,
+    kind: MessageSearchScope,
+    repository: SearchRepository
+): TagSection {
+    val search = remember(repository, term, kind, chatId) { repository.messageSearch(term, kind, chatId) }
+    val usedOffsets = remember(search) { HashSet<String>() }
+    val seen = remember(search) { HashSet<String>() }
+    var messages by remember(search) { mutableStateOf(persistentListOf<SearchMessage>()) }
+    var nextOffset by remember(search) { mutableStateOf<String?>("") }
+    var loading by remember(search) { mutableStateOf(true) }
+    var failed by remember(search) { mutableStateOf(false) }
+    var request by remember(search) { mutableIntStateOf(0) }
+    LaunchedEffect(search, request) {
+        val offset = nextOffset ?: return@LaunchedEffect
+        if (request == 0) delay(250)
+        try {
+            val page = search.page(offset)
+            usedOffsets.add(offset)
+            messages = messages.addingAll(page.rows.filter { seen.add(it.key) })
+            nextOffset = page.nextOffset.takeIf { it.isNotEmpty() && it !in usedOffsets }
+        } catch (_: TdException) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+    return TagSection(messages, loading, failed, nextOffset != null) {
+        if (!loading && nextOffset != null) {
+            loading = true
+            failed = false
+            request++
+        }
+    }
+}
+
+private fun LazyListScope.tagSection(
+    title: Int,
+    section: TagSection,
+    files: FileRepository,
+    onOpen: (SearchChat, Long) -> Unit
+) {
+    item("$title-title") { SearchHeading(title) }
+    items(section.messages, key = { "$title-${it.key}" }, contentType = { "message" }) { message ->
+        SearchResultRow(message.chat, files, message, onClick = { onOpen(message.chat, message.id) })
+    }
+    item("$title-status") {
+        when {
+            section.loading -> SearchLoading()
+            section.failed -> SearchError(section.load)
+            section.hasMore -> TextButton(section.load, Modifier.padding(horizontal = 12.dp)) {
+                Text(stringResource(R.string.search_load_more))
+            }
+            section.messages.isEmpty() -> SearchStatus(R.string.search_no_results)
         }
     }
 }

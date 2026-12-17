@@ -15,7 +15,7 @@ import kotlinx.collections.immutable.persistentListOf
 import org.drinkless.tdlib.TdApi
 
 private val monospace = SpanStyle(fontFamily = FontFamily.Monospace)
-private val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
+internal val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
 private val schemePrefix = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
 private val bareHostPort = Regex("^[^/:?#]+:[0-9]+(?:[/?#]|$)")
 
@@ -38,6 +38,13 @@ internal fun browserUrl(value: String): String? {
 
 private data class Entity(val start: Int, val end: Int, val type: TdApi.TextEntityType)
 
+private fun Entity.blocksTagFallback(): Boolean = when (type) {
+    is TdApi.TextEntityTypeBold, is TdApi.TextEntityTypeItalic, is TdApi.TextEntityTypeUnderline,
+    is TdApi.TextEntityTypeStrikethrough, is TdApi.TextEntityTypeSpoiler, is TdApi.TextEntityTypeBlockQuote,
+    is TdApi.TextEntityTypeExpandableBlockQuote -> false
+    else -> true
+}
+
 internal fun formatMessageText(
     formatted: TdApi.FormattedText?,
     mask: Char,
@@ -46,12 +53,22 @@ internal fun formatMessageText(
 ): ImmutableList<TextBlock> {
     val raw = formatted?.text.orEmpty()
     if (raw.isEmpty()) return persistentListOf()
-    if (formatted?.entities.isNullOrEmpty()) return persistentListOf(TextBlock(AnnotatedString(raw), false))
-    val entities = formatted.entities.orEmpty().mapNotNull { entity ->
+    if (formatted?.entities.isNullOrEmpty() && '#' !in raw && '$' !in raw) {
+        return persistentListOf(TextBlock(AnnotatedString(raw), false))
+    }
+    val entities = formatted?.entities.orEmpty().mapNotNull { entity ->
         val start = entity.offset
         val end = start.toLong() + entity.length
         if (start < 0 || end <= start || end > raw.length) null else Entity(start, end.toInt(), entity.type)
     }
+    val explicitTags = entities.filter {
+        it.type is TdApi.TextEntityTypeHashtag || it.type is TdApi.TextEntityTypeCashtag
+    }.map { it.start until it.end }
+    val fallbackTags = findMessageTags(raw).map(MatchResult::range).filter { range ->
+        entities.none { it.start <= range.last && it.end > range.first && it.blocksTagFallback() }
+    }.toList()
+    val tags = (explicitTags + fallbackTags).sortedBy(IntRange::first)
+    if (entities.isEmpty() && tags.isEmpty()) return persistentListOf(TextBlock(AnnotatedString(raw), false))
     val spoilers = entities.filter { it.type is TdApi.TextEntityTypeSpoiler && it.start !in revealed }
     val blocks = persistentListOf<TextBlock>().builder()
 
@@ -81,7 +98,7 @@ internal fun formatMessageText(
                     is TdApi.TextEntityTypeStrikethrough ->
                         addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), left, right)
                     is TdApi.TextEntityTypeCode -> addStyle(monospace, left, right)
-                    is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName, is TdApi.TextEntityTypeHashtag ->
+                    is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName ->
                         addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), left, right)
                     is TdApi.TextEntityTypeUrl, is TdApi.TextEntityTypeTextUrl -> {
                         if (activeSpoilers.none { it.start < end && it.end > start }) {
@@ -89,6 +106,13 @@ internal fun formatMessageText(
                             browserUrl(url)?.let { addLink(LinkAnnotation.Url(it, linkStyle), left, right) }
                         }
                     }
+                }
+            }
+            if (!code) for (tag in tags) {
+                val start = tag.first
+                val end = tag.last + 1
+                if (start >= from && end <= to && activeSpoilers.none { it.start < end && it.end > start }) {
+                    addStringAnnotation(MESSAGE_TAG, raw.substring(start, end), start - from, end - from)
                 }
             }
             for (spoiler in activeSpoilers) {

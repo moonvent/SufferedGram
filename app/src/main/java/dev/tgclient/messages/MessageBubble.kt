@@ -374,7 +374,7 @@ internal fun BodyContent(
                 color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
             )
         } else {
-            Text(block.text, color = foreground, style = MaterialTheme.typography.bodyLarge)
+            Text(block.text.withMessageTagLinks(), color = foreground, style = MaterialTheme.typography.bodyLarge)
         }
     }
     body.web?.let { preview ->

@@ -50,6 +50,7 @@ internal data class SearchMessage(
 
 internal data class SearchChatSection(val rows: List<SearchChat>, val failed: Boolean = false)
 internal data class SearchMessagePage(val rows: List<SearchMessage>, val nextOffset: String)
+internal enum class MessageSearchScope { ThisChat, AllChats, PublicPosts }
 
 internal class SearchRepository(
     private val context: Context,
@@ -111,18 +112,46 @@ internal class SearchRepository(
         SearchChatSection(listOfNotNull(exactRow) + rest, failed = serverResult == null || publicResult == null)
     }
 
-    fun messageSearch(query: String) = MessageSearch(query)
+    suspend fun supportsPublicTagSearch(chatId: Long): Boolean {
+        val type = sendOrNull(TdApi.GetChat(chatId))?.type as? TdApi.ChatTypeSupergroup ?: return false
+        if (type.isChannel) return true
+        val group = sendOrNull(TdApi.GetSupergroup(type.supergroupId)) ?: return false
+        return group.hasLocation || !group.usernames?.activeUsernames.isNullOrEmpty()
+    }
 
-    inner class MessageSearch(private val query: String) {
+    fun messageSearch(query: String, kind: MessageSearchScope = MessageSearchScope.AllChats, chatId: Long = 0L) =
+        MessageSearch(query, kind, chatId)
+
+    inner class MessageSearch(
+        private val query: String,
+        private val kind: MessageSearchScope,
+        private val chatId: Long
+    ) {
         private val chatCache = HashMap<Long, SearchChat>()
         private val userNames = HashMap<Long, String>()
         private val formatting by lazy { MessageFormatting(context, files) }
         private val clock by lazy { MessageClock(context) }
 
         suspend fun page(offset: String): SearchMessagePage = withContext(Dispatchers.Default) {
-            val result = client.send(TdApi.SearchMessages(null, query, offset, PAGE_SIZE, null, null, 0, 0))
-            val senders = result.messages.mapNotNullTo(HashSet()) { it.senderId.senderKey() }
-            val chatIds = result.messages.mapTo(HashSet()) { it.chatId }
+            val limit = if (chatId == 0L) PAGE_SIZE else TAG_PAGE_SIZE
+            val (messages, nextOffset) = when (kind) {
+                MessageSearchScope.ThisChat -> {
+                    val result = client.send(TdApi.SearchChatMessages(
+                        chatId, null, query, null, offset.ifEmpty { "0" }.toLong(), 0, limit, null
+                    ))
+                    result.messages to result.nextFromMessageId.takeUnless { it == 0L }?.toString().orEmpty()
+                }
+                MessageSearchScope.AllChats -> {
+                    val result = client.send(TdApi.SearchMessages(null, query, offset, limit, null, null, 0, 0))
+                    result.messages to result.nextOffset
+                }
+                MessageSearchScope.PublicPosts -> {
+                    val result = client.send(TdApi.SearchPublicMessagesByTag(query, offset, limit))
+                    result.messages to result.nextOffset
+                }
+            }
+            val senders = messages.mapNotNullTo(HashSet()) { it.senderId.senderKey() }
+            val chatIds = messages.mapTo(HashSet()) { it.chatId }
             senders.filterNot { it.user }.mapTo(chatIds) { it.id }
 
             val chats = chatIds.filterNot { it in chatCache }.map { id ->
@@ -135,7 +164,7 @@ internal class SearchRepository(
             chatCache.putAll(chats.awaitAll())
             userNames.putAll(users.awaitAll())
 
-            SearchMessagePage(result.messages.map { message ->
+            SearchMessagePage(messages.map { message ->
                 val chat = chatCache.getValue(message.chatId)
                 SearchMessage(
                     message.chatId, message.id, chat,
@@ -143,7 +172,7 @@ internal class SearchRepository(
                     searchSnippet(preview(message.content), query),
                     clock.dateTime(message.date)
                 )
-            }, result.nextOffset)
+            }, nextOffset)
         }
 
         private fun senderName(key: SenderKey?): String = when {
@@ -218,6 +247,7 @@ internal class SearchRepository(
     private companion object {
         const val CHAT_LIMIT = 25
         const val PAGE_SIZE = 30
+        const val TAG_PAGE_SIZE = 10
         const val RECENT_LIMIT = 10
         const val TDLIB_RECENT_LIMIT = 50
         val USERNAME = Regex("[a-zA-Z0-9_]+")

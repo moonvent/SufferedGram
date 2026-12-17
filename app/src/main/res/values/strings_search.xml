@@ -1,4 +1,8 @@
 <resources>
+    <string name="search_in_this_chat">In this chat</string>
+    <string name="search_all_chats">All chats</string>
+    <string name="search_public_posts">Public posts</string>
+    <string name="search_load_more">Load more</string>
     <string name="search_title">Search</string>
     <string name="search_clear">Clear search</string>
     <string name="search_recent">Recent chats</string>

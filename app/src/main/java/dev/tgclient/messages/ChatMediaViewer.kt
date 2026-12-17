@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -231,13 +233,14 @@ private fun ViewerHeader(
     modifier: Modifier
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val sender by produceState(item.sender, item.id) {
         value = item.sender
         value = session.viewerSender(item)
     }
     var menu by remember(item.id) { mutableStateOf(false) }
-    var exporting by remember { mutableStateOf(false) }
+    var exportTask by remember { mutableStateOf<Pair<ViewerExport, Int?>?>(null) }
     val canForward by produceState(false, item.id, menu) {
         value = menu && item.canForward && try {
             session.viewerCanForward(item.id)
@@ -245,34 +248,44 @@ private fun ViewerHeader(
             false
         }
     }
-    val export: (Boolean) -> Unit = { save ->
+    val export: (ViewerExport) -> Unit = { action ->
         menu = false
+        exportTask = action to item.fileId
         scope.launch {
-            exporting = true
             try {
                 val path = item.archivedPath ?: run {
                     if (!session.viewerCanSave(item.id)) error("Media cannot be exported")
                     item.fileId?.let { files.loadForPlayback(it) } ?: error("Media could not be downloaded")
                 }
-                if (save) {
-                    item.saveToGallery(context, path)
-                    Toast.makeText(context, R.string.media_saved, Toast.LENGTH_SHORT).show()
-                } else {
-                    val uri = item.shareUri(context, path)
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = item.mime
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        clipData = ClipData.newRawUri("", uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                when (action) {
+                    ViewerExport.Save -> {
+                        item.saveToGallery(context, path)
+                        Toast.makeText(context, R.string.media_saved, Toast.LENGTH_SHORT).show()
                     }
-                    context.startActivity(Intent.createChooser(intent, null))
+                    ViewerExport.Copy -> {
+                        val uri = item.shareUri(context, path)
+                        val clip = ClipData(context.getString(R.string.media_photo_clip), arrayOf(item.mime), ClipData.Item(uri))
+                        clipboard.setClipEntry(ClipEntry(clip))
+                        Toast.makeText(context, R.string.media_photo_copied, Toast.LENGTH_SHORT).show()
+                    }
+                    ViewerExport.Share -> {
+                        val uri = item.shareUri(context, path)
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = item.mime
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            clipData = ClipData.newRawUri("", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(intent, null))
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                Toast.makeText(context, R.string.media_export_error, Toast.LENGTH_SHORT).show()
+                val error = if (action == ViewerExport.Copy) R.string.media_photo_copy_error else R.string.media_export_error
+                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
             } finally {
-                exporting = false
+                exportTask = null
             }
         }
     }
@@ -287,16 +300,21 @@ private fun ViewerHeader(
         }
         Text(stringResource(R.string.media_counter, index + 1, count), Modifier.padding(horizontal = 8.dp), color = Color.White)
         Box {
-            if (exporting) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), color = Color.White)
-            else if (item.canSave && item.attachment == null || item.canForward) IconButton(onClick = { menu = true }) {
+            val task = exportTask
+            if (task != null) {
+                ViewerExportProgress(if (task.first == ViewerExport.Copy) task.second else null, files)
+            } else if (item.canSave && item.attachment == null || item.canForward) IconButton(onClick = { menu = true }) {
                 Icon(painterResource(R.drawable.ic_media_more), stringResource(R.string.media_actions), tint = Color.White)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (item.canSave && item.attachment == null) {
                     if (item.mime.startsWith("image/") || item.mime.startsWith("video/")) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.media_save)) }, onClick = { export(true) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.media_save)) }, onClick = { export(ViewerExport.Save) })
                     }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.media_share)) }, onClick = { export(false) })
+                    if (item.isPhoto) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.media_copy)) }, onClick = { export(ViewerExport.Copy) })
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.media_share)) }, onClick = { export(ViewerExport.Share) })
                 }
                 if (item.canForward) {
                     DropdownMenuItem(
@@ -308,6 +326,16 @@ private fun ViewerHeader(
             }
         }
     }
+}
+
+private enum class ViewerExport { Save, Share, Copy }
+
+@Composable
+private fun ViewerExportProgress(fileId: Int?, files: FileRepository) {
+    val progress = if (fileId != null) files.downloadProgress(fileId).collectAsStateWithLifecycle().value else null
+    val modifier = Modifier.padding(12.dp).size(24.dp)
+    if (progress == null) CircularProgressIndicator(modifier, color = Color.White)
+    else CircularProgressIndicator(progress = { progress / 100f }, modifier = modifier, color = Color.White)
 }
 
 @Composable

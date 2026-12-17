@@ -46,7 +46,8 @@ internal data class ViewerMedia(
     val canSave: Boolean,
     val canForward: Boolean,
     val archivedPath: String? = null,
-    val attachment: FileAttachment? = null
+    val attachment: FileAttachment? = null,
+    val isPhoto: Boolean = false
 )
 
 internal data class ViewerPage(val items: List<ViewerMedia>, val nextOlder: Long, val edge: Long?)

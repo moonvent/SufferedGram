@@ -10,6 +10,8 @@ import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.messages.MessageRepository
+import dev.tgclient.notifications.BackgroundConnection
+import dev.tgclient.notifications.MessageNotifications
 import dev.tgclient.profile.ChatActionTracker
 import dev.tgclient.profile.ProfileRepository
 import dev.tgclient.td.TdClient
@@ -52,6 +54,8 @@ class AppGraph(context: Context) {
     internal val chatActions = ChatActionTracker(context, tdClient, tdScope)
     internal val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
     internal val playback = MediaPlaybackController(context.applicationContext, files, tdClient)
+    internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, auth, tdScope)
+    internal val notifications = MessageNotifications(context.applicationContext, tdClient, auth, files, backgroundConnection, tdScope)
 
     init {
         auth.start()

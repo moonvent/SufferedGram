@@ -177,6 +177,7 @@ private fun ChatListScreen(
                             }
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            dev.tgclient.notifications.BackgroundConnectionMenuItem { menuOpen = false }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.sign_out)) },
                                 onClick = {

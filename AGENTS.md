@@ -111,14 +111,23 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
    - keep every message, also deleted ones, and every version of edited ones (own local DB);
    - "observed activity" for users whose last seen is hidden: when we saw them act (typing, a message,
      reading our message, online status) — the server hides real last seen, so this is derived;
-   - notifications (foreground service keeping TDLib connected + TDLib notification API);
+   - ✅ notifications (foreground service keeping TDLib connected + TDLib notification API);
    - then: run step 7 benchmarks with the user present.
 
-After that (optional): notifications, stickers (rlottie), reactions, search, media viewer, editing and deleting.
+After that (optional): stickers (rlottie), reactions, search, media viewer, editing and deleting.
 
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-17: notifications (`notifications/`, Codex): `BackgroundConnectionService` (specialUse FGS, MIN/LOW
+  channel, restarts on boot and package replace, "Background connection" toggle in the chat list menu,
+  one-time POST_NOTIFICATIONS + battery optimization prompts), TDLib notification API rendered as
+  MessagingStyle per chat with Reply and Mark as read, tap opens the chat (`NotificationChatNavigation`).
+  A chat on screen gets no notifications: `MessageScreen` reports itself through `LocalOpenChatTracker`
+  (Claude). Verified: service foreground, chat notifications posted. Unverified: reboot, the prompts,
+  tap and actions. Note for scripts: grep logs for Codex's real limit message, not "usage limit" (this
+  file contains the phrase).
 
 - 2026-12-16: folders rail (`chats/ChatFolderRail.kt`), chat header with status/typing (`profile/ChatActionTracker`),
   profile screen (phone spoiler, usernames, share contact/link, mute), channel mute bar — by Codex; both runs

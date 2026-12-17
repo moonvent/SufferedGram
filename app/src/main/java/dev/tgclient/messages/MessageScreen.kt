@@ -78,6 +78,7 @@ import dev.tgclient.media.VideoNoteRecorder
 import dev.tgclient.media.VideoRecordingOverlay
 import dev.tgclient.media.VoiceRecorder
 import dev.tgclient.profile.ChatHeader
+import dev.tgclient.notifications.LocalOpenChatTracker
 import dev.tgclient.profile.LocalOpenProfile
 import dev.tgclient.profile.LocalProfileRepository
 import dev.tgclient.profile.OutgoingChatActions
@@ -106,6 +107,11 @@ internal fun MessageScreen(
     DisposableEffect(session) {
         repository.open(session)
         onDispose { repository.close(session) }
+    }
+    val openChats = LocalOpenChatTracker.current
+    DisposableEffect(openChats, chatId) {
+        openChats?.enterChat(chatId)
+        onDispose { openChats?.leaveChat(chatId) }
     }
     val profiles = LocalProfileRepository.current
     val openProfile = LocalOpenProfile.current

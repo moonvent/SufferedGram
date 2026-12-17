@@ -1,0 +1,392 @@
+package dev.tgclient.notifications
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+import dev.tgclient.R
+import dev.tgclient.auth.AuthRepository
+import dev.tgclient.auth.AuthStep
+import dev.tgclient.files.FileRepository
+import dev.tgclient.td.TdClient
+import dev.tgclient.td.TdException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.drinkless.tdlib.TdApi
+
+internal const val NOTIFICATION_LOG = "TgNotifications"
+
+internal class MessageNotifications(
+    private val context: Context,
+    private val client: TdClient,
+    private val auth: AuthRepository,
+    private val files: FileRepository,
+    background: BackgroundConnection,
+    private val scope: CoroutineScope
+) : OpenChatTracker {
+    private class Group(val chatId: Long) {
+        val messages = sortedMapOf<Int, TdApi.Notification>()
+        val audible = mutableSetOf<Int>()
+        var total = 0
+        var render: Job? = null
+    }
+
+    private val manager = context.getSystemService(NotificationManager::class.java)
+    private val people = NotificationPeople(context, client, files)
+    private val groups = mutableMapOf<Int, Group>()
+    private val posted = manager.activeNotifications
+        .filter { it.tag == MESSAGE_TAG && it.id != SUMMARY_ID }
+        .associate { it.id to it.notification.channelId }.toMutableMap()
+    private var foreground = false
+    private val openChats = ArrayList<Long>()
+    private var ready = false
+    private var pending = false
+    private var nextBackgroundMessageLogAt = 0L
+
+    init {
+        createChannels()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            client.updates.collect { update ->
+                when (update) {
+                    is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
+                        is TdApi.AuthorizationStateReady -> {
+                            ready = true
+                            scope.launch { configureTdlib() }
+                            groups.keys.forEach(::refresh)
+                        }
+                        is TdApi.AuthorizationStateLoggingOut,
+                        is TdApi.AuthorizationStateClosing,
+                        is TdApi.AuthorizationStateClosed,
+                        is TdApi.AuthorizationStateWaitPhoneNumber -> clear()
+                    }
+                    is TdApi.UpdateActiveNotifications -> replaceGroups(update.groups)
+                    is TdApi.UpdateNotificationGroup -> updateGroup(update)
+                    is TdApi.UpdateNotification -> {
+                        val group = groups[update.notificationGroupId]
+                        if (group?.messages?.containsKey(update.notification.id) == true) {
+                            group.messages[update.notification.id] = update.notification
+                            refresh(update.notificationGroupId)
+                        }
+                    }
+                    is TdApi.UpdateHavePendingNotifications -> {
+                        val waiting = update.haveDelayedNotifications || update.haveUnreceivedNotifications
+                        if (pending != waiting) Log.d(NOTIFICATION_LOG, "TDLib pending notifications: $waiting")
+                        pending = waiting
+                    }
+                    is TdApi.UpdateNewMessage -> if (!foreground && !update.message.isOutgoing) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now >= nextBackgroundMessageLogAt) {
+                            Log.d(NOTIFICATION_LOG, "TDLib received an incoming message in the background")
+                            nextBackgroundMessageLogAt = now + 15_000L
+                        }
+                    }
+                }
+            }
+        }
+        scope.launch {
+            background.foreground.collect { visible ->
+                val previouslyOpen = suppressedChat()
+                foreground = visible
+                onSuppressedChatChanged(previouslyOpen)
+            }
+        }
+        scope.launch {
+            background.notificationPermission.collect { groups.keys.forEach(::refresh) }
+        }
+    }
+
+    /** A chat screen became visible; screens may overlap during navigation, so this is a stack. */
+    override fun enterChat(chatId: Long) = changeOpenChats { openChats.add(chatId) }
+
+    override fun leaveChat(chatId: Long) = changeOpenChats { openChats.remove(chatId) }
+
+    private fun changeOpenChats(change: () -> Unit) {
+        scope.launch {
+            val previouslyOpen = suppressedChat()
+            change()
+            onSuppressedChatChanged(previouslyOpen)
+        }
+    }
+
+    private fun suppressedChat() = openChats.lastOrNull().takeIf { foreground }
+
+    private fun onSuppressedChatChanged(previouslyOpen: Long?) {
+        val current = suppressedChat()
+        if (previouslyOpen == current) return
+        for ((id, group) in groups) {
+            if (group.chatId == previouslyOpen || group.chatId == current) refresh(id)
+        }
+    }
+
+    private suspend fun configureTdlib() {
+        try {
+            client.send(TdApi.SetOption("notification_group_size_max", TdApi.OptionValueInteger(10)))
+            client.send(TdApi.SetOption("notification_group_count_max", TdApi.OptionValueInteger(25)))
+        } catch (error: TdException) {
+            Log.w(NOTIFICATION_LOG, "Could not configure TDLib notifications (${error.code})")
+        }
+    }
+
+    private fun replaceGroups(snapshot: Array<TdApi.NotificationGroup>) {
+        groups.values.forEach { it.render?.cancel() }
+        groups.clear()
+        for (incoming in snapshot) {
+            if (!incoming.type.isMessageGroup()) continue
+            groups[incoming.id] = Group(incoming.chatId).apply {
+                total = incoming.totalCount
+                incoming.notifications.forEach { messages[it.id] = it }
+            }
+        }
+        (posted.keys - groups.keys).forEach(::cancel)
+        groups.keys.forEach(::refresh)
+        updateSummary()
+    }
+
+    private fun updateGroup(update: TdApi.UpdateNotificationGroup) {
+        val id = update.notificationGroupId
+        if (!update.type.isMessageGroup()) return
+        val group = groups.getOrPut(id) { Group(update.chatId) }
+        group.total = update.totalCount
+        for (notificationId in update.removedNotificationIds) {
+            group.messages.remove(notificationId)
+            group.audible.remove(notificationId)
+        }
+        for (notification in update.addedNotifications) {
+            group.messages[notification.id] = notification
+            if (update.notificationSoundId != 0L && !notification.isSilent) group.audible.add(notification.id)
+        }
+        refresh(id)
+        if (group.messages.isEmpty()) groups.remove(id)
+        if (update.addedNotifications.isNotEmpty()) {
+            Log.d(NOTIFICATION_LOG, "TDLib added ${update.addedNotifications.size} message notifications")
+        }
+    }
+
+    private fun TdApi.NotificationGroupType.isMessageGroup(): Boolean =
+        this is TdApi.NotificationGroupTypeMessages || this is TdApi.NotificationGroupTypeMentions
+
+    private fun refresh(groupId: Int) {
+        val group = groups[groupId] ?: return
+        group.render?.cancel()
+        if (group.messages.isEmpty() || group.chatId == suppressedChat() || !manager.areNotificationsEnabled()) {
+            group.audible.clear()
+            cancel(groupId)
+        } else if (ready) {
+            val snapshot = group.messages.values.toList()
+            group.render = scope.launch { render(groupId, group, snapshot) }
+        }
+    }
+
+    private suspend fun render(groupId: Int, group: Group, snapshot: List<TdApi.Notification>) {
+        val chat = lookup { client.send(TdApi.GetChat(group.chatId)) } ?: return
+        val channel = when (val type = chat.type) {
+            is TdApi.ChatTypePrivate -> PRIVATE_CHANNEL
+            is TdApi.ChatTypeBasicGroup -> GROUP_CHANNEL
+            is TdApi.ChatTypeSupergroup -> if (type.isChannel) CHANNEL_CHANNEL else GROUP_CHANNEL
+            else -> return
+        }
+        val title = chat.title.ifBlank { context.getString(R.string.untitled_chat) }
+        val paths = mutableMapOf<Int, String?>()
+        val localUser = Person.Builder().setName(context.getString(R.string.you)).build()
+        val style = NotificationCompat.MessagingStyle(localUser)
+            .setGroupConversation(channel != PRIVATE_CHANNEL)
+        if (channel != PRIVATE_CHANNEL) style.setConversationTitle(title)
+        val senders = mutableMapOf<String, Person>()
+        val fallback = NotificationPerson("chat/${chat.id}", title, chat.photo?.small)
+        for (entry in snapshot) {
+            val (sender, senderName, outgoing) = when (val type = entry.type) {
+                is TdApi.NotificationTypeNewMessage -> Triple(type.message.senderId, null, type.message.isOutgoing)
+                is TdApi.NotificationTypeNewPushMessage -> Triple(type.senderId, type.senderName, type.isOutgoing)
+                else -> continue
+            }
+            val key = when (sender) {
+                is TdApi.MessageSenderUser -> "user/${sender.userId}"
+                is TdApi.MessageSenderChat -> "chat/${sender.chatId}"
+                else -> "unknown/${senderName.orEmpty()}"
+            }
+            val person = if (outgoing) null else senders.getOrPut(key) {
+                val fallbackName = senderName ?: title.takeIf { channel == PRIVATE_CHANNEL }
+                people.person(sender?.let { people.sender(it, chat, fallbackName) } ?: fallback, paths)
+            }
+            style.addMessage(entry.type.preview(context), entry.date * 1000L, person)
+        }
+        if (style.messages.isEmpty()) return
+        val latest = snapshot.last()
+        val messageIds = snapshot.mapNotNull { it.type.messageId() }.filter { it != 0L }.distinct().toLongArray()
+        val builder = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setWhen(latest.date * 1000L)
+            .setContentIntent(NotificationIntents.open(context, chat.id))
+            .setGroup(ANDROID_GROUP)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setNumber(group.total)
+            .setStyle(style)
+            .setAllowSystemGeneratedContextualActions(false)
+            .setDeleteIntent(NotificationIntents.action(context, NotificationIntents.DISMISS, chat.id, groupId, latest.id))
+        if (messageIds.isNotEmpty()) {
+            if (channel != CHANNEL_CHANNEL && chat.permissions.canSendBasicMessages) {
+                val label = context.getString(R.string.notification_reply)
+                val replyIntent = NotificationIntents.action(
+                    context, NotificationIntents.REPLY, chat.id, groupId, latest.id, messageIds, latest.type.messageId() ?: 0L
+                )
+                builder.addAction(
+                    NotificationCompat.Action.Builder(0, label, replyIntent)
+                        .addRemoteInput(RemoteInput.Builder(NotificationIntents.REPLY_TEXT).setLabel(label).build())
+                        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                        .setShowsUserInterface(false)
+                        .build()
+                )
+            }
+            val readIntent = NotificationIntents.action(
+                context, NotificationIntents.READ, chat.id, groupId, latest.id, messageIds
+            )
+            builder.addAction(
+                NotificationCompat.Action.Builder(0, context.getString(R.string.notification_mark_read), readIntent)
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                    .setShowsUserInterface(false)
+                    .build()
+            )
+        }
+        val alert = group.audible.isNotEmpty()
+        if (!alert) builder.setSilent(true).setOnlyAlertOnce(true)
+        if (group.chatId == suppressedChat() || !manager.areNotificationsEnabled()) return
+        if (manager.getNotificationChannel(channel).importance == NotificationManager.IMPORTANCE_NONE) {
+            group.audible.clear()
+            cancel(groupId)
+            return
+        }
+        manager.notify(MESSAGE_TAG, groupId, builder.build())
+        group.audible.clear()
+        posted[groupId] = channel
+        updateSummary()
+
+        if (paths.isNotEmpty()) {
+            val pathsChanged = combine(paths.keys.map { files.localPath(it) }) { it.toList() }
+            pathsChanged.first { it != paths.values.toList() }
+            scope.launch { refresh(groupId) }
+        }
+    }
+
+    private fun TdApi.NotificationType.messageId(): Long? = when (this) {
+        is TdApi.NotificationTypeNewMessage -> message.id
+        is TdApi.NotificationTypeNewPushMessage -> messageId
+        else -> null
+    }
+
+    private fun createChannels() {
+        manager.createNotificationChannels(
+            listOf(
+                PRIVATE_CHANNEL to R.string.notification_private_chats,
+                GROUP_CHANNEL to R.string.notification_groups,
+                CHANNEL_CHANNEL to R.string.notification_channels
+            ).map { (id, name) ->
+                NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    enableVibration(true)
+                }
+            }
+        )
+    }
+
+    private fun cancel(groupId: Int) {
+        if (posted.remove(groupId) != null) {
+            manager.cancel(MESSAGE_TAG, groupId)
+            updateSummary()
+        }
+    }
+
+    private fun updateSummary() {
+        if (posted.isEmpty()) {
+            manager.cancel(MESSAGE_TAG, SUMMARY_ID)
+        } else if (manager.areNotificationsEnabled()) {
+            manager.notify(
+                MESSAGE_TAG, SUMMARY_ID,
+                NotificationCompat.Builder(context, posted.values.first())
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.notification_new_messages))
+                    .setContentIntent(NotificationIntents.open(context))
+                    .setGroup(ANDROID_GROUP)
+                    .setGroupSummary(true)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                    .setSilent(true)
+                    .build()
+            )
+        }
+    }
+
+    private fun clear() {
+        ready = false
+        pending = false
+        people.clear()
+        groups.values.forEach { it.render?.cancel() }
+        groups.clear()
+        posted.keys.toList().forEach(::cancel)
+        manager.cancel(MESSAGE_TAG, SUMMARY_ID)
+    }
+
+    fun runAction(action: String, target: NotificationTarget, reply: String?, result: BroadcastReceiver.PendingResult) {
+        scope.launch {
+            var sendingReply = action == NotificationIntents.REPLY
+            try {
+                withTimeout(8_000L) {
+                    val state = auth.state.first { it.step != AuthStep.Starting }
+                    if (state.step != AuthStep.Ready) return@withTimeout
+                    when (action) {
+                        NotificationIntents.DISMISS ->
+                            client.send(TdApi.RemoveNotificationGroup(target.groupId, target.lastNotificationId))
+                        NotificationIntents.REPLY, NotificationIntents.READ -> {
+                            if (reply != null) {
+                                val original = lookup { client.send(TdApi.GetMessage(target.chatId, target.replyTo)) }
+                                val content = TdApi.InputMessageText(TdApi.FormattedText(reply, emptyArray()), null, true)
+                                client.send(TdApi.SendMessage(target.chatId, original?.topicId, null, null, null, content))
+                                sendingReply = false
+                            }
+                            if (target.messageIds.isNotEmpty()) {
+                                client.send(
+                                    TdApi.ViewMessages(target.chatId, target.messageIds, TdApi.MessageSourceNotification(), true)
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                if (error !is TdException && error !is TimeoutCancellationException) throw error
+                Log.w(NOTIFICATION_LOG, "Notification action failed")
+                if (action != NotificationIntents.DISMISS) {
+                    val message = if (sendingReply) R.string.notification_reply_failed else R.string.notification_mark_read_failed
+                    withContext(Dispatchers.Main) { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+                    refresh(target.groupId)
+                }
+            } finally {
+                result.finish()
+            }
+        }
+    }
+
+    private companion object {
+        const val MESSAGE_TAG = "tdlib_messages"
+        const val ANDROID_GROUP = "incoming_messages"
+        const val SUMMARY_ID = 0
+        const val PRIVATE_CHANNEL = "private_chats"
+        const val GROUP_CHANNEL = "groups"
+        const val CHANNEL_CHANNEL = "channels"
+    }
+}

@@ -1,0 +1,20 @@
+<resources>
+    <string name="notification_background_connection">Background connection</string>
+    <string name="notification_background_channel_description">Keeps the connection open for incoming messages. You can hide this notification in system settings.</string>
+    <string name="notification_background_running">Listening for incoming messages</string>
+    <string name="notification_fgs_subtype">Keeps the connection open to deliver incoming messages</string>
+    <string name="notification_private_chats">Private chats</string>
+    <string name="notification_groups">Groups</string>
+    <string name="notification_channels">Channels</string>
+    <string name="notification_new_message">New message</string>
+    <string name="notification_new_messages">New messages</string>
+    <string name="notification_reply">Reply</string>
+    <string name="notification_mark_read">Mark as read</string>
+    <string name="notification_reply_failed">Could not send reply</string>
+    <string name="notification_mark_read_failed">Could not mark messages as read</string>
+    <string name="notification_battery_title">Allow background delivery</string>
+    <string name="notification_battery_explanation">Allow this app to run without battery restrictions so it can receive messages while the screen is off.</string>
+    <string name="notification_battery_continue">Continue</string>
+    <string name="notification_battery_skip">Skip</string>
+    <string name="notification_preview_with_caption">%1$s: %2$s</string>
+</resources>

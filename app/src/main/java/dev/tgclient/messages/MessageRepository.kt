@@ -18,8 +18,8 @@ class MessageRepository internal constructor(
     private val active = mutableMapOf<Long, MessageSession>()
     private val closing = mutableMapOf<Long, Job>()
 
-    internal fun session(id: Long, title: String, anchor: Long) =
-        MessageSession(context, client, files, recordedFiles, scope, id, title, anchor)
+    internal fun session(id: Long, title: String, anchor: Long, fromNotification: Boolean) =
+        MessageSession(context, client, files, recordedFiles, scope, id, title, anchor, fromNotification)
 
     internal fun open(session: MessageSession) {
         scope.launch {

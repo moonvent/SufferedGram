@@ -3,5 +3,6 @@
     <string name="settings_title">Settings</string>
     <string name="settings_folders">Folders</string>
     <string name="settings_folders_left">Left rail</string>
+    <string name="settings_folders_right">Right rail</string>
     <string name="settings_folders_top">Top tabs</string>
 </resources>

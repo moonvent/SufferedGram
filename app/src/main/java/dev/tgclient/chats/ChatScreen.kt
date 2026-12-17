@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
@@ -60,14 +65,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,7 +113,7 @@ private const val listRoute = "chats"
 private const val settingsRoute = "settings"
 private const val disclaimerRoute = "disclaimer"
 private const val searchRoute = "search"
-private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}"
+private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}&notification={notification}"
 private const val chatContentType = "chat"
 
 @Composable
@@ -124,7 +133,7 @@ internal fun ChatNavigation(
     val position by graph.settings.folderPosition.collectAsStateWithLifecycle()
     LaunchedEffect(requestedMessage) {
         requestedMessage?.let { target ->
-            navigation.navigate("chat/${target.chatId}?anchor=${target.id}") {
+            navigation.navigate("chat/${target.chatId}?anchor=${target.id}&notification=true") {
                 popUpTo(listRoute)
             }
             onNotificationOpened()
@@ -212,6 +221,10 @@ internal fun ChatNavigation(
                     navArgument("anchor") {
                         type = NavType.LongType
                         defaultValue = 0L
+                    },
+                    navArgument("notification") {
+                        type = NavType.BoolType
+                        defaultValue = false
                     }
                 )
             ) { entry ->
@@ -226,6 +239,7 @@ internal fun ChatNavigation(
                         chatId = chatId,
                         title = arguments.getString("title").orEmpty(),
                         anchor = arguments.getLong("anchor"),
+                        fromNotification = arguments.getBoolean("notification"),
                         files = graph.files,
                         playback = graph.playback,
                         videoNoteCamera = graph.videoNoteCamera,
@@ -271,7 +285,9 @@ private fun ChatListScreen(
     var menuOpen by remember { mutableStateOf(false) }
     val listStates = rememberSaveableStateHolder()
     val folderIds = remember(state.folders) { state.folders.map(ChatFolderTab::id) }
-    val pager = if (folderIds.isNotEmpty() && folderPosition != FolderPosition.LeftRail) {
+    val showRail = folderIds.isNotEmpty() && folderPosition.isRail
+    val railAtStart = (folderPosition == FolderPosition.LeftRail) == (LocalLayoutDirection.current == LayoutDirection.Ltr)
+    val pager = if (folderIds.isNotEmpty() && !showRail) {
         rememberPagerState(initialPage = folderIds.indexOf(state.selected).coerceAtLeast(0)) { folderIds.size }
     } else null
     var selectedIds by remember(state.selected) { mutableStateOf(persistentSetOf<Long>()) }
@@ -291,6 +307,7 @@ private fun ChatListScreen(
         if (pager != null && index >= 0) tabsScope.launch { pager.animateToFolder(index) }
     }
     Scaffold(
+        contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -434,13 +451,16 @@ private fun ChatListScreen(
                 }
             } else {
                 Row(Modifier.fillMaxSize()) {
-                    if (state.folders.isNotEmpty() && folderPosition == FolderPosition.LeftRail) {
+                    if (showRail && railAtStart) {
                         ChatFolderRail(state.folders, state.selected, onSelectFolder)
                     }
                     Box(Modifier.weight(1f).fillMaxSize()) {
                         listStates.SaveableStateProvider(state.selected.value) {
                             ChatRows(state.page, files, { onRetry(state.selected) }, selectedIds, selecting, openRow, selectRow)
                         }
+                    }
+                    if (showRail && !railAtStart) {
+                        ChatFolderRail(state.folders, state.selected, onSelectFolder)
                     }
                 }
             }
@@ -571,8 +591,30 @@ private fun ChatRowItem(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                row.previewThumbnail?.let { thumbnail ->
+                    val context = LocalContext.current
+                    val pixels = with(LocalDensity.current) { 18.dp.roundToPx() }
+                    val request = remember(context, thumbnail, pixels) {
+                        ImageRequest.Builder(context).size(pixels).scale(Scale.FILL)
+                            .data(thumbnail.path?.let(::File) ?: thumbnail.miniature?.coilData())
+                            .apply { thumbnail.miniature?.let { memoryCacheKey("${it.cacheKey}:preview:$pixels") } }
+                            .build()
+                    }
+                    AsyncImage(
+                        model = request, contentDescription = thumbnail.label,
+                        modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                val accent = colors.primary
+                val preview = remember(row.preview, row.previewAccent, accent) {
+                    buildAnnotatedString {
+                        append(row.preview)
+                        row.previewAccent?.let { addStyle(SpanStyle(color = accent), it.first, it.last + 1) }
+                    }
+                }
                 Text(
-                    text = row.preview,
+                    text = preview,
                     modifier = Modifier.weight(1f),
                     style = type.bodyMedium.copy(platformStyle = fontPadding),
                     fontSize = 14.sp,

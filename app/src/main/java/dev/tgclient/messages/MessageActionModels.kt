@@ -8,7 +8,7 @@ internal data class MessageActions(
     val canForward: Boolean,
     val pinOptions: PinOptions?,
     val edit: MessageEdit?,
-    val canDelete: Boolean,
+    val deletion: MessageDeletionOptions,
     val canStopPoll: Boolean
 )
 
@@ -18,9 +18,19 @@ internal data class ReactorsPage(val reactors: List<Reactor>, val next: String)
 internal data class ForwardRequest(val ids: List<Long>, val canHideSender: Boolean)
 internal data class ForwardResult(val sent: Int, val attempted: Int, val commented: Set<Long>)
 
-internal data class DeletePrompt(
-    val ids: List<Long>,
+internal data class MessageDeletionOptions(
     val forSelf: Boolean,
     val forEveryone: Boolean,
-    val partner: String?
-)
+    val plainLabel: Boolean
+) {
+    companion object {
+        fun forChat(self: Boolean, everyone: Boolean, kind: ChatKind, savedMessages: Boolean) =
+            MessageDeletionOptions(
+                forSelf = self && kind != ChatKind.Channel,
+                forEveryone = everyone && !(savedMessages && self),
+                plainLabel = savedMessages || kind == ChatKind.Channel
+            )
+    }
+}
+
+internal class PendingMessageDeletion(val ids: Set<Long>, val revoke: Boolean)

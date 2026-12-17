@@ -11,11 +11,14 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import dev.tgclient.R
-import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.archive.SILENT_MARK
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.auth.AuthStep
+import dev.tgclient.chats.AlbumPreviewPart
+import dev.tgclient.chats.isSavedMessages
+import dev.tgclient.chats.mediaCaption
+import dev.tgclient.chats.previewAlbum
 import dev.tgclient.files.FileRepository
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
@@ -240,7 +243,23 @@ internal class MessageNotifications(
         if (saved || channel != PRIVATE_CHANNEL) style.setConversationTitle(title)
         val senders = mutableMapOf<String, Person>()
         val fallback = NotificationPerson("chat/${chat.id}", title, chat.photo?.small.takeUnless { saved }, saved)
+        val albumMembers = snapshot.mapNotNull { entry ->
+            val type = entry.type as? TdApi.NotificationTypeNewMessage
+            type?.message?.takeIf { type.showPreview && it.mediaAlbumId != 0L }
+        }.groupBy { it.mediaAlbumId }
+        val captionedAlbums = albumMembers.mapNotNull { (id, members) ->
+            val last = members.maxBy { it.id }
+            val older = (client.previewAlbum(last) +
+                members.filter { it.id < last.id }.map { AlbumPreviewPart(it.id, it.content) })
+                .associateBy(AlbumPreviewPart::id).values.sortedBy(AlbumPreviewPart::id)
+            mediaCaption(context, last.content, older, album = true)?.let {
+                id to (last.id to it.text(context).take(512))
+            }
+        }.toMap()
         for (entry in snapshot) {
+            val full = entry.type as? TdApi.NotificationTypeNewMessage
+            val album = full?.takeIf { it.showPreview }?.message?.mediaAlbumId?.let(captionedAlbums::get)
+            if (album != null && full.message.id != album.first) continue
             val (sender, senderName, outgoing) = when (val type = entry.type) {
                 is TdApi.NotificationTypeNewMessage -> Triple(type.message.senderId, null, type.message.isOutgoing)
                 is TdApi.NotificationTypeNewPushMessage -> Triple(type.senderId, type.senderName, type.isOutgoing)
@@ -255,7 +274,7 @@ internal class MessageNotifications(
                 val fallbackName = senderName ?: title.takeIf { channel == PRIVATE_CHANNEL }
                 people.person(if (saved) fallback else sender?.let { people.sender(it, chat, fallbackName) } ?: fallback, paths)
             }
-            style.addMessage(entry.type.preview(context), entry.date * 1000L, person)
+            style.addMessage(album?.second ?: entry.type.preview(context), entry.date * 1000L, person)
         }
         if (style.messages.isEmpty()) return
         val latest = snapshot.last()

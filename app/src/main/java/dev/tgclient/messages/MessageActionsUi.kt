@@ -99,7 +99,7 @@ internal fun MessageSelectionPanel(
     onForward: () -> Unit,
     onPin: (PinPrompt) -> Unit,
     onEdit: (MessageEdit) -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (List<Long>, Boolean) -> Unit,
     onStopPoll: (Long) -> Unit
 ) {
     val row = rows.singleOrNull()
@@ -117,6 +117,23 @@ internal fun MessageSelectionPanel(
             failed = true
         }
     }
+
+    val deletionIds = remember(rows) {
+        if (rows.all(MessageRow::actionable)) rows.flatMap(MessageRow::messageIds) else emptyList()
+    }
+    var batchDeletion by remember(session, deletionIds) { mutableStateOf<MessageDeletionOptions?>(null) }
+    var batchDeletionFailed by remember(session, deletionIds) { mutableStateOf(false) }
+    LaunchedEffect(session, deletionIds, retry) {
+        if (deletionIds.isEmpty() || deletionIds.singleOrNull() == actionId) return@LaunchedEffect
+        batchDeletionFailed = false
+        try {
+            batchDeletion = session.deletionOptions(deletionIds)
+        } catch (_: TdException) {
+            batchDeletionFailed = true
+        }
+    }
+    val deletion = if (deletionIds.isNotEmpty() && deletionIds.singleOrNull() == actionId) actions?.deletion
+        else batchDeletion
 
     val side by settings.selectionPanelSide.collectAsStateWithLifecycle()
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -175,6 +192,7 @@ internal fun MessageSelectionPanel(
                     if (failed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
                     else CircularProgressIndicator(Modifier.padding(10.dp).size(22.dp))
                 }
+                if (batchDeletionFailed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, alignment)) {
                     if (canCompose && row != null && !row.deleted && (actions?.canReply == true || !row.actionable)) {
                         SelectionAction(R.string.message_reply) { session.reply(row.actionId); onClear() }
@@ -198,8 +216,13 @@ internal fun MessageSelectionPanel(
                         }
                     }
                     actions?.edit?.let { edit -> SelectionAction(R.string.message_edit) { onEdit(edit) } }
-                    if (actions?.canDelete == true || rows.size > 1 && rows.all(MessageRow::actionable)) {
-                        SelectionAction(R.string.message_delete, enabled = !preparing, onClick = onDelete)
+                    if (deletion?.forSelf == true) {
+                        val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_self
+                        SelectionAction(label, enabled = !preparing) { onDelete(deletionIds, false) }
+                    }
+                    if (deletion?.forEveryone == true) {
+                        val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_all
+                        SelectionAction(label, enabled = !preparing) { onDelete(deletionIds, true) }
                     }
                 }
             }

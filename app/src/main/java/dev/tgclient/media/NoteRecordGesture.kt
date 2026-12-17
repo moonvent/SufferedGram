@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.tgclient.R
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal enum class RecordTarget(val offsetDp: Offset) {
@@ -62,35 +62,45 @@ internal class NoteRecordGesture {
         private set
     private var density = 1f
 
-    val target: RecordTarget?
-        get() = RecordTarget.entries.firstOrNull {
-            Rect(center + it.offsetDp * density, recordTargetSize * density / 2f).contains(finger)
-        }
+    var target by mutableStateOf<RecordTarget?>(null)
+        private set
 
     fun begin(center: Offset, finger: Offset, video: Boolean, density: Float) {
         if (!center.isSpecified || !finger.isSpecified) return
         this.density = density
         this.center = center
-        this.finger = finger
         this.video = video
+        target = null
         active = true
+        move(finger)
     }
 
     fun move(finger: Offset) {
-        if (active && finger.isSpecified) this.finger = finger
+        if (!active || !finger.isSpecified) return
+        this.finger = finger
+        val current = target
+        if (current != null && forwardDistance(current) >= threshold(current)) return
+        target = RecordTarget.entries.firstOrNull { directionProgress(it) >= 1f }
     }
 
-    fun end() { active = false }
-
-    fun progress(target: RecordTarget): Float {
-        val delta = finger - center
-        val lock = target == RecordTarget.Lock
-        val forward = if (lock) -delta.y else -delta.x
-        val cross = if (lock) delta.x else delta.y
-        if (forward <= kotlin.math.abs(cross)) return 0f
-        val edge = (target.offsetDp.getDistance() - recordTargetSize / 2f) * density
-        return (forward / edge).coerceIn(0f, 0.9f)
+    fun end() {
+        active = false
+        target = null
     }
+
+    fun progress(target: RecordTarget): Float = directionProgress(target).coerceIn(0f, 0.9f)
+
+    private fun directionProgress(target: RecordTarget): Float {
+        val cross = if (target == RecordTarget.Lock) finger.x - center.x else finger.y - center.y
+        val forward = forwardDistance(target)
+        return if (forward > abs(cross)) forward / threshold(target) else 0f
+    }
+
+    private fun forwardDistance(target: RecordTarget): Float =
+        if (target == RecordTarget.Lock) center.y - finger.y else center.x - finger.x
+
+    private fun threshold(target: RecordTarget): Float =
+        (target.offsetDp.getDistance() - recordTargetSize / 2f) * density
 }
 
 @Composable

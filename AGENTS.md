@@ -121,6 +121,16 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t21): centered message jumps stop at the feed edges. Latest notification
+  taps open at the composer, and incoming messages keep the feed pinned when it is at the
+  bottom. Settings offers a Right rail. Message selection shows the deletion scopes allowed by
+  TDLib and offers four-second Undo. Leaving the chat or backgrounding the app commits pending
+  deletions. Lock and Cancel stay armed past their targets until the drag retreats below the
+  threshold. Captioned media uses local thumbnails or accent labels in the chat list and shares
+  text previews with notifications. All 97 unit tests and the release build passed with zero
+  Kotlin warnings. Phone checks remain for jump entry points and live arrivals, rail insets,
+  deletion and archive behavior, recording gestures, and media previews.
+
 - 2026-12-17 (Codex, t20): voice and video note holds start at 200 ms. The record button
   follows the finger at 1.5x scale, and releasing on Lock or Cancel selects that action.
   The cancel chip slides left. The archive keeps completed media and prefetches eligible

@@ -27,6 +27,7 @@ import java.io.File
 import java.time.Instant
 import java.util.TreeMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
@@ -62,7 +64,8 @@ internal class MessageSession(
     private val appScope: CoroutineScope,
     val chatId: Long,
     initialTitle: String,
-    private val initialAnchor: Long
+    private val initialAnchor: Long,
+    private val fromNotification: Boolean
 ) {
     private sealed interface Load {
         data object Initial : Load
@@ -150,7 +153,7 @@ internal class MessageSession(
     private var queuedLoad: Load? = null
     private var snapshotJob: Job? = null
     private var scrollRequest = 0
-    private data class ScrollRequest(val request: Int, val id: Long, val highlight: Boolean)
+    private data class ScrollRequest(val request: Int, val id: Long, val highlightId: Long?)
 
     private var requestedScroll: ScrollRequest? = null
     private var onLatest = false
@@ -177,6 +180,12 @@ internal class MessageSession(
     private var sendJob: Job? = null
     private var pendingEntrance: PendingMessageEntrance? = null
     private val liveEntrances = HashMap<Long, MessageEntrance>()
+    private val mutablePendingDeletion = MutableStateFlow<PendingMessageDeletion?>(null)
+    val pendingDeletion = mutablePendingDeletion.asStateFlow()
+    private val pendingDeletions = LinkedHashMap<PendingMessageDeletion, Job>()
+    private val committingDeletions = HashSet<PendingMessageDeletion>()
+    private val deletionJobs = HashSet<Job>()
+    private var savedMessages = false
     private var active = true
 
     internal fun startAfter(previous: Job?) {
@@ -211,11 +220,13 @@ internal class MessageSession(
 
     internal fun stop() {
         active = false
+        commitPendingDeletions()
         scope.cancel()
     }
 
     internal suspend fun finish() {
         sendJob?.join()
+        deletionJobs.toList().joinAll()
         if (!opened) return
         try {
             if (draftChanged) {
@@ -267,10 +278,17 @@ internal class MessageSession(
         if (!initialized && historyJob?.isActive != true && retryLoad == null) {
             queuedLoad = Load.Around(target)
         } else if (hasJumpTarget(target) && historyJob?.isActive != true) {
-            requestScroll(target, highlight = true)
+            requestScroll(target, highlightId = target)
         } else {
             load(Load.Around(target))
         }
+    }
+
+    fun finishJump(request: Int) = scope.launch {
+        if (requestedScroll?.request != request) return@launch
+        requestedScroll = null
+        val current = mutableFeed.value
+        if (current.scrollTarget?.request == request) mutableFeed.value = current.copy(scrollTarget = null)
     }
 
     private fun hasJumpTarget(id: Long): Boolean =
@@ -720,7 +738,9 @@ internal class MessageSession(
             ?.let { it.message.editTarget(it.content) }
         MessageActions(
             reactions, properties.canBeReplied, properties.canBeForwarded, pin, edit,
-            properties.canBeDeletedOnlyForSelf || properties.canBeDeletedForAllUsers,
+            MessageDeletionOptions.forChat(
+                properties.canBeDeletedOnlyForSelf, properties.canBeDeletedForAllUsers, kind, savedMessages
+            ),
             properties.canBeEdited && timeline[id]?.message?.isOutgoing == true && livePoll(id) != null
         )
     }
@@ -766,7 +786,7 @@ internal class MessageSession(
         }
     }
 
-    suspend fun prepareDelete(ids: List<Long>): DeletePrompt? = onSession {
+    suspend fun deletionOptions(ids: List<Long>): MessageDeletionOptions? = onSession {
         if (ids.isEmpty() || ids.any { it in deleted }) return@onSession null
         var self = true
         var everyone = true
@@ -774,20 +794,77 @@ internal class MessageSession(
             val properties = client.send(TdApi.GetMessageProperties(chatId, id))
             self = self && properties.canBeDeletedOnlyForSelf
             everyone = everyone && properties.canBeDeletedForAllUsers
-            if (!self && !everyone) return@onSession null
+            if (!self && !everyone) break
         }
-        val partner = title.takeIf { everyone && privatePartner != null && privatePartner != client.myUserId }
-            ?.ifBlank { context.getString(R.string.untitled_chat) }
-        DeletePrompt(ids, self, everyone, partner)
+        MessageDeletionOptions.forChat(self, everyone, kind, savedMessages)
     }
 
-    suspend fun deleteMessages(prompt: DeletePrompt, revoke: Boolean) = onSession {
-        val ids = prompt.ids.toLongArray()
-        client.send(TdApi.DeleteMessages(chatId, ids, revoke))
-        if (ids.any { it !in deleted }) {
-            remove(ids, archive.enabled.value)
-            pinnedMessages.remove(ids)
+    fun queueDeletion(ids: List<Long>, revoke: Boolean) = scope.launch {
+        val targets = ids.filterTo(LinkedHashSet()) { id ->
+            id !in deleted && pendingDeletions.keys.none { id in it.ids } &&
+                committingDeletions.none { id in it.ids }
         }
+        if (targets.isEmpty()) return@launch
+        val pending = PendingMessageDeletion(targets, revoke)
+        pendingDeletions[pending] = scope.launch {
+            delay(4_000)
+            commitDeletion(pending)
+        }
+        mutablePendingDeletion.value = pending
+        publish()
+    }
+
+    fun undoDeletion(pending: PendingMessageDeletion) = scope.launch {
+        if (takePendingDeletion(pending)) publish()
+    }
+
+    fun flushDeletion() {
+        scope.launch { commitPendingDeletions() }
+    }
+
+    private fun commitPendingDeletions() {
+        pendingDeletions.keys.toList().forEach(::commitDeletion)
+    }
+
+    private fun takePendingDeletion(pending: PendingMessageDeletion): Boolean {
+        val timeout = pendingDeletions.remove(pending) ?: return false
+        timeout.cancel()
+        mutablePendingDeletion.value = pendingDeletions.keys.lastOrNull()
+        return true
+    }
+
+    private fun commitDeletion(pending: PendingMessageDeletion) {
+        if (!takePendingDeletion(pending)) return
+        committingDeletions += pending
+        // The request can outlive the chat screen. Closing the chat waits for it.
+        val job = appScope.launch {
+            try {
+                val targets = pending.ids.filter { it !in deleted }
+                if (targets.isEmpty()) return@launch
+                val snapshots = targets.mapNotNull { timeline[it] }
+                val ids = targets.toLongArray()
+                client.send(TdApi.DeleteMessages(chatId, ids, pending.revoke))
+                // TDLib can deliver the deletion update before it completes the request.
+                for (item in snapshots) {
+                    if (item.id in deleted) archive.seenDeletion(item.message, item.content, item.editDate)
+                }
+                remove(ids, archive.enabled.value)
+                if (active) {
+                    // Retained copies arrive from the archive collector with their deleted state.
+                    for (id in pending.ids) {
+                        if (timeline[id]?.archived == null) timeline.remove(id)
+                    }
+                    pinnedMessages.remove(ids)
+                }
+            } catch (_: TdException) {
+                if (active) mutableActionErrors.tryEmit(R.string.message_delete_error)
+            } finally {
+                committingDeletions -= pending
+                deletionJobs.remove(coroutineContext[Job])
+                publish()
+            }
+        }
+        deletionJobs += job
     }
 
     fun react(id: Long, type: Reaction? = null) = scope.launch {
@@ -952,7 +1029,8 @@ internal class MessageSession(
             client.send(TdApi.OpenChat(chatId))
         }
         clearManualUnread()
-        title = if (chat.isSavedMessages(client.myUserId)) context.getString(R.string.saved_messages) else chat.title
+        savedMessages = chat.isSavedMessages(client.myUserId)
+        title = if (savedMessages) context.getString(R.string.saved_messages) else chat.title
         defaultSilent = chat.defaultDisableNotification
         scheduledMessages.initialize(chat.hasScheduledMessages)
         privatePartner = (chat.type as? TdApi.ChatTypePrivate)?.userId
@@ -962,7 +1040,7 @@ internal class MessageSession(
             is TdApi.ChatTypeSupergroup -> if (type.isChannel) ChatKind.Channel else ChatKind.Group
             else -> ChatKind.Private
         }
-        privatePollsAllowed = chat.isSavedMessages(client.myUserId)
+        privatePollsAllowed = savedMessages
         pollPermission = chat.permissions.canSendPolls
         basicPollGroupId = (chat.type as? TdApi.ChatTypeBasicGroup)?.basicGroupId
         superPollGroupId = (chat.type as? TdApi.ChatTypeSupergroup)?.supergroupId
@@ -1076,6 +1154,10 @@ internal class MessageSession(
                     Load.Initial -> {
                         openChat()
                         val loaded = when {
+                            fromNotification && initialAnchor != 0L && initialAnchor == latestId -> {
+                                loadLatest(initialAnchor)
+                                true
+                            }
                             initialAnchor != 0L -> loadAround(initialAnchor).also { found ->
                                 if (!found && queuedLoad == null) missingJump.trySend(Unit)
                             }
@@ -1092,7 +1174,7 @@ internal class MessageSession(
                     }
                     is Load.Around -> {
                         if (!chatLoaded) openChat()
-                        if (hasJumpTarget(request.id)) requestScroll(request.id, highlight = true)
+                        if (hasJumpTarget(request.id)) requestScroll(request.id, highlightId = request.id)
                         else if (!loadAround(request.id) && queuedLoad == null) missingJump.trySend(Unit)
                     }
                 }
@@ -1117,16 +1199,22 @@ internal class MessageSession(
     private suspend fun history(from: Long, offset: Int, limit: Int): Array<TdApi.Message> =
         client.send(TdApi.GetChatHistory(chatId, from, offset, limit, false)).messages.also(archive::seen)
 
-    private suspend fun loadLatest() {
+    private suspend fun loadLatest(notificationId: Long? = null) {
         val page = history(0L, 0, pageSize)
         clearTimeline()
         hasNewer = false
         exhaustedNewerFrom = null
         addPage(page)
         mergeTail()
-        requestScroll(0L)
         hasOlder = page.isNotEmpty() && loadOlder(page.last().id, pageSize - page.size)
         mergeTail()
+        val isFirstUnread = notificationId != null && unreadCount == 1 &&
+            notificationId == timeline.firstIncomingAfter(openingReadId)
+        if (isFirstUnread) {
+            unreadDivider = notificationId
+            timeline.setUnread(notificationId)
+        }
+        requestScroll(0L, highlightId = if (isFirstUnread) null else notificationId)
     }
 
     private suspend fun loadOlder(from: Long, count: Int = pageSize): Boolean {
@@ -1193,7 +1281,7 @@ internal class MessageSession(
         hasOlder = count <= 0 || loadOlder(loadedFirst, count)
         if (!hasNewer) mergeTail()
         if (!hasJumpTarget(id)) return false
-        requestScroll(id, highlight = true)
+        requestScroll(id, highlightId = id)
         return true
     }
 
@@ -1307,8 +1395,9 @@ internal class MessageSession(
         publish()
     }
 
-    private fun requestScroll(id: Long, highlight: Boolean = false) {
-        requestedScroll = ScrollRequest(++scrollRequest, id, highlight)
+    private fun requestScroll(id: Long, highlightId: Long? = null) {
+        onLatest = id == 0L && !hasNewer
+        requestedScroll = ScrollRequest(++scrollRequest, id, highlightId)
         publish()
     }
 
@@ -1523,12 +1612,21 @@ internal class MessageSession(
         if (snapshotJob != null || !active) return
         snapshotJob = scope.launch {
             delay(16)
-            val rows = timeline.rows(
-                kind, people, ::replySource, ::replyUnavailable
-            )
-            val scroll = requestedScroll?.let { (request, id, highlight) ->
-                val index = if (id == 0L) 0 else timeline.indexOfMessage(id)
-                if (index >= 0) ScrollTarget(request, index, id.takeIf { highlight }) else null
+            val allRows = timeline.rows(kind, people, ::replySource, ::replyUnavailable)
+            val hiding = pendingDeletions.isNotEmpty() || committingDeletions.isNotEmpty()
+            val rows = if (hiding) {
+                val hiddenIds = HashSet<Long>()
+                for (pending in pendingDeletions.keys) hiddenIds.addAll(pending.ids)
+                for (pending in committingDeletions) hiddenIds.addAll(pending.ids)
+                allRows.filterNot { row -> row.messageIds.any { it in hiddenIds } }.toImmutableList()
+            } else allRows
+            val scroll = requestedScroll?.let { (request, id, highlightId) ->
+                val index = when {
+                    id == 0L -> 0
+                    hiding -> rows.indexOfFirst { id in it.messageIds }
+                    else -> timeline.indexOfMessage(id)
+                }
+                if (index >= 0) ScrollTarget(request, index, highlightId, center = id != 0L && highlightId != null) else null
             }
             mutableFeed.value = MessageFeedState(
                 title, rows, channel = kind == ChatKind.Channel, loading = !initialized && error == null, hasOlder = initialized && hasOlder,

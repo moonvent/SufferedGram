@@ -7,23 +7,61 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NoteRecordGestureTest {
-    @Test
-    fun targetsArmOnlyInsideTheirDrawnBounds() {
-        val gesture = NoteRecordGesture()
-        val center = Offset(300f, 600f)
-        gesture.begin(center, center, video = false, density = 2f)
-        assertNull(gesture.target)
+    private val center = Offset(300f, 600f)
+    private val gesture = NoteRecordGesture().also {
+        it.begin(center, center, video = false, density = 2f)
+    }
 
-        gesture.move(center + Offset(0f, -80f))
+    @Test
+    fun armsInsideAndBeyondBothTargetsThenDisarmsBelowThreshold() {
+        assertNull(gesture.target)
+        move(0f, -80f)
         assertNull(gesture.target)
         assertTrue(gesture.progress(RecordTarget.Lock) > 0f)
         assertEquals(0f, gesture.progress(RecordTarget.Cancel))
-        gesture.move(center + RecordTarget.Lock.offsetDp * 2f)
+        move(0f, -172f)
         assertEquals(RecordTarget.Lock, gesture.target)
+        move(0f, -400f)
+        assertEquals(RecordTarget.Lock, gesture.target)
+        move(0f, -99f)
+        assertNull(gesture.target)
 
-        gesture.move(center + RecordTarget.Cancel.offsetDp * 2f)
+        move(-216f, 0f)
         assertEquals(RecordTarget.Cancel, gesture.target)
-        gesture.move(center + Offset(-350f, 0f))
+        move(-350f, 0f)
+        assertEquals(RecordTarget.Cancel, gesture.target)
+        move(-143f, 0f)
         assertNull(gesture.target)
     }
+
+    @Test
+    fun diagonalUsesDominantDirection() {
+        move(-130f, -180f)
+        assertEquals(RecordTarget.Lock, gesture.target)
+        move(0f, 0f)
+        move(-180f, -130f)
+        assertEquals(RecordTarget.Cancel, gesture.target)
+        move(0f, 0f)
+        move(-180f, -180f)
+        assertNull(gesture.target)
+        move(20f, 180f)
+        assertNull(gesture.target)
+    }
+
+    @Test
+    fun keepsArmedDirectionWithCrossAxisDriftUntilReturningBelowThreshold() {
+        move(0f, -180f)
+        move(-330f, -180f)
+        assertEquals(RecordTarget.Lock, gesture.target)
+        move(-330f, -99f)
+        assertEquals(RecordTarget.Cancel, gesture.target)
+        move(-150f, -330f)
+        assertEquals(RecordTarget.Cancel, gesture.target)
+        move(-143f, -330f)
+        assertEquals(RecordTarget.Lock, gesture.target)
+        gesture.end()
+        assertNull(gesture.target)
+    }
+
+    private fun move(x: Float, y: Float) = gesture.move(center + Offset(x, y))
 }

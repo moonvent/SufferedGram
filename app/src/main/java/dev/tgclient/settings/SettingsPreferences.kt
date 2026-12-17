@@ -12,8 +12,11 @@ import kotlinx.coroutines.withContext
 
 internal enum class FolderPosition(val key: String, val label: Int) {
     LeftRail("left_rail", R.string.settings_folders_left),
+    RightRail("right_rail", R.string.settings_folders_right),
     TopTabs("top_tabs", R.string.settings_folders_top),
     BottomTabs("bottom_tabs", R.string.settings_folders_bottom);
+
+    val isRail get() = this == LeftRail || this == RightRail
 
     companion object {
         val default = BottomTabs

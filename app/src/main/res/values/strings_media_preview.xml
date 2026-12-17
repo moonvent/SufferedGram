@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_preview_with_caption">%1$s, %2$s</string>
+    <string name="media_preview_album">Album</string>
+</resources>

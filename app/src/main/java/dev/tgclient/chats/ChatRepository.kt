@@ -56,6 +56,11 @@ class ChatRepository(
         var avatarFileId: Int? = null
         var message: TdApi.Message? = null
         var content: TdApi.MessageContent? = null
+        var albumParts = emptyList<AlbumPreviewPart>()
+        var albumJob: Job? = null
+        var mediaCaption: MediaCaption? = null
+        var previewThumbnail: PreviewThumbnail? = null
+        var mediaPreviewDirty = true
         var sender: Sender? = null
         var draft = chat.draftMessage
         var unread = chat.unreadCount
@@ -191,8 +196,23 @@ class ChatRepository(
                 val name = singleLine("${user.firstName} ${user.lastName}")
                 if (userNames.put(user.id, name) != name) invalidateSender(Sender.User(user.id))
             }
-            is TdApi.UpdateMessageContent -> updateLastMessage(update.chatId, update.messageId) {
-                it.content = update.newContent
+            is TdApi.UpdateMessageContent -> updateChat(update.chatId) { entry ->
+                if (entry.message?.id == update.messageId) {
+                    entry.content = update.newContent
+                    entry.mediaPreviewDirty = true
+                } else if (entry.albumParts.any { it.id == update.messageId }) {
+                    entry.albumParts = entry.albumParts.map {
+                        if (it.id == update.messageId) AlbumPreviewPart(it.id, update.newContent) else it
+                    }
+                    entry.mediaPreviewDirty = true
+                } else return
+            }
+            is TdApi.UpdateDeleteMessages -> if (!update.fromCache) updateChat(update.chatId) { entry ->
+                if (entry.albumParts.isEmpty()) return
+                val remaining = entry.albumParts.filterNot { it.id in update.messageIds }
+                if (remaining.size == entry.albumParts.size) return
+                entry.albumParts = remaining
+                entry.mediaPreviewDirty = true
             }
             is TdApi.UpdateMessageSendSucceeded -> updateLastMessage(update.message.chatId, update.oldMessageId) {
                 setLastMessage(it, update.message)
@@ -458,8 +478,33 @@ class ChatRepository(
     }
 
     private fun setLastMessage(entry: Entry, message: TdApi.Message?) {
+        val previousMessage = entry.message
+        val previousContent = entry.content
         entry.message = message
         entry.content = message?.content
+        entry.mediaPreviewDirty = true
+        if (message?.id != previousMessage?.id || message?.mediaAlbumId != previousMessage?.mediaAlbumId) {
+            entry.albumJob?.cancel()
+            entry.albumJob = null
+            if (message?.mediaAlbumId != previousMessage?.mediaAlbumId) entry.albumParts = emptyList()
+            if (message != null && message.mediaAlbumId != 0L) {
+                entry.albumParts = entry.albumParts.filter { it.id < message.id }
+                if (previousContent != null && previousMessage != null && previousMessage.id < message.id &&
+                    previousMessage.mediaAlbumId == message.mediaAlbumId
+                ) {
+                    entry.albumParts += AlbumPreviewPart(previousMessage.id, previousContent)
+                }
+                entry.albumJob = scope.launch {
+                    val parts = client.previewAlbum(message)
+                    if (chats[entry.id] === entry && entry.message?.id == message.id && parts.isNotEmpty()) {
+                        entry.albumParts = (parts + entry.albumParts)
+                            .associateBy(AlbumPreviewPart::id).values.sortedBy(AlbumPreviewPart::id)
+                        entry.mediaPreviewDirty = true
+                        invalidate(entry)
+                    }
+                }
+            }
+        }
         val sender = if (entry.notificationScope == NotificationScope.Group && message != null) {
             if (message.isOutgoing) Sender.Self else when (val source = message.senderId) {
                 is TdApi.MessageSenderUser -> Sender.User(source.userId)
@@ -556,7 +601,23 @@ class ChatRepository(
 
     private fun makeRow(entry: Entry, clock: ChatClock): ChatRow {
         val draft = entry.draft
-        val body = entry.content?.preview(context).orEmpty()
+        if (draft == null && entry.mediaPreviewDirty) {
+            val content = entry.content
+            entry.mediaCaption = content?.let {
+                mediaCaption(context, it, entry.albumParts, entry.message?.mediaAlbumId?.let { id -> id != 0L } == true)
+            }
+            entry.previewThumbnail = entry.mediaCaption?.let {
+                (entry.albumParts.firstOrNull()?.content ?: content)?.previewThumbnail(it.label)
+            }
+            entry.mediaPreviewDirty = false
+        }
+        val media = entry.mediaCaption.takeIf { draft == null }
+        val thumbnail = entry.previewThumbnail.takeIf { draft == null }
+        val body = when {
+            thumbnail != null -> media?.caption.orEmpty()
+            media != null -> media.text(context)
+            else -> entry.content?.preview(context).orEmpty()
+        }
         val sender = when (val author = entry.sender) {
             Sender.Self -> context.getString(R.string.you)
             is Sender.User -> userNames[author.id]?.ifBlank { context.getString(R.string.user_unknown) } ?: context.getString(R.string.user_unknown)
@@ -564,6 +625,14 @@ class ChatRepository(
             null -> null
         }
         val preview = draft?.preview(context) ?: if (body.isNotEmpty() && sender != null) context.getString(R.string.author_preview, sender, body) else body
+        val accent = if (media != null && thumbnail == null) {
+            val bodyStart = preview.lastIndexOf(body)
+            val labelStart = body.indexOf(media.label)
+            if (bodyStart >= 0 && labelStart >= 0) {
+                val start = bodyStart + labelStart
+                start until (start + media.label.length)
+            } else null
+        } else null
         val unread = when {
             entry.unread > 0 && entry.mentions > 0 -> context.getString(R.string.mention_count, entry.unread)
             entry.unread > 0 -> entry.unread.toString()
@@ -593,7 +662,9 @@ class ChatRepository(
             pinned = false,
             draft = draft != null,
             archived = ChatListId.Archive in entry.positions,
-            unreadChannel = entry.notificationScope == NotificationScope.Channel && entry.unread > 0
+            unreadChannel = entry.notificationScope == NotificationScope.Channel && entry.unread > 0,
+            previewThumbnail = thumbnail,
+            previewAccent = accent
         )
     }
 
@@ -610,6 +681,7 @@ class ChatRepository(
         notificationJob?.cancel()
         lists.values.forEach { it.loadJob?.cancel() }
         lists.clear()
+        chats.values.forEach { it.albumJob?.cancel() }
         chats.clear()
         userNames.clear()
         chatsBySender.clear()

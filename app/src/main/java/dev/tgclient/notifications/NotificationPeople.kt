@@ -13,7 +13,7 @@ import dev.tgclient.R
 import dev.tgclient.chats.singleLine
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.chats.preview
-import dev.tgclient.chats.previewText
+import dev.tgclient.chats.mediaCaption
 import dev.tgclient.chats.stickerLabel
 import dev.tgclient.files.FileRepository
 import dev.tgclient.td.TdClient
@@ -111,17 +111,9 @@ internal fun TdApi.NotificationType.preview(context: Context): String {
     val text = when (this) {
         is TdApi.NotificationTypeNewMessage -> {
             if (!showPreview) return context.getString(R.string.notification_new_message)
-            val body = message.content.preview(context)
-            val caption = when (val content = message.content) {
-                is TdApi.MessagePhoto -> content.caption
-                is TdApi.MessageVideo -> content.caption
-                is TdApi.MessageAnimation -> content.caption
-                is TdApi.MessageAudio -> content.caption
-                is TdApi.MessageDocument -> content.caption
-                is TdApi.MessageVoiceNote -> content.caption
-                else -> null
-            }
-            withCaption(context, body, caption?.previewText(context))
+            val content = message.content
+            mediaCaption(context, content, album = message.mediaAlbumId != 0L)?.text(context)
+                ?: content.preview(context)
         }
         is TdApi.NotificationTypeNewPushMessage -> when (val push = content) {
             is TdApi.PushMessageContentText -> push.text
@@ -129,8 +121,9 @@ internal fun TdApi.NotificationType.preview(context: Context): String {
             is TdApi.PushMessageContentPollOptionAdded -> context.getString(R.string.poll_option_added, singleLine(push.text))
             is TdApi.PushMessageContentSticker ->
                 stickerLabel(context, push.emoji.ifBlank { push.sticker?.emoji.orEmpty() })
-            is TdApi.PushMessageContentPhoto -> withCaption(context, context.getString(R.string.photo), push.caption)
-            is TdApi.PushMessageContentVideo -> withCaption(context, context.getString(R.string.video), push.caption)
+            is TdApi.PushMessageContentPhoto -> withCaption(context, R.string.photo, push.caption)
+            is TdApi.PushMessageContentVideo -> withCaption(context, R.string.video, push.caption)
+            is TdApi.PushMessageContentAnimation -> withCaption(context, R.string.animation, push.caption)
             is TdApi.PushMessageContentVoiceNote -> context.getString(R.string.voice_note)
             is TdApi.PushMessageContentVideoNote -> context.getString(R.string.video_note)
             else -> context.getString(R.string.notification_new_message)
@@ -140,5 +133,8 @@ internal fun TdApi.NotificationType.preview(context: Context): String {
     return text.take(512).ifBlank { context.getString(R.string.notification_new_message) }
 }
 
-private fun withCaption(context: Context, body: String, caption: String?): String =
-    if (caption.isNullOrBlank()) body else context.getString(R.string.notification_preview_with_caption, body, caption)
+private fun withCaption(context: Context, label: Int, caption: String): String {
+    val body = context.getString(label)
+    val line = singleLine(caption)
+    return if (line.isEmpty()) body else context.getString(R.string.media_preview_with_caption, body, line)
+}

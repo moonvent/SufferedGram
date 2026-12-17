@@ -16,5 +16,4 @@
     <string name="notification_battery_explanation">Allow this app to run without battery restrictions so it can receive messages while the screen is off.</string>
     <string name="notification_battery_continue">Continue</string>
     <string name="notification_battery_skip">Skip</string>
-    <string name="notification_preview_with_caption">%1$s: %2$s</string>
 </resources>

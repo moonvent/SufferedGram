@@ -39,7 +39,7 @@ internal data class ChatFolderTab(
 )
 
 @Immutable
-data class ChatRow(
+internal data class ChatRow(
     val id: Long,
     val title: String,
     val preview: String,
@@ -50,7 +50,9 @@ data class ChatRow(
     val pinned: Boolean,
     val draft: Boolean,
     val archived: Boolean,
-    val unreadChannel: Boolean = false
+    val unreadChannel: Boolean = false,
+    val previewThumbnail: PreviewThumbnail? = null,
+    val previewAccent: IntRange? = null
 )
 
 @Immutable

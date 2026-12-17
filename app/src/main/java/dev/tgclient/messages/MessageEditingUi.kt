@@ -1,15 +1,12 @@
 package dev.tgclient.messages
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,14 +19,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -37,8 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
 import dev.tgclient.chats.previewText
-import dev.tgclient.td.TdException
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun EditMessageComposer(session: MessageSession, state: ComposerState, edit: MessageEdit) {
@@ -91,72 +84,4 @@ internal fun EditMessageComposer(session: MessageSession, state: ComposerState, 
             }
         }
     }
-}
-
-@Composable
-internal fun DeleteMessageDialog(
-    prompt: DeletePrompt,
-    session: MessageSession,
-    onDismiss: () -> Unit,
-    onComplete: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    var alsoDelete by remember(prompt) { mutableStateOf(false) }
-    var busy by remember(prompt) { mutableStateOf(false) }
-    var failed by remember(prompt) { mutableStateOf(false) }
-    val partner = prompt.partner
-    val showCheckbox = prompt.forSelf && partner != null
-    val submit: (Boolean) -> Unit = { revoke ->
-        busy = true
-        failed = false
-        scope.launch {
-            try {
-                session.deleteMessages(prompt, revoke)
-                onComplete()
-            } catch (_: TdException) {
-                failed = true
-            } finally {
-                busy = false
-            }
-        }
-    }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(pluralStringResource(R.plurals.message_delete_title, prompt.ids.size, prompt.ids.size)) },
-        text = if (showCheckbox || failed) {
-            {
-                Column {
-                    if (showCheckbox) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable(enabled = !busy) { alsoDelete = !alsoDelete },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(alsoDelete, null, enabled = !busy, modifier = Modifier.padding(end = 8.dp))
-                            Text(stringResource(R.string.message_delete_partner, partner))
-                        }
-                    }
-                    if (failed) Text(stringResource(R.string.message_delete_error), color = MaterialTheme.colorScheme.error)
-                }
-            }
-        } else null,
-        confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                if (prompt.forEveryone && !showCheckbox) {
-                    TextButton(onClick = { submit(true) }, enabled = !busy) {
-                        Text(stringResource(R.string.message_delete_all))
-                    }
-                }
-                if (prompt.forSelf) {
-                    TextButton(onClick = { submit(alsoDelete) }, enabled = !busy) {
-                        Text(stringResource(if (alsoDelete) R.string.message_delete else R.string.message_delete_self))
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                Text(stringResource(R.string.message_actions_cancel))
-            }
-        }
-    )
 }

@@ -15,4 +15,31 @@ class MessageJumpTest {
     fun centersRowsTallerThanTheViewport() {
         assertEquals(60f, messageCenterScrollDelta(-20, 600, -20, 460), 0f)
     }
+
+    @Test
+    fun clampsAtNewestEdgeWithNormalPadding() {
+        assertEquals(0f, messageCenterScrollDelta(
+            0, 100, -20, 460, firstOffset = 0, beforePadding = 20
+        ), 0f)
+        assertEquals(-60f, messageCenterScrollDelta(
+            40, 100, -20, 460, firstOffset = -60, beforePadding = 20
+        ), 0f)
+    }
+
+    @Test
+    fun clampsAtOldestEdgeWithNormalPadding() {
+        assertEquals(10f, messageCenterScrollDelta(
+            300, 100, -20, 460, lastEnd = 450, afterPadding = 20
+        ), 0f)
+        assertEquals(0f, messageCenterScrollDelta(
+            340, 100, -20, 460, lastEnd = 440, afterPadding = 20
+        ), 0f)
+    }
+
+    @Test
+    fun shortFeedStaysAtNewestEdge() {
+        assertEquals(0f, messageCenterScrollDelta(
+            0, 100, -20, 460, firstOffset = 0, lastEnd = 100, beforePadding = 20, afterPadding = 20
+        ), 0f)
+    }
 }

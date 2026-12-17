@@ -18,11 +18,14 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import dev.tgclient.messages.SendMode
+import dev.tgclient.messages.unclippedBoundsInRoot
 import dev.tgclient.settings.SettingsPreferences
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -48,12 +51,13 @@ internal class VideoNoteRecorder(
     private val camera: VideoNoteCamera,
     private val preferences: SettingsPreferences,
     private val playback: MediaPlaybackController,
-    private val onSend: (RecordedVideoNote, SendMode) -> Unit
+    private val onSend: (RecordedVideoNote, SendMode, Rect?) -> Unit
 ) : NoteRecorder {
     private class Capture {
         var starting = false
         var send = false
         var sendMode = SendMode()
+        var sendOrigin: Rect? = null
         var recording: Recording? = null
     }
 
@@ -78,6 +82,7 @@ internal class VideoNoteRecorder(
     private var preparation: Job? = null
     private var prepared: PreparedCamera? = null
     private var view: PreviewView? = null
+    var previewPosition: LayoutCoordinates? = null
     private var binding: Binding? = null
     private val rejectedSmooth = mutableSetOf<VideoNoteCamera.Lens>()
     private var linger: Job? = null
@@ -310,6 +315,7 @@ internal class VideoNoteRecorder(
         }
         current.send = send
         current.sendMode = mode
+        if (send) current.sendOrigin = previewBounds()
         savePreviewFrame()
         state = state?.copy(finishing = true)
         val recording = current.recording
@@ -333,7 +339,7 @@ internal class VideoNoteRecorder(
                 resetCapture()
                 if (previewRequested) lingerFor(RECORDING_LINGER_MS)
                 if (shouldSend && (!event.hasError() || atLimit)) {
-                    export(raw, current.sendMode)
+                    export(raw, current.sendMode, if (interrupted) previewBounds() else current.sendOrigin)
                 } else {
                     if (event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA &&
                         (shouldSend || interrupted)
@@ -357,7 +363,10 @@ internal class VideoNoteRecorder(
         }
     }
 
-    private fun export(raw: File, mode: SendMode) {
+    private fun previewBounds(): Rect? =
+        previewPosition?.takeIf { it.isAttached }?.unclippedBoundsInRoot()?.takeUnless { it.isEmpty }
+
+    private fun export(raw: File, mode: SendMode, origin: Rect?) {
         exports.launch {
             var cropped: File? = null
             var thumbnail: File? = null
@@ -370,7 +379,7 @@ internal class VideoNoteRecorder(
                     }
                     val result = prepareVideoNote(context, raw, checkNotNull(cropped), checkNotNull(thumbnail))
                     if (result != null) {
-                        onSend(result, mode)
+                        onSend(result, mode, origin)
                         note = result
                     }
                 }
@@ -424,6 +433,7 @@ internal class VideoNoteRecorder(
         boundAt = null
         view?.previewStreamState?.removeObserver(streamObserver)
         view = null
+        previewPosition = null
         unbind()
         canFlip = false
         previewRequest = null

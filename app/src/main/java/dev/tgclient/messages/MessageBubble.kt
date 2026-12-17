@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.collections.immutable.persistentListOf
 import dev.tgclient.R
 import dev.tgclient.archive.SCHEDULED_MARK
@@ -74,9 +75,12 @@ internal fun MessageItemRow(
     onHistory: (List<Long>) -> Unit,
     onArchivedMedia: (ArchivedPlayback) -> Unit,
     onMedia: (MediaTap) -> Unit,
+    animateEntrance: Boolean,
+    atEntranceDestination: () -> Boolean,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier.fillMaxWidth()) {
+    val entrance = messageEntranceModifier(message.entrance, animateEntrance && !selection.active, atEntranceDestination)
+    Column(modifier.fillMaxWidth().then(if (entrance != Modifier) Modifier.zIndex(1f) else Modifier)) {
         message.date?.let { FeedPill(it) }
         if (message.unread) FeedPill(stringResource(R.string.message_unread_divider), accent = true)
         if (message.kind == MessageKind.Service) {
@@ -96,6 +100,7 @@ internal fun MessageItemRow(
                     if (selecting) (availableWidth - 28.dp).coerceAtLeast(0.dp) else availableWidth,
                     select.takeUnless { selecting }, quick.takeUnless { selecting },
                     onWho, onJump, onHistory, onArchivedMedia, onMedia,
+                    entrance,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier
                 )
                 if (selecting) {
@@ -172,6 +177,7 @@ private fun MessageBubble(
     onHistory: (List<Long>) -> Unit,
     onArchivedMedia: (ArchivedPlayback) -> Unit,
     onMedia: (MediaTap) -> Unit,
+    entrance: Modifier,
     modifier: Modifier
 ) {
     val outgoing = message.outgoing
@@ -218,7 +224,7 @@ private fun MessageBubble(
         }
         Column(Modifier.widthIn(max = width), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Column(
-                Modifier.widthIn(max = width)
+                (if (videoNote == null) entrance else Modifier).widthIn(max = width)
                     .then(
                         if (videoNote != null) Modifier else Modifier
                             .then(if (channel) Modifier.width(width) else Modifier)
@@ -259,7 +265,7 @@ private fun MessageBubble(
                 when {
                     videoNote != null && playbackItem != null -> VideoNoteBubble(
                         playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
-                        onLongClick = onMenu, onDoubleClick = onQuickReaction
+                        onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance
                     )
                     message.album.isNotEmpty() -> {
                         AlbumGrid(message.album, widthInside, files, openMedia, onMenu)

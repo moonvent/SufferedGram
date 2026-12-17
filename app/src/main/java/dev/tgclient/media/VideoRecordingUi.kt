@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -74,7 +75,7 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
         val diameter = minOf(maxWidth * 0.75f, (maxHeight - 124.dp).coerceAtLeast(1.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(
-                Modifier.size(diameter).clip(CircleShape),
+                Modifier.size(diameter).onGloballyPositioned { recorder.previewPosition = it }.clip(CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 key(previewRequest) {

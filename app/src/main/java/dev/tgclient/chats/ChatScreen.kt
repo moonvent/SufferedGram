@@ -3,6 +3,8 @@ package dev.tgclient.chats
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -253,6 +255,10 @@ private fun ChatListScreen(
     ReportDrawnWhen { state.page.rows.isNotEmpty() || !state.page.loading }
     var menuOpen by remember { mutableStateOf(false) }
     val listStates = rememberSaveableStateHolder()
+    val folderIds = remember(state.folders) { state.folders.map(ChatFolderTab::id) }
+    val pager = if (folderIds.isNotEmpty() && folderPosition == FolderPosition.TopTabs) {
+        rememberPagerState(initialPage = folderIds.indexOf(state.selected).coerceAtLeast(0)) { folderIds.size }
+    } else null
     var selectedIds by remember(state.selected) { mutableStateOf(persistentSetOf<Long>()) }
     val selection = if (selectedIds.isEmpty()) null else remember(selectedIds, state.page.rows) {
         ChatSelection(state.page.rows.filter { it.id in selectedIds }).takeIf { it.count > 0 }
@@ -285,7 +291,12 @@ private fun ChatListScreen(
                 TopAppBar(
                     title = {
                         Column {
-                            Text(stringResource(R.string.chats_title))
+                            val folder = pager?.let { state.folders.getOrNull(it.currentPage) }
+                                ?: state.folders.firstOrNull { it.id == state.selected }
+                            val title = chatFolderLabel(folder?.id ?: state.selected, folder?.label.orEmpty())
+                            Crossfade(title, animationSpec = tween(150), label = "folder title") { name ->
+                                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             state.connectionStatus?.let { status ->
                                 Text(
                                     stringResource(status),
@@ -348,9 +359,8 @@ private fun ChatListScreen(
             val selectRow: (ChatRow) -> Unit = { row ->
                 selectedIds = selectedIds.adding(row.id)
             }
-            if (state.folders.isNotEmpty() && folderPosition == FolderPosition.TopTabs) {
-                val ids = remember(state.folders) { state.folders.map(ChatFolderTab::id) }
-                val pager = rememberPagerState(initialPage = ids.indexOf(state.selected).coerceAtLeast(0)) { ids.size }
+            if (pager != null) {
+                val ids = folderIds
                 val tabScope = rememberCoroutineScope()
                 DisposableEffect(onShowPages) { onDispose { onShowPages(emptySet()) } }
                 LaunchedEffect(pager, ids) {

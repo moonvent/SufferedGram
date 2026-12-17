@@ -43,7 +43,6 @@
     <string name="auth_code_prompt">Enter your verification code</string>
     <string name="auth_first_letter">First letter: %1$s</string>
     <string name="auth_first_word">First word: %1$s</string>
-    <string name="chats_title">Chats</string>
     <string name="chats_waiting_for_network">Waiting for network...</string>
     <string name="chats_connecting">Connecting...</string>
     <string name="chats_updating">Updating...</string>

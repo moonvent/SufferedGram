@@ -2,7 +2,9 @@ package dev.tgclient.messages
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.Stable
+import androidx.compose.ui.geometry.Rect
 import dev.tgclient.R
 import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.archive.ArchivedMessage
@@ -23,6 +25,7 @@ import dev.tgclient.td.TdException
 import java.io.File
 import java.time.Instant
 import java.util.TreeMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -45,6 +48,7 @@ private const val pageSize = 48
 private const val aroundOffset = -10
 // Zero asks TDLib for the latest messages. ID 1 is its first valid history cursor.
 private const val beforeFirstMessage = 1L
+private val nextSendingId = AtomicInteger()
 
 @Stable
 internal class MessageSession(
@@ -155,6 +159,8 @@ internal class MessageSession(
     private var draftTopic: TdApi.MessageTopic? = null
     private var draftChanged = false
     private var sendJob: Job? = null
+    private var pendingEntrance: PendingMessageEntrance? = null
+    private val liveEntrances = HashMap<Long, MessageEntrance>()
     private var active = true
 
     internal fun startAfter(previous: Job?) {
@@ -311,11 +317,14 @@ internal class MessageSession(
         updateReplyBar()
     }
 
-    fun send(text: String, mode: SendMode) = scope.launch {
+    fun send(text: String, mode: SendMode, origin: Rect?) = scope.launch {
         if (text.isBlank() || !mutableComposer.value.allowed || sendJob?.isActive == true) return@launch
         draftText = text
         draftChanged = true
-        sendContent(TdApi.InputMessageText(plainText(text), null, false), text = text, mode = mode)
+        sendContent(
+            TdApi.InputMessageText(plainText(text), null, false), text = text, mode = mode,
+            entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Text, it) }
+        )
     }
 
     fun sendAttachments(uris: List<Uri>, asMedia: Boolean, text: String, mode: SendMode) = scope.launch {
@@ -470,7 +479,7 @@ internal class MessageSession(
         }
     }
 
-    fun sendVoice(recording: RecordedVoice, mode: SendMode) = appScope.launch {
+    fun sendVoice(recording: RecordedVoice, mode: SendMode, origin: Rect?) = appScope.launch {
         if (!active || !mutableComposer.value.voiceAllowed || sendJob?.isActive == true) {
             recordedFiles.discard(listOf(recording.file))
             return@launch
@@ -478,10 +487,13 @@ internal class MessageSession(
         val voice = TdApi.InputVoiceNote(
             TdApi.InputFileLocal(recording.file.absolutePath), recording.duration, recording.waveform
         )
-        sendContent(TdApi.InputMessageVoiceNote(voice, null, null), recordings = listOf(recording.file), mode = mode)
+        sendContent(
+            TdApi.InputMessageVoiceNote(voice, null, null), recordings = listOf(recording.file), mode = mode,
+            entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Voice, it) }
+        )
     }
 
-    fun sendVideoNote(recording: RecordedVideoNote, mode: SendMode) = appScope.launch {
+    fun sendVideoNote(recording: RecordedVideoNote, mode: SendMode, origin: Rect?) = appScope.launch {
         val recordings = listOf(recording.file, recording.thumbnail)
         while (active && mutableComposer.value.videoNoteAllowed) {
             val previous = sendJob?.takeIf { it.isActive } ?: break
@@ -497,20 +509,30 @@ internal class MessageSession(
         val note = TdApi.InputVideoNote(
             TdApi.InputFileLocal(recording.file.absolutePath), thumbnail, recording.duration, recording.length
         )
-        sendContent(TdApi.InputMessageVideoNote(note, null), recordings = recordings, mode = mode)
+        sendContent(
+            TdApi.InputMessageVideoNote(note, null), recordings = recordings, mode = mode,
+            entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.VideoNote, it) }
+        )
     }
 
     private fun sendContent(
-        content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList(), mode: SendMode
+        content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList(), mode: SendMode,
+        entrance: MessageEntranceOrigin? = null
     ) {
         val reply = draftReply
         val topic = draftTopic
         val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
+        val animation = entrance?.takeIf { mode.schedule == null }?.let {
+            PendingMessageEntrance(nextSendingId.incrementAndGet(), it)
+        }
+        pendingEntrance = animation
         mutableComposer.value = mutableComposer.value.copy(sending = true, sendError = null)
         sendJob = appScope.launch {
             try {
                 // TDLib can keep reading InputFileLocal throughout the upload and any retry.
-                val request = TdApi.SendMessage(chatId, topic, reply?.toInputReply(), effectiveMode.options(), null, content)
+                val request = TdApi.SendMessage(
+                    chatId, topic, reply?.toInputReply(), effectiveMode.options(animation?.sendingId ?: 0), null, content
+                )
                 val message = if (recordings.isEmpty()) client.send(request) else recordedFiles.send(request, recordings)
                 rememberSend(message, effectiveMode)
                 if (draftText == text) draftText = ""
@@ -532,6 +554,8 @@ internal class MessageSession(
                         sending = false, sendError = context.getString(R.string.message_send_error, failure.code)
                     )
                 }
+            } finally {
+                pendingEntrance = null
             }
         }
     }
@@ -1065,22 +1089,27 @@ internal class MessageSession(
     private fun mergeTail() {
         for (message in liveTail.values) if (message.id !in deleted) {
             extendLoadedRange(message.id)
-            timeline.add(message, pendingPatches.remove(message.id))
+            timeline.add(message, pendingPatches.remove(message.id), liveEntrances.remove(message.id))
             timeline.mark(message.id, recentMarks[message.id] ?: 0)
         }
         liveTail.clear()
+        liveEntrances.clear()
     }
 
-    private fun insertLive(message: TdApi.Message) {
+    private fun insertLive(message: TdApi.Message, replacementEntrance: MessageEntrance? = null) {
         if (message.schedulingState != null || message.id in deleted) return
+        val entrance = replacementEntrance ?: pendingEntrance?.match(message, SystemClock.uptimeMillis())?.also {
+            pendingEntrance = null
+        }
         latestId = maxOf(latestId, message.id)
         if (!message.isOutgoing && message.id > lastReadInbox) unseenLive += message.id
         if (!initialized || hasNewer) {
             liveTail[message.id] = message
+            if (entrance != null) liveEntrances[message.id] = entrance
         } else {
             val newest = message.id > loadedLast
             extendLoadedRange(message.id)
-            timeline.add(message, pendingPatches.remove(message.id))
+            timeline.add(message, pendingPatches.remove(message.id), entrance)
             timeline.mark(message.id, recentMarks[message.id] ?: 0)
             if (newest && onLatest) requestScroll(0L)
         }
@@ -1253,6 +1282,7 @@ internal class MessageSession(
             if (draftReply?.id == oldId) draftReply = MessageRef(chatId, message.id)
         }
         liveTail.remove(oldId)
+        val entrance = liveEntrances.remove(oldId)
         if (timeline.contains(oldId)) {
             extendLoadedRange(message.id)
             val marks = (timeline[oldId]?.sendMarks ?: 0) or (recentMarks[message.id] ?: 0)
@@ -1260,7 +1290,7 @@ internal class MessageSession(
             timeline.mark(message.id, marks)
             if (onLatest && !hasNewer) requestScroll(0L)
         } else {
-            insertLive(message)
+            insertLive(message, entrance)
         }
         updateReplyBar()
         publish()
@@ -1270,6 +1300,7 @@ internal class MessageSession(
         for (id in ids) {
             if (!deleted.add(id)) continue
             liveTail.remove(id)
+            liveEntrances.remove(id)
             unseenLive.remove(id)
             pendingPatches.remove(id)
             val item = timeline[id]

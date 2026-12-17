@@ -58,9 +58,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -113,6 +116,13 @@ import org.drinkless.tdlib.TdApi
 
 private const val pagingThreshold = 20
 
+private class ComposerPosition {
+    var coordinates: LayoutCoordinates? = null
+
+    fun bounds(): Rect? =
+        coordinates?.takeIf { it.isAttached }?.unclippedBoundsInRoot()?.takeUnless { it.isEmpty }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MessageScreen(
@@ -148,13 +158,16 @@ internal fun MessageScreen(
     val senderScope = rememberCoroutineScope()
     val actions = remember(profile) { OutgoingChatActions(profiles.actions, chatId, senderScope) }
     val context = LocalContext.current.applicationContext
+    val composerPosition = remember(session) { ComposerPosition() }
     val voice = remember(session, playback, context) {
-        VoiceRecorder(context, playback) { recording, mode -> session.sendVoice(recording, mode) }
+        VoiceRecorder(context, playback) { recording, mode ->
+            session.sendVoice(recording, mode, composerPosition.bounds())
+        }
     }
     val owner = LocalLifecycleOwner.current
     val video = remember(session, playback, context, owner, videoNoteCamera, settings) {
-        VideoNoteRecorder(context, owner, videoNoteCamera, settings, playback) { recording, mode ->
-            session.sendVideoNote(recording, mode)
+        VideoNoteRecorder(context, owner, videoNoteCamera, settings, playback) { recording, mode, origin ->
+            session.sendVideoNote(recording, mode, origin)
         }
     }
     DisposableEffect(voice, video, actions) {
@@ -337,7 +350,9 @@ internal fun MessageScreen(
                     }
                     if (!selection.active && composer.ready) {
                         if (canCompose || composer.edit != null) {
-                            MessageComposer(session, composer, voice, video, actions, scheduledAvailable) { scheduledOpen = true }
+                            MessageComposer(
+                                session, composer, voice, video, actions, composerPosition, scheduledAvailable
+                            ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
                             ChannelMuteBar(profile)
@@ -426,6 +441,9 @@ private fun MessageList(
     onNextChannel: (ChatRow) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
+    val atEntranceDestination = remember(list) {
+        { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
+    }
     val latestFeed by rememberUpdatedState(feed)
     var appliedScroll by remember(session) { mutableIntStateOf(-1) }
     val endThreshold = with(LocalDensity.current) { 24.dp.roundToPx() }
@@ -551,6 +569,8 @@ private fun MessageList(
                     row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
                     onJump = jump,
                     onHistory = showHistory, onArchivedMedia = showArchivedMedia, onMedia = onMedia,
+                    animateEntrance = foreground,
+                    atEntranceDestination = atEntranceDestination,
                     modifier = if (highlightedMessage in row.messageIds) {
                         Modifier.drawBehind { drawRect(flashColor.copy(alpha = 0.24f * highlight.value)) }
                     } else Modifier
@@ -613,7 +633,7 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 @Composable
 private fun MessageComposer(
     session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder,
-    actions: OutgoingChatActions, hasScheduled: Boolean, openScheduled: () -> Unit
+    actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var text by remember(session) { mutableStateOf(state.initialText) }
@@ -676,6 +696,7 @@ private fun MessageComposer(
         }
         Row(
             Modifier.fillMaxWidth().onSizeChanged { barWidthPx = it.width }
+                .onGloballyPositioned { position.coordinates = it }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.Bottom
         ) {
@@ -720,7 +741,7 @@ private fun MessageComposer(
                     actions.stop()
                     submitted = text
                     val selection = attachments
-                    if (selection == null) session.send(text, mode)
+                    if (selection == null) session.send(text, mode, position.bounds())
                     else session.sendAttachments(selection.first, selection.second, text, mode)
                 }
             } else if (state.voiceAllowed || state.videoNoteAllowed || recording != null) {

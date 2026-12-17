@@ -120,6 +120,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex): immediate voice and text sends slide up from the composer, and video
+  notes move and scale from the recorded preview bounds. The feed keeps the temporary row key
+  through TDLib confirmation so each send animates once with graphics layers. The chat list
+  title crossfades to the current folder in both layouts and ellipsizes long names. All 50 unit
+  tests and the release build passed with zero Kotlin warnings. Phone checks remain for preview
+  alignment, send animation smoothness at 60 and 120 Hz, scroll and reopen behavior, and folder
+  titles during taps and swipes.
+
 - 2026-12-17 (Codex): video-note CameraX setup is warmed in eligible chats. Only a record press
   binds the camera. The preview stays bound for five seconds after recording, and a dimmed,
   blurred last frame or pulsing gradient fades out on the first live frame. Settings offers

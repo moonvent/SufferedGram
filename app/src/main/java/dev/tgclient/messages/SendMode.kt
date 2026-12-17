@@ -11,9 +11,10 @@ internal data class SendMode(
     val marks: Int
         get() = (if (silent) SILENT_MARK else 0) or (if (schedule != null) SCHEDULED_MARK else 0)
 
-    fun options(): TdApi.MessageSendOptions? =
-        if (marks == 0) null else TdApi.MessageSendOptions().apply {
+    fun options(sendingId: Int = 0): TdApi.MessageSendOptions? =
+        if (marks == 0 && sendingId == 0) null else TdApi.MessageSendOptions().apply {
             disableNotification = silent
             schedulingState = schedule
+            this.sendingId = sendingId
         }
 }

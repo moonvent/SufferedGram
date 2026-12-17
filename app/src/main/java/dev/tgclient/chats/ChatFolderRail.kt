@@ -93,6 +93,13 @@ private val archiveAtBottom = object : Arrangement.Vertical {
 }
 
 @Composable
+internal fun chatFolderLabel(id: ChatListId, name: String): String = when (id) {
+    ChatListId.Main -> stringResource(R.string.folder_all_chats)
+    ChatListId.Archive -> stringResource(R.string.folder_archive)
+    else -> name
+}
+
+@Composable
 internal fun ChatFolderRail(
     folders: ImmutableList<ChatFolderTab>,
     selected: ChatListId,
@@ -192,11 +199,7 @@ private fun ChatFolderItem(
     showIndicator: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
-    val label = when (tab.id) {
-        ChatListId.Main -> stringResource(R.string.folder_all_chats)
-        ChatListId.Archive -> stringResource(R.string.folder_archive)
-        else -> tab.label
-    }
+    val label = chatFolderLabel(tab.id, tab.label)
     val unread = if (tab.unread > 0) {
         val resource = if (tab.unreadUnmuted > 0) R.plurals.folder_unread_chats else R.plurals.folder_muted_unread_chats
         pluralStringResource(resource, tab.unread, tab.unread)

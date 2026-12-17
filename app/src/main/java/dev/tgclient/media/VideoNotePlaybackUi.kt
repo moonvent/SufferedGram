@@ -71,7 +71,8 @@ internal fun VideoNoteBubble(
     playback: MediaPlaybackController,
     queue: () -> List<PlaybackItem>,
     onLongClick: (() -> Unit)?,
-    onDoubleClick: (() -> Unit)?
+    onDoubleClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
 ) {
     val flow = remember(playback, item.key) {
         playback.controls.map { it.takeIf { state -> state.item?.key == item.key } }.distinctUntilChanged()
@@ -89,7 +90,7 @@ internal fun VideoNoteBubble(
         }
     )
     Box(
-        Modifier.layout { measurable, constraints ->
+        modifier.layout { measurable, constraints ->
             // Read the animation during measurement so it does not recompose the bubble each frame.
             val size = diameter.value.roundToPx()
             val width = constraints.constrainWidth(size)

@@ -43,6 +43,7 @@ internal class MessageItem(
     val isEdited get() = editDate > 0 || (archived?.contentAt ?: 0) > 0
     val replyTarget = (message.replyTo as? TdApi.MessageReplyToMessage)?.target()
     val singleId = persistentListOf(id)
+    var entrance: MessageEntrance? = null
     var content = message.content
         private set
     var editDate = message.editDate
@@ -161,12 +162,19 @@ internal class MessageTimeline(
     fun firstIncomingAfter(id: Long): Long? =
         items.tailMap(id, false).values.firstOrNull { !it.message.isOutgoing && it.archived == null }?.id
 
-    fun add(message: TdApi.Message, patch: MessagePatch?) {
-        if (message.id in items) {
+    fun add(message: TdApi.Message, patch: MessagePatch?, entrance: MessageEntrance? = null) {
+        val existing = items[message.id]
+        if (existing != null) {
             if (patch != null) patch(message.id, patch)
+            if (entrance != null && existing.entrance == null) {
+                existing.entrance = entrance
+                existing.refresh = true
+                dirty = true
+            }
             return
         }
         val item = MessageItem(message, formatting, reveal)
+        item.entrance = entrance
         patch?.let(item::apply)
         items[message.id] = item
         item.replyTarget?.let { repliesByTarget.getOrPut(it, ::mutableSetOf).add(item.id) }
@@ -197,13 +205,9 @@ internal class MessageTimeline(
     }
 
     fun replace(oldId: Long, message: TdApi.Message, patch: MessagePatch?) {
-        if (oldId == message.id || !contains(message.id)) {
-            remove(oldId)
-            add(message, patch)
-        } else {
-            remove(oldId)
-            if (patch != null) patch(message.id, patch)
-        }
+        val entrance = items[oldId]?.entrance
+        remove(oldId)
+        add(message, patch, entrance)
     }
 
     fun patch(id: Long, patch: MessagePatch) {
@@ -327,7 +331,8 @@ internal class MessageTimeline(
             } else null
 
             val ids = album?.map(MessageItem::id)?.toImmutableList() ?: newest.singleId
-            val key = if (album == null) newest.id else {
+            // Keep the lazy item and its running layer when TDLib replaces the temporary ID.
+            val key = if (album == null) newest.entrance?.pendingId ?: newest.id else {
                 albumKeys[newest.album]?.takeIf { it in ids } ?: oldest.id.also { albumKeys[newest.album] = it }
             }
             val unread = unreadDivider?.let { it in ids } == true
@@ -484,7 +489,8 @@ internal class MessageTimeline(
                 message.sendingState == null && base.kind != MessageKind.Service,
             actionId = albumItems?.lastOrNull { it.pinned }?.id ?: message.id,
             reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactions)?.toImmutableList() ?: first.reactions,
-            playbackItem = playbackItem
+            playbackItem = playbackItem,
+            entrance = newest.entrance
         )
     }
 

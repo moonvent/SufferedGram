@@ -120,6 +120,13 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex): staged photo and video batches default to As media and can switch to
+  original-quality files. Media videos move trailing MP4 metadata ahead of media data without
+  re-encoding, set TDLib streaming support, and upload a cached frame thumbnail. The upload
+  tracker cleans up the thumbnail with its video. All 53 unit tests and the release build passed
+  with zero Kotlin warnings. A real H.264/AAC MP4 decoded after rewriting with identical packet
+  hashes and timestamps. Phone checks remain for recipient streaming, thumbnails, and both send modes.
+
 - 2026-12-17 (Codex): immediate voice and text sends slide up from the composer, and video
   notes move and scale from the recorded preview bounds. The feed keeps the temporary row key
   through TDLib confirmation so each send animates once with graphics layers. The chat list

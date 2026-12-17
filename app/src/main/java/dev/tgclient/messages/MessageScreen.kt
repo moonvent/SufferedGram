@@ -1,7 +1,6 @@
 package dev.tgclient.messages
 
 import android.content.ClipData
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -73,7 +72,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -637,7 +635,7 @@ private fun MessageComposer(
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var text by remember(session) { mutableStateOf(state.initialText) }
-    var attachments by remember(session) { mutableStateOf<Pair<List<Uri>, Boolean>?>(null) }
+    var attachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
     var submitted by remember(session) { mutableStateOf<String?>(null) }
     val context = LocalContext.current.applicationContext
     val preferences by produceState<NoteRecordingPreferences?>(null, context) {
@@ -674,16 +672,8 @@ private fun MessageComposer(
                 }
             }
         }
-        attachments?.let { (uris, _) ->
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    pluralStringResource(R.plurals.attachment_selected, uris.size, uris.size),
-                    Modifier.weight(1f)
-                )
-                IconButton(onClick = { attachments = null }, enabled = !state.sending) {
-                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.attachment_remove_selection))
-                }
-            }
+        attachments?.let { selection ->
+            StagedAttachmentsRow(selection, state, { attachments = selection.copy(asMedia = it) }) { attachments = null }
         }
         state.sendError?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error)
@@ -704,7 +694,7 @@ private fun MessageComposer(
                 RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
             } else {
                 if (state.attachmentsAllowed && attachments == null) {
-                    AttachmentMenu(state) { uris, asMedia -> attachments = uris to asMedia }
+                    AttachmentMenu(state) { attachments = it }
                 }
                 if (hasScheduled) ScheduledButton(openScheduled)
                 TextField(
@@ -734,7 +724,7 @@ private fun MessageComposer(
             }
             if (recording == null && (text.isNotBlank() || attachments != null)) {
                 SendOptionsButton(
-                    enabled = !state.sending && (if (attachments == null) state.allowed else state.attachmentsAllowed),
+                    enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed),
                     whenOnline = state.whenOnline,
                     modifier = Modifier.padding(bottom = 4.dp)
                 ) { mode ->
@@ -742,7 +732,7 @@ private fun MessageComposer(
                     submitted = text
                     val selection = attachments
                     if (selection == null) session.send(text, mode, position.bounds())
-                    else session.sendAttachments(selection.first, selection.second, text, mode)
+                    else session.sendAttachments(selection.uris, selection.asMedia, text, mode)
                 }
             } else if (state.voiceAllowed || state.videoNoteAllowed || recording != null) {
                 NoteRecordButton(

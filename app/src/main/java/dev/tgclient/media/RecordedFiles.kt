@@ -96,8 +96,8 @@ internal class RecordedFiles(private val context: Context, private val client: T
     suspend fun send(request: TdApi.SendMessage, files: List<File>): TdApi.Message =
         submit(listOf(files)) { listOf(client.send(request)) }.single()
 
-    suspend fun sendAlbum(request: TdApi.SendMessageAlbum, files: List<File>): List<TdApi.Message> =
-        submit(files.map { listOf(it) }) { client.send(request).messages.asList() }
+    suspend fun sendAlbum(request: TdApi.SendMessageAlbum, files: List<List<File>>): List<TdApi.Message> =
+        submit(files) { client.send(request).messages.asList() }
 
     private suspend fun submit(
         sourceFiles: List<List<File>>, send: suspend () -> List<TdApi.Message>

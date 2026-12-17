@@ -5,6 +5,7 @@ import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MessageMediaTest {
@@ -50,15 +51,25 @@ class MessageMediaTest {
     @Test
     fun attachmentContentUsesTheRequestedTelegramTypeAndCaption() {
         val file = File("/tmp/test.mp4")
+        val thumbnail = AttachmentThumbnail(File("/tmp/frame.jpg"), 320, 180)
         val caption = TdApi.FormattedText("Caption", emptyArray())
-        val video = Attachment(file, "video/mp4", 1280, 720, 16)
+        val video = Attachment(file, "video/mp4", 1280, 720, 16, thumbnail)
         val media = video.content(true, caption) as TdApi.InputMessageVideo
         val document = video.content(false, null) as TdApi.InputMessageDocument
 
         assertSame(caption, media.caption)
         assertEquals(16, media.video.duration)
+        assertEquals(1280, media.video.width)
+        assertEquals(720, media.video.height)
+        assertTrue(media.video.supportsStreaming)
         assertEquals(file.absolutePath, (media.video.video as TdApi.InputFileLocal).path)
+        assertEquals(thumbnail.file.absolutePath, (media.video.thumbnail.thumbnail as TdApi.InputFileLocal).path)
+        assertEquals(320, media.video.thumbnail.width)
+        assertEquals(180, media.video.thumbnail.height)
+        assertEquals(listOf(file, thumbnail.file), video.cacheFiles())
         assertNull(document.caption)
+        assertNull(document.document.thumbnail)
+        assertTrue(document.document.disableContentTypeDetection)
         assertEquals(file.absolutePath, (document.document.document as TdApi.InputFileLocal).path)
     }
 

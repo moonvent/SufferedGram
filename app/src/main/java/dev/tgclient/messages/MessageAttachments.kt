@@ -12,19 +12,30 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.exportH264
+import dev.tgclient.media.rewriteMp4FastStart
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
-internal data class Attachment(val file: File, val mimeType: String, val width: Int, val height: Int, val duration: Int) {
+internal data class AttachmentThumbnail(val file: File, val width: Int, val height: Int)
+
+internal data class Attachment(
+    val file: File, val mimeType: String, val width: Int, val height: Int, val duration: Int,
+    val thumbnail: AttachmentThumbnail? = null
+) {
+    fun cacheFiles(): List<File> = listOfNotNull(file, thumbnail?.file)
+
     fun content(asMedia: Boolean, caption: TdApi.FormattedText?): TdApi.InputMessageContent {
         val input = TdApi.InputFileLocal(file.absolutePath)
         return when {
             !asMedia -> TdApi.InputMessageDocument(TdApi.InputDocument(input, null, true), caption)
             mimeType.startsWith("video/") -> TdApi.InputMessageVideo(
-                TdApi.InputVideo(input, null, null, 0, intArrayOf(), duration, width, height, false),
+                TdApi.InputVideo(
+                    input, thumbnail?.let { TdApi.InputThumbnail(TdApi.InputFileLocal(it.file.absolutePath), it.width, it.height) },
+                    null, 0, intArrayOf(), duration, width, height, true
+                ),
                 caption, false, null, false
             )
             else -> TdApi.InputMessagePhoto(
@@ -40,46 +51,38 @@ internal suspend fun prepareAttachments(
     uris: List<Uri>,
     asMedia: Boolean,
     permissions: ComposerState
-): List<Attachment> = withContext(Dispatchers.IO) {
-    val resolver = context.contentResolver
+): List<Attachment> {
     val copies = mutableListOf<File>()
-    var prepared = false
-    try {
-        val attachments = uris.map { uri ->
-            val mime = resolver.getType(uri) ?: MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(uri.toString()).lowercase()).orEmpty()
-            val video = mime.startsWith("video/")
-            val allowed = when {
-                !asMedia -> permissions.documentsAllowed
-                video -> permissions.videosAllowed
-                mime.startsWith("image/") -> permissions.photosAllowed
-                else -> false
-            }
-            if (!allowed) throw IOException("Unsupported attachment type")
-            val name = resolver.attachmentName(uri, mime)
-            val photo = asMedia && !video
-            val file = recordedFiles.newAttachmentFile(if (photo) name.substringBeforeLast('.') + ".jpg" else name)
-            copies += file
-            if (photo) copyPhoto(resolver, uri, file, mime) else {
-                resolver.openInputStream(uri)?.use { source ->
-                    file.outputStream().use { source.copyTo(it) }
-                } ?: throw IOException("Attachment cannot be opened")
-                if (!asMedia) Attachment(file, mime, 0, 0, 0) else {
-                    val videoFile = if (file.isCompatibleVideo(mime)) file else {
-                        val converted = recordedFiles.newAttachmentFile(name.substringBeforeLast('.') + ".mp4")
-                        copies += converted
-                        exportH264(context, file, converted)
-                        recordedFiles.discard(listOf(file))
-                        converted
-                    }
-                    readVideo(videoFile, "video/mp4")
+    return try {
+        withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            uris.map { uri ->
+                val mime = resolver.getType(uri) ?: MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(uri.toString()).lowercase()).orEmpty()
+                val video = mime.startsWith("video/")
+                val allowed = when {
+                    !asMedia -> permissions.documentsAllowed
+                    video -> permissions.videosAllowed
+                    mime.startsWith("image/") -> permissions.photosAllowed
+                    else -> false
+                }
+                if (!allowed) throw IOException("Unsupported attachment type")
+                val name = resolver.attachmentName(uri, mime)
+                val photo = asMedia && !video
+                val file = recordedFiles.newAttachmentFile(if (photo) name.substringBeforeLast('.') + ".jpg" else name)
+                copies += file
+                if (photo) copyPhoto(resolver, uri, file, mime) else {
+                    resolver.openInputStream(uri)?.use { source ->
+                        file.outputStream().use { source.copyTo(it) }
+                    } ?: throw IOException("Attachment cannot be opened")
+                    if (asMedia) prepareVideo(context, recordedFiles, file, mime, copies)
+                    else Attachment(file, mime, 0, 0, 0)
                 }
             }
         }
-        prepared = true
-        attachments
-    } finally {
-        if (!prepared) recordedFiles.discard(copies)
+    } catch (failure: Throwable) {
+        recordedFiles.discard(copies)
+        throw failure
     }
 }
 
@@ -132,14 +135,54 @@ private fun File.isCompatibleVideo(mime: String): Boolean {
     }
 }
 
-private fun readVideo(file: File, mime: String): Attachment = MediaMetadataRetriever().use { retriever ->
+private suspend fun prepareVideo(
+    context: Context, recordedFiles: RecordedFiles, source: File, mime: String, copies: MutableList<File>
+): Attachment {
+    val mp4 = if (source.isCompatibleVideo(mime)) source else {
+        val converted = recordedFiles.newAttachmentFile("${source.nameWithoutExtension}.mp4")
+        copies += converted
+        exportH264(context, source, converted)
+        recordedFiles.discard(listOf(source))
+        converted
+    }
+
+    var fastStart: File? = null
+    rewriteMp4FastStart(mp4) {
+        val rewritten = recordedFiles.newAttachmentFile(mp4.name)
+        fastStart = rewritten
+        copies += rewritten
+        rewritten.outputStream()
+    }
+    val video = fastStart ?: mp4
+    if (fastStart != null) recordedFiles.discard(listOf(mp4))
+    return readVideo(video, copies)
+}
+
+private fun readVideo(file: File, copies: MutableList<File>): Attachment = MediaMetadataRetriever().use { retriever ->
     retriever.setDataSource(file.absolutePath)
     fun read(key: Int) = retriever.extractMetadata(key)?.toIntOrNull() ?: 0
     val width = read(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
     val height = read(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-    val duration = (read(MediaMetadataRetriever.METADATA_KEY_DURATION) / 1000.0).let { kotlin.math.ceil(it).toInt() }
+    val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+    val duration = kotlin.math.ceil(durationMs / 1000.0).toInt()
     val rotated = read(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 == 90
-    Attachment(file, mime, if (rotated) height else width, if (rotated) width else height, duration)
+    val side = maxOf(width, height).takeIf { it > 0 }?.coerceAtMost(320) ?: 320
+    val frameTime = if (durationMs in 1..1000) durationMs * 500 else 1_000_000L
+    val frame = retriever.getScaledFrameAtTime(frameTime, MediaMetadataRetriever.OPTION_CLOSEST, side, side)
+        ?: retriever.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, side, side)
+    val thumbnail = frame?.let {
+        try {
+            val jpeg = File.createTempFile("thumb-", ".jpg", file.parentFile)
+            copies += jpeg
+            if (!jpeg.outputStream().use { output -> it.compress(Bitmap.CompressFormat.JPEG, 80, output) }) {
+                throw IOException("Video thumbnail cannot be encoded")
+            }
+            AttachmentThumbnail(jpeg, it.width, it.height)
+        } finally {
+            it.recycle()
+        }
+    }
+    Attachment(file, "video/mp4", if (rotated) height else width, if (rotated) width else height, duration, thumbnail)
 }
 
 internal fun attachmentBatchSizes(count: Int, asMedia: Boolean): List<Int> {

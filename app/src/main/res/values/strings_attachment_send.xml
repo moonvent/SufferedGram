@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attachment_as_media">As media</string>
+    <string name="attachment_as_files">As files</string>
+</resources>

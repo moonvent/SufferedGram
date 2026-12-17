@@ -349,10 +349,10 @@ internal class MessageSession(
                     val inputReply = reply?.takeIf { accepted == 0 }?.toInputReply()
                     val messages = if (size == 1) {
                         val request = TdApi.SendMessage(chatId, topic, inputReply, effectiveMode.options(), null, contents.single())
-                        listOf(recordedFiles.send(request, listOf(batch.single().file)))
+                        listOf(recordedFiles.send(request, batch.single().cacheFiles()))
                     } else {
                         val request = TdApi.SendMessageAlbum(chatId, topic, inputReply, effectiveMode.options(), contents.toTypedArray())
-                        recordedFiles.sendAlbum(request, batch.map(Attachment::file))
+                        recordedFiles.sendAlbum(request, batch.map(Attachment::cacheFiles))
                     }
                     remaining = remaining.drop(size)
                     if (accepted == 0) {
@@ -378,7 +378,7 @@ internal class MessageSession(
             } catch (_: RuntimeException) {
                 error = context.getString(R.string.attachment_prepare_error)
             } finally {
-                recordedFiles.discard(remaining.map(Attachment::file))
+                recordedFiles.discard(remaining.flatMap(Attachment::cacheFiles))
                 if (active) {
                     updateReplyBar()
                     val current = mutableComposer.value

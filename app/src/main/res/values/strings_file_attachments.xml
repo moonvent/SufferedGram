@@ -1,0 +1,11 @@
+<resources>
+    <string name="file_download">Download file</string>
+    <string name="file_cancel_download">Cancel download</string>
+    <string name="file_open_with">Open with</string>
+    <string name="file_save_to_downloads">Save to Downloads</string>
+    <string name="file_saved_to_downloads">Saved to Downloads</string>
+    <string name="file_no_app">No app can open this file</string>
+    <string name="file_action_error">Could not complete the file action</string>
+    <string name="file_restricted">This file cannot be opened in another app or exported</string>
+    <string name="file_actions">File actions</string>
+</resources>

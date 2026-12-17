@@ -120,6 +120,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t8): document and audio bubbles support download progress, cancellation,
+  opening via the system chooser, sharing, and saving numbered copies under Downloads/TG Client.
+  Document previews in the media viewer offer the same file actions. Top folders use a horizontal
+  pager with individual scroll positions and pause paging during chat selection. A rightward drag
+  in a chat reveals the current folder and returns to it when dismissed. Forwarding can send a
+  separate comment before the forwarded messages in each destination. Long-press message selection
+  uses a bottom panel for reactions and actions, including multi-message copy with sender and time.
+  All 43 unit tests and the release build passed with zero Kotlin warnings in changed files. Phone
+  checks remain for file actions, folder paging, gesture arbitration and frame rate, forward ordering,
+  and selection actions.
+
 - 2026-12-17 (Codex, t7): the composer edits text and captions, including scheduled messages,
   while preserving formatting entities. Message actions and selection offer deletion at the scopes
   allowed by TDLib, and retained deletions keep their trash mark. At the newest channel message,

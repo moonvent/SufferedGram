@@ -119,6 +119,34 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         }
     }
 
+    internal fun downloadAttachment(fileId: Int) {
+        scope.launch {
+            val entry = entries.computeIfAbsent(fileId) { Entry() }
+            if (entry.path.value == null && entry.download?.isActive != true) startDownload(fileId, entry, 32)
+        }
+    }
+
+    internal fun cancelAttachmentDownload(fileId: Int) {
+        scope.launch {
+            val entry = entries[fileId] ?: return@launch
+            if (entry.path.value != null) return@launch
+            entry.download?.cancel()
+            entry.download = null
+            entry.progress.value = null
+            val revision = entry.revision
+            try {
+                client.send(TdApi.CancelDownloadFile(fileId, false))
+            } catch (_: TdException) {
+                try {
+                    val file = client.send(TdApi.GetFile(fileId))
+                    if (entry.revision == revision && entry.download == null) entry.applyFile(file)
+                } catch (_: TdException) {
+                    // A subsequent file update can restore progress.
+                }
+            }
+        }
+    }
+
     // Offscreen rows stop waiting for a slot. Transfers already started fill the disk cache.
     suspend fun loadVisible(fileId: Int) = loadVisible(fileId, 16)
 
@@ -144,7 +172,8 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     private fun startDownload(fileId: Int, entry: Entry, priority: Int): Deferred<String?> {
         entry.download?.cancel()
         entry.priority = priority
-        return scope.async {
+        if (entry.path.value == null) entry.progress.value = entry.progress.value ?: 0
+        return scope.async(start = CoroutineStart.LAZY) {
             try {
                 val file = client.send(TdApi.DownloadFile(fileId, priority, 0, 0, true))
                 if (file.downloadedPath() != null) {
@@ -155,8 +184,15 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
             } catch (_: TdException) {
                 // A later request can retry.
                 null
+            } finally {
+                if (entry.download === coroutineContext[Job] && entry.path.value == null) {
+                    entry.progress.value = null
+                }
             }
-        }.also { entry.download = it }
+        }.also { download ->
+            entry.download = download
+            download.start()
+        }
     }
 
     private fun Entry.applyFile(file: TdApi.File) {
@@ -174,10 +210,11 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
                 (remote.uploadedSize.toDouble() / total * 100).toInt().coerceIn(0, 99)
             else -> null
         }
+        val downloading = local.isDownloadingActive || download?.isActive == true
         progress.value = when {
             local.isDownloadingCompleted -> 100
-            total > 0 && local.downloadedSize > 0 ->
-                (local.downloadedSize.toDouble() / total * 100).toInt().coerceIn(0, 99)
+            downloading && total > 0 -> (local.downloadedSize.toDouble() / total * 100).toInt().coerceIn(0, 99)
+            downloading -> 0
             else -> null
         }
     }

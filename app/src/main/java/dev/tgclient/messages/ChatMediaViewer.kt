@@ -203,6 +203,15 @@ private fun ViewerPager(
         now, pager.currentPage, items.size, session, files, onForward, onClose,
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
     )
+    now.attachment?.let { attachment ->
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
+            FileAttachmentRow(
+                attachment, files, Color.White,
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
+    }
     if (pagingError) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 74.dp)) {
             ViewerRetry(R.string.media_nearby_error, Modifier.align(Alignment.BottomCenter)) { retry++ }
@@ -279,11 +288,11 @@ private fun ViewerHeader(
         Text(stringResource(R.string.media_counter, index + 1, count), Modifier.padding(horizontal = 8.dp), color = Color.White)
         Box {
             if (exporting) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), color = Color.White)
-            else if (item.canSave || item.canForward) IconButton(onClick = { menu = true }) {
+            else if (item.canSave && item.attachment == null || item.canForward) IconButton(onClick = { menu = true }) {
                 Icon(painterResource(R.drawable.ic_media_more), stringResource(R.string.media_actions), tint = Color.White)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (item.canSave) {
+                if (item.canSave && item.attachment == null) {
                     if (item.mime.startsWith("image/") || item.mime.startsWith("video/")) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.media_save)) }, onClick = { export(true) })
                     }

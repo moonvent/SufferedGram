@@ -21,7 +21,6 @@ import dev.tgclient.auth.AuthScreen
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.chats.ChatNavigation
 import dev.tgclient.notifications.LocalOpenChatTracker
-import dev.tgclient.notifications.NotificationChatNavigation
 import dev.tgclient.notifications.NotificationIntents
 import dev.tgclient.profile.LocalOpenProfile
 import dev.tgclient.profile.LocalProfileRepository
@@ -56,12 +55,10 @@ class MainActivity : ComponentActivity() {
                                 })
                             }
                         ) {
-                            NotificationChatNavigation(graph, requestedNotificationChat, onOpened = {
+                            ChatNavigation(graph, requestedNotificationChat, profileOpen = profile != null, onNotificationOpened = {
                                 requestedNotificationChat = null
                                 profile = null
-                            }) {
-                                ChatNavigation(graph)
-                            }
+                            })
                             profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
                         }
                     } else {

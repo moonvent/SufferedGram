@@ -1,6 +1,8 @@
 package dev.tgclient.messages
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.selection.toggleable
@@ -20,13 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.persistentListOf
 import dev.tgclient.R
 import dev.tgclient.archive.SCHEDULED_MARK
 import dev.tgclient.archive.SILENT_MARK
@@ -58,7 +58,6 @@ import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackItem
 import dev.tgclient.media.VideoNoteBubble
 import dev.tgclient.media.VoiceBubble
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun MessageItemRow(
@@ -69,7 +68,7 @@ internal fun MessageItemRow(
     availableWidth: Dp,
     session: MessageSession,
     selection: MessageSelection,
-    onMenu: (Long) -> Unit,
+    onSelect: (MessageRow) -> Unit,
     onWho: (ReactionChip) -> Unit,
     onJump: (MessageRef) -> Unit,
     onHistory: (List<Long>) -> Unit,
@@ -84,19 +83,20 @@ internal fun MessageItemRow(
             FeedPill(message.body.title)
         } else {
             val selecting = selection.active
-            val selected by remember(selection, message.messageIds) { derivedStateOf { selection.contains(message.messageIds) } }
-            val menu: (() -> Unit)? = if (message.actionable || message.canCopy || !message.deleted) {
-                remember(message.id, onMenu) { { onMenu(message.id) } }
-            } else null
+            val selected by remember(selection, message.id) { derivedStateOf { selection.contains(message) } }
+            val selectable = message.actionable || message.canCopy || !message.deleted
+            val select: (() -> Unit)? = if (selectable || selected) { { onSelect(message) } } else null
             val quick: (() -> Unit)? = if (message.actionable) {
                 val id = message.messageIds.last()
                 remember(session, id) { { session.react(id) } }
             } else null
             Box(Modifier.fillMaxWidth()) {
                 MessageBubble(
-                    message, session, files, playback, playbackQueue, availableWidth, menu, quick,
+                    message, session, files, playback, playbackQueue,
+                    if (selecting) (availableWidth - 28.dp).coerceAtLeast(0.dp) else availableWidth,
+                    select.takeUnless { selecting }, quick.takeUnless { selecting },
                     onWho, onJump, onHistory, onArchivedMedia, onMedia,
-                    if (selecting) Modifier.clearAndSetSemantics {} else Modifier
+                    if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier
                 )
                 if (selecting) {
                     val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
@@ -104,10 +104,19 @@ internal fun MessageItemRow(
                     Box(
                         Modifier.matchParentSize()
                             .then(if (selected) Modifier.background(tint) else Modifier)
-                            .toggleable(selected, enabled = message.actionable, role = Role.Checkbox) {
-                                selection.toggle(message)
-                            }.semantics { contentDescription = description }
-                    )
+                            .toggleable(selected, enabled = select != null, role = Role.Checkbox) { select?.invoke() }
+                            .semantics { contentDescription = description },
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (selected) {
+                            val colors = MaterialTheme.colorScheme
+                            Icon(
+                                painterResource(R.drawable.ic_tick), null,
+                                Modifier.size(22.dp).background(colors.primary, CircleShape).padding(4.dp),
+                                tint = colors.onPrimary
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -175,7 +184,7 @@ private fun MessageBubble(
     }
     val menuAction by rememberUpdatedState(onMenu)
     val quickAction by rememberUpdatedState(onQuickReaction)
-    val menuLabel = stringResource(R.string.message_actions)
+    val menuLabel = stringResource(R.string.message_select)
     val gestures = if (onMenu == null && onQuickReaction == null) Modifier else Modifier
         .pointerInput(message.id, onMenu != null, onQuickReaction != null) {
             detectTapGestures(
@@ -255,11 +264,22 @@ private fun MessageBubble(
                     message.album.isNotEmpty() -> {
                         AlbumGrid(message.album, widthInside, files, openMedia, onMenu)
                         BodyContent(message.body, widthInside, foreground, files, showImage = false)
+                        message.albumBodies.forEach { part ->
+                            BodyContent(
+                                part.copy(blocks = persistentListOf()), widthInside, foreground, files,
+                                showImage = false, onMenu = onMenu, onQuickReaction = onQuickReaction
+                            )
+                        }
                     }
                     message.albumBodies.isNotEmpty() -> {
-                        message.albumBodies.forEach { BodyContent(it, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu) }
+                        message.albumBodies.forEach {
+                            BodyContent(it, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu, onQuickReaction = onQuickReaction)
+                        }
                     }
-                    else -> BodyContent(message.body, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu)
+                    else -> BodyContent(
+                        message.body, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
+                        onQuickReaction = onQuickReaction
+                    )
                 }
                 message.body.archivedMedia?.takeIf { message.body.image?.viewerMessageId == null }?.let { media ->
                     ArchivedMediaButton { onArchivedMedia(media) }
@@ -303,7 +323,8 @@ internal fun BodyContent(
     files: FileRepository,
     showImage: Boolean = true,
     onOpen: ((MediaImage, String?) -> Unit)? = null,
-    onMenu: (() -> Unit)? = null
+    onMenu: (() -> Unit)? = null,
+    onQuickReaction: (() -> Unit)? = null
 ) {
     if (showImage) body.image?.let { media ->
         MessageImage(
@@ -313,7 +334,7 @@ internal fun BodyContent(
             onOpen = onOpen, onMenu = onMenu
         )
     }
-    if (body.title.isNotBlank()) {
+    if (body.title.isNotBlank() && body.attachment == null) {
         val icon = body.summaryIcon ?: when (body.kind) {
             MessageKind.Document -> R.drawable.ic_document
             MessageKind.Audio -> R.drawable.ic_audio
@@ -341,18 +362,15 @@ internal fun BodyContent(
             }
         }
     }
-    body.archivedDocument?.let { path ->
-        val context = LocalContext.current
-        val scope = rememberCoroutineScope()
-        TextButton(onClick = { scope.launch { openArchivedDocument(context, path, body.title) } }) {
-            Text(stringResource(R.string.storage_archive_open_document))
-        }
+    body.attachment?.let {
+        FileAttachmentRow(it, files, foreground, onSelect = onMenu, onQuickReaction = onQuickReaction)
     }
     for (block in body.blocks) {
         if (block.isCode) {
             Text(
                 block.text,
-                Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(6.dp)).padding(8.dp),
+                Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(6.dp))
+                    .horizontalScroll(rememberScrollState()).padding(8.dp),
                 color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
             )
         } else {

@@ -109,7 +109,7 @@ internal fun MessageImage(
         !revealed -> Modifier.clickable(onClickLabel = stringResource(R.string.message_media_spoiler)) { revealed = true }
         image.viewerMessageId != null && onOpen != null -> Modifier.combinedClickable(
             onClickLabel = stringResource(R.string.media_open),
-            onLongClickLabel = stringResource(R.string.message_actions),
+            onLongClickLabel = stringResource(R.string.message_select),
             onLongClick = onMenu,
             onClick = { onOpen(image.copy(fileId = fileId), path) }
         )

@@ -1,15 +1,11 @@
 package dev.tgclient.messages
 
-import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.core.content.FileProvider
-import dev.tgclient.R
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -68,26 +64,5 @@ internal suspend fun ViewerMedia.shareUri(context: Context, path: String) = with
         FileProvider.getUriForFile(context, "${context.packageName}.viewer", copy).also { ready = true }
     } finally {
         if (!ready) directory.deleteRecursively()
-    }
-}
-
-internal suspend fun openArchivedDocument(context: Context, path: String, title: String) {
-    try {
-        val intent = withContext(Dispatchers.IO) {
-            val file = File(path)
-            val name = title.ifBlank { file.name }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.viewer", file, name)
-            val extension = name.substringAfterLast('.', file.extension).lowercase()
-            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
-            Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, mime)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        }
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, R.string.storage_archive_open_failed, Toast.LENGTH_SHORT).show()
-    } catch (_: IllegalArgumentException) {
-        Toast.makeText(context, R.string.storage_archive_open_failed, Toast.LENGTH_SHORT).show()
     }
 }

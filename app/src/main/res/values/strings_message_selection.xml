@@ -1,0 +1,6 @@
+<resources>
+    <string name="message_select">Select message</string>
+    <string name="message_forward_comment">Add a comment</string>
+    <string name="message_reactions_collapse">Show fewer reactions</string>
+    <string name="message_selection_copy_header">%1$s - %2$s</string>
+</resources>

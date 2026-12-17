@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="message_actions">Message actions</string>
-    <string name="message_action_select">Select</string>
     <string name="message_selection_close">Clear selection</string>
     <plurals name="message_selection_count">
         <item quantity="one">%d selected</item>

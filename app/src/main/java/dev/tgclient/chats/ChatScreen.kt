@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,11 +38,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -51,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -63,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import coil3.compose.AsyncImage
@@ -78,6 +86,7 @@ import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.SettingsScreen
 import java.io.File
+import kotlin.math.abs
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.launch
@@ -89,13 +98,30 @@ private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}"
 private const val chatContentType = "chat"
 
 @Composable
-internal fun ChatNavigation(graph: AppGraph) {
+internal fun ChatNavigation(
+    graph: AppGraph,
+    requestedChatId: Long?,
+    profileOpen: Boolean,
+    onNotificationOpened: () -> Unit
+) {
     val navigation = rememberNavController()
-    NavHost(navController = navigation, startDestination = listRoute) {
-        composable(listRoute) {
-            val state by graph.chats.state.collectAsStateWithLifecycle()
-            val authState by graph.auth.state.collectAsStateWithLifecycle()
-            val position by graph.settings.folderPosition.collectAsStateWithLifecycle()
+    val isProfileOpen by rememberUpdatedState(profileOpen)
+    val destination by navigation.currentBackStackEntryAsState()
+    val browsing = destination?.destination?.route.let { it == null || it == listRoute }
+    val state by graph.chats.state.collectAsStateWithLifecycle()
+    val authState by graph.auth.state.collectAsStateWithLifecycle()
+    val position by graph.settings.folderPosition.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedChatId) {
+        if (requestedChatId != null) {
+            navigation.navigate("chat/$requestedChatId") {
+                popUpTo(listRoute)
+                launchSingleTop = true
+            }
+            onNotificationOpened()
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        Box(if (browsing) Modifier else Modifier.clearAndSetSemantics {}) {
             ChatListScreen(
                 state = state,
                 files = graph.files,
@@ -106,7 +132,9 @@ internal fun ChatNavigation(graph: AppGraph) {
                 logoutBusy = authState.busy,
                 logoutError = authState.error,
                 folderPosition = position ?: FolderPosition.LeftRail,
+                browsing = browsing,
                 onSelectFolder = graph.chats::select,
+                onShowPages = graph.chats::showPages,
                 onRetry = graph.chats::retry,
                 onLogout = graph.auth::logout,
                 onSettings = { navigation.navigate(settingsRoute) },
@@ -119,54 +147,59 @@ internal fun ChatNavigation(graph: AppGraph) {
                 }
             )
         }
-        composable(settingsRoute) {
-            SettingsScreen(
-                graph.settings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
-                onBack = { navigation.popBackStack() }
-            )
-        }
-        composable(searchRoute) {
-            SearchScreen(
-                graph.search, graph.files,
-                onBack = { navigation.popBackStack() },
-                onOpen = { chatId, title, anchor ->
-                    navigation.navigate("chat/$chatId?title=${Uri.encode(title)}&anchor=$anchor") {
-                        launchSingleTop = true
+        NavHost(navController = navigation, startDestination = listRoute) {
+            composable(listRoute) {}
+            composable(settingsRoute) {
+                SettingsScreen(
+                    graph.settings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
+                    onBack = { navigation.popBackStack() }
+                )
+            }
+            composable(searchRoute) {
+                SearchScreen(
+                    graph.search, graph.files,
+                    onBack = { navigation.popBackStack() },
+                    onOpen = { chatId, title, anchor ->
+                        navigation.navigate("chat/$chatId?title=${Uri.encode(title)}&anchor=$anchor") {
+                            launchSingleTop = true
+                        }
                     }
-                }
-            )
-        }
-        composable(
-            route = detailRoute,
-            arguments = listOf(
-                navArgument("id") { type = NavType.LongType },
-                navArgument("title") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-                navArgument("anchor") {
-                    type = NavType.LongType
-                    defaultValue = 0L
-                }
-            )
-        ) { entry ->
-            val arguments = entry.arguments
-            MessageScreen(
-                repository = graph.messages,
-                chatId = arguments?.getLong("id") ?: return@composable,
-                title = arguments.getString("title").orEmpty(),
-                anchor = arguments.getLong("anchor"),
-                files = graph.files,
-                playback = graph.playback,
-                onBack = { navigation.popBackStack() },
-                nextUnreadChannel = graph.chats::nextUnreadChannel,
-                onNextChannel = { channel ->
-                    navigation.navigate("chat/${channel.id}?title=${Uri.encode(channel.title)}") {
-                        popUpTo(entry.destination.id) { inclusive = true }
+                )
+            }
+            composable(
+                route = detailRoute,
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("anchor") {
+                        type = NavType.LongType
+                        defaultValue = 0L
                     }
-                },
-                onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
-            )
+                )
+            ) { entry ->
+                val arguments = entry.arguments
+                MessageScreen(
+                    repository = graph.messages,
+                    chatId = arguments?.getLong("id") ?: return@composable,
+                    title = arguments.getString("title").orEmpty(),
+                    anchor = arguments.getLong("anchor"),
+                    files = graph.files,
+                    playback = graph.playback,
+                    onBack = { navigation.popBackStack() },
+                    onSwipeBack = { navigation.popBackStack(listRoute, inclusive = false) },
+                    swipeBackEnabled = !isProfileOpen,
+                    nextUnreadChannel = graph.chats::nextUnreadChannel,
+                    onNextChannel = { channel ->
+                        navigation.navigate("chat/${channel.id}?title=${Uri.encode(channel.title)}") {
+                            popUpTo(entry.destination.id) { inclusive = true }
+                        }
+                    },
+                    onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
+                )
+            }
         }
     }
 }
@@ -181,20 +214,22 @@ private fun ChatListScreen(
     logoutBusy: Boolean,
     logoutError: String?,
     folderPosition: FolderPosition,
+    browsing: Boolean,
     onSelectFolder: (ChatListId) -> Unit,
-    onRetry: () -> Unit,
+    onShowPages: (Set<ChatListId>) -> Unit,
+    onRetry: (ChatListId) -> Unit,
     onLogout: () -> Unit,
     onSettings: () -> Unit,
     onSearch: () -> Unit,
     onSelectionAction: suspend (ChatListId, Set<Long>, ChatAction, Int) -> Boolean,
     onChat: (ChatRow) -> Unit
 ) {
-    ReportDrawnWhen { state.rows.isNotEmpty() || !state.loading }
+    ReportDrawnWhen { state.page.rows.isNotEmpty() || !state.page.loading }
     var menuOpen by remember { mutableStateOf(false) }
     val listStates = rememberSaveableStateHolder()
     var selectedIds by remember(state.selected) { mutableStateOf(persistentSetOf<Long>()) }
-    val selection = if (selectedIds.isEmpty()) null else remember(selectedIds, state.rows) {
-        ChatSelection(state.rows.filter { it.id in selectedIds }).takeIf { it.count > 0 }
+    val selection = if (selectedIds.isEmpty()) null else remember(selectedIds, state.page.rows) {
+        ChatSelection(state.page.rows.filter { it.id in selectedIds }).takeIf { it.count > 0 }
     }
     val snackbar = remember { SnackbarHostState() }
     val actionScope = rememberCoroutineScope()
@@ -202,7 +237,7 @@ private fun ChatListScreen(
     var actionInProgress by remember { mutableStateOf(false) }
     val selecting = selection != null
     fun clearSelection() { selectedIds = persistentSetOf() }
-    BackHandler(enabled = selecting, onBack = ::clearSelection)
+    BackHandler(enabled = browsing && selecting, onBack = ::clearSelection)
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -278,27 +313,69 @@ private fun ChatListScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
-            if (state.folders.isNotEmpty() && folderPosition == FolderPosition.TopTabs) {
-                ChatFolderTabs(state.folders, state.selected, onSelectFolder)
+            val openRow: (ChatRow) -> Unit = { row ->
+                if (selecting) {
+                    selectedIds = if (row.id in selectedIds) selectedIds.removing(row.id)
+                    else selectedIds.adding(row.id)
+                } else onChat(row)
             }
-            Row(Modifier.fillMaxSize()) {
-                if (state.folders.isNotEmpty() && folderPosition == FolderPosition.LeftRail) {
-                    ChatFolderRail(state.folders, state.selected, onSelectFolder)
+            val selectRow: (ChatRow) -> Unit = { row ->
+                selectedIds = selectedIds.adding(row.id)
+            }
+            if (state.folders.isNotEmpty() && folderPosition == FolderPosition.TopTabs) {
+                val ids = remember(state.folders) { state.folders.map(ChatFolderTab::id) }
+                val pager = rememberPagerState(initialPage = ids.indexOf(state.selected).coerceAtLeast(0)) { ids.size }
+                DisposableEffect(onShowPages) { onDispose { onShowPages(emptySet()) } }
+                LaunchedEffect(pager, ids) {
+                    val initial = ids.indexOf(state.selected)
+                    if (initial >= 0 && pager.settledPage != initial) pager.scrollToPage(initial)
+                    snapshotFlow { pager.settledPage }.collect { index ->
+                        ids.getOrNull(index)?.let(onSelectFolder)
+                    }
                 }
-                Box(Modifier.weight(1f).fillMaxSize()) {
-                    listStates.SaveableStateProvider(state.selected.value) {
+                LaunchedEffect(pager, ids) {
+                    snapshotFlow { pager.currentPage }.collect { index ->
+                        val page = index.coerceIn(ids.indices)
+                        onShowPages(ids.subList((page - 1).coerceAtLeast(0), (page + 2).coerceAtMost(ids.size)).toSet())
+                    }
+                }
+                ChatFolderTabs(
+                    state.folders, ids.getOrElse(pager.currentPage) { state.selected }, enabled = browsing && !selecting
+                ) { id ->
+                    actionScope.launch { pager.animateScrollToPage(ids.indexOf(id)) }
+                }
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxSize(),
+                    key = { ids[it].value },
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = browsing && !selecting
+                ) { index ->
+                    val nearViewport by remember(pager, index) {
+                        derivedStateOf { abs(pager.currentPage - index) <= 1 }
+                    }
+                    if (!nearViewport) return@HorizontalPager
+                    val id = ids[index]
+                    val active = browsing && id == state.selected && !pager.isScrollInProgress
+                    listStates.SaveableStateProvider(id.value) {
                         ChatRows(
-                            state, files, onRetry, selectedIds, selecting,
-                            onTap = { row ->
-                                if (selecting) {
-                                    selectedIds = if (row.id in selectedIds) selectedIds.removing(row.id)
-                                    else selectedIds.adding(row.id)
-                                } else onChat(row)
-                            },
-                            onLongPress = { row ->
-                                selectedIds = if (selecting) selectedIds.adding(row.id) else persistentSetOf(row.id)
-                            }
+                            state.page(id), files, { onRetry(id) },
+                            if (id == state.selected) selectedIds else persistentSetOf(),
+                            selecting && id == state.selected,
+                            onTap = { if (active) openRow(it) },
+                            onLongPress = { if (active) selectRow(it) }
                         )
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    if (state.folders.isNotEmpty() && folderPosition == FolderPosition.LeftRail) {
+                        ChatFolderRail(state.folders, state.selected, onSelectFolder)
+                    }
+                    Box(Modifier.weight(1f).fillMaxSize()) {
+                        listStates.SaveableStateProvider(state.selected.value) {
+                            ChatRows(state.page, files, { onRetry(state.selected) }, selectedIds, selecting, openRow, selectRow)
+                        }
                     }
                 }
             }
@@ -308,7 +385,7 @@ private fun ChatListScreen(
 
 @Composable
 private fun ChatRows(
-    state: ChatListState,
+    state: ChatFolderPage,
     files: FileRepository,
     onRetry: () -> Unit,
     selectedIds: ImmutableSet<Long>,

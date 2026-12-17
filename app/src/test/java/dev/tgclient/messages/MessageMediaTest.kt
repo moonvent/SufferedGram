@@ -62,6 +62,16 @@ class MessageMediaTest {
         assertEquals(file.absolutePath, (document.document.document as TdApi.InputFileLocal).path)
     }
 
+    @Test
+    fun downloadsKeepTheOriginalNameAndNumberDuplicatesBeforeTheExtension() {
+        val name = safeFileName("../folder\\quarterly.report.pdf")!!
+        assertEquals("quarterly.report.pdf", numberedFileName(name, 0))
+        assertEquals("quarterly.report (1).pdf", numberedFileName(name, 1))
+        assertEquals("README (2)", numberedFileName("README", 2))
+        assertEquals(".notes (1)", numberedFileName(".notes", 1))
+        assertNull(safeFileName("../.."))
+    }
+
     private fun viewerItem(id: Long, sender: String = "") = ViewerMedia(
         id, sender, null, "", MediaImage(null, null, 1f, 0), 0, "image/jpeg", "",
         motion = false, loop = false, previewOnly = false, canSave = true, canForward = true

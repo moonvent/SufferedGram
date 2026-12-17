@@ -13,6 +13,4 @@
     <string name="storage_archive_dialog_body">Choose whether to keep the media already saved in the message archive.</string>
     <string name="storage_archive_keep">Keep existing media</string>
     <string name="storage_archive_delete">Delete existing media</string>
-    <string name="storage_archive_open_document">Open saved document</string>
-    <string name="storage_archive_open_failed">Could not open the saved document</string>
 </resources>

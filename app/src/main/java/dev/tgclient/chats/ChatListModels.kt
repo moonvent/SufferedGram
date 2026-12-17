@@ -2,6 +2,8 @@ package dev.tgclient.chats
 
 import androidx.compose.runtime.Immutable
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentListOf
 import org.drinkless.tdlib.TdApi
 
@@ -55,14 +57,25 @@ data class ChatRow(
 data class ChatAvatar(val fileId: Int?, val initials: String, val colorIndex: Int, val saved: Boolean = false)
 
 @Immutable
-internal data class ChatListState(
+internal data class ChatFolderPage(
     val rows: ImmutableList<ChatRow> = persistentListOf(),
     val loading: Boolean = true,
-    val error: String? = null,
+    val error: String? = null
+)
+
+@Immutable
+internal data class ChatListState(
     val connectionStatus: Int? = null,
     val selected: ChatListId = ChatListId.Main,
-    val folders: ImmutableList<ChatFolderTab> = persistentListOf()
-)
+    val folders: ImmutableList<ChatFolderTab> = persistentListOf(),
+    val pages: ImmutableMap<ChatListId, ChatFolderPage> = persistentMapOf()
+) {
+    val page get() = pages[selected] ?: emptyFolderPage
+
+    fun page(id: ChatListId) = pages[id] ?: emptyFolderPage
+}
+
+private val emptyFolderPage = ChatFolderPage()
 
 internal fun TdApi.Chat.isSavedMessages(myId: Long): Boolean =
     myId != 0L && (type as? TdApi.ChatTypePrivate)?.userId == myId

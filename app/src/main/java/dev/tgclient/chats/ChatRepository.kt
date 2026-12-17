@@ -10,6 +10,7 @@ import java.time.ZoneId
 import java.util.TreeSet
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -91,6 +92,7 @@ class ChatRepository(
     private val preferences by lazy { context.getSharedPreferences("chat_folders", Context.MODE_PRIVATE) }
     private var preferredList: ChatListId? = null
     private var selected = ChatListId.Main
+    private var visibleFolders = emptySet<ChatListId>()
     private var tabs = emptyList<ChatFolderTab>()
     private var railDirty = false
     private var rail: ImmutableList<ChatFolderTab> = persistentListOf()
@@ -109,7 +111,7 @@ class ChatRepository(
         }
     }
 
-    internal fun nextUnreadChannel(chatId: Long): ChatRow? = state.value.rows.nextUnreadChannel(chatId)
+    internal fun nextUnreadChannel(chatId: Long): ChatRow? = state.value.page.rows.nextUnreadChannel(chatId)
 
     private fun handle(update: TdApi.Update) {
         when (update) {
@@ -118,6 +120,7 @@ class ChatRepository(
                     ready = true
                     loadNotificationScopes()
                     loadChats(selected)
+                    for (id in visibleFolders) if (list(id).error == null) loadChats(id)
                 }
                 is TdApi.AuthorizationStateLoggingOut -> {
                     preferences.edit().remove("selected_list").apply()
@@ -202,9 +205,17 @@ class ChatRepository(
         }
     }
 
-    fun retry() {
+    internal fun retry(id: ChatListId) {
+        scope.launch { loadChats(id) }
+    }
+
+    internal fun showPages(ids: Set<ChatListId>) {
         scope.launch {
-            loadChats(selected)
+            val visible = ids.filterTo(mutableSetOf()) { id -> tabs.any { it.id == id } }
+            if (visibleFolders == visible) return@launch
+            visibleFolders = visible
+            for (id in visible) if (list(id).error == null) loadChats(id)
+            scheduleSnapshot()
         }
     }
 
@@ -293,7 +304,7 @@ class ChatRepository(
                 }
             }
             list.loadJob = null
-            if (id == selected) scheduleSnapshot()
+            if (id == selected || id in visibleFolders) scheduleSnapshot()
         }
     }
 
@@ -330,6 +341,7 @@ class ChatRepository(
         val next = if (newTabs.any { it.id == preferred }) preferred else ChatListId.Main
         if (preferred != next && tabs.any { it.id == preferred }) rememberSelection(next)
         tabs = newTabs
+        visibleFolders = visibleFolders.filterTo(mutableSetOf()) { id -> newTabs.any { it.id == id } }
         selectList(next)
         loadDefaultIcons(update.chatFolders)
         railDirty = true
@@ -438,7 +450,7 @@ class ChatRepository(
 
     private fun invalidateList(id: ChatListId) {
         lists.getValue(id).dirty = true
-        if (id == selected) scheduleSnapshot()
+        if (id == selected || id in visibleFolders) scheduleSnapshot()
     }
 
     private fun setPhoto(entry: Entry, photo: TdApi.ChatPhotoInfo?) {
@@ -511,18 +523,22 @@ class ChatRepository(
                 clock = now
                 discardFormattedRows()
             }
-            val list = list(selected)
-            if (list.dirty) {
-                list.rows = persistentListOf<ChatRow>().builder().apply {
-                    for ((entry, _, pinned) in list.ordered) {
-                        val row = entry.row ?: makeRow(entry, now).also { entry.row = it }
-                        val displayRow = if (pinned) {
-                            entry.pinnedRow ?: row.copy(pinned = true).also { entry.pinnedRow = it }
-                        } else row
-                        add(displayRow)
-                    }
-                }.build()
-                list.dirty = false
+            val pages = persistentMapOf<ChatListId, ChatFolderPage>().builder()
+            for (id in visibleFolders + selected) {
+                val list = list(id)
+                if (list.dirty) {
+                    list.rows = persistentListOf<ChatRow>().builder().apply {
+                        for ((entry, _, pinned) in list.ordered) {
+                            val row = entry.row ?: makeRow(entry, now).also { entry.row = it }
+                            val displayRow = if (pinned) {
+                                entry.pinnedRow ?: row.copy(pinned = true).also { entry.pinnedRow = it }
+                            } else row
+                            add(displayRow)
+                        }
+                    }.build()
+                    list.dirty = false
+                }
+                pages[id] = ChatFolderPage(list.rows, !list.loaded && list.error == null, list.error)
             }
             if (railDirty) {
                 rail = tabs.map { tab ->
@@ -535,7 +551,7 @@ class ChatRepository(
                 }.toImmutableList()
                 railDirty = false
             }
-            mutableState.value = ChatListState(list.rows, !list.loaded && list.error == null, list.error, connectionStatus, selected, rail)
+            mutableState.value = ChatListState(connectionStatus, selected, rail, pages.build())
             snapshotJob = null
         }
     }
@@ -588,6 +604,7 @@ class ChatRepository(
         connectionStatus = null
         preferredList = null
         selected = ChatListId.Main
+        visibleFolders = emptySet()
         tabs = emptyList()
         railDirty = true
         defaultIcons.clear()

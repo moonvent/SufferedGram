@@ -84,17 +84,18 @@ internal fun ChatFolderRail(
 internal fun ChatFolderTabs(
     folders: ImmutableList<ChatFolderTab>,
     selected: ChatListId,
+    enabled: Boolean,
     onSelect: (ChatListId) -> Unit
 ) {
     val list = rememberLazyListState()
-    KeepSelectedFolderVisible(list, folders, selected)
+    KeepSelectedFolderVisible(list, folders, selected, fullyVisible = true)
     LazyRow(
         state = list,
         modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).selectableGroup(),
         contentPadding = PaddingValues(horizontal = 4.dp)
     ) {
         items(folders, key = { it.id.value }) { tab ->
-            ChatFolderItem(tab, tab.id == selected, onSelect, modifier = Modifier.width(92.dp), minLabelLines = 2)
+            ChatFolderItem(tab, tab.id == selected, onSelect, modifier = Modifier.width(92.dp), minLabelLines = 2, enabled = enabled)
         }
     }
 }
@@ -103,15 +104,17 @@ internal fun ChatFolderTabs(
 private fun KeepSelectedFolderVisible(
     list: LazyListState,
     folders: ImmutableList<ChatFolderTab>,
-    selected: ChatListId
+    selected: ChatListId,
+    fullyVisible: Boolean = false
 ) {
     LaunchedEffect(list, selected, folders.size) {
         val index = folders.indexOfFirst { it.id == selected }
         if (index >= 0) {
             val layout = snapshotFlow { list.layoutInfo }.first { it.totalItemsCount == folders.size }
-            if (layout.visibleItemsInfo.none { it.key == selected.value }) {
-                list.scrollToItem(index)
-            }
+            val item = layout.visibleItemsInfo.firstOrNull { it.key == selected.value }
+            if (item == null || fullyVisible &&
+                (item.offset < layout.viewportStartOffset || item.offset + item.size > layout.viewportEndOffset)
+            ) list.scrollToItem(index)
         }
     }
 }
@@ -122,7 +125,8 @@ private fun ChatFolderItem(
     selected: Boolean,
     onSelect: (ChatListId) -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth(),
-    minLabelLines: Int = 1
+    minLabelLines: Int = 1,
+    enabled: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
     val label = when (tab.id) {
@@ -142,7 +146,7 @@ private fun ChatFolderItem(
     }
     Column(
         modifier = modifier
-            .selectable(selected, role = Role.Tab, onClick = { onSelect(tab.id) })
+            .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(tab.id) })
             .semantics { unread?.let { stateDescription = it } }
             .heightIn(min = 60.dp)
             .padding(vertical = 4.dp),

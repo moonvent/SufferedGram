@@ -116,7 +116,7 @@ internal fun VoiceBubble(
             Modifier.size(48.dp).clip(CircleShape).combinedClickable(
                 role = Role.Button,
                 onLongClick = onLongClick,
-                onLongClickLabel = stringResource(R.string.message_actions),
+                onLongClickLabel = stringResource(R.string.message_select),
                 onDoubleClick = onDoubleClick,
                 onClick = {
                     if (playback.controls.value.item?.key == item.key) playback.toggle()

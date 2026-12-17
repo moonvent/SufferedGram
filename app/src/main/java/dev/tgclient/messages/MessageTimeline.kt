@@ -71,9 +71,11 @@ internal class MessageItem(
     ).let { body ->
         val retainedMedia = archived != null && (body.kind == MessageKind.Photo ||
             body.kind == MessageKind.Video || body.kind == MessageKind.Animation)
-        if (body.image != null && (retainedMedia || message.selfDestructType == null && content.viewerSource() != null)) {
-            body.copy(image = body.image.copy(viewerMessageId = id))
-        } else body
+        val image = if (body.image != null &&
+            (retainedMedia || message.selfDestructType == null && content.viewerSource() != null)
+        ) body.image.copy(viewerMessageId = id) else body.image
+        val attachment = body.attachment?.copy(canExport = message.canBeSaved && message.selfDestructType == null)
+        if (image != body.image || attachment != body.attachment) body.copy(image = image, attachment = attachment) else body
     }.also { cachedBody = it }
 
     fun pendingUpload(): PendingUpload? {
@@ -424,11 +426,12 @@ internal class MessageTimeline(
         val body = if (albumParts.isNotEmpty()) {
             base.copy(
                 blocks = albumParts.flatMap(MessageBody::blocks).toImmutableList(),
+                attachment = null,
                 copyText = albumParts.map(MessageBody::copyText).filter(String::isNotBlank).joinToString("\n")
             )
         } else base
         // Files and audio can also form albums. Preserve each summary when there is no image grid.
-        val albumText = albumParts.takeIf { media.size <= 1 }.orEmpty()
+        val albumText = if (media.size <= 1) albumParts else albumParts.filter { it.attachment != null }
         val groupIncoming = chatKind == ChatKind.Group && !message.isOutgoing && !channel && base.kind != MessageKind.Service
         val person = if (groupIncoming && (!joinedAbove || !joinedBelow)) people.person(first.sender) else null
         val senderName = if (groupIncoming && (!joinedAbove || !joinedBelow)) person?.name ?: people.name(first.sender) else null
@@ -473,6 +476,10 @@ internal class MessageTimeline(
             sendMarks = albumItems?.fold(0) { flags, item -> flags or item.sendMarks } ?: newest.sendMarks,
             delivery = delivery, views = views?.first, viewsDescription = views?.second,
             canCopy = (albumItems?.all { it.message.canBeSaved } ?: message.canBeSaved) && body.copyText.isNotBlank(),
+            copySender = message.authorSignature.ifBlank {
+                if (outgoing) context.getString(R.string.you) else people.name(first.sender)
+            },
+            copyDate = newest.message.date,
             actionable = newest.archived == null && albumItems.orEmpty().all { it.message.sendingState == null } &&
                 message.sendingState == null && base.kind != MessageKind.Service,
             actionId = albumItems?.lastOrNull { it.pinned }?.id ?: message.id,

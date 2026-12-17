@@ -1,5 +1,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="viewer" path="viewer-share/" />
+    <files-path name="td_files" path="td_files/" />
     <files-path name="archive_media" path="archive_media/" />
     <files-path name="legacy_archive_media" path="archive/" />
 </paths>

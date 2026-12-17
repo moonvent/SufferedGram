@@ -449,7 +449,14 @@ internal class MessageSession(
         val sender = signature ?: people.cachedName(senderKey) ?: title
         return ViewerMedia(
             message.id, sender, senderKey, viewerClock.dateTime(message.date), image, source.file.id, source.mime, source.name,
-            source.motion, source.loop, source.previewOnly, message.canBeSaved, message.sendingState == null
+            source.motion, source.loop, source.previewOnly, message.canBeSaved, message.sendingState == null,
+            attachment = if (content is TdApi.MessageDocument) FileAttachment(
+                fileId = source.file.id,
+                name = source.name,
+                mime = source.mime,
+                size = source.file.size.takeIf { it > 0 } ?: source.file.expectedSize,
+                canExport = message.canBeSaved
+            ) else null
         )
     }
 
@@ -688,24 +695,41 @@ internal class MessageSession(
         ForwardRequest(ids.distinct().sorted(), canCopy)
     }
 
-    suspend fun forward(request: ForwardRequest, targets: Set<Long>, hideSender: Boolean): ForwardResult =
-        onSession {
-            var sent = 0
-            for (target in targets) {
-                for (ids in request.ids.chunked(100)) {
-                    try {
-                        val result = client.send(
-                            TdApi.ForwardMessages(target, null, chatId, ids.toLongArray(), null, hideSender, false)
-                        )
-                        sent += result.messages.count { it != null && it.sendingState !is TdApi.MessageSendingStateFailed }
-                    } catch (_: TdException) {
-                        // A rejected destination must not stop forwarding to the other selected chats.
-                        break
-                    }
+    suspend fun forward(
+        request: ForwardRequest,
+        targets: Set<Long>,
+        hideSender: Boolean,
+        comment: String,
+        alreadyCommented: Set<Long>
+    ): ForwardResult = onSession {
+        var sent = 0
+        val commented = alreadyCommented.toMutableSet()
+        for (target in targets) {
+            if (comment.isNotBlank() && target !in commented) {
+                try {
+                    val message = client.send(TdApi.SendMessage(
+                        target, null, null, null, null, TdApi.InputMessageText(plainText(comment), null, false)
+                    ))
+                    if (message.sendingState is TdApi.MessageSendingStateFailed) continue
+                    commented.add(target)
+                } catch (_: TdException) {
+                    continue
                 }
             }
-            ForwardResult(sent, request.ids.size * targets.size)
+            for (ids in request.ids.chunked(100)) {
+                try {
+                    val result = client.send(
+                        TdApi.ForwardMessages(target, null, chatId, ids.toLongArray(), null, hideSender, false)
+                    )
+                    sent += result.messages.count { it != null && it.sendingState !is TdApi.MessageSendingStateFailed }
+                } catch (_: TdException) {
+                    // A rejected destination must not stop forwarding to the other selected chats.
+                    break
+                }
+            }
         }
+        ForwardResult(sent, request.ids.size * targets.size, commented)
+    }
 
     suspend fun setPinned(id: Long, pin: Boolean, notify: Boolean = false, onlyMe: Boolean = false) =
         onSession {

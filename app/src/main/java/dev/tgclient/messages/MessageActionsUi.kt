@@ -4,6 +4,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -17,15 +20,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -37,8 +39,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -53,108 +57,131 @@ import kotlinx.coroutines.launch
 
 @Stable
 internal class MessageSelection {
-    private var selectedIds by mutableStateOf<Set<Long>>(emptySet())
-    private val isActive = derivedStateOf { selectedIds.isNotEmpty() }
-    val count get() = selectedIds.size
+    private var selected by mutableStateOf<Map<Long, MessageRow>>(emptyMap())
+    private val isActive = derivedStateOf { selected.isNotEmpty() }
     val active get() = isActive.value
 
-    fun contains(ids: List<Long>) = ids.any { it in selectedIds }
+    fun contains(row: MessageRow) = row.id in selected
 
     fun toggle(row: MessageRow) {
-        val ids = row.messageIds.toSet()
-        selectedIds = if (contains(row.messageIds)) selectedIds - ids else selectedIds + ids
+        selected = if (contains(row)) selected - row.id else selected + (row.id to row)
     }
 
-    fun ids() = selectedIds.toList()
-    fun clear() { selectedIds = emptySet() }
+    fun rows(feed: List<MessageRow>): List<MessageRow> {
+        val current = feed.filter(::contains).associateBy(MessageRow::id)
+        return selected.values.map { current[it.id] ?: it }.sortedBy { it.messageIds.firstOrNull() ?: it.id }
+    }
+
+    fun clear() { selected = emptyMap() }
 }
 
 internal data class PinPrompt(val id: Long, val pinned: Boolean, val options: PinOptions)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MessageActionsSheet(
-    row: MessageRow,
+internal fun MessageSelectionPanel(
+    rows: List<MessageRow>,
     session: MessageSession,
     files: FileRepository,
     canCompose: Boolean,
-    onDismiss: () -> Unit,
+    preparing: Boolean,
+    onClear: () -> Unit,
     onCopy: () -> Unit,
     onForward: () -> Unit,
     onPin: (PinPrompt) -> Unit,
     onEdit: (MessageEdit) -> Unit,
-    onDelete: () -> Unit,
-    onSelect: () -> Unit
+    onDelete: () -> Unit
 ) {
-    var actions by remember(row.actionId) { mutableStateOf<MessageActions?>(null) }
-    var expanded by remember(row.actionId) { mutableStateOf(false) }
-    var failed by remember(row.actionId) { mutableStateOf(false) }
-    var retry by remember(row.actionId) { mutableIntStateOf(0) }
-    LaunchedEffect(session, row.actionId, retry) {
-        if (!row.actionable) return@LaunchedEffect
+    val row = rows.singleOrNull()
+    val actionId = row?.actionId?.takeIf { row.actionable }
+    var actions by remember(session, actionId) { mutableStateOf<MessageActions?>(null) }
+    var expanded by remember(session, actionId) { mutableStateOf(false) }
+    var failed by remember(session, actionId) { mutableStateOf(false) }
+    var retry by remember(session, actionId) { mutableIntStateOf(0) }
+    LaunchedEffect(session, actionId, retry) {
+        if (actionId == null) return@LaunchedEffect
         failed = false
         try {
-            actions = session.messageActions(row.actionId)
+            actions = session.messageActions(actionId)
         } catch (_: TdException) {
             failed = true
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 480.dp)
-                .verticalScroll(rememberScrollState()).padding(bottom = 8.dp)
-        ) {
-            val available = actions?.reactions.orEmpty()
-            if (available.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (choice in if (expanded) available else available.take(7)) key(choice.type) {
-                        val chosen = row.reactions.any { it.messageId == row.actionId && it.type == choice.type && it.chosen }
-                        IconButton(
-                            onClick = { session.react(row.actionId, choice.type); onDismiss() },
-                            enabled = chosen || !choice.needsPremium,
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            ReactionSymbol(choice.type, session, files, large = true)
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onClear) {
+                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.message_selection_close))
+                }
+                Text(
+                    pluralStringResource(R.plurals.message_selection_count, rows.size, rows.size),
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleMedium
+                )
+                if (preparing) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(20.dp))
+            }
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 192.dp).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                val available = actions?.reactions.orEmpty()
+                if (row != null && available.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        for (choice in if (expanded) available else available.take(7)) key(choice.type) {
+                            val chosen = row.reactions.any {
+                                it.messageId == row.actionId && it.type == choice.type && it.chosen
+                            }
+                            IconButton(
+                                onClick = { session.react(row.actionId, choice.type); onClear() },
+                                enabled = chosen || !choice.needsPremium,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                ReactionSymbol(choice.type, session, files, large = true)
+                            }
+                        }
+                        if (available.size > 7) {
+                            IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(42.dp)) {
+                                val label = if (expanded) R.string.message_reactions_collapse else R.string.message_reactions_expand
+                                Icon(
+                                    painterResource(R.drawable.ic_down), stringResource(label),
+                                    Modifier.rotate(if (expanded) 180f else 0f)
+                                )
+                            }
                         }
                     }
-                    if (!expanded && available.size > 7) {
-                        IconButton(onClick = { expanded = true }, modifier = Modifier.size(42.dp)) {
-                            Icon(painterResource(R.drawable.ic_down), stringResource(R.string.message_reactions_expand))
-                        }
+                    HorizontalDivider()
+                }
+                if (actionId != null && actions == null) {
+                    if (failed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
+                    else CircularProgressIndicator(Modifier.padding(10.dp).size(22.dp))
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (canCompose && row != null && !row.deleted && (actions?.canReply == true || !row.actionable)) {
+                        SelectionAction(R.string.message_reply) { session.reply(row.actionId); onClear() }
+                    }
+                    if (rows.any(MessageRow::canCopy)) SelectionAction(R.string.message_copy, onClick = onCopy)
+                    if (actions?.canForward == true || rows.size > 1 && rows.all(MessageRow::actionable)) {
+                        SelectionAction(R.string.message_action_forward, enabled = !preparing, onClick = onForward)
+                    }
+                    actions?.pinOptions?.let { options ->
+                        val label = if (row?.pinned == true) R.string.message_action_unpin else R.string.message_action_pin
+                        if (row != null) SelectionAction(label) { onPin(PinPrompt(row.actionId, row.pinned, options)) }
+                    }
+                    actions?.edit?.let { edit -> SelectionAction(R.string.message_edit) { onEdit(edit) } }
+                    if (actions?.canDelete == true || rows.size > 1 && rows.all(MessageRow::actionable)) {
+                        SelectionAction(R.string.message_delete, enabled = !preparing, onClick = onDelete)
                     }
                 }
-                HorizontalDivider()
             }
-            if (row.actionable && actions == null) {
-                if (failed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
-                else CircularProgressIndicator(Modifier.padding(10.dp).size(22.dp))
-            }
-            if (canCompose && !row.deleted && (actions?.canReply == true || !row.actionable)) {
-                ActionLine(R.string.message_reply) { session.reply(row.actionId); onDismiss() }
-            }
-            if (row.canCopy) ActionLine(R.string.message_copy, onCopy)
-            if (actions?.canForward == true) ActionLine(R.string.message_action_forward, onForward)
-            actions?.pinOptions?.let { options ->
-                val label = if (row.pinned) R.string.message_action_unpin else R.string.message_action_pin
-                ActionLine(label) { onPin(PinPrompt(row.actionId, row.pinned, options)) }
-            }
-            actions?.edit?.let { edit ->
-                ActionLine(R.string.message_edit) { onEdit(edit) }
-            }
-            if (actions?.canDelete == true) ActionLine(R.string.message_delete, onDelete)
-            if (row.actionable) ActionLine(R.string.message_action_select, onSelect)
         }
     }
 }
 
 @Composable
-private fun ActionLine(label: Int, onClick: () -> Unit) {
-    Text(
-        stringResource(label),
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 13.dp),
-        style = MaterialTheme.typography.bodyLarge
-    )
+private fun SelectionAction(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) { Text(stringResource(label)) }
 }
 
 @Composable
@@ -218,37 +245,6 @@ internal fun PinMessageDialog(prompt: PinPrompt, session: MessageSession, onDism
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun MessageSelectionBar(
-    selection: MessageSelection,
-    preparing: Boolean,
-    onClear: () -> Unit,
-    onDelete: () -> Unit,
-    onForward: () -> Unit
-) {
-    val count = selection.count
-    TopAppBar(
-        title = { Text(pluralStringResource(R.plurals.message_selection_count, count, count)) },
-        navigationIcon = {
-            IconButton(onClick = onClear) {
-                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.message_selection_close))
-            }
-        },
-        actions = {
-            if (preparing) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(20.dp))
-            else {
-                IconButton(onClick = onForward) {
-                    Icon(painterResource(R.drawable.ic_message_forward), stringResource(R.string.message_action_forward))
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(painterResource(R.drawable.ic_archive_trash), stringResource(R.string.message_delete))
-                }
-            }
-        }
-    )
-}
-
 @Composable
 internal fun MessageForwardPicker(
     request: ForwardRequest,
@@ -259,6 +255,8 @@ internal fun MessageForwardPicker(
     onComplete: () -> Unit
 ) {
     var targets by remember(request) { mutableStateOf<Set<Long>>(emptySet()) }
+    var comment by rememberSaveable(request) { mutableStateOf("") }
+    var commented by remember(request) { mutableStateOf<Set<Long>>(emptySet()) }
     var hideSender by remember(request) { mutableStateOf(false) }
     var sending by remember(request) { mutableStateOf(false) }
     var failed by remember(request) { mutableStateOf(false) }
@@ -274,6 +272,14 @@ internal fun MessageForwardPicker(
         selected = targets,
         onTarget = { id -> targets = if (id in targets) targets - id else targets + id },
         header = {
+            OutlinedTextField(
+                value = comment,
+                onValueChange = { comment = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                label = { Text(stringResource(R.string.message_forward_comment)) },
+                enabled = !sending && commented.isEmpty(),
+                maxLines = 4
+            )
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -294,7 +300,8 @@ internal fun MessageForwardPicker(
                             failed = false
                             scope.launch {
                                 try {
-                                    val result = session.forward(request, targets, hideSender)
+                                    val result = session.forward(request, targets, hideSender, comment.trim(), commented)
+                                    commented = result.commented
                                     if (result.sent == 0) failed = true else {
                                         val message = if (result.sent == result.attempted) {
                                             context.getString(R.string.message_forward_success)

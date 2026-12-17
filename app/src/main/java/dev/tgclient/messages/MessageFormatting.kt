@@ -2,7 +2,6 @@ package dev.tgclient.messages
 
 import dev.tgclient.td.toFormattedText
 import android.content.Context
-import android.text.format.Formatter
 import dev.tgclient.R
 import dev.tgclient.archive.ArchiveContent
 import dev.tgclient.chats.messageContentLabel
@@ -109,19 +108,19 @@ internal class MessageFormatting(private val context: Context, private val files
             )
             is TdApi.MessageDocument -> with(content.document) {
                 MessageBody(
-                    MessageKind.Document, blocks, title = fileName.ifBlank { context.getString(R.string.file) },
-                    detail = Formatter.formatShortFileSize(context, document.size), copyText = copy,
-                    image = viewerImage(content, album)
+                    MessageKind.Document, blocks, copyText = copy, image = viewerImage(content, album),
+                    attachment = attachment(document, fileName, mimeType)
                 )
             }
             is TdApi.MessageAudio -> with(content.audio) {
+                val attribution = listOf(title.takeUnless { it == fileName }.orEmpty(), performer)
+                    .filter(String::isNotBlank).joinToString(" - ")
+                val detail = if (attribution.isBlank()) duration(duration) else {
+                    context.getString(R.string.message_audio_detail, attribution, duration(duration))
+                }
                 MessageBody(
-                    MessageKind.Audio, blocks,
-                    title = title.ifBlank { fileName.ifBlank { context.getString(R.string.audio) } },
-                    detail = context.getString(
-                        R.string.message_audio_detail, performer, duration(duration)
-                    ).takeIf { performer.isNotBlank() } ?: duration(duration),
-                    copyText = copy
+                    MessageKind.Audio, blocks, copyText = copy,
+                    attachment = attachment(audio, fileName, mimeType).copy(detail = detail)
                 )
             }
             is TdApi.MessageLocation -> location(content.location.latitude, content.location.longitude)
@@ -189,7 +188,8 @@ internal class MessageFormatting(private val context: Context, private val files
             detail = media?.duration?.takeIf { it > 0 }?.let(::duration).orEmpty(),
             copyText = content.text?.text.orEmpty(),
             archivedMedia = playable?.let { ArchivedPlayback(it, video) },
-            archivedDocument = media?.localPath?.takeIf { kind == MessageKind.Document },
+            attachment = media?.localPath?.takeIf { kind == MessageKind.Document || kind == MessageKind.Audio }
+                ?.let { path -> FileAttachment(name = content.title, path = path) },
             summaryIcon = if (kind == MessageKind.Other) summaryIcon(content.kind) else null
         )
     }
@@ -216,7 +216,6 @@ internal class MessageFormatting(private val context: Context, private val files
         is TdApi.MessageDocument -> with(content.document) {
             thumbnail?.let { image(it.width, it.height, it.file, minithumbnail, R.string.file) }
                 ?: minithumbnail?.let { image(it.width, it.height, null, it, R.string.file) }
-                ?: if (mimeType.startsWith("image/")) image(1, 1, document, null, R.string.file) else null
         }
         else -> null
     }
@@ -234,6 +233,16 @@ internal class MessageFormatting(private val context: Context, private val files
             largest?.height ?: photo.minithumbnail?.height ?: 1,
             tile, photo.minithumbnail, R.string.photo,
             hasSpoiler = spoiler || secret, wideFileId = if (album) track(wide) else null
+        )
+    }
+
+    private fun attachment(file: TdApi.File, name: String, mime: String): FileAttachment {
+        files.track(file)
+        return FileAttachment(
+            fileId = file.id,
+            name = name,
+            mime = mime,
+            size = file.size.takeIf { it > 0 } ?: file.expectedSize
         )
     }
 

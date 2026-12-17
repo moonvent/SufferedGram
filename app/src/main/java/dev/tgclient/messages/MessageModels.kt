@@ -79,7 +79,7 @@ internal data class MessageBody(
     val voice: VoiceContent? = null,
     val videoNote: VideoNoteContent? = null,
     val archivedMedia: ArchivedPlayback? = null,
-    val archivedDocument: String? = null,
+    val attachment: FileAttachment? = null,
     val summaryIcon: Int? = null
 )
 
@@ -120,6 +120,8 @@ internal data class MessageRow(
     val views: String?,
     val viewsDescription: String?,
     val canCopy: Boolean,
+    val copySender: String,
+    val copyDate: Int,
     val actionable: Boolean,
     val actionId: Long,
     val reactions: ImmutableList<ReactionChip>,

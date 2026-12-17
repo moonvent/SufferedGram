@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -114,6 +117,8 @@ internal fun MessageScreen(
     files: FileRepository,
     playback: MediaPlaybackController,
     onBack: () -> Unit,
+    onSwipeBack: () -> Unit,
+    swipeBackEnabled: Boolean,
     onOpenMessage: (MessageRef) -> Unit,
     nextUnreadChannel: (Long) -> ChatRow?,
     onNextChannel: (ChatRow) -> Unit
@@ -184,7 +189,6 @@ internal fun MessageScreen(
     val screenScope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val clipLabel = stringResource(R.string.message_compose)
-    var menuId by remember(session) { mutableStateOf<Long?>(null) }
     var who by remember(session) { mutableStateOf<ReactionChip?>(null) }
     var deletePrompt by remember(session) { mutableStateOf<DeletePrompt?>(null) }
     var pinPrompt by remember(session) { mutableStateOf<PinPrompt?>(null) }
@@ -192,13 +196,20 @@ internal fun MessageScreen(
     val showMedia: (MediaTap) -> Unit = remember(session) { { media = it } }
     var forward by remember(session) { mutableStateOf<ForwardRequest?>(null) }
     var actionPreparation by remember(session) { mutableStateOf<Job?>(null) }
+    val cancelPreparation: () -> Unit = remember(session) {
+        {
+            actionPreparation?.cancel()
+            actionPreparation = null
+        }
+    }
     val clearSelection: () -> Unit = {
-        actionPreparation?.cancel()
-        actionPreparation = null
+        cancelPreparation()
         selection.clear()
     }
+    val toggleSelection: (MessageRow) -> Unit = remember(session) {
+        { row -> cancelPreparation(); selection.toggle(row) }
+    }
     var allPinned by remember(session) { mutableStateOf(false) }
-    val showMenu: (Long) -> Unit = remember(session) { { menuId = it } }
     val showWho: (ReactionChip) -> Unit = remember(session) { { who = it } }
     val prepareForward: (List<Long>) -> Unit = { ids ->
         if (ids.isNotEmpty() && actionPreparation == null) {
@@ -242,16 +253,15 @@ internal fun MessageScreen(
         if (allPinned) allPinned = false else clearSelection()
     }
     val overlay = allPinned || forward != null || media != null
-    Box(Modifier.fillMaxSize()) {
+    ChatSwipeBack(
+        enabled = swipeBackEnabled && !overlay && !selection.active && !scheduledOpen && !exportOpen &&
+            !headerMenu && who == null && pinPrompt == null && deletePrompt == null &&
+            voice.state == null && video.state == null,
+        onBack = onSwipeBack
+    ) {
         Scaffold(
             topBar = {
-                if (selection.active) {
-                    MessageSelectionBar(
-                        selection, actionPreparation != null, clearSelection,
-                        onDelete = { prepareDelete(selection.ids()) },
-                        onForward = { prepareForward(selection.ids()) }
-                    )
-                } else TopAppBar(
+                TopAppBar(
                     title = {
                         ChatHeader(profile, feed.title, files) {
                             actions.stop()
@@ -274,20 +284,53 @@ internal fun MessageScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = { if (selection.active) clearSelection() else onBack() }) {
                             Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                         }
                     }
                 )
             },
             bottomBar = {
-                if (selection.active) Unit
-                else if (composer.ready && (canCompose || composer.edit != null)) {
-                    MessageComposer(session, composer, voice, video, actions, scheduledAvailable) { scheduledOpen = true }
-                } else if (composer.ready) {
-                    Column {
-                        if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
-                        ChannelMuteBar(profile)
+                Column {
+                    AnimatedVisibility(
+                        visible = selection.active, enter = slideInVertically { it }, exit = ExitTransition.None
+                    ) {
+                        val rows = selection.rows(feed.rows)
+                        MessageSelectionPanel(
+                            rows, session, files, canCompose, actionPreparation != null, clearSelection,
+                            onCopy = {
+                                val copyable = rows.filter(MessageRow::canCopy)
+                                val text = if (rows.size == 1) copyable.firstOrNull()?.body?.copyText.orEmpty() else {
+                                    val clock = MessageClock(context)
+                                    copyable.joinToString("\n\n") { row ->
+                                        val heading = context.getString(
+                                            R.string.message_selection_copy_header, row.copySender, clock.dateTime(row.copyDate)
+                                        )
+                                        "$heading\n${row.body.copyText}"
+                                    }
+                                }
+                                screenScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, text))) }
+                                clearSelection()
+                            },
+                            onForward = { prepareForward(rows.flatMap(MessageRow::messageIds)) },
+                            onPin = { clearSelection(); pinPrompt = it },
+                            onEdit = { edit ->
+                                clearSelection()
+                                actions.stop()
+                                voice.cancel()
+                                video.cancel()
+                                session.beginEdit(edit)
+                            },
+                            onDelete = { prepareDelete(rows.flatMap(MessageRow::messageIds)) }
+                        )
+                    }
+                    if (!selection.active && composer.ready) {
+                        if (canCompose || composer.edit != null) {
+                            MessageComposer(session, composer, voice, video, actions, scheduledAvailable) { scheduledOpen = true }
+                        } else {
+                            if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
+                            ChannelMuteBar(profile)
+                        }
                     }
                 }
             }
@@ -307,7 +350,7 @@ internal fun MessageScreen(
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
                         feed.rows.isNotEmpty() || (feed.channel && error == null) -> MessageList(
                             session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED && !overlay,
-                            selection, showMenu, showWho, showMedia, onOpenMessage, nextUnreadChannel, onNextChannel
+                            selection, toggleSelection, showWho, showMedia, onOpenMessage, nextUnreadChannel, onNextChannel
                         )
                         error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
                         else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -337,28 +380,6 @@ internal fun MessageScreen(
         }
     }
 
-    val row = menuId?.let { id -> feed.rows.firstOrNull { it.id == id } }
-    if (row != null) {
-        MessageActionsSheet(
-            row, session, files, canCompose,
-            onDismiss = { menuId = null },
-            onCopy = {
-                menuId = null
-                screenScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, row.body.copyText))) }
-            },
-            onForward = { menuId = null; prepareForward(row.messageIds) },
-            onPin = { menuId = null; pinPrompt = it },
-            onEdit = { edit ->
-                menuId = null
-                actions.stop()
-                voice.cancel()
-                video.cancel()
-                session.beginEdit(edit)
-            },
-            onDelete = { menuId = null; prepareDelete(row.messageIds) },
-            onSelect = { menuId = null; selection.toggle(row) }
-        )
-    }
     who?.let { MessageReactorsSheet(it, session, files) { who = null } }
     deletePrompt?.let { prompt ->
         DeleteMessageDialog(prompt, session, onDismiss = { deletePrompt = null }) {
@@ -386,7 +407,7 @@ private fun MessageList(
     playback: MediaPlaybackController,
     foreground: Boolean,
     selection: MessageSelection,
-    onMenu: (Long) -> Unit,
+    onSelect: (MessageRow) -> Unit,
     onWho: (ReactionChip) -> Unit,
     onMedia: (MediaTap) -> Unit,
     onOpenMessage: (MessageRef) -> Unit,
@@ -504,7 +525,7 @@ private fun MessageList(
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
                 MessageItemRow(
-                    row, files, playback, playbackQueue, availableWidth, session, selection, onMenu, onWho,
+                    row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
                     onJump = jump,
                     onHistory = showHistory, onArchivedMedia = showArchivedMedia, onMedia = onMedia,
                     modifier = if (highlightedMessage in row.messageIds) {

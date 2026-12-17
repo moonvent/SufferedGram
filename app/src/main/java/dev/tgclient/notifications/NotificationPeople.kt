@@ -13,6 +13,7 @@ import dev.tgclient.R
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.chats.preview
 import dev.tgclient.chats.previewText
+import dev.tgclient.chats.stickerLabel
 import dev.tgclient.files.FileRepository
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
@@ -123,6 +124,8 @@ internal fun TdApi.NotificationType.preview(context: Context): String {
         }
         is TdApi.NotificationTypeNewPushMessage -> when (val push = content) {
             is TdApi.PushMessageContentText -> push.text
+            is TdApi.PushMessageContentSticker ->
+                stickerLabel(context, push.emoji.ifBlank { push.sticker?.emoji.orEmpty() })
             is TdApi.PushMessageContentPhoto -> withCaption(context, context.getString(R.string.photo), push.caption)
             is TdApi.PushMessageContentVideo -> withCaption(context, context.getString(R.string.video), push.caption)
             is TdApi.PushMessageContentVoiceNote -> context.getString(R.string.voice_note)

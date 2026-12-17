@@ -20,6 +20,7 @@ import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.RecordedVideoNote
 import dev.tgclient.media.RecordedVoice
 import dev.tgclient.media.VIDEO_NOTE_THUMBNAIL_SIZE
+import dev.tgclient.stickers.StickerLibrary
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
@@ -87,6 +88,7 @@ internal class MessageSession(
         mutableActionErrors.tryEmit(R.string.scheduled_action_error)
     }
     val scheduled = scheduledMessages.state
+    val stickers = StickerLibrary(client)
     private var defaultSilent = false
     private val recentMarks = LinkedHashMap<Long, Int>()
 
@@ -302,7 +304,9 @@ internal class MessageSession(
 
     fun reply(id: Long) = scope.launch {
         val composer = mutableComposer.value
-        if (!composer.allowed && !composer.voiceAllowed && !composer.videoNoteAllowed && !composer.attachmentsAllowed) return@launch
+        if (!composer.allowed && !composer.voiceAllowed && !composer.videoNoteAllowed &&
+            !composer.attachmentsAllowed && !composer.stickersAllowed
+        ) return@launch
         val item = timeline[replacements[id] ?: id]?.takeIf { it.archived == null } ?: return@launch
         draftReply = MessageRef(chatId, item.message.id)
         draftTopic = item.message.topicId
@@ -325,6 +329,13 @@ internal class MessageSession(
             TdApi.InputMessageText(plainText(text), null, false), text = text, mode = mode,
             entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Text, it) }
         )
+    }
+
+    fun sendSticker(sticker: TdApi.Sticker, mode: SendMode) = scope.launch {
+        val composer = mutableComposer.value
+        if (!active || !composer.stickersAllowed || composer.edit != null || sendJob?.isActive == true) return@launch
+        val input = TdApi.InputSticker(TdApi.InputFileId(sticker.sticker.id), null, sticker.width, sticker.height)
+        sendContent(TdApi.InputMessageSticker(input, sticker.emoji), mode = mode)
     }
 
     fun sendAttachments(uris: List<Uri>, asMedia: Boolean, text: String, mode: SendMode) = scope.launch {
@@ -829,6 +840,7 @@ internal class MessageSession(
             photosAllowed = channelId == null && chat.permissions.canSendPhotos,
             videosAllowed = channelId == null && chat.permissions.canSendVideos,
             documentsAllowed = channelId == null && chat.permissions.canSendDocuments,
+            stickersAllowed = channelId == null && chat.permissions.canSendOtherMessages,
             initialText = draftText
         )
         updateReplyBar()
@@ -867,7 +879,7 @@ internal class MessageSession(
         }
         mutableComposer.value = mutableComposer.value.copy(
             allowed = canPost, voiceAllowed = canPost, videoNoteAllowed = canPost,
-            photosAllowed = canPost, videosAllowed = canPost, documentsAllowed = canPost
+            photosAllowed = canPost, videosAllowed = canPost, documentsAllowed = canPost, stickersAllowed = canPost
         )
     }
 
@@ -1244,7 +1256,8 @@ internal class MessageSession(
                     videoNoteAllowed = update.permissions.canSendVideoNotes,
                     photosAllowed = update.permissions.canSendPhotos,
                     videosAllowed = update.permissions.canSendVideos,
-                    documentsAllowed = update.permissions.canSendDocuments
+                    documentsAllowed = update.permissions.canSendDocuments,
+                    stickersAllowed = update.permissions.canSendOtherMessages
                 )
             }
         }

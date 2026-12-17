@@ -8,6 +8,9 @@ import dev.tgclient.chats.messageContentLabel
 import dev.tgclient.chats.summaryLabel
 import dev.tgclient.chats.preview
 import dev.tgclient.chats.previewText
+import dev.tgclient.chats.stickerLabel
+import dev.tgclient.stickers.StickerContent
+import dev.tgclient.stickers.toStickerContent
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.VoiceSamples
@@ -103,9 +106,24 @@ internal class MessageFormatting(private val context: Context, private val files
                 }
             }
             is TdApi.MessageSticker -> MessageBody(
-                MessageKind.Sticker,
-                title = content.summaryLabel(context)
+                MessageKind.Sticker, sticker = content.sticker.toStickerContent(files)
             )
+            is TdApi.MessageAnimatedEmoji -> {
+                val animated = content.animatedEmoji
+                val sticker = animated.sticker?.toStickerContent(files)
+                    ?: StickerContent(content.emoji, 0, 0, 0L, null, null)
+                MessageBody(
+                    MessageKind.Sticker,
+                    copyText = content.emoji,
+                    sticker = sticker.copy(
+                        emoji = content.emoji,
+                        width = animated.stickerWidth.takeIf { it > 0 } ?: sticker.width,
+                        height = animated.stickerHeight.takeIf { it > 0 } ?: sticker.height,
+                        setId = 0L,
+                        animatedEmoji = true
+                    )
+                )
+            }
             is TdApi.MessageDocument -> with(content.document) {
                 MessageBody(
                     MessageKind.Document, blocks, copyText = copy, image = viewerImage(content, album),
@@ -179,8 +197,7 @@ internal class MessageFormatting(private val context: Context, private val files
         return MessageBody(
             kind, formatMessageText(content.text, spoilerMask, revealed, reveal = reveal), image,
             title = when {
-                kind == MessageKind.Sticker && content.title.isNotBlank() ->
-                    context.getString(R.string.message_sticker_emoji, content.title)
+                kind == MessageKind.Sticker -> stickerLabel(context, content.title)
                 content.title.isNotBlank() -> content.title
                 image == null && label != null -> context.getString(label)
                 else -> ""

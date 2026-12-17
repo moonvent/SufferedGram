@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
@@ -72,6 +75,8 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -98,6 +103,9 @@ import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.VideoNoteRecorder
 import dev.tgclient.media.VideoRecordingOverlay
 import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.stickers.StickerPicker
+import dev.tgclient.stickers.StickerRender
+import dev.tgclient.stickers.StickerSetSheet
 import dev.tgclient.media.VoiceRecorder
 import dev.tgclient.profile.ChatHeader
 import dev.tgclient.notifications.LocalOpenChatTracker
@@ -117,6 +125,7 @@ import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
 private const val pagingThreshold = 20
+private const val stickerAnimationLimit = 6
 
 private class ComposerPosition {
     var coordinates: LayoutCoordinates? = null
@@ -210,7 +219,12 @@ internal fun MessageScreen(
     var exportOpen by remember(session) { mutableStateOf(false) }
     var headerMenu by remember(session) { mutableStateOf(false) }
     var scheduledOpen by remember(session) { mutableStateOf(false) }
-    val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed || composer.attachmentsAllowed
+    val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed ||
+        composer.attachmentsAllowed || composer.stickersAllowed
+    var stickerPanel by remember(session) { mutableStateOf(false) }
+    var stickerSetRow by remember(session) { mutableStateOf<MessageRow?>(null) }
+    val showStickerSet: (MessageRow) -> Unit = remember(session) { { stickerSetRow = it } }
+    val autoplayStickers by settings.autoplayStickers.collectAsStateWithLifecycle()
     val selection = remember(session) { MessageSelection() }
     val screenScope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -275,14 +289,22 @@ internal fun MessageScreen(
     LaunchedEffect(session) {
         session.actionErrors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
-    BackHandler(enabled = allPinned || selection.active) {
-        if (allPinned) allPinned = false else clearSelection()
+    val stickerPanelOpen = stickerPanel && composer.stickersAllowed && composer.edit == null && !selection.active
+    BackHandler(enabled = allPinned || selection.active || stickerPanelOpen) {
+        when {
+            allPinned -> allPinned = false
+            selection.active -> clearSelection()
+            else -> stickerPanel = false
+        }
     }
     val searchTag = LocalMessageTagSearch.current
     val overlay = allPinned || forward != null || media != null
+    val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
+        deletePrompt != null || stickerSetRow != null
+    val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
+    val animateStickers = autoplayStickers == true && foreground && !modalOpen && video.state == null
     ChatSwipeBack(
-        enabled = swipeBackEnabled && !overlay && !selection.active && !scheduledOpen && !exportOpen &&
-            !headerMenu && who == null && pinPrompt == null && deletePrompt == null &&
+        enabled = swipeBackEnabled && !overlay && !selection.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
             voice.state == null && video.state == null,
         onBack = onSwipeBack
     ) {
@@ -354,7 +376,8 @@ internal fun MessageScreen(
                     if (!selection.active && composer.ready) {
                         if (canCompose || composer.edit != null) {
                             MessageComposer(
-                                session, composer, voice, video, actions, composerPosition, scheduledAvailable
+                                session, composer, voice, video, actions, composerPosition, scheduledAvailable,
+                                files, stickerPanelOpen, { stickerPanel = it }
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
@@ -378,7 +401,7 @@ internal fun MessageScreen(
                     when {
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
                         feed.rows.isNotEmpty() || (feed.channel && error == null) -> MessageList(
-                            session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED && !overlay,
+                            session, feed, files, playback, foreground, animateStickers, showStickerSet,
                             channelPullEnabled = swipeBackEnabled,
                             selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel
                         )
@@ -410,6 +433,13 @@ internal fun MessageScreen(
         }
     }
 
+    stickerSetRow?.let { row ->
+        val setId = row.body.sticker?.setId ?: 0L
+        if (setId != 0L) StickerSetSheet(session.stickers, files, setId, onDismiss = { stickerSetRow = null }) {
+            stickerSetRow = null
+            toggleSelection(row)
+        }
+    }
     who?.let { MessageReactorsSheet(it, session, files) { who = null } }
     deletePrompt?.let { prompt ->
         DeleteMessageDialog(prompt, session, onDismiss = { deletePrompt = null }) {
@@ -436,6 +466,8 @@ private fun MessageList(
     files: FileRepository,
     playback: MediaPlaybackController,
     foreground: Boolean,
+    animateStickers: Boolean,
+    onStickerSet: (MessageRow) -> Unit,
     channelPullEnabled: Boolean,
     selection: MessageSelection,
     onSelect: (MessageRow) -> Unit,
@@ -541,6 +573,27 @@ private fun MessageList(
         ArchivedMediaDialog(media, controls.speed) { archivedMedia = null }
     }
 
+    val stickerPlayback = animateStickers && historyIds == null && archivedMedia == null
+    val playingStickers = remember(list) { mutableStateOf(emptySet<Long>()) }
+    LaunchedEffect(list, stickerPlayback) {
+        if (!stickerPlayback) {
+            playingStickers.value = emptySet()
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val layout = list.layoutInfo
+            val rows = latestFeed.rows
+            buildSet {
+                for (item in layout.visibleItemsInfo) {
+                    if (item.offset + item.size <= layout.viewportStartOffset || item.offset >= layout.viewportEndOffset) continue
+                    val row = rows.getOrNull(item.index) ?: continue
+                    if (row.id == item.key && row.body.sticker?.asset?.render == StickerRender.Lottie) add(row.id)
+                    if (size == stickerAnimationLimit) break
+                }
+            }
+        }.collect { playingStickers.value = it }
+    }
+
     val openReply by rememberUpdatedState(onOpenMessage)
     val jump: (MessageRef) -> Unit = remember(session) {
         { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else openReply(ref) }
@@ -571,11 +624,17 @@ private fun MessageList(
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 8.dp)
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
+                val playing = if (stickerPlayback && row.body.sticker?.asset?.render == StickerRender.Lottie) {
+                    val visible by remember(row.id, playingStickers) {
+                        derivedStateOf { row.id in playingStickers.value }
+                    }
+                    visible
+                } else false
                 MessageItemRow(
                     row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
                     onJump = jump,
                     onHistory = showHistory, onArchivedMedia = showArchivedMedia, onMedia = onMedia,
-                    animateEntrance = foreground,
+                    animateEntrance = foreground, playSticker = playing, onStickerSet = onStickerSet,
                     atEntranceDestination = atEntranceDestination,
                     modifier = if (highlightedMessage in row.messageIds) {
                         Modifier.drawBehind { drawRect(flashColor.copy(alpha = 0.24f * highlight.value)) }
@@ -639,7 +698,9 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 @Composable
 private fun MessageComposer(
     session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder,
-    actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean, openScheduled: () -> Unit
+    actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
+    files: FileRepository, stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
+    openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var text by remember(session) { mutableStateOf(state.initialText) }
@@ -655,6 +716,12 @@ private fun MessageComposer(
     )
     val recorder = if (videoMode) video else voice
     val recording = recorder.state
+    val stickerButton = state.stickersAllowed && recording == null && text.isEmpty() && attachments == null
+    LaunchedEffect(stickerButton) {
+        if (!stickerButton) setStickerPanel(false)
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     val centerControls = recording == null && (text.isEmpty() || !multiline)
     val topPadding = if (centerControls) 4.dp else 0.dp
     val controlPadding = Modifier.padding(top = topPadding, bottom = 4.dp)
@@ -721,7 +788,9 @@ private fun MessageComposer(
                         if (state.allowed) actions.edit(value)
                     },
                     enabled = enabled,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).onFocusChanged {
+                        if (it.isFocused && stickerPanelOpen) setStickerPanel(false)
+                    },
                     textStyle = style.copy(color = colors.onSurface),
                     cursorBrush = SolidColor(colors.primary),
                     maxLines = 6,
@@ -750,6 +819,23 @@ private fun MessageComposer(
                     }
                 )
             }
+            if (stickerButton) {
+                IconButton(
+                    onClick = {
+                        if (!stickerPanelOpen) {
+                            focus.clearFocus()
+                            keyboard?.hide()
+                        }
+                        setStickerPanel(!stickerPanelOpen)
+                    },
+                    modifier = controlPadding
+                ) {
+                    Icon(
+                        painterResource(if (stickerPanelOpen) R.drawable.ic_close else R.drawable.ic_stickers),
+                        stringResource(if (stickerPanelOpen) R.string.stickers_close else R.string.stickers_open)
+                    )
+                }
+            }
             if (recording == null && (text.isNotBlank() || attachments != null)) {
                 SendOptionsButton(
                     enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed),
@@ -772,6 +858,13 @@ private fun MessageComposer(
                         if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)
                     }
                 }
+            }
+        }
+        if (stickerButton && stickerPanelOpen && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+            HorizontalDivider(color = colors.outlineVariant)
+            StickerPicker(session.stickers, files, !state.sending, state.whenOnline) { sticker, mode ->
+                actions.stop()
+                session.sendSticker(sticker, mode)
             }
         }
     }

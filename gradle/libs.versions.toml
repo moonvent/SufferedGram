@@ -7,6 +7,7 @@ lifecycle = "2.10.0"
 navigation = "2.9.8"
 coroutines = "1.11.0"
 coil = "3.5.0"
+lottie = "6.7.1"
 camerax = "1.7.0"
 media3 = "1.11.1"
 benchmark = "1.5.0"
@@ -25,6 +26,7 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
+lottie-compose = { module = "com.airbnb.android:lottie-compose", version.ref = "lottie" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

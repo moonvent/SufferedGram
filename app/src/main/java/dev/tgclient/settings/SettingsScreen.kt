@@ -112,6 +112,8 @@ internal fun SettingsScreen(
             )
             MediaStorageSettings(preferences, channelMediaCache)
             PlaybackSpeedSettings(playback)
+            val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
+            SettingsSwitch(R.string.stickers_autoplay, autoplay != false, preferences::setAutoplayStickers)
             VideoNoteFrameRateSetting(preferences, videoNoteCamera)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.disclaimer_title)) },

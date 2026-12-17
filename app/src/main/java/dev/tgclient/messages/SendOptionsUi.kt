@@ -50,19 +50,9 @@ internal fun SendOptionsButton(
     modifier: Modifier = Modifier,
     onSend: (SendMode) -> Unit
 ) {
-    var menu by remember { mutableStateOf(false) }
-    var schedule by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    Box(modifier) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).combinedClickable(
-                enabled = enabled, role = Role.Button,
-                onLongClickLabel = stringResource(R.string.send_options),
-                onLongClick = { menu = true },
-                onClick = { onSend(SendMode()) }
-            ),
-            contentAlignment = Alignment.Center
-        ) {
+    SendOptionsTarget(enabled, whenOnline, modifier, onSend) { gestures ->
+        Box(gestures.size(48.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(40.dp).background(
                     if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.12f), CircleShape
@@ -75,7 +65,27 @@ internal fun SendOptionsButton(
                 )
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+    }
+}
+
+@Composable
+internal fun SendOptionsTarget(
+    enabled: Boolean,
+    whenOnline: Boolean,
+    modifier: Modifier = Modifier,
+    onSend: (SendMode) -> Unit,
+    content: @Composable (Modifier) -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+    var schedule by remember { mutableStateOf(false) }
+    Box(modifier) {
+        content(Modifier.clip(CircleShape).combinedClickable(
+            enabled = enabled, role = Role.Button,
+            onLongClickLabel = stringResource(R.string.send_options),
+            onLongClick = { menu = true },
+            onClick = { onSend(SendMode()) }
+        ))
+        if (menu) DropdownMenu(expanded = true, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.send_without_sound)) }, onClick = {
                 menu = false
                 onSend(SendMode(silent = true))

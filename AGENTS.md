@@ -121,6 +121,15 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t16): the feed shows WEBP with Coil, TGS with Lottie Compose, animated emoji,
+  and static WEBM thumbnails. TGS parsing runs on one worker and caches 32 compositions. At most six
+  visible stickers loop when the chat is active and Autoplay stickers is enabled. The composer grid
+  opens recent and installed stickers and shares silent and scheduled send controls. Feed long-press
+  opens the set for installation or removal. Retained deletions use the emoji-prefixed sticker label.
+  All 64 unit tests and the release build passed with zero Kotlin warnings in the changed files.
+  Phone checks remain for rendering and previews, scroll frame times and pause/resume, the keyboard
+  handoff, direct/silent/scheduled sends, and adding/removing sets.
+
 - 2026-12-17 (Claude): compile everything ahead of time. Install with `tools/install_release.sh` (installRelease +
   `cmd package compile -m speed -f`). `app/src/main/baseline-prof.txt` holds wildcard rules for all app and
   library code (~48k rules after R8), so Play installs compile everything at install. A sideloaded APK installs

@@ -5,6 +5,7 @@ import androidx.compose.ui.text.AnnotatedString
 import dev.tgclient.chats.ChatAvatar
 import dev.tgclient.media.PlaybackItem
 import dev.tgclient.media.VoiceSamples
+import dev.tgclient.stickers.StickerContent
 import java.security.MessageDigest
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -80,7 +81,8 @@ internal data class MessageBody(
     val videoNote: VideoNoteContent? = null,
     val archivedMedia: ArchivedPlayback? = null,
     val attachment: FileAttachment? = null,
-    val summaryIcon: Int? = null
+    val summaryIcon: Int? = null,
+    val sticker: StickerContent? = null
 )
 
 @Immutable
@@ -159,6 +161,7 @@ internal data class ComposerState(
     val photosAllowed: Boolean = false,
     val videosAllowed: Boolean = false,
     val documentsAllowed: Boolean = false,
+    val stickersAllowed: Boolean = false,
     val initialText: String = "",
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,

@@ -15,3 +15,5 @@ Lcoil3/**;
 HSPLcoil3/**;->**(**)**
 Lokio/**;
 HSPLokio/**;->**(**)**
+Lcom/airbnb/lottie/**;
+HSPLcom/airbnb/lottie/**;->**(**)**

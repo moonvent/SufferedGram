@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stickers_autoplay">Autoplay stickers</string>
+    <string name="stickers_open">Open stickers</string>
+    <string name="stickers_close">Close stickers</string>
+    <string name="stickers_recent">Recent stickers</string>
+    <string name="stickers_recent_empty">No recent stickers</string>
+    <string name="stickers_set_empty">This sticker set is empty</string>
+    <string name="stickers_load_error">Couldn’t load stickers</string>
+    <string name="stickers_view_set">View sticker set</string>
+    <string name="stickers_add_set">Add sticker set</string>
+    <string name="stickers_remove_set">Remove sticker set</string>
+    <string name="stickers_change_error">Couldn’t update the sticker set</string>
+</resources>

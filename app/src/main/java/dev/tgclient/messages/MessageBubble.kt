@@ -59,6 +59,7 @@ import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackItem
 import dev.tgclient.media.VideoNoteBubble
 import dev.tgclient.media.VoiceBubble
+import dev.tgclient.stickers.StickerArt
 
 @Composable
 internal fun MessageItemRow(
@@ -76,6 +77,8 @@ internal fun MessageItemRow(
     onArchivedMedia: (ArchivedPlayback) -> Unit,
     onMedia: (MediaTap) -> Unit,
     animateEntrance: Boolean,
+    playSticker: Boolean,
+    onStickerSet: (MessageRow) -> Unit,
     atEntranceDestination: () -> Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -94,18 +97,26 @@ internal fun MessageItemRow(
                 val id = message.messageIds.last()
                 remember(session, id) { { session.react(id) } }
             } else null
+            val viewSet = !selecting && (message.body.sticker?.setId ?: 0L) != 0L
+            val menu: (() -> Unit)? = when {
+                viewSet -> { { onStickerSet(message) } }
+                selecting -> null
+                else -> select
+            }
             Box(Modifier.fillMaxWidth()) {
                 MessageBubble(
                     message, session, files, playback, playbackQueue,
                     if (selecting) (availableWidth - 28.dp).coerceAtLeast(0.dp) else availableWidth,
-                    select.takeUnless { selecting }, quick.takeUnless { selecting },
+                    menu, quick.takeUnless { selecting },
                     onWho, onJump, onHistory, onArchivedMedia, onMedia,
-                    entrance,
+                    entrance, playSticker, viewSet,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier
                 )
                 if (selecting) {
                     val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                    val description = message.body.copyText.ifBlank { message.body.title.ifBlank { message.time } }
+                    val description = message.body.copyText.ifBlank {
+                        message.body.sticker?.emoji ?: message.body.title.ifBlank { message.time }
+                    }
                     Box(
                         Modifier.matchParentSize()
                             .then(if (selected) Modifier.background(tint) else Modifier)
@@ -178,6 +189,8 @@ private fun MessageBubble(
     onArchivedMedia: (ArchivedPlayback) -> Unit,
     onMedia: (MediaTap) -> Unit,
     entrance: Modifier,
+    playSticker: Boolean,
+    viewStickerSet: Boolean,
     modifier: Modifier
 ) {
     val outgoing = message.outgoing
@@ -190,7 +203,7 @@ private fun MessageBubble(
     }
     val menuAction by rememberUpdatedState(onMenu)
     val quickAction by rememberUpdatedState(onQuickReaction)
-    val menuLabel = stringResource(R.string.message_select)
+    val menuLabel = stringResource(if (viewStickerSet) R.string.stickers_view_set else R.string.message_select)
     val gestures = if (onMenu == null && onQuickReaction == null) Modifier else Modifier
         .pointerInput(message.id, onMenu != null, onQuickReaction != null) {
             detectTapGestures(
@@ -204,6 +217,7 @@ private fun MessageBubble(
             }
         }
 
+    val sticker = message.body.sticker
     val videoNote = message.body.videoNote
     val showAvatarSlot = message.groupIncoming
     val width = if (channel) minOf(availableWidth, 540.dp)
@@ -226,7 +240,7 @@ private fun MessageBubble(
             Column(
                 (if (videoNote == null) entrance else Modifier).widthIn(max = width)
                     .then(
-                        if (videoNote != null) Modifier else Modifier
+                        if (videoNote != null || sticker != null) Modifier else Modifier
                             .then(if (channel) Modifier.width(width) else Modifier)
                             .clip(shape).background(background)
                     )
@@ -263,6 +277,22 @@ private fun MessageBubble(
                     image.viewerMessageId?.let { onMedia(MediaTap(it, message.messageIds, image, path)) }
                 }
                 when {
+                    sticker != null -> Box(
+                        Modifier.widthIn(min = minOf(88.dp, widthInside.coerceAtLeast(0.dp))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        StickerArt(
+                            sticker, files, minOf(widthInside, if (sticker.animatedEmoji) 96.dp else 180.dp),
+                            play = playSticker
+                        )
+                        MessageMeta(
+                            message,
+                            Modifier.align(Alignment.BottomEnd)
+                                .background(colors.surfaceContainerHigh.copy(alpha = 0.94f), CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            onHistory
+                        )
+                    }
                     videoNote != null && playbackItem != null -> VideoNoteBubble(
                         playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
                         onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance
@@ -293,7 +323,7 @@ private fun MessageBubble(
                 for (upload in message.uploads) {
                     key(upload.messageId) { AttachmentUpload(upload, files, session) }
                 }
-                MessageMeta(message, Modifier.align(Alignment.End), onHistory)
+                if (sticker == null) MessageMeta(message, Modifier.align(Alignment.End), onHistory)
             }
 
             MessageReactionChips(message.reactions, session, files, onWho)

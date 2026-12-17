@@ -33,11 +33,15 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableVideoNoteFrameRate = MutableStateFlow<VideoNoteFrameRate?>(null)
     val videoNoteFrameRate = mutableVideoNoteFrameRate.asStateFlow()
 
+    private val mutableAutoplayStickers = MutableStateFlow<Boolean?>(null)
+    val autoplayStickers = mutableAutoplayStickers.asStateFlow()
+
     private val mutableDisclaimerAccepted = MutableStateFlow<Boolean?>(null)
     val disclaimerAccepted = mutableDisclaimerAccepted.asStateFlow()
 
     init {
         scope.launch(io) {
+            mutableAutoplayStickers.compareAndSet(null, preferences.getBoolean(AUTOPLAY_STICKERS, true))
             mutableDisclaimerAccepted.value = preferences.getBoolean(DISCLAIMER_ACCEPTED, false)
             val saved = preferences.getString(FOLDER_POSITION, null)
             val position = FolderPosition.entries.firstOrNull { it.key == saved } ?: FolderPosition.LeftRail
@@ -71,6 +75,11 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
         scope.launch(io) { preferences.edit().putInt(VIDEO_NOTE_FRAME_RATE, rate.fps).apply() }
     }
 
+    fun setAutoplayStickers(autoplay: Boolean) {
+        mutableAutoplayStickers.value = autoplay
+        scope.launch(io) { preferences.edit().putBoolean(AUTOPLAY_STICKERS, autoplay).apply() }
+    }
+
     fun acceptDisclaimer() {
         scope.launch(io) {
             if (mutableDisclaimerAccepted.value != true) {
@@ -81,6 +90,7 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     }
 
     private companion object {
+        const val AUTOPLAY_STICKERS = "autoplay_stickers"
         const val DISCLAIMER_ACCEPTED = "disclaimer_accepted"
         const val GALLERY = "save_private_media"
         const val CHANNEL_CACHE = "channel_cache_days"

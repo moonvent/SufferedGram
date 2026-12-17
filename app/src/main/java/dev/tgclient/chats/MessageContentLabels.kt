@@ -124,9 +124,7 @@ internal fun TdApi.MessageContent.summaryLabel(context: Context): String {
     val label = context.getString(messageContentLabel(constructor) ?: R.string.message_unavailable)
     val detail = when (this) {
         is TdApi.MessageAnimatedEmoji -> emoji
-        is TdApi.MessageSticker -> return sticker.emoji.takeIf(String::isNotBlank)?.let {
-            context.getString(R.string.message_sticker_emoji, it)
-        } ?: label
+        is TdApi.MessageSticker -> return stickerLabel(context, sticker.emoji)
         is TdApi.MessageDice -> if (value > 0) context.getString(R.string.content_dice_result, emoji, value) else emoji
         is TdApi.MessageStakeDice -> value.takeIf { it > 0 }?.toString()
         is TdApi.MessageGame -> game.title
@@ -158,3 +156,6 @@ internal fun TdApi.MessageContent.summaryLabel(context: Context): String {
         context.getString(R.string.message_labeled_value, label, it)
     } ?: label
 }
+
+internal fun stickerLabel(context: Context, emoji: String): String =
+    if (emoji.isBlank()) context.getString(R.string.sticker) else context.getString(R.string.message_sticker_emoji, emoji)

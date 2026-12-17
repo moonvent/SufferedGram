@@ -264,7 +264,7 @@ internal class MessageNotifications(
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setWhen(latest.date * 1000L)
-            .setContentIntent(NotificationIntents.open(context, chat.id))
+            .setContentIntent(NotificationIntents.open(context, chat.id, latest.type.messageId() ?: messageIds.lastOrNull() ?: 0L))
             .setGroup(ANDROID_GROUP)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)

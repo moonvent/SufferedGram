@@ -121,6 +121,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t19): Settings replays the interactive disclaimer. Declining clears
+  acceptance and closes the app. Message jumps center and highlight the target row, including
+  albums and retained deletions. Missing targets show a short snackbar. Notification taps
+  target the latest message. Bottom tabs are the default when no folder position is saved,
+  and the now-playing bar and selection actions sit at the bottom. The chat header opens
+  the profile from the avatar and title. Still top-placed for the next UI pass are titles,
+  connection status, search, overflow menus, the pinned-message bar, and optional Top tabs.
+  All 82 unit tests and the release build passed with zero Kotlin warnings. Phone checks remain
+  for both disclaimer outcomes, centered jumps and missing targets, bottom controls, and chat
+  header navigation.
+
 - 2026-12-17 (Codex, t18): opening a chat or sending immediately clears its manual unread mark.
   Folder badges follow TDLib unread counts. Notification replies and mark-read actions also clear
   the flag, while notification groups still follow actual unread messages. Polls render live

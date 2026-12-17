@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.auth.AuthScreen
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.chats.ChatNavigation
+import dev.tgclient.messages.MessageRef
 import dev.tgclient.notifications.LocalOpenChatTracker
 import dev.tgclient.notifications.NotificationIntents
 import dev.tgclient.profile.LocalOpenProfile
@@ -31,12 +32,14 @@ import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.ui.TgTheme
 
 class MainActivity : ComponentActivity() {
-    private var requestedNotificationChat by mutableStateOf<Long?>(null)
+    private var requestedNotificationMessage by mutableStateOf<MessageRef?>(null)
 
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestedNotificationChat = savedInstanceState?.getLong(NOTIFICATION_CHAT)?.takeIf { it != 0L }
+        requestedNotificationMessage = savedInstanceState?.getLong(NOTIFICATION_CHAT)?.takeIf { it != 0L }?.let {
+            MessageRef(it, savedInstanceState.getLong(NOTIFICATION_MESSAGE))
+        }
         handleNotificationIntent(intent)
         enableEdgeToEdge()
         val graph = (application as TgApplication).graph
@@ -49,7 +52,7 @@ class MainActivity : ComponentActivity() {
                         null -> Unit
                         false -> DisclaimerScreen(
                             onAccept = graph.settings::acceptDisclaimer,
-                            onClose = ::finishAndRemoveTask
+                            onClose = { graph.settings.declineDisclaimer(::finishAndRemoveTask) }
                         )
                         true -> NormalFlow(graph)
                     }
@@ -81,10 +84,14 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             ) {
-                ChatNavigation(graph, requestedNotificationChat, profileOpen = profile != null, onNotificationOpened = {
-                    requestedNotificationChat = null
-                    profile = null
-                })
+                ChatNavigation(
+                    graph, requestedNotificationMessage, profileOpen = profile != null,
+                    onCloseApp = ::finishAndRemoveTask,
+                    onNotificationOpened = {
+                        requestedNotificationMessage = null
+                        profile = null
+                    }
+                )
                 profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
             }
         } else {
@@ -99,16 +106,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        requestedNotificationChat?.let { outState.putLong(NOTIFICATION_CHAT, it) }
+        requestedNotificationMessage?.let {
+            outState.putLong(NOTIFICATION_CHAT, it.chatId)
+            outState.putLong(NOTIFICATION_MESSAGE, it.id)
+        }
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
-        requestedNotificationChat = NotificationIntents.chatId(this, intent) ?: return
+        requestedNotificationMessage = NotificationIntents.openTarget(this, intent) ?: return
         intent?.action = null
         intent?.data = null
     }
 
     private companion object {
         const val NOTIFICATION_CHAT = "notification_chat"
+        const val NOTIFICATION_MESSAGE = "notification_message"
     }
 }

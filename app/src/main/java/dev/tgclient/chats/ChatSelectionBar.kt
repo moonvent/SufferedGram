@@ -2,6 +2,7 @@ package dev.tgclient.chats
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ internal fun ChatSelectionBar(
     val count = selection.count
     val description = pluralStringResource(R.plurals.chat_selection_count, count, count)
     TopAppBar(
+        windowInsets = WindowInsets(0, 0, 0, 0),
         title = { Text(count.toString(), Modifier.clearAndSetSemantics { contentDescription = description }) },
         navigationIcon = {
             SelectionButton(R.drawable.ic_close, R.string.chat_clear_selection, true, onClear)

@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.core.app.RemoteInput
 import dev.tgclient.MainActivity
 import dev.tgclient.TgApplication
+import dev.tgclient.messages.MessageRef
 
 internal object NotificationIntents {
     private const val OPEN = "dev.tgclient.notifications.OPEN"
@@ -18,23 +19,25 @@ internal object NotificationIntents {
     private const val EXTRA_MESSAGES = "message_ids"
     private const val EXTRA_REPLY_TO = "reply_to"
 
-    fun open(context: Context, chatId: Long? = null): PendingIntent {
+    fun open(context: Context, chatId: Long? = null, messageId: Long = 0L): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (chatId != null) {
                 setClassName(context, "${context.packageName}.notifications.OpenChat")
                 action = OPEN
-                data = uri("chat", chatId.toString())
+                data = uri("chat", chatId.toString(), messageId.toString())
             }
         }
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun chatId(context: Context, intent: Intent?): Long? = intent?.takeIf {
-        it.action == OPEN && it.component?.className == "${context.packageName}.notifications.OpenChat"
+    fun openTarget(context: Context, intent: Intent?): MessageRef? {
+        val parts = intent?.takeIf {
+            it.action == OPEN && it.component?.className == "${context.packageName}.notifications.OpenChat"
+        }?.data?.takeIf { it.scheme == "tgclient" && it.host == "chat" }?.pathSegments ?: return null
+        val chatId = parts.firstOrNull()?.toLongOrNull()?.takeIf { it != 0L } ?: return null
+        return MessageRef(chatId, parts.getOrNull(1)?.toLongOrNull() ?: 0L)
     }
-        ?.data?.takeIf { it.scheme == "tgclient" && it.host == "chat" }
-        ?.lastPathSegment?.toLongOrNull()?.takeIf { it != 0L }
 
     fun action(
         context: Context,

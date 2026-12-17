@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +42,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -117,11 +120,13 @@ import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileMuteButton
 import dev.tgclient.profile.ProfileSession
 import kotlinx.coroutines.Job
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
@@ -146,7 +151,6 @@ internal fun MessageScreen(
     playback: MediaPlaybackController,
     videoNoteCamera: VideoNoteCamera,
     settings: SettingsPreferences,
-    onBack: () -> Unit,
     onSwipeBack: () -> Unit,
     swipeBackEnabled: Boolean,
     onOpenMessage: (MessageRef) -> Unit,
@@ -304,6 +308,11 @@ internal fun MessageScreen(
             else -> stickerPanel = false
         }
     }
+    val snackbar = remember(session) { SnackbarHostState() }
+    val messageNotFound = stringResource(R.string.message_not_found)
+    LaunchedEffect(session, snackbar, messageNotFound) {
+        session.missingJumps.collectLatest { snackbar.showSnackbar(messageNotFound) }
+    }
     val searchTag = LocalMessageTagSearch.current
     val overlay = allPinned || forward != null || media != null
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
@@ -317,6 +326,7 @@ internal fun MessageScreen(
         onBack = onSwipeBack
     ) {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -339,16 +349,15 @@ internal fun MessageScreen(
                                 })
                             }
                         }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { if (selection.active) clearSelection() else onBack() }) {
-                            Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
-                        }
                     }
                 )
             },
             bottomBar = {
-                Column {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                    MiniPlayer(playback) { targetChatId, messageId ->
+                        if (targetChatId == session.chatId) session.jump(messageId)
+                        else onOpenMessage(MessageRef(targetChatId, messageId))
+                    }
                     AnimatedVisibility(
                         visible = selection.active, enter = slideInVertically { it }, exit = ExitTransition.None
                     ) {
@@ -400,10 +409,6 @@ internal fun MessageScreen(
                 if (overlay) Modifier.clearAndSetSemantics {} else Modifier
             )) {
                 PinnedMessageBar(session) { allPinned = true }
-                MiniPlayer(playback) { targetChatId, messageId ->
-                    if (targetChatId == session.chatId) session.jump(messageId)
-                    else onOpenMessage(MessageRef(targetChatId, messageId))
-                }
                 val error = feed.error
                 if (error != null && feed.rows.isNotEmpty()) MessageError(error, { session.retry() }, { session.dismissError() })
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -523,17 +528,26 @@ private fun MessageList(
     onAddPollOption: (Long) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
+    val density = LocalDensity.current
+    val basePadding = 8.dp
+    val basePaddingPx = with(density) { basePadding.roundToPx() }
+    // A jump at either end can need space beyond the first or last row.
+    var extraBottom by remember(list) { mutableIntStateOf(0) }
+    var extraTop by remember(list) { mutableIntStateOf(0) }
     val atEntranceDestination = remember(list) {
-        { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
+        { extraBottom == 0 && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
     }
     val latestFeed by rememberUpdatedState(feed)
     var appliedScroll by remember(session) { mutableIntStateOf(-1) }
     val endThreshold = with(LocalDensity.current) { 24.dp.roundToPx() }
     val atLatest by remember(list, endThreshold) {
-        derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= endThreshold }
+        derivedStateOf {
+            extraBottom == 0 && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= endThreshold
+        }
     }
 
-    val offerChannelPull = feed.channel && foreground && channelPullEnabled && !feed.hasNewer && !selection.active
+    val offerChannelPull = feed.channel && foreground && channelPullEnabled && !feed.hasNewer &&
+        !selection.active && extraBottom == 0
     val canPull by rememberUpdatedState(offerChannelPull)
     val openChannel by rememberUpdatedState(onNextChannel)
     val pullThreshold = with(LocalDensity.current) { 192.dp.toPx() }
@@ -560,14 +574,59 @@ private fun MessageList(
     LaunchedEffect(session, target?.request) {
         channelPull.cancel()
         highlightedMessage = null
-        if (target != null && target.index in latestFeed.rows.indices) {
-            list.scrollToItem(target.index)
+        extraBottom = 0
+        extraTop = 0
+        if (target == null) {
+            appliedScroll = 0
+            return@LaunchedEffect
         }
-        appliedScroll = target?.request ?: 0
-        target?.highlightId?.let { id ->
+
+        val row = latestFeed.rows.getOrNull(target.index)
+        if (row != null) {
+            // Wait for any padding from a previous jump to be removed before measuring this row.
+            snapshotFlow { list.layoutInfo }.first {
+                it.beforeContentPadding == basePaddingPx && it.afterContentPadding == basePaddingPx
+            }
+            val index = latestFeed.scrollTarget?.takeIf { it.request == target.request }?.index
+                ?: return@LaunchedEffect
+            list.scrollToItem(index)
+            if (target.highlightId != null) {
+                val key = latestFeed.rows.getOrNull(index)?.id
+                fun centerDelta(): Float {
+                    val layout = list.layoutInfo
+                    val item = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: return 0f
+                    return messageCenterScrollDelta(
+                        item.offset, item.size, layout.viewportStartOffset, layout.viewportEndOffset
+                    )
+                }
+
+                list.scrollBy(centerDelta())
+                val remaining = centerDelta().roundToInt()
+                if (remaining != 0) {
+                    if (remaining < 0) {
+                        extraBottom = -remaining
+                    } else {
+                        // A short feed can already have unused space above its oldest message.
+                        val layout = list.layoutInfo
+                        val last = layout.visibleItemsInfo.last()
+                        val unused = (layout.viewportEndOffset - basePaddingPx - last.offset - last.size)
+                            .coerceAtLeast(0)
+                        extraTop = remaining + unused
+                    }
+                    snapshotFlow { list.layoutInfo }.first {
+                        it.beforeContentPadding == basePaddingPx + extraBottom &&
+                            it.afterContentPadding == basePaddingPx + extraTop
+                    }
+                    list.scrollBy(centerDelta())
+                }
+            }
+        }
+        appliedScroll = target.request
+        target.highlightId?.let { id ->
             highlight.snapTo(1f)
             highlightedMessage = id
-            highlight.animateTo(0f, tween(900))
+            delay(1500)
+            highlight.animateTo(0f, tween(1500))
             highlightedMessage = null
         }
     }
@@ -666,7 +725,10 @@ private fun MessageList(
             state = list,
             reverseLayout = true,
             modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 8.dp)
+            contentPadding = PaddingValues(
+                bottom = with(density) { (basePaddingPx + extraBottom).toDp() },
+                top = with(density) { (basePaddingPx + extraTop).toDp() }
+            )
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
                 val playing = if (stickerPlayback && row.body.sticker?.asset?.render == StickerRender.Lottie) {
@@ -681,9 +743,11 @@ private fun MessageList(
                     onHistory = showHistory, onArchivedMedia = showArchivedMedia, onMedia = onMedia,
                     animateEntrance = foreground, playSticker = playing, onStickerSet = onStickerSet,
                     atEntranceDestination = atEntranceDestination,
-                    modifier = if (highlightedMessage in row.messageIds) {
-                        Modifier.drawBehind { drawRect(flashColor.copy(alpha = 0.24f * highlight.value)) }
-                    } else Modifier
+                    modifier = Modifier.drawBehind {
+                        if (highlightedMessage in row.messageIds) {
+                            drawRect(flashColor.copy(alpha = 0.25f * highlight.value))
+                        }
+                    }.padding(horizontal = 10.dp)
                 )
             }
         }
@@ -702,6 +766,9 @@ private fun MessageList(
         }
     }
 }
+
+internal fun messageCenterScrollDelta(offset: Int, size: Int, viewportStart: Int, viewportEnd: Int): Float =
+    offset + size / 2f - (viewportStart + viewportEnd) / 2f
 
 @Composable
 private fun JumpToLatest(unread: UnreadBadge?, onClick: () -> Unit, modifier: Modifier) {

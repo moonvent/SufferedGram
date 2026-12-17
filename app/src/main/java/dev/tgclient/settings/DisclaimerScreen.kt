@@ -53,9 +53,9 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DisclaimerScreen(
-    onBack: (() -> Unit)? = null,
-    onAccept: (() -> Unit)? = null,
-    onClose: (() -> Unit)? = null
+    onAccept: () -> Unit,
+    onClose: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val title = stringResource(R.string.disclaimer_title)
     var unlocked by rememberSaveable { mutableStateOf(false) }
@@ -81,32 +81,28 @@ internal fun DisclaimerScreen(
             Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (onAccept != null) {
-                CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    Button(
-                        onClick = { if (unlocked) onAccept() else shakeRequest++ },
-                        modifier = Modifier.fillMaxWidth().graphicsLayer { translationX = shake.value.dp.toPx() }
-                    ) {
-                        Text(stringResource(R.string.disclaimer_accept), textAlign = TextAlign.Center)
-                    }
+            CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                Button(
+                    onClick = { if (unlocked) onAccept() else shakeRequest++ },
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { translationX = shake.value.dp.toPx() }
+                ) {
+                    Text(stringResource(R.string.disclaimer_accept), textAlign = TextAlign.Center)
                 }
             }
-            DisclaimerBody(onUnlock = if (onAccept == null) null else ({ unlocked = true }))
-            if (onClose != null) {
-                TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.disclaimer_close))
-                }
+            DisclaimerBody(onUnlock = { unlocked = true })
+            TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.disclaimer_close))
             }
         }
     }
 }
 
 @Composable
-private fun DisclaimerBody(onUnlock: (() -> Unit)?) {
+private fun DisclaimerBody(onUnlock: () -> Unit) {
     val resource = LocalResources.current.getText(R.string.disclaimer_body)
     val body = resource.toString()
-    val unlockRange = remember(resource, onUnlock != null) {
-        if (onUnlock == null) null else (resource as? Spanned)?.let { text ->
+    val unlockRange = remember(resource) {
+        (resource as? Spanned)?.let { text ->
             text.getSpans(0, text.length, Annotation::class.java)
                 .firstOrNull { it.key == "action" && it.value == "unlock" }
                 ?.let { text.getSpanStart(it) until text.getSpanEnd(it) }
@@ -114,7 +110,7 @@ private fun DisclaimerBody(onUnlock: (() -> Unit)?) {
         }
     }
     val style = MaterialTheme.typography.bodyLarge
-    if (unlockRange == null || onUnlock == null) {
+    if (unlockRange == null) {
         Text(body, style = style)
         return
     }

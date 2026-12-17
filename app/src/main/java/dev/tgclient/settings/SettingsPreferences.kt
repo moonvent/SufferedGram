@@ -8,10 +8,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal enum class FolderPosition(val key: String, val label: Int) {
     LeftRail("left_rail", R.string.settings_folders_left),
-    TopTabs("top_tabs", R.string.settings_folders_top)
+    TopTabs("top_tabs", R.string.settings_folders_top),
+    BottomTabs("bottom_tabs", R.string.settings_folders_bottom);
+
+    companion object {
+        val default = BottomTabs
+
+        fun fromKey(key: String?): FolderPosition = entries.firstOrNull { it.key == key } ?: default
+    }
 }
 
 internal enum class ChannelCache(val days: Int, val label: Int) {
@@ -44,7 +52,7 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             mutableAutoplayStickers.compareAndSet(null, preferences.getBoolean(AUTOPLAY_STICKERS, true))
             mutableDisclaimerAccepted.value = preferences.getBoolean(DISCLAIMER_ACCEPTED, false)
             val saved = preferences.getString(FOLDER_POSITION, null)
-            val position = FolderPosition.entries.firstOrNull { it.key == saved } ?: FolderPosition.LeftRail
+            val position = FolderPosition.fromKey(saved)
             mutableFolderPosition.compareAndSet(null, position)
             mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(GALLERY, true))
             val days = preferences.getInt(CHANNEL_CACHE, ChannelCache.TwoDays.days)
@@ -85,6 +93,16 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             if (mutableDisclaimerAccepted.value != true) {
                 preferences.edit().putBoolean(DISCLAIMER_ACCEPTED, true).apply()
                 mutableDisclaimerAccepted.value = true
+            }
+        }
+    }
+
+    fun declineDisclaimer(onClose: () -> Unit) {
+        scope.launch(io) {
+            preferences.edit().remove(DISCLAIMER_ACCEPTED).commit()
+            withContext(Dispatchers.Main.immediate) {
+                onClose()
+                mutableDisclaimerAccepted.value = false
             }
         }
     }

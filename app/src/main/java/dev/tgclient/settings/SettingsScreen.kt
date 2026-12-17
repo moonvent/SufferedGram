@@ -84,7 +84,7 @@ internal fun SettingsScreen(
             Box {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_folders)) },
-                    supportingContent = { Text(stringResource((position ?: FolderPosition.LeftRail).label)) },
+                    supportingContent = { Text(stringResource((position ?: FolderPosition.default).label)) },
                     trailingContent = { Icon(painterResource(R.drawable.ic_down), null) },
                     modifier = Modifier.clickable { folderMenuOpen = true }
                 )

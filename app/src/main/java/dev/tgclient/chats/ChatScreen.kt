@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -85,6 +86,7 @@ import dev.tgclient.R
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
+import dev.tgclient.messages.MessageRef
 import dev.tgclient.messages.MessageScreen
 import dev.tgclient.messages.LocalMessageTagSearch
 import dev.tgclient.search.SearchScreen
@@ -107,8 +109,9 @@ private const val chatContentType = "chat"
 @Composable
 internal fun ChatNavigation(
     graph: AppGraph,
-    requestedChatId: Long?,
+    requestedMessage: MessageRef?,
     profileOpen: Boolean,
+    onCloseApp: () -> Unit,
     onNotificationOpened: () -> Unit
 ) {
     val navigation = rememberNavController()
@@ -118,11 +121,10 @@ internal fun ChatNavigation(
     val state by graph.chats.state.collectAsStateWithLifecycle()
     val authState by graph.auth.state.collectAsStateWithLifecycle()
     val position by graph.settings.folderPosition.collectAsStateWithLifecycle()
-    LaunchedEffect(requestedChatId) {
-        if (requestedChatId != null) {
-            navigation.navigate("chat/$requestedChatId") {
+    LaunchedEffect(requestedMessage) {
+        requestedMessage?.let { target ->
+            navigation.navigate("chat/${target.chatId}?anchor=${target.id}") {
                 popUpTo(listRoute)
-                launchSingleTop = true
             }
             onNotificationOpened()
         }
@@ -138,7 +140,7 @@ internal fun ChatNavigation(
                 },
                 logoutBusy = authState.busy,
                 logoutError = authState.error,
-                folderPosition = position ?: FolderPosition.LeftRail,
+                folderPosition = position ?: FolderPosition.default,
                 browsing = browsing,
                 onSelectFolder = graph.chats::select,
                 onShowPages = graph.chats::showPages,
@@ -165,7 +167,14 @@ internal fun ChatNavigation(
                 )
             }
             composable(disclaimerRoute) {
-                DisclaimerScreen(onBack = { navigation.popBackStack() })
+                DisclaimerScreen(
+                    onAccept = {
+                        graph.settings.acceptDisclaimer()
+                        navigation.popBackStack()
+                    },
+                    onClose = { graph.settings.declineDisclaimer(onCloseApp) },
+                    onBack = { navigation.popBackStack() }
+                )
             }
             composable(
                 route = "$searchRoute?tag={tag}&sourceChat={sourceChat}",
@@ -186,9 +195,7 @@ internal fun ChatNavigation(
                     sourceChatId = entry.arguments?.getLong("sourceChat") ?: 0L,
                     onBack = { navigation.popBackStack() },
                     onOpen = { chatId, title, anchor ->
-                        navigation.navigate("chat/$chatId?title=${Uri.encode(title)}&anchor=$anchor") {
-                            launchSingleTop = true
-                        }
+                        navigation.navigate("chat/$chatId?title=${Uri.encode(title)}&anchor=$anchor")
                     }
                 )
             }
@@ -221,7 +228,6 @@ internal fun ChatNavigation(
                         playback = graph.playback,
                         videoNoteCamera = graph.videoNoteCamera,
                         settings = graph.settings,
-                        onBack = { navigation.popBackStack() },
                         onSwipeBack = { navigation.popBackStack(listRoute, inclusive = false) },
                         swipeBackEnabled = !isProfileOpen,
                         chatLists = graph.chats.state,
@@ -262,7 +268,7 @@ private fun ChatListScreen(
     var menuOpen by remember { mutableStateOf(false) }
     val listStates = rememberSaveableStateHolder()
     val folderIds = remember(state.folders) { state.folders.map(ChatFolderTab::id) }
-    val pager = if (folderIds.isNotEmpty() && folderPosition == FolderPosition.TopTabs) {
+    val pager = if (folderIds.isNotEmpty() && folderPosition != FolderPosition.LeftRail) {
         rememberPagerState(initialPage = folderIds.indexOf(state.selected).coerceAtLeast(0)) { folderIds.size }
     } else null
     var selectedIds by remember(state.selected) { mutableStateOf(persistentSetOf<Long>()) }
@@ -276,78 +282,88 @@ private fun ChatListScreen(
     val selecting = selection != null
     fun clearSelection() { selectedIds = persistentSetOf() }
     BackHandler(enabled = browsing && selecting, onBack = ::clearSelection)
+    val tabsScope = rememberCoroutineScope()
+    val onTabSelect: (ChatListId) -> Unit = { id ->
+        val index = folderIds.indexOf(id)
+        if (pager != null && index >= 0) tabsScope.launch { pager.animateToFolder(index) }
+    }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            if (selection != null) {
-                ChatSelectionBar(selection, !actionInProgress, ::clearSelection) { action, muteFor ->
-                    clearSelection()
-                    actionInProgress = true
-                    actionScope.launch {
-                        try {
-                            if (!onSelectionAction(state.selected, selection.ids, action, muteFor)) {
-                                snackbar.showSnackbar(actionError)
+        bottomBar = {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                MiniPlayer(playback, onOpenPlayback)
+                if (selection != null) {
+                    ChatSelectionBar(selection, !actionInProgress, ::clearSelection) { action, muteFor ->
+                        clearSelection()
+                        actionInProgress = true
+                        actionScope.launch {
+                            try {
+                                if (!onSelectionAction(state.selected, selection.ids, action, muteFor)) {
+                                    snackbar.showSnackbar(actionError)
+                                }
+                            } finally {
+                                actionInProgress = false
                             }
-                        } finally {
-                            actionInProgress = false
+                        }
+                    }
+                } else if (pager != null && folderPosition == FolderPosition.BottomTabs) {
+                    ChatFolderTabs(state.folders, pager, enabled = browsing, onSelect = onTabSelect)
+                }
+            }
+        },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        val folder = pager?.let { state.folders.getOrNull(it.currentPage) }
+                            ?: state.folders.firstOrNull { it.id == state.selected }
+                        val title = chatFolderLabel(folder?.id ?: state.selected, folder?.label.orEmpty())
+                        Crossfade(title, animationSpec = tween(150), label = "folder title") { name ->
+                            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        state.connectionStatus?.let { status ->
+                            Text(
+                                stringResource(status),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onSearch, enabled = !logoutBusy) {
+                        Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_title))
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, enabled = !logoutBusy) {
+                            if (logoutBusy) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.menu))
+                            }
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.settings_title)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onSettings()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.sign_out)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onLogout()
+                                }
+                            )
                         }
                     }
                 }
-            } else {
-                TopAppBar(
-                    title = {
-                        Column {
-                            val folder = pager?.let { state.folders.getOrNull(it.currentPage) }
-                                ?: state.folders.firstOrNull { it.id == state.selected }
-                            val title = chatFolderLabel(folder?.id ?: state.selected, folder?.label.orEmpty())
-                            Crossfade(title, animationSpec = tween(150), label = "folder title") { name ->
-                                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            state.connectionStatus?.let { status ->
-                                Text(
-                                    stringResource(status),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = onSearch, enabled = !logoutBusy) {
-                            Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_title))
-                        }
-                        Box {
-                            IconButton(onClick = { menuOpen = true }, enabled = !logoutBusy) {
-                                if (logoutBusy) {
-                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.menu))
-                                }
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.settings_title)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onSettings()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.sign_out)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onLogout()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                )
-            }
+            )
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            MiniPlayer(playback, onOpenPlayback)
             if (logoutError != null) {
                 Text(
                     text = logoutError,
@@ -367,7 +383,6 @@ private fun ChatListScreen(
             }
             if (pager != null) {
                 val ids = folderIds
-                val tabScope = rememberCoroutineScope()
                 DisposableEffect(onShowPages) { onDispose { onShowPages(emptySet()) } }
                 LaunchedEffect(pager, ids) {
                     val initial = ids.indexOf(state.selected)
@@ -387,11 +402,8 @@ private fun ChatListScreen(
                         onShowPages(ids.subList(pages.first, pages.last + 1).toSet())
                     }
                 }
-                ChatFolderTabs(
-                    state.folders, pager, enabled = browsing && !selecting
-                ) { id ->
-                    val index = ids.indexOf(id)
-                    if (index >= 0) tabScope.launch { pager.animateToFolder(index) }
+                if (folderPosition == FolderPosition.TopTabs) {
+                    ChatFolderTabs(state.folders, pager, enabled = browsing && !selecting, onSelect = onTabSelect)
                 }
                 HorizontalPager(
                     state = pager,

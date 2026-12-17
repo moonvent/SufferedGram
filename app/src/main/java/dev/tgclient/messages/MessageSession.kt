@@ -37,10 +37,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
@@ -111,6 +113,8 @@ internal class MessageSession(
 
     private val mutableActionErrors = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     val actionErrors = mutableActionErrors.asSharedFlow()
+    private val missingJump = Channel<Unit>(Channel.CONFLATED)
+    val missingJumps = missingJump.receiveAsFlow()
     private val emojiThumbnails = mutableMapOf<Long, Deferred<Int?>>()
     private val reacting = mutableSetOf<Long>()
     private var defaultReactionType: Reaction? = null
@@ -262,12 +266,15 @@ internal class MessageSession(
         val target = replacements[id] ?: id
         if (!initialized && historyJob?.isActive != true && retryLoad == null) {
             queuedLoad = Load.Around(target)
-        } else if (timeline.contains(target) && historyJob?.isActive != true) {
+        } else if (hasJumpTarget(target) && historyJob?.isActive != true) {
             requestScroll(target, highlight = true)
         } else {
             load(Load.Around(target))
         }
     }
+
+    private fun hasJumpTarget(id: Long): Boolean =
+        timeline[id]?.let { it.archived != null || id !in deleted } == true
 
     fun setAtLatest(atLatest: Boolean) = scope.launch { onLatest = atLatest && !hasNewer }
 
@@ -1060,12 +1067,13 @@ internal class MessageSession(
                     Load.Initial -> {
                         openChat()
                         val loaded = when {
-                            initialAnchor != 0L -> loadAround(initialAnchor)
+                            initialAnchor != 0L -> loadAround(initialAnchor).also { found ->
+                                if (!found && queuedLoad == null) missingJump.trySend(Unit)
+                            }
                             openingUnread -> loadUnread()
                             else -> false
                         }
                         if (!loaded) loadLatest()
-                        if (initialAnchor != 0L && !loaded) error = R.string.message_unavailable
                     }
                     Load.Older -> hasOlder = loadOlder(loadedFirst)
                     Load.Newer -> loadNewer()
@@ -1075,8 +1083,8 @@ internal class MessageSession(
                     }
                     is Load.Around -> {
                         if (!chatLoaded) openChat()
-                        if (timeline.contains(request.id)) requestScroll(request.id, highlight = true)
-                        else if (!loadAround(request.id)) error = R.string.message_unavailable
+                        if (hasJumpTarget(request.id)) requestScroll(request.id, highlight = true)
+                        else if (!loadAround(request.id) && queuedLoad == null) missingJump.trySend(Unit)
                     }
                 }
                 mergeArchived()
@@ -1148,17 +1156,18 @@ internal class MessageSession(
     }
 
     private suspend fun loadAround(id: Long): Boolean {
-        val target = try {
+        val target = if (id in deleted) null else try {
             client.send(TdApi.GetMessage(chatId, id))
         } catch (failure: TdException) {
-            if (failure.code != 404) throw failure
+            if (failure.code != 404 && (failure.code != 400 || failure.message != "Message not found")) throw failure
             null
         }
-        val archived = if (target == null || target.id in deleted) archive.deleted(chatId, id, id).firstOrNull()
-        else null
+        var archived = if (target == null || id in deleted) archive.deleted(chatId, id, id).firstOrNull() else null
         if (target == null && archived == null) return false
         val page = history(id, aroundOffset, pageSize)
-        if (id in deleted && archived == null) return false
+        if (id in deleted && archived == null) {
+            archived = archive.deleted(chatId, id, id).firstOrNull() ?: return false
+        }
         clearTimeline()
         if (archived != null || page.isEmpty() || page.last().id <= id && page.first().id >= id) addPage(page)
         if (archived != null) {
@@ -1171,10 +1180,11 @@ internal class MessageSession(
         exhaustedNewerFrom = null
         hasNewer = loadedLast < latestId
         if (!hasNewer) mergeTail()
-        requestScroll(id, highlight = true)
         val count = pageSize - timeline.size
         hasOlder = count <= 0 || loadOlder(loadedFirst, count)
         if (!hasNewer) mergeTail()
+        if (!hasJumpTarget(id)) return false
+        requestScroll(id, highlight = true)
         return true
     }
 

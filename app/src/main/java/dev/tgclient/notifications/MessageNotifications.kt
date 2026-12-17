@@ -70,6 +70,7 @@ internal class MessageNotifications(
                         is TdApi.AuthorizationStateReady -> {
                             ready = true
                             scope.launch { configureTdlib() }
+                            reportOnline(foreground)
                             groups.keys.forEach(::refresh)
                         }
                         is TdApi.AuthorizationStateLoggingOut,
@@ -107,6 +108,7 @@ internal class MessageNotifications(
                 val previouslyOpen = suppressedChat()
                 foreground = visible
                 onSuppressedChatChanged(previouslyOpen)
+                if (ready) reportOnline(visible)
             }
         }
         scope.launch {
@@ -134,6 +136,20 @@ internal class MessageNotifications(
         if (previouslyOpen == current) return
         for ((id, group) in groups) {
             if (group.chatId == previouslyOpen || group.chatId == current) refresh(id)
+        }
+    }
+
+    /**
+     * Tells TDLib whether the app is on screen. Without it TDLib treats this device as always offline: the user
+     * never shows as online from here, and phone notifications wait for the cloud delay of other clients.
+     */
+    private fun reportOnline(visible: Boolean) {
+        scope.launch {
+            try {
+                client.send(TdApi.SetOption("online", TdApi.OptionValueBoolean(visible)))
+            } catch (error: TdException) {
+                Log.w(NOTIFICATION_LOG, "Could not report online state (${error.code})")
+            }
         }
     }
 

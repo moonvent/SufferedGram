@@ -10,6 +10,7 @@ import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 internal data class ProfileChat(
@@ -119,11 +121,13 @@ internal class ProfileRepository(
     suspend fun commonGroups(userId: Long, offset: Long): LongArray =
         client.send(TdApi.GetGroupsInCommon(userId, offset, 40)).chatIds
 
-    suspend fun chatRows(ids: LongArray, writable: Boolean = false): List<ProfileChatRow> = coroutineScope {
+    suspend fun chatRows(ids: LongArray): List<ProfileChatRow> = chatRows(ids, null)
+
+    private suspend fun chatRows(ids: LongArray, forForwarding: Boolean?): List<ProfileChatRow> = coroutineScope {
         ids.map { id ->
             async {
                 val chat = tdResult { client.send(TdApi.GetChat(id)) } ?: return@async null
-                if (writable && !canShareTo(chat)) return@async null
+                if (forForwarding != null && !canShareTo(chat, forForwarding)) return@async null
                 val photo = chat.photo?.small
                 photo?.let(files::track)
                 ProfileChatRow(chat.id, singleLine(chat.title), photo?.id)
@@ -131,18 +135,22 @@ internal class ProfileRepository(
         }.awaitAll().filterNotNull()
     }
 
-    suspend fun shareTargets(query: String): List<ProfileChatRow> = coroutineScope {
-        val savedId = actions.myId.value.takeIf { it != 0L } ?: client.send(TdApi.GetMe()).id
-        if (query.isBlank()) {
-            val main = async { client.send(TdApi.GetChats(TdApi.ChatListMain(), 80)).chatIds }
-            val archive = async { client.send(TdApi.GetChats(TdApi.ChatListArchive(), 30)).chatIds }
-            tdResult { client.send(TdApi.CreatePrivateChat(savedId, false)) }
-            chatRows((longArrayOf(savedId) + main.await() + archive.await()).distinct().toLongArray(), writable = true)
-        } else {
-            val ids = client.send(TdApi.SearchChats(query, null, 80)).chatIds
-            chatRows(ids, writable = true)
+    suspend fun shareTargets(query: String, forForwarding: Boolean = false): List<ProfileChatRow> =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val ids = if (query.isBlank()) {
+                val savedId = actions.myId.value.takeIf { it != 0L } ?: client.send(TdApi.GetMe()).id
+                val main = async { client.send(TdApi.GetChats(TdApi.ChatListMain(), 80)).chatIds }
+                val archive = async { client.send(TdApi.GetChats(TdApi.ChatListArchive(), 30)).chatIds }
+                tdResult { client.send(TdApi.CreatePrivateChat(savedId, false)) }
+                (longArrayOf(savedId) + main.await() + archive.await()).distinct().toLongArray()
+            } else {
+                val local = client.send(TdApi.SearchChats(query, null, 80)).chatIds
+                if (local.isEmpty() && forForwarding) {
+                    tdResult { client.send(TdApi.SearchChatsOnServer(query, null, 80)).chatIds } ?: local
+                } else local
+            }
+            chatRows(ids, forForwarding = forForwarding)
         }
-    }
 
     suspend fun shareContact(user: TdApi.User, target: Long) {
         val content = if (!user.phoneNumber.isNullOrBlank()) {
@@ -154,7 +162,7 @@ internal class ProfileRepository(
         client.send(TdApi.SendMessage(target, null, null, null, null, content))
     }
 
-    private suspend fun canShareTo(chat: TdApi.Chat): Boolean {
+    private suspend fun canShareTo(chat: TdApi.Chat, forForwarding: Boolean): Boolean {
         val type = chat.type
         if (type is TdApi.ChatTypeSecret) return false
         if (type is TdApi.ChatTypeSupergroup && type.isChannel) {
@@ -165,7 +173,11 @@ internal class ProfileRepository(
                 else -> false
             }
         }
-        return chat.permissions.canSendBasicMessages
+        val rights = chat.permissions
+        return rights.canSendBasicMessages || forForwarding && (
+            rights.canSendPhotos || rights.canSendVideos || rights.canSendDocuments || rights.canSendAudios ||
+                rights.canSendVideoNotes || rights.canSendVoiceNotes || rights.canSendPolls || rights.canSendOtherMessages
+            )
     }
 }
 

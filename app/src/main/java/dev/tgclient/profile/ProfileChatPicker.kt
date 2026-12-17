@@ -1,6 +1,7 @@
 package dev.tgclient.profile
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
@@ -95,19 +98,62 @@ internal fun ShareContactPicker(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var sendError by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    SearchableProfileChatPicker(
+        title = stringResource(R.string.profile_share_contact),
+        repository = repository,
+        files = files,
+        sending = sending,
+        onBack = onBack,
+        header = {
+            if (sendError) Text(
+                stringResource(R.string.profile_share_error), Modifier.padding(16.dp),
+                color = MaterialTheme.colorScheme.error
+            )
+        },
+        onTarget = { id ->
+            if (!sending) {
+                sending = true
+                sendError = false
+                scope.launch {
+                    try {
+                        repository.shareContact(user, id)
+                        showShareResult(context)
+                        onBack()
+                    } catch (_: TdException) {
+                        sendError = true
+                    } finally {
+                        sending = false
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+internal fun SearchableProfileChatPicker(
+    title: String,
+    repository: ProfileRepository,
+    files: FileRepository,
+    sending: Boolean,
+    onBack: () -> Unit,
+    onTarget: (Long) -> Unit,
+    header: @Composable () -> Unit,
+    selected: Set<Long>? = null
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf(emptyList<ProfileChatRow>()) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
-    var sendError by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(query, retry) {
         loading = true
         loadError = false
         if (query.isNotBlank()) delay(180)
         try {
-            rows = repository.shareTargets(query.trim())
+            rows = repository.shareTargets(query.trim(), forForwarding = selected != null)
         } catch (_: TdException) {
             loadError = true
         } finally {
@@ -115,7 +161,7 @@ internal fun ShareContactPicker(
         }
     }
 
-    Scaffold(topBar = { ProfileTopBar(stringResource(R.string.profile_share_contact), onBack) }) { insets ->
+    Scaffold(topBar = { ProfileTopBar(title, onBack) }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             OutlinedTextField(
                 value = query,
@@ -124,33 +170,16 @@ internal fun ShareContactPicker(
                 enabled = !sending,
                 label = { Text(stringResource(R.string.profile_search_chats)) }, singleLine = true
             )
-            if (sendError) Text(
-                stringResource(R.string.profile_share_error), Modifier.padding(16.dp),
-                color = MaterialTheme.colorScheme.error
-            )
+            header()
             when {
                 loading -> CircularProgressIndicator(Modifier.padding(16.dp))
                 loadError -> PickerError(R.string.profile_load_error) { retry++ }
                 rows.isEmpty() -> Text(stringResource(R.string.profile_no_chats), Modifier.padding(16.dp))
                 else -> LazyColumn {
                     items(rows, key = { it.id }) { row ->
-                        ProfileChatItem(row, files, enabled = !sending, onClick = {
-                            if (!sending) {
-                                sending = true
-                                sendError = false
-                                scope.launch {
-                                    try {
-                                        repository.shareContact(user, row.id)
-                                        showShareResult(context)
-                                        onBack()
-                                    } catch (_: TdException) {
-                                        sendError = true
-                                    } finally {
-                                        sending = false
-                                    }
-                                }
-                            }
-                        })
+                        ProfileChatItem(row, files, enabled = !sending, selected = selected?.contains(row.id)) {
+                            onTarget(row.id)
+                        }
                     }
                 }
             }
@@ -159,19 +188,28 @@ internal fun ShareContactPicker(
 }
 
 @Composable
-private fun ProfileChatItem(row: ProfileChatRow, files: FileRepository, enabled: Boolean = true, onClick: () -> Unit) {
+private fun ProfileChatItem(
+    row: ProfileChatRow,
+    files: FileRepository,
+    enabled: Boolean = true,
+    selected: Boolean? = null,
+    onClick: () -> Unit
+) {
     val context = LocalContext.current
     val title = row.title.ifBlank { stringResource(R.string.untitled_chat) }
     val avatar = remember(row, title) {
         ChatAvatar(row.photoId, chatInitials(context, title), Math.floorMod(row.id.hashCode(), 8))
     }
+    val action = if (selected == null) Modifier.clickable(enabled = enabled, onClick = onClick)
+    else Modifier.toggleable(selected, enabled = enabled, role = Role.Checkbox) { onClick() }
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().then(action).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(avatar, files, 40.dp)
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected != null) Checkbox(checked = selected, onCheckedChange = null, enabled = enabled)
     }
 }
 

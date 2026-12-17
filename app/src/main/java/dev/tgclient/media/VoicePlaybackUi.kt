@@ -3,6 +3,7 @@ package dev.tgclient.media
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -41,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -94,7 +96,9 @@ internal fun VoiceBubble(
     outgoing: Boolean,
     width: Dp,
     playback: MediaPlaybackController,
-    voiceQueue: () -> List<PlaybackItem>
+    voiceQueue: () -> List<PlaybackItem>,
+    onLongClick: (() -> Unit)?,
+    onDoubleClick: (() -> Unit)?
 ) {
     val itemControls = remember(playback, item.key) {
         playback.controls.map { it.takeIf { state -> state.item?.key == item.key } }.distinctUntilChanged()
@@ -109,10 +113,23 @@ internal fun VoiceBubble(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        FilledIconButton(onClick = {
-            if (playback.controls.value.item?.key == item.key) playback.toggle()
-            else playback.play(item, voiceQueue())
-        }) { PlaybackIcon(current) }
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).combinedClickable(
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onLongClickLabel = stringResource(R.string.message_actions),
+                onDoubleClick = onDoubleClick,
+                onClick = {
+                    if (playback.controls.value.item?.key == item.key) playback.toggle()
+                    else playback.play(item, voiceQueue())
+                }
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.size(40.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
+                PlaybackIcon(current, color = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
         Column(Modifier.weight(1f)) {
             val position = if (current == null) null else playback.state.collectAsStateWithLifecycle()
             val drawFraction: () -> Float = {

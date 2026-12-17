@@ -3,6 +3,7 @@ package dev.tgclient.messages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,17 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +34,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -59,9 +60,10 @@ internal fun MessageItemRow(
     playback: MediaPlaybackController,
     playbackQueue: () -> List<PlaybackItem>,
     availableWidth: Dp,
-    composerAllowed: Boolean,
-    onReply: () -> Unit,
-    onCopy: (String) -> Unit,
+    session: MessageSession,
+    selection: MessageSelection,
+    onMenu: (Long) -> Unit,
+    onWho: (ReactionChip) -> Unit,
     onJump: (MessageRef) -> Unit,
     onHistory: (List<Long>) -> Unit,
     onArchivedMedia: (ArchivedPlayback) -> Unit,
@@ -73,10 +75,33 @@ internal fun MessageItemRow(
         if (message.kind == MessageKind.Service) {
             FeedPill(message.body.title)
         } else {
-            MessageBubble(
-                message, files, playback, playbackQueue, availableWidth, composerAllowed && !message.deleted,
-                onReply, onCopy, onJump, onHistory, onArchivedMedia
-            )
+            val selecting = selection.active
+            val selected by remember(selection, message.messageIds) { derivedStateOf { selection.contains(message.messageIds) } }
+            val menu: (() -> Unit)? = if (message.actionable || message.canCopy || !message.deleted) {
+                remember(message.id, onMenu) { { onMenu(message.id) } }
+            } else null
+            val quick: (() -> Unit)? = if (message.actionable) {
+                val id = message.messageIds.last()
+                remember(session, id) { { session.react(id) } }
+            } else null
+            Box(Modifier.fillMaxWidth()) {
+                MessageBubble(
+                    message, session, files, playback, playbackQueue, availableWidth, menu, quick,
+                    onWho, onJump, onHistory, onArchivedMedia,
+                    if (selecting) Modifier.clearAndSetSemantics {} else Modifier
+                )
+                if (selecting) {
+                    val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    val description = message.body.copyText.ifBlank { message.body.title.ifBlank { message.time } }
+                    Box(
+                        Modifier.matchParentSize()
+                            .then(if (selected) Modifier.background(tint) else Modifier)
+                            .toggleable(selected, enabled = message.actionable, role = Role.Checkbox) {
+                                selection.toggle(message)
+                            }.semantics { contentDescription = description }
+                    )
+                }
+            }
         }
     }
 }
@@ -118,16 +143,18 @@ private val bubbleShapes = buildMap {
 @Composable
 private fun MessageBubble(
     message: MessageRow,
+    session: MessageSession,
     files: FileRepository,
     playback: MediaPlaybackController,
     playbackQueue: () -> List<PlaybackItem>,
     availableWidth: Dp,
-    composerAllowed: Boolean,
-    onReply: () -> Unit,
-    onCopy: (String) -> Unit,
+    onMenu: (() -> Unit)?,
+    onQuickReaction: (() -> Unit)?,
+    onWho: (ReactionChip) -> Unit,
     onJump: (MessageRef) -> Unit,
     onHistory: (List<Long>) -> Unit,
-    onArchivedMedia: (ArchivedPlayback) -> Unit
+    onArchivedMedia: (ArchivedPlayback) -> Unit,
+    modifier: Modifier
 ) {
     val outgoing = message.outgoing
     val channel = message.channel
@@ -137,15 +164,28 @@ private fun MessageBubble(
     val shape = remember(message.connectedAbove, message.connectedBelow, outgoing, channel) {
         bubbleShapes.getValue(BubbleCorners(message.connectedAbove, message.connectedBelow, outgoing, channel))
     }
-    var menu by remember(message.id) { mutableStateOf(false) }
-    val allowMenu by rememberUpdatedState(composerAllowed || message.canCopy)
+    val menuAction by rememberUpdatedState(onMenu)
+    val quickAction by rememberUpdatedState(onQuickReaction)
+    val menuLabel = stringResource(R.string.message_actions)
+    val gestures = if (onMenu == null && onQuickReaction == null) Modifier else Modifier
+        .pointerInput(message.id, onMenu != null, onQuickReaction != null) {
+            detectTapGestures(
+                onLongPress = if (onMenu == null) null else { { menuAction?.invoke() } },
+                onDoubleTap = if (onQuickReaction == null) null else { { quickAction?.invoke() } }
+            )
+        }.semantics {
+            if (onMenu != null) onLongClick(label = menuLabel) {
+                menuAction?.invoke()
+                true
+            }
+        }
 
     val videoNote = message.body.videoNote
     val showAvatarSlot = message.groupIncoming
     val width = if (channel) minOf(availableWidth, 540.dp)
         else minOf(availableWidth * 0.81f, 424.dp, availableWidth - if (showAvatarSlot) 38.dp else 0.dp)
     Row(
-        Modifier.fillMaxWidth().padding(top = if (message.connectedAbove) 2.dp else 6.dp),
+        modifier.fillMaxWidth().padding(top = if (message.connectedAbove) 2.dp else 6.dp),
         horizontalArrangement = when {
             channel -> Arrangement.Center
             outgoing -> Arrangement.End
@@ -158,24 +198,15 @@ private fun MessageBubble(
                 message.avatar?.let { Avatar(it, files, 30.dp) }
             }
         }
-        Box {
+        Column(Modifier.widthIn(max = width), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Column(
                 Modifier.widthIn(max = width)
                     .then(
                         if (videoNote != null) Modifier else Modifier
                             .then(if (channel) Modifier.width(width) else Modifier)
                             .clip(shape).background(background)
-                            .pointerInput(message.id) {
-                                detectTapGestures(onLongPress = { if (allowMenu) menu = true })
-                            }
-                            .semantics {
-                                if (allowMenu) onLongClick {
-                                    menu = true
-                                    true
-                                }
-                            }
                     )
-                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                    .then(gestures).padding(horizontal = 9.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -200,12 +231,14 @@ private fun MessageBubble(
                 val voice = message.body.voice
                 val playbackItem = message.playbackItem
                 if (voice != null && playbackItem != null) {
-                    VoiceBubble(playbackItem, voice, outgoing, widthInside, playback, playbackQueue)
+                    VoiceBubble(
+                        playbackItem, voice, outgoing, widthInside, playback, playbackQueue, onMenu, onQuickReaction
+                    )
                 }
                 when {
                     videoNote != null && playbackItem != null -> VideoNoteBubble(
                         playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
-                        onLongClick = if (allowMenu) ({ menu = true }) else null
+                        onLongClick = onMenu, onDoubleClick = onQuickReaction
                     )
                     message.album.isNotEmpty() -> {
                         AlbumGrid(message.album, widthInside, files)
@@ -222,20 +255,7 @@ private fun MessageBubble(
                 MessageMeta(message, Modifier.align(Alignment.End), onHistory)
             }
 
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (composerAllowed) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.message_reply)) },
-                        onClick = { menu = false; onReply() }
-                    )
-                }
-                if (message.canCopy) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.message_copy)) },
-                        onClick = { menu = false; onCopy(message.body.copyText) }
-                    )
-                }
-            }
+            MessageReactionChips(message.reactions, session, files, onWho)
         }
     }
 }

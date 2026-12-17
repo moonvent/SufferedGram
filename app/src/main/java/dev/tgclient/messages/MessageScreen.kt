@@ -1,6 +1,8 @@
 package dev.tgclient.messages
 
 import android.content.ClipData
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -67,6 +69,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import dev.tgclient.R
+import dev.tgclient.td.TdException
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
@@ -84,6 +87,7 @@ import dev.tgclient.profile.OutgoingChatActions
 import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileMuteButton
 import dev.tgclient.profile.ProfileSession
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -159,10 +163,52 @@ internal fun MessageScreen(
         })
     }
     val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed
+    val selection = remember(session) { MessageSelection() }
+    val screenScope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    val clipLabel = stringResource(R.string.message_compose)
+    var menuId by remember(session) { mutableStateOf<Long?>(null) }
+    var who by remember(session) { mutableStateOf<ReactionChip?>(null) }
+    var pinPrompt by remember(session) { mutableStateOf<PinPrompt?>(null) }
+    var forward by remember(session) { mutableStateOf<ForwardRequest?>(null) }
+    var forwardPreparation by remember(session) { mutableStateOf<Job?>(null) }
+    val clearSelection: () -> Unit = {
+        forwardPreparation?.cancel()
+        forwardPreparation = null
+        selection.clear()
+    }
+    var allPinned by remember(session) { mutableStateOf(false) }
+    val showMenu: (Long) -> Unit = remember(session) { { menuId = it } }
+    val showWho: (ReactionChip) -> Unit = remember(session) { { who = it } }
+    val prepareForward: (List<Long>) -> Unit = { ids ->
+        if (ids.isNotEmpty() && forwardPreparation == null) {
+            forwardPreparation = screenScope.launch {
+                try {
+                    val request = session.prepareForward(ids)
+                    if (request != null) forward = request else {
+                        Toast.makeText(context, R.string.message_forward_restricted, Toast.LENGTH_SHORT).show()
+                    }
+                } catch (_: TdException) {
+                    Toast.makeText(context, R.string.message_forward_error, Toast.LENGTH_SHORT).show()
+                } finally {
+                    if (forwardPreparation === coroutineContext[Job]) forwardPreparation = null
+                }
+            }
+        }
+    }
+    LaunchedEffect(session) {
+        session.actionErrors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+    BackHandler(enabled = allPinned || selection.active) {
+        if (allPinned) allPinned = false else clearSelection()
+    }
+    val overlay = allPinned || forward != null
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                TopAppBar(
+                if (selection.active) {
+                    MessageSelectionBar(selection, forwardPreparation != null, clearSelection) { prepareForward(selection.ids()) }
+                } else TopAppBar(
                     title = {
                         ChatHeader(profile, feed.title, files) {
                             actions.stop()
@@ -179,14 +225,18 @@ internal fun MessageScreen(
                 )
             },
             bottomBar = {
-                if (composer.ready && canCompose) {
+                if (selection.active) Unit
+                else if (composer.ready && canCompose) {
                     MessageComposer(session, composer, voice, video, actions)
                 } else if (composer.ready) {
                     ChannelMuteBar(profile)
                 }
             }
         ) { insets ->
-            Column(Modifier.fillMaxSize().padding(insets)) {
+            Column(Modifier.fillMaxSize().padding(insets).then(
+                if (overlay) Modifier.clearAndSetSemantics {} else Modifier
+            )) {
+                PinnedMessageBar(session) { allPinned = true }
                 MiniPlayer(playback) { targetChatId, messageId ->
                     if (targetChatId == session.chatId) session.jump(messageId)
                     else onOpenMessage(MessageRef(targetChatId, messageId))
@@ -197,8 +247,8 @@ internal fun MessageScreen(
                     when {
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
                         feed.rows.isNotEmpty() -> MessageList(
-                            session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED,
-                            canCompose, onOpenMessage
+                            session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED && !overlay,
+                            selection, showMenu, showWho, onOpenMessage
                         )
                         error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
                         else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -207,7 +257,32 @@ internal fun MessageScreen(
             }
         }
         VideoRecordingOverlay(video)
+        if (allPinned) PinnedMessageList(session) { allPinned = false }
+        forward?.let { request ->
+            MessageForwardPicker(
+                request, session, profiles, files,
+                onBack = { forward = null },
+                onComplete = { forward = null; selection.clear() }
+            )
+        }
     }
+
+    val row = menuId?.let { id -> feed.rows.firstOrNull { it.id == id } }
+    if (row != null) {
+        MessageActionsSheet(
+            row, session, files, canCompose,
+            onDismiss = { menuId = null },
+            onCopy = {
+                menuId = null
+                screenScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, row.body.copyText))) }
+            },
+            onForward = { menuId = null; prepareForward(row.messageIds) },
+            onPin = { menuId = null; pinPrompt = it },
+            onSelect = { menuId = null; selection.toggle(row) }
+        )
+    }
+    who?.let { MessageReactorsSheet(it, session, files) { who = null } }
+    pinPrompt?.let { PinMessageDialog(it, session) { pinPrompt = null } }
 }
 
 private data class Viewport(
@@ -226,7 +301,9 @@ private fun MessageList(
     files: FileRepository,
     playback: MediaPlaybackController,
     foreground: Boolean,
-    composerAllowed: Boolean,
+    selection: MessageSelection,
+    onMenu: (Long) -> Unit,
+    onWho: (ReactionChip) -> Unit,
     onOpenMessage: (MessageRef) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
@@ -283,9 +360,6 @@ private fun MessageList(
         }
     }
 
-    val clipboard = LocalClipboard.current
-    val clipLabel = stringResource(R.string.message_compose)
-    val coroutineScope = rememberCoroutineScope()
     val playbackQueue = remember(session) { { session.feed.value.playbackQueue } }
     var historyIds by remember(session) { mutableStateOf<List<Long>?>(null) }
     var archivedMedia by remember(session) { mutableStateOf<ArchivedPlayback?>(null) }
@@ -308,9 +382,6 @@ private fun MessageList(
     val jump: (MessageRef) -> Unit = remember(session) {
         { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else openReply(ref) }
     }
-    val copy: (String) -> Unit = remember(coroutineScope, clipboard, clipLabel) {
-        { text -> coroutineScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, text))) } }
-    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val availableWidth = maxWidth - 20.dp
         LazyColumn(
@@ -320,11 +391,9 @@ private fun MessageList(
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 8.dp)
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
-                val id = row.id
-                val reply: () -> Unit = remember(session, id) { { session.reply(id) } }
                 MessageItemRow(
-                    row, files, playback, playbackQueue, availableWidth, composerAllowed = composerAllowed,
-                    onReply = reply, onJump = jump, onCopy = copy,
+                    row, files, playback, playbackQueue, availableWidth, session, selection, onMenu, onWho,
+                    onJump = jump,
                     onHistory = showHistory, onArchivedMedia = showArchivedMedia,
                     modifier = if (highlightedMessage in row.messageIds) {
                         Modifier.drawBehind { drawRect(flashColor.copy(alpha = 0.24f * highlight.value)) }

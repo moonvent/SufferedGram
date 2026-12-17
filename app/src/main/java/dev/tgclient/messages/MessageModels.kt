@@ -111,6 +111,9 @@ internal data class MessageRow(
     val views: String?,
     val viewsDescription: String?,
     val canCopy: Boolean,
+    val actionable: Boolean,
+    val actionId: Long,
+    val reactions: ImmutableList<ReactionChip>,
     val playbackItem: PlaybackItem?
 )
 

@@ -19,15 +19,19 @@ import dev.tgclient.td.TdException
 import java.io.File
 import java.time.Instant
 import java.util.TreeMap
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +72,16 @@ internal class MessageSession(
             publish()
         }
     }
+    private val pinnedMessages = PinnedMessages(chatId, client, scope) { formatting.preview(it) }
+    val pins = pinnedMessages.state
+    private val mutableActionErrors = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    val actionErrors = mutableActionErrors.asSharedFlow()
+    private val emojiThumbnails = mutableMapOf<Long, Deferred<Int?>>()
+    private val reacting = mutableSetOf<Long>()
+    private var defaultReactionType: Reaction? = null
+    private var privatePartner: Long? = null
+    private var myId = 0L
+
     private val mutableFeed = MutableStateFlow(MessageFeedState(initialTitle))
     val feed = mutableFeed.asStateFlow()
     private val mutableComposer = MutableStateFlow(ComposerState())
@@ -334,6 +348,128 @@ internal class MessageSession(
         }
     }
 
+    suspend fun messageActions(id: Long): MessageActions = onSession {
+        val properties = client.send(TdApi.GetMessageProperties(chatId, id))
+        val reactions = try {
+            client.send(TdApi.GetMessageAvailableReactions(chatId, id, 7)).choices()
+        } catch (_: TdException) {
+            emptyList()
+        }
+        val pin = if (properties.canBePinned) when (kind) {
+            ChatKind.Private -> {
+                if (myId == 0L) myId = client.send(TdApi.GetMe()).id
+                if (myId == privatePartner) PinOptions.Silent else PinOptions.Private
+            }
+            ChatKind.Group -> PinOptions.Group
+            ChatKind.Channel -> PinOptions.Silent
+        } else null
+        MessageActions(reactions, properties.canBeReplied, properties.canBeForwarded, pin)
+    }
+
+    fun react(id: Long, type: Reaction? = null) = scope.launch {
+        if (id in deleted || !reacting.add(id)) return@launch
+        try {
+            val reaction = type ?: run {
+                val available = client.send(TdApi.GetMessageAvailableReactions(chatId, id, 7))
+                val default = defaultReactionType ?: run {
+                    val option = client.send(TdApi.GetOption("default_reaction")) as? TdApi.OptionValueString
+                    defaultReactionType ?: option?.value?.let(::defaultReaction)
+                }
+                val alreadyChosen = timeline[id]?.reactions?.any { it.type == default && it.chosen } == true
+                val allowCustom = default is Reaction.Custom && available.allowCustomEmoji &&
+                    available.unavailabilityReason == null &&
+                    (client.send(TdApi.GetOption("is_premium")) as? TdApi.OptionValueBoolean)?.value == true
+                quickReaction(default, available.choices(), alreadyChosen || allowCustom)
+            } ?: return@launch
+            if (reaction == Reaction.Paid || id in deleted) return@launch
+            val chosen = timeline[id]?.reactions?.any { it.type == reaction && it.chosen }
+                ?: client.send(TdApi.GetMessage(chatId, id)).interactionInfo?.reactions
+                    .chips(id).any { it.type == reaction && it.chosen }
+            if (chosen) client.send(TdApi.RemoveMessageReaction(chatId, id, reaction.toTd()))
+            else client.send(TdApi.AddMessageReaction(chatId, id, reaction.toTd(), false, true))
+        } catch (_: TdException) {
+            mutableActionErrors.tryEmit(R.string.message_reaction_error)
+        } finally {
+            reacting.remove(id)
+        }
+    }
+
+    suspend fun emojiThumbnail(id: Long): Int? = onSession {
+        emojiThumbnails.getOrPut(id) {
+            scope.async {
+                try {
+                    val sticker = client.send(TdApi.GetCustomEmojiStickers(longArrayOf(id))).stickers
+                        .firstOrNull { (it.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId == id }
+                    val thumbnail = sticker?.thumbnail?.takeIf {
+                        it.format is TdApi.ThumbnailFormatWebp || it.format is TdApi.ThumbnailFormatJpeg ||
+                            it.format is TdApi.ThumbnailFormatPng
+                    }?.file
+                    val image = thumbnail ?: sticker?.takeIf { it.format is TdApi.StickerFormatWebp }?.sticker
+                    image?.let(files::track)
+                    image?.id
+                } catch (_: TdException) {
+                    null
+                }
+            }
+        }.await()
+    }
+
+    suspend fun reactors(chip: ReactionChip, offset: String): ReactorsPage = onSession {
+        val page = client.send(TdApi.GetMessageAddedReactions(chatId, chip.messageId, chip.type.toTd(), offset, 40))
+        val keys = page.reactions.mapNotNull { it.senderId.senderKey() }.distinct()
+        val users = coroutineScope { keys.map { key -> async { Reactor(key, people.resolve(key)) } }.awaitAll() }
+        ReactorsPage(users, page.nextOffset.takeUnless { it == offset }.orEmpty())
+    }
+
+    suspend fun prepareForward(ids: List<Long>): ForwardRequest? = onSession {
+        var canCopy = true
+        for (id in ids) {
+            if (id in deleted) return@onSession null
+            val properties = client.send(TdApi.GetMessageProperties(chatId, id))
+            if (!properties.canBeForwarded) return@onSession null
+            canCopy = canCopy && properties.canBeCopied
+        }
+        ForwardRequest(ids.distinct().sorted(), canCopy)
+    }
+
+    suspend fun forward(request: ForwardRequest, targets: Set<Long>, hideSender: Boolean): ForwardResult =
+        onSession {
+            var sent = 0
+            for (target in targets) {
+                for (ids in request.ids.chunked(100)) {
+                    try {
+                        val result = client.send(
+                            TdApi.ForwardMessages(target, null, chatId, ids.toLongArray(), null, hideSender, false)
+                        )
+                        sent += result.messages.count { it != null && it.sendingState !is TdApi.MessageSendingStateFailed }
+                    } catch (_: TdException) {
+                        // A rejected destination must not stop forwarding to the other selected chats.
+                        break
+                    }
+                }
+            }
+            ForwardResult(sent, request.ids.size * targets.size)
+        }
+
+    suspend fun setPinned(id: Long, pin: Boolean, notify: Boolean = false, onlyMe: Boolean = false) =
+        onSession {
+            if (pin) client.send(TdApi.PinChatMessage(chatId, id, !notify, onlyMe))
+            else client.send(TdApi.UnpinChatMessage(chatId, id))
+            pinnedMessages.refresh(resetCurrent = pin)
+        }
+
+    fun openPin(id: Long) = scope.launch {
+        pinnedMessages.opened(id)
+        jump(id)
+    }
+
+    fun loadPins(retry: Boolean = false) = scope.launch {
+        if (retry) pinnedMessages.retry() else pinnedMessages.loadMore()
+    }
+
+    private suspend fun <T> onSession(block: suspend () -> T): T =
+        withContext(scope.coroutineContext.minusKey(Job)) { block() }
+
     private fun plainText(text: String) = TdApi.FormattedText(text, emptyArray())
     private fun MessageRef.toInputReply() = TdApi.InputMessageReplyToMessage(id, null, 0, "")
 
@@ -346,6 +482,7 @@ internal class MessageSession(
             client.send(TdApi.OpenChat(chatId))
         }
         title = chat.title
+        privatePartner = (chat.type as? TdApi.ChatTypePrivate)?.userId
         archive.privateChat(chat)
         kind = when (val type = chat.type) {
             is TdApi.ChatTypeBasicGroup -> ChatKind.Group
@@ -387,6 +524,7 @@ internal class MessageSession(
             }
         }
         chatLoaded = true
+        pinnedMessages.refresh()
     }
 
     private fun applyChannelRights(group: TdApi.Supergroup) {
@@ -681,19 +819,32 @@ internal class MessageSession(
 
     private fun handle(update: TdApi.Update) {
         when (update) {
-            is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) insertLive(update.message)
-            is TdApi.UpdateMessageContent -> patch(update.chatId, update.messageId) { content = update.newContent }
+            is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) {
+                insertLive(update.message)
+                if (update.message.content is TdApi.MessagePinMessage) pinnedMessages.refresh(resetCurrent = true)
+            }
+            is TdApi.UpdateMessageContent -> if (update.chatId == chatId) {
+                patch(chatId, update.messageId) { content = update.newContent }
+                pinnedMessages.contentChanged(update.messageId, update.newContent)
+            }
             is TdApi.UpdateMessageContentOpened -> patch(update.chatId, update.messageId) { contentOpened = true }
             is TdApi.UpdateMessageEdited -> patch(update.chatId, update.messageId) { editDate = update.editDate }
             is TdApi.UpdateMessageInteractionInfo -> patch(update.chatId, update.messageId) {
                 views = update.interactionInfo?.viewCount ?: 0
+                reactions = update.interactionInfo?.reactions.chips(update.messageId)
             }
-            is TdApi.UpdateMessageIsPinned -> patch(update.chatId, update.messageId) { pinned = update.isPinned }
+            is TdApi.UpdateMessageIsPinned -> if (update.chatId == chatId) {
+                patch(chatId, update.messageId) { pinned = update.isPinned }
+                if (update.isPinned) pinnedMessages.refresh(resetCurrent = true)
+                else pinnedMessages.remove(longArrayOf(update.messageId), refreshIfUnknown = true)
+            }
+            is TdApi.UpdateDefaultReactionType -> defaultReactionType = update.reactionType.toReaction()
             is TdApi.UpdateMessageSendSucceeded -> replace(update.message, update.oldMessageId)
             is TdApi.UpdateMessageSendFailed -> replace(update.message, update.oldMessageId)
             is TdApi.UpdateDeleteMessages -> if (update.chatId == chatId && !update.fromCache) {
                 val retain = archive.enabled.value && shouldArchiveDeletion(update.isPermanent, update.fromCache)
                 remove(update.messageIds, retain)
+                pinnedMessages.remove(update.messageIds)
             }
             is TdApi.UpdateChatLastMessage -> if (update.chatId == chatId) {
                 latestId = update.lastMessage?.id ?: 0L
@@ -794,13 +945,10 @@ internal class MessageSession(
                 val index = if (id == 0L) 0 else timeline.indexOfMessage(id)
                 if (index >= 0) ScrollTarget(request, index, id.takeIf { highlight }) else null
             }
-            val previous = mutableFeed.value
-            val playbackQueue = if (rows === previous.rows) previous.playbackQueue
-            else rows.asReversed().mapNotNull(MessageRow::playbackItem).toImmutableList()
             mutableFeed.value = MessageFeedState(
                 title, rows, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
                 hasNewer = initialized && hasNewer, unread = unreadBadge(),
-                scrollTarget = scroll, error = error, playbackQueue = playbackQueue
+                scrollTarget = scroll, error = error, playbackQueue = timeline.playbackQueue
             )
             snapshotJob = null
         }

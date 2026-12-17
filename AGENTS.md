@@ -120,6 +120,13 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t2): message actions add a long-press sheet, quick reactions, reaction chips and
+  paged reactor lists, forwarding to multiple chats, and a live pinned bar with a paged pinned list.
+  TDLib message properties gate reply, forwarding and pinning. Reaction updates replace the affected
+  cached row. All 16 unit tests and the release build passed with zero Kotlin warnings in the
+  changed files. Phone checks remain for gestures, reaction permissions, forwarding attribution,
+  and live pinning across private chats, groups and channels.
+
 - 2026-12-17 (Codex, t1): chat rows grow with their text, Settings holds background connection and archive
   options, and folders can switch between the left rail and top tabs. Both layouts include Archive even
   with no custom folders. Long-press selection supports mute, read/unread, pin and archive. Profiles and

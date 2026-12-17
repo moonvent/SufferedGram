@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="message_actions">Message actions</string>
+    <string name="message_action_select">Select</string>
+    <string name="message_selection_close">Clear selection</string>
+    <plurals name="message_selection_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="message_reactions_expand">More reactions</string>
+    <string name="message_reactions_title">Reactions</string>
+    <string name="message_reaction_custom">Custom emoji</string>
+    <string name="message_reaction_placeholder">◇</string>
+    <string name="message_reaction_paid">Paid reaction</string>
+    <string name="message_reaction_star">⭐</string>
+    <string name="message_reaction_error">Couldn’t change the reaction.</string>
+    <string name="message_reaction_show_people">See who reacted</string>
+    <string name="message_reaction_who">Who reacted</string>
+    <string name="message_reaction_people_empty">No reactions to show.</string>
+    <string name="message_reaction_people_unavailable">The list of people who reacted is unavailable.</string>
+    <string name="message_reaction_people_error">Couldn’t load the reactions.</string>
+    <string name="message_action_load_error">Couldn’t load message actions.</string>
+    <string name="message_action_forward">Forward</string>
+    <string name="message_forward_to">Forward to</string>
+    <string name="message_forward_hide_sender">Hide sender name</string>
+    <string name="message_forward_error">Couldn’t forward the messages.</string>
+    <string name="message_forward_restricted">The selection contains a message that can’t be forwarded.</string>
+    <string name="message_forward_success">Forwarded</string>
+    <string name="message_forward_partial">Forwarded %1$d of %2$d messages across the selected chats.</string>
+    <string name="message_action_pin">Pin</string>
+    <string name="message_action_unpin">Unpin</string>
+    <string name="message_pin_for_both">Pin for both</string>
+    <string name="message_pin_for_me">Pin only for me</string>
+    <string name="message_pin_notify">Notify members</string>
+    <string name="message_pin_error">Couldn’t change the pinned message.</string>
+    <string name="message_pinned_title">Pinned message</string>
+    <string name="message_pinned_all">All pinned messages</string>
+    <string name="message_pinned_empty">No pinned messages.</string>
+    <string name="message_pinned_load_error">Couldn’t load pinned messages.</string>
+    <string name="message_actions_cancel">Cancel</string>
+</resources>

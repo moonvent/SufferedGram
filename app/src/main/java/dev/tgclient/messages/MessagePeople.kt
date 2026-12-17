@@ -59,22 +59,39 @@ internal class MessagePeople(
         else -> null
     }
 
+    suspend fun resolve(key: SenderKey): Person {
+        people[key]?.let { return it }
+        return try {
+            if (key.user) fromUser(key, client.send(TdApi.GetUser(key.id)))
+            else fromChat(key, client.send(TdApi.GetChat(key.id)))
+        } catch (_: TdException) {
+            val name = if (key.user) unknownUser else unknownSender
+            Person(name, fallbackAvatar(key, name))
+        }
+    }
+
     fun update(user: TdApi.User) {
         val key = SenderKey(user.id, user = true)
-        if (!people.containsKey(key)) return
-        val name = singleLine("${user.firstName} ${user.lastName}").ifBlank { unknownUser }
-        val photo = user.profilePhoto?.small
-        if (photo != null) files.track(photo)
-        store(key, Person(name, avatar(key, name, photo?.id)))
+        if (key in people) store(key, fromUser(key, user))
     }
 
     fun update(chat: TdApi.Chat) {
         val key = SenderKey(chat.id, user = false)
-        if (!people.containsKey(key)) return
+        if (key in people) store(key, fromChat(key, chat))
+    }
+
+    private fun fromUser(key: SenderKey, user: TdApi.User): Person {
+        val name = singleLine("${user.firstName} ${user.lastName}").ifBlank { unknownUser }
+        val photo = user.profilePhoto?.small
+        photo?.let(files::track)
+        return Person(name, avatar(key, name, photo?.id))
+    }
+
+    private fun fromChat(key: SenderKey, chat: TdApi.Chat): Person {
         val photo = chat.photo?.small
-        if (photo != null) files.track(photo)
+        photo?.let(files::track)
         val name = singleLine(chat.title).ifBlank { unknownSender }
-        store(key, Person(name, avatar(key, name, photo?.id)))
+        return Person(name, avatar(key, name, photo?.id))
     }
 
     fun updateTitle(chatId: Long, title: String) {

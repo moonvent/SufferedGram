@@ -70,7 +70,8 @@ internal fun VideoNoteBubble(
     files: FileRepository,
     playback: MediaPlaybackController,
     queue: () -> List<PlaybackItem>,
-    onLongClick: (() -> Unit)?
+    onLongClick: (() -> Unit)?,
+    onDoubleClick: (() -> Unit)?
 ) {
     val flow = remember(playback, item.key) {
         playback.controls.map { it.takeIf { state -> state.item?.key == item.key } }.distinctUntilChanged()
@@ -96,7 +97,7 @@ internal fun VideoNoteBubble(
             val content = measurable.measure(Constraints.fixed(width, height))
             layout(content.width, content.height) { content.placeRelative(0, 0) }
         }.clip(CircleShape).combinedClickable(
-            onClickLabel = action, role = Role.Button, onLongClick = onLongClick,
+            onClickLabel = action, role = Role.Button, onLongClick = onLongClick, onDoubleClick = onDoubleClick,
             onClick = {
                 if (playback.controls.value.item?.key == item.key) playback.toggle()
                 else playback.play(item, queue())

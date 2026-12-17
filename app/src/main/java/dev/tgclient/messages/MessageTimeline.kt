@@ -12,6 +12,7 @@ import java.util.TreeMap
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toPersistentList
 import org.drinkless.tdlib.TdApi
 
 internal enum class ChatKind { Private, Group, Channel }
@@ -20,6 +21,7 @@ internal class MessagePatch {
     var content: TdApi.MessageContent? = null
     var editDate: Int? = null
     var views: Int? = null
+    var reactions: ImmutableList<ReactionChip>? = null
     var pinned: Boolean? = null
     var contentOpened = false
 }
@@ -46,6 +48,8 @@ internal class MessageItem(
     var editDate = message.editDate
         private set
     var views = message.interactionInfo?.viewCount ?: 0
+        private set
+    var reactions = message.interactionInfo?.reactions.chips(id)
         private set
     var pinned = message.isPinned
         private set
@@ -83,6 +87,7 @@ internal class MessageItem(
         }
         patch.editDate?.let { editDate = it }
         patch.views?.let { views = it }
+        patch.reactions?.let { reactions = it }
         patch.pinned?.let { pinned = it }
         if (patch.contentOpened) {
             contentOpened = true
@@ -111,7 +116,11 @@ internal class MessageTimeline(
     private val albumKeys = mutableMapOf<Long, Long>()
     private val repliesByTarget = mutableMapOf<MessageRef, MutableSet<Long>>()
     private var cachedRows: ImmutableList<MessageRow> = persistentListOf()
-    private var rowsByKey = emptyMap<Long, MessageRow>()
+    private var rowsByKey = mutableMapOf<Long, MessageRow>()
+    private var rowIndices = emptyMap<Long, Int>()
+    private val changedInteractions = mutableSetOf<Long>()
+    var playbackQueue: ImmutableList<PlaybackItem> = persistentListOf()
+        private set
     private var dirty = true
     private var labelsDirty = true
     private var unreadDivider: Long? = null
@@ -130,7 +139,7 @@ internal class MessageTimeline(
     operator fun get(id: Long) = items[id]
     fun contains(id: Long): Boolean = items.containsKey(id)
     fun row(key: Long): MessageRow? = rowsByKey[key]
-    fun indexOfMessage(id: Long): Int = cachedRows.indexOfFirst { id in it.messageIds }
+    fun indexOfMessage(id: Long): Int = rowIndices[id] ?: -1
 
     fun firstIncomingAfter(id: Long): Long? =
         items.tailMap(id, false).values.firstOrNull { !it.message.isOutgoing && it.archived == null }?.id
@@ -182,7 +191,10 @@ internal class MessageTimeline(
         val item = items[id] ?: return
         item.apply(patch)
         if (patch.content != null) invalidateReply(MessageRef(item.message.chatId, id))
-        dirty = true
+        if (patch.reactions != null && patch.content == null && patch.editDate == null &&
+            patch.pinned == null && !patch.contentOpened
+        ) changedInteractions.add(id)
+        else dirty = true
     }
 
     fun reveal(id: Long, offset: Int) {
@@ -209,6 +221,7 @@ internal class MessageTimeline(
 
     fun clear() {
         items.clear()
+        changedInteractions.clear()
         albumKeys.clear()
         repliesByTarget.clear()
         days.clear()
@@ -254,9 +267,10 @@ internal class MessageTimeline(
         replySource: (MessageRef) -> ReplySource?,
         replyUnavailable: (MessageRef) -> Boolean
     ): ImmutableList<MessageRow> {
-        if (!dirty) return cachedRows
+        if (!dirty) return updateInteractionRows()
         val rows = persistentListOf<MessageRow>().builder()
         val byKey = HashMap<Long, MessageRow>(items.size)
+        val indices = HashMap<Long, Int>(items.size)
         val iterator = items.descendingMap().values.iterator()
         var below: MessageItem? = null
         var next = if (iterator.hasNext()) iterator.next() else null
@@ -296,6 +310,7 @@ internal class MessageTimeline(
                 key, ids, newest, oldest, album, kind, people, replySource, replyUnavailable,
                 date, unread, joinedAbove, joinedBelow
             )
+            for (id in ids) indices[id] = rows.size
             rows.add(row)
             byKey[key] = row
             newest.refresh = false
@@ -304,10 +319,41 @@ internal class MessageTimeline(
         }
         cachedRows = rows.build()
         rowsByKey = byKey
+        rowIndices = indices
+        changedInteractions.clear()
+        playbackQueue = cachedRows.asReversed().mapNotNull(MessageRow::playbackItem).toImmutableList()
         dirty = false
         labelsDirty = false
         return cachedRows
     }
+
+    private fun updateInteractionRows(): ImmutableList<MessageRow> {
+        if (changedInteractions.isEmpty()) return cachedRows
+        val rows = cachedRows.toPersistentList().builder()
+        val indices = changedInteractions.mapNotNull(rowIndices::get).distinct()
+        for (index in indices) {
+            val row = rows[index]
+            val members = row.messageIds.mapNotNull(items::get)
+            val newest = members.firstOrNull() ?: continue
+            val reactions = members.asReversed().flatMap(MessageItem::reactions).toImmutableList()
+            val views = views(newest, row.channel)
+            val updated = row.copy(reactions = reactions, views = views?.first, viewsDescription = views?.second)
+            if (updated != row) {
+                rows[index] = updated
+                rowsByKey[row.id] = updated
+            }
+            members.forEach { it.refresh = false }
+        }
+        changedInteractions.clear()
+        cachedRows = rows.build()
+        return cachedRows
+    }
+
+    private fun views(message: MessageItem, channel: Boolean): Pair<String, String>? =
+        if (channel && message.archived == null) viewsLabels.getOrPut(message.views) {
+            val count = numbers.format(message.views)
+            count to context.resources.getQuantityString(R.plurals.message_view_count, message.views, count)
+        } else null
 
     private fun joins(older: MessageItem?, newer: MessageItem?): Boolean {
         if (older == null || newer == null || older.archived != null || newer.archived != null || older.sender == null || older.sender != newer.sender ||
@@ -360,10 +406,7 @@ internal class MessageTimeline(
             is TdApi.MessageSendingStateFailed -> Delivery.Failed
             else -> if (newest.id <= outbox) Delivery.Read else Delivery.Sent
         }
-        val views = if (channel && newest.archived == null) viewsLabels.getOrPut(newest.views) {
-            val count = numbers.format(newest.views)
-            count to context.resources.getQuantityString(R.plurals.message_view_count, newest.views, count)
-        } else null
+        val views = views(newest, channel)
 
         fun mediaSender() = message.authorSignature.takeIf { channel && it.isNotBlank() } ?: people.name(first.sender)
         val playbackItem = body.voice?.let {
@@ -391,6 +434,10 @@ internal class MessageTimeline(
             pinned = albumItems?.any { it.pinned } ?: newest.pinned,
             delivery = delivery, views = views?.first, viewsDescription = views?.second,
             canCopy = (albumItems?.all { it.message.canBeSaved } ?: message.canBeSaved) && body.copyText.isNotBlank(),
+            actionable = newest.archived == null && albumItems.orEmpty().all { it.message.sendingState == null } &&
+                message.sendingState == null && base.kind != MessageKind.Service,
+            actionId = albumItems?.lastOrNull { it.pinned }?.id ?: message.id,
+            reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactions)?.toImmutableList() ?: first.reactions,
             playbackItem = playbackItem
         )
     }

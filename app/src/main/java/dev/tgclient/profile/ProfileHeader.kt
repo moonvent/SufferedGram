@@ -63,7 +63,16 @@ internal fun ChatHeader(
         }, files, 40.dp)
         Column {
             ProfileTitle(title, state.muted(scopes))
-            val subtitle = action ?: profileStatus(profile, state)
+            val status = profileStatus(profile, state)
+            val user = state.user
+            val observed = if (status != null && user != null && (state.status ?: user.status).isHiddenStatus()) {
+                observedEvents(user.id).firstOrNull()
+            } else null
+            val subtitle = if (observed != null && status != null) {
+                val formatTime = observedTimeFormatter()
+                stringResource(R.string.archive_active, status, formatTime(observed.time), observed.label())
+            } else action ?: status
+            val liveAction = action != null && observed == null
             if (subtitle != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -71,10 +80,10 @@ internal fun ChatHeader(
                         Modifier.weight(1f, fill = false),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (action != null) MaterialTheme.colorScheme.primary
+                        color = if (liveAction) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (action != null) ActivityDots()
+                    if (liveAction) ActivityDots()
                 }
             }
         }

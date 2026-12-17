@@ -63,6 +63,8 @@ internal fun MessageItemRow(
     onReply: () -> Unit,
     onCopy: (String) -> Unit,
     onJump: (MessageRef) -> Unit,
+    onHistory: (List<Long>) -> Unit,
+    onArchivedMedia: (ArchivedPlayback) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -71,7 +73,10 @@ internal fun MessageItemRow(
         if (message.kind == MessageKind.Service) {
             FeedPill(message.body.title)
         } else {
-            MessageBubble(message, files, playback, playbackQueue, availableWidth, composerAllowed, onReply, onCopy, onJump)
+            MessageBubble(
+                message, files, playback, playbackQueue, availableWidth, composerAllowed && !message.deleted,
+                onReply, onCopy, onJump, onHistory, onArchivedMedia
+            )
         }
     }
 }
@@ -120,7 +125,9 @@ private fun MessageBubble(
     composerAllowed: Boolean,
     onReply: () -> Unit,
     onCopy: (String) -> Unit,
-    onJump: (MessageRef) -> Unit
+    onJump: (MessageRef) -> Unit,
+    onHistory: (List<Long>) -> Unit,
+    onArchivedMedia: (ArchivedPlayback) -> Unit
 ) {
     val outgoing = message.outgoing
     val channel = message.channel
@@ -209,7 +216,10 @@ private fun MessageBubble(
                     }
                     else -> BodyContent(message.body, widthInside, foreground, files)
                 }
-                MessageMeta(message, Modifier.align(Alignment.End))
+                message.body.archivedMedia?.let { media ->
+                    ArchivedMediaButton { onArchivedMedia(media) }
+                }
+                MessageMeta(message, Modifier.align(Alignment.End), onHistory)
             }
 
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -251,7 +261,7 @@ internal fun ReplyHeader(reply: ReplyPreview, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BodyContent(
+internal fun BodyContent(
     body: MessageBody,
     width: Dp,
     foreground: Color,
@@ -259,7 +269,10 @@ private fun BodyContent(
     showImage: Boolean = true
 ) {
     if (showImage) body.image?.let { media ->
-        MessageImage(media, width, files, showPlay = body.kind != MessageKind.Photo)
+        MessageImage(
+            media, width, files, circle = body.kind == MessageKind.Circle,
+            showPlay = body.kind != MessageKind.Photo && (body.archivedMedia != null || media.fileId != null)
+        )
     }
     if (body.title.isNotBlank()) {
         val icon = when (body.kind) {
@@ -328,7 +341,7 @@ private fun BodyContent(
 }
 
 @Composable
-private fun MessageMeta(message: MessageRow, modifier: Modifier) {
+private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (List<Long>) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.labelSmall
     val tint = colors.onSurfaceVariant
@@ -347,7 +360,18 @@ private fun MessageMeta(message: MessageRow, modifier: Modifier) {
             Icon(painterResource(R.drawable.ic_views), message.viewsDescription, Modifier.size(14.dp), tint)
             Text(it, color = tint, style = style, maxLines = 1)
         }
-        if (message.edited) Text(stringResource(R.string.message_edited), color = tint, style = style, maxLines = 1)
+        if (message.editedIds.isNotEmpty()) {
+            Text(
+                stringResource(R.string.message_edited),
+                Modifier.clickable(onClickLabel = stringResource(R.string.archive_edit_history)) { onHistory(message.editedIds) }
+                    .padding(vertical = 3.dp, horizontal = 2.dp),
+                color = tint, style = style, maxLines = 1
+            )
+        }
+        if (message.deleted) {
+            Icon(painterResource(R.drawable.ic_archive_trash), null, Modifier.size(13.dp), tint)
+            Text(stringResource(R.string.archive_deleted), color = tint, style = style, maxLines = 1)
+        }
         Text(message.time, color = tint, style = style, maxLines = 1)
         val delivery = message.delivery
         if (delivery != null) {

@@ -133,6 +133,7 @@ private fun ProfileOverview(
         state.avatar(context, profile.chatId, title)
     }
     val user = state.user
+    val myId by profile.repository.actions.myId.collectAsStateWithLifecycle()
     val info = state.userInfo
     val usernames = user?.usernames?.activeUsernames.orEmpty()
     val link = usernames.firstOrNull()?.let(::profileLink)
@@ -169,6 +170,23 @@ private fun ProfileOverview(
                     }
                 }
                 if (state.muteError) Text(stringResource(R.string.profile_mute_error), color = MaterialTheme.colorScheme.error)
+            }
+
+            if (user != null && user.id != myId && user.type is TdApi.UserTypeRegular) {
+                val events = observedEvents(user.id)
+                val formatTime = observedTimeFormatter()
+                ProfileRow(R.drawable.ic_archive_activity, label = null) {
+                    Text(stringResource(R.string.archive_observed_activity), style = MaterialTheme.typography.titleSmall)
+                    if (events.isEmpty()) {
+                        Text(stringResource(R.string.archive_no_activity), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    for (event in events) {
+                        Text(
+                            stringResource(R.string.archive_activity_entry, formatTime(event.time), event.label()),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
             }
 
             val phone = user?.phoneNumber?.takeIf { it.isNotBlank() }

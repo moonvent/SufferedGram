@@ -4,6 +4,7 @@ import dev.tgclient.td.toFormattedText
 import android.content.Context
 import android.text.format.Formatter
 import dev.tgclient.R
+import dev.tgclient.archive.ArchiveContent
 import dev.tgclient.chats.preview
 import dev.tgclient.chats.previewText
 import dev.tgclient.chats.singleLine
@@ -142,6 +143,52 @@ internal class MessageFormatting(private val context: Context, private val files
             is TdApi.MessagePoll -> summary(MessageKind.Poll, R.string.poll, singleLine(content.poll.question.previewText(context)))
             else -> MessageBody(MessageKind.Other, title = context.getString(R.string.message_unsupported))
         }
+    }
+
+    fun archivedBody(content: ArchiveContent, revealed: Set<Int>, reveal: (Int) -> Unit): MessageBody {
+        val (kind, label) = when (content.kind) {
+            TdApi.MessageText.CONSTRUCTOR, TdApi.MessageRichMessage.CONSTRUCTOR -> MessageKind.Text to null
+            TdApi.MessagePhoto.CONSTRUCTOR, TdApi.MessageExpiredPhoto.CONSTRUCTOR -> MessageKind.Photo to R.string.photo
+            TdApi.MessageVideo.CONSTRUCTOR, TdApi.MessageExpiredVideo.CONSTRUCTOR -> MessageKind.Video to R.string.video
+            TdApi.MessageAnimation.CONSTRUCTOR -> MessageKind.Animation to R.string.animation
+            TdApi.MessageVoiceNote.CONSTRUCTOR, TdApi.MessageExpiredVoiceNote.CONSTRUCTOR ->
+                MessageKind.Voice to R.string.voice_note
+            TdApi.MessageVideoNote.CONSTRUCTOR, TdApi.MessageExpiredVideoNote.CONSTRUCTOR ->
+                MessageKind.Circle to R.string.video_note
+            TdApi.MessageDocument.CONSTRUCTOR -> MessageKind.Document to R.string.file
+            TdApi.MessageAudio.CONSTRUCTOR -> MessageKind.Audio to R.string.audio
+            TdApi.MessageSticker.CONSTRUCTOR -> MessageKind.Sticker to R.string.sticker
+            TdApi.MessagePoll.CONSTRUCTOR -> MessageKind.Poll to R.string.poll
+            TdApi.MessageLocation.CONSTRUCTOR, TdApi.MessageLiveLocation.CONSTRUCTOR, TdApi.MessageVenue.CONSTRUCTOR ->
+                MessageKind.Location to R.string.location
+            TdApi.MessageContact.CONSTRUCTOR -> MessageKind.Contact to R.string.contact
+            TdApi.MessageStory.CONSTRUCTOR -> MessageKind.Other to R.string.story
+            TdApi.MessageGame.CONSTRUCTOR -> MessageKind.Other to R.string.game
+            TdApi.MessagePaidMedia.CONSTRUCTOR -> MessageKind.Other to R.string.paid_media
+            else -> MessageKind.Other to R.string.message_unsupported
+        }
+        val media = content.media
+        val video = kind == MessageKind.Video || kind == MessageKind.Circle || kind == MessageKind.Animation
+        val playable = media?.localPath?.takeIf { video || kind == MessageKind.Voice || kind == MessageKind.Audio }
+        val image = if (media != null && label != null &&
+            (media.minithumbnail != null || kind == MessageKind.Photo && media.localPath != null)
+        ) {
+            val aspect = if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height else 1f
+            MediaImage(
+                null, media.minithumbnail?.let(::MiniImage), aspect.coerceIn(0.65f, 2.4f), label,
+                hasSpoiler = content.spoiler,
+                archivedPath = media.localPath.takeIf { kind == MessageKind.Photo }
+            )
+        } else null
+        return MessageBody(
+            kind, formatMessageText(content.text, spoilerMask, revealed, reveal), image,
+            title = content.title.ifBlank {
+                if (image == null && label != null) context.getString(label) else ""
+            },
+            detail = media?.duration?.takeIf { it > 0 }?.let(::duration).orEmpty(),
+            copyText = content.text?.text.orEmpty(),
+            archivedMedia = playable?.let { ArchivedPlayback(it, video) }
+        )
     }
 
     private fun location(latitude: Double, longitude: Double) = MessageBody(

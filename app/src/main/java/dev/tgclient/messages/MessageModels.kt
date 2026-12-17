@@ -33,7 +33,8 @@ internal data class MediaImage(
     val descriptionId: Int,
     val duration: String? = null,
     val hasSpoiler: Boolean = false,
-    val wideFileId: Int? = null
+    val wideFileId: Int? = null,
+    val archivedPath: String? = null
 )
 
 // TDLib's JPEG data is copied once and is only passed to Coil for decoding.
@@ -74,8 +75,12 @@ internal data class MessageBody(
     val web: WebPreview? = null,
     val copyText: String = "",
     val voice: VoiceContent? = null,
-    val videoNote: VideoNoteContent? = null
+    val videoNote: VideoNoteContent? = null,
+    val archivedMedia: ArchivedPlayback? = null
 )
+
+@Immutable
+internal data class ArchivedPlayback(val path: String, val video: Boolean)
 
 @Immutable
 internal data class MessageRow(
@@ -99,7 +104,8 @@ internal data class MessageRow(
     val forwarded: String?,
     val time: String,
     val signature: String?,
-    val edited: Boolean,
+    val editedIds: ImmutableList<Long>,
+    val deleted: Boolean,
     val pinned: Boolean,
     val delivery: Delivery?,
     val views: String?,

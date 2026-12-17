@@ -107,7 +107,7 @@ internal fun MessageImage(
             val local by flow.collectAsStateWithLifecycle()
             if (local == null) LaunchedEffect(files, fileId) { files.loadVisible(fileId) }
             local
-        } else null
+        } else image.archivedPath.takeIf { revealed }
         var fullImageShown by remember(path, image) { mutableStateOf(false) }
         val miniature = image.minithumbnail
         if (!fullImageShown && miniature != null) {

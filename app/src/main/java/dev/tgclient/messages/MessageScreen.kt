@@ -287,6 +287,23 @@ private fun MessageList(
     val clipLabel = stringResource(R.string.message_compose)
     val coroutineScope = rememberCoroutineScope()
     val playbackQueue = remember(session) { { session.feed.value.playbackQueue } }
+    var historyIds by remember(session) { mutableStateOf<List<Long>?>(null) }
+    var archivedMedia by remember(session) { mutableStateOf<ArchivedPlayback?>(null) }
+    val showHistory: (List<Long>) -> Unit = remember(session) { { historyIds = it } }
+    val showArchivedMedia: (ArchivedPlayback) -> Unit = remember(session, playback) {
+        {
+            playback.stop()
+            archivedMedia = it
+        }
+    }
+    historyIds?.let {
+        EditHistorySheet(session, it, files, { historyIds = null }, showArchivedMedia)
+    }
+    archivedMedia?.let { media ->
+        val controls by playback.controls.collectAsStateWithLifecycle()
+        ArchivedMediaDialog(media, controls.speed) { archivedMedia = null }
+    }
+
     val openReply by rememberUpdatedState(onOpenMessage)
     val jump: (MessageRef) -> Unit = remember(session) {
         { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else openReply(ref) }
@@ -308,6 +325,7 @@ private fun MessageList(
                 MessageItemRow(
                     row, files, playback, playbackQueue, availableWidth, composerAllowed = composerAllowed,
                     onReply = reply, onJump = jump, onCopy = copy,
+                    onHistory = showHistory, onArchivedMedia = showArchivedMedia,
                     modifier = if (highlightedMessage in row.messageIds) {
                         Modifier.drawBehind { drawRect(flashColor.copy(alpha = 0.24f * highlight.value)) }
                     } else Modifier

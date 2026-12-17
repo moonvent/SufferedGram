@@ -108,8 +108,8 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
    - chat folders as a left rail (icons with labels), archive;
    - chat header: avatar, name, last seen, typing; profile screen (bio, phone as spoiler, usernames,
      birthdate, groups in common, share contact, mute); mute button in channels;
-   - keep every message, also deleted ones, and every version of edited ones (own local DB);
-   - "observed activity" for users whose last seen is hidden: when we saw them act (typing, a message,
+   - ✅ keep every message, also deleted ones, and every version of edited ones (own local DB);
+   - ✅ "observed activity" for users whose last seen is hidden: when we saw them act (typing, a message,
      reading our message, online status) — the server hides real last seen, so this is derived;
    - ✅ notifications (foreground service keeping TDLib connected + TDLib notification API);
    - then: run step 7 benchmarks with the user present.
@@ -119,6 +119,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-17: archive (`archive/`, Codex): own SQLite DB (not Room), updates queued without suspending and
+  written in batches on IO; deleted messages stay in the feed with a trash mark, edited ones open a
+  version history sheet; archive size and the "Keep deleted messages" toggle in the chat list menu.
+  Observed activity (`profile/ObservedActivity.kt`) in private chat headers when last seen is hidden, and
+  in profiles. Verified by Codex: edit x2 + delete in Saved Messages kept all 3 versions in the DB.
+  Unverified on screen (phone was locked): deleted row look, history sheet, activity line, media retention.
+  Next: user checks these; step 7 benchmarks with the user present.
 
 - 2026-12-17: notifications (`notifications/`, Codex): `BackgroundConnectionService` (specialUse FGS, MIN/LOW
   channel, restarts on boot and package replace, "Background connection" toggle in the chat list menu,

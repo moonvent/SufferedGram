@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import android.content.Context
+import dev.tgclient.archive.ArchivedMessage
 import dev.tgclient.R
 import dev.tgclient.media.PlaybackItem
 import dev.tgclient.media.PlaybackKey
@@ -31,11 +32,13 @@ internal fun MessageFormatting.source(message: TdApi.Message) =
 internal class MessageItem(
     val message: TdApi.Message,
     private val formatting: MessageFormatting,
-    private val reveal: (Long, Int) -> Unit
+    private val reveal: (Long, Int) -> Unit,
+    val archived: ArchivedMessage? = null
 ) {
     val id = message.id
     val sender = message.senderId.senderKey()
     val album = message.mediaAlbumId
+    val isEdited get() = editDate > 0 || (archived?.contentAt ?: 0) > 0
     val replyTarget = (message.replyTo as? TdApi.MessageReplyToMessage)?.target()
     val singleId = persistentListOf(id)
     var content = message.content
@@ -52,7 +55,9 @@ internal class MessageItem(
     private var contentOpened = false
     private val revealed = mutableSetOf<Int>()
 
-    fun body(): MessageBody = cachedBody ?: formatting.body(content, album != 0L, revealed) {
+    fun body(): MessageBody = cachedBody ?: if (archived != null) {
+        formatting.archivedBody(archived.content, revealed) { reveal(id, it) }.also { cachedBody = it }
+    } else formatting.body(content, album != 0L, revealed) {
         reveal(id, it)
     }.let { body ->
         if (contentOpened) body.markContentOpened() else body
@@ -128,7 +133,7 @@ internal class MessageTimeline(
     fun indexOfMessage(id: Long): Int = cachedRows.indexOfFirst { id in it.messageIds }
 
     fun firstIncomingAfter(id: Long): Long? =
-        items.tailMap(id, false).values.firstOrNull { !it.message.isOutgoing }?.id
+        items.tailMap(id, false).values.firstOrNull { !it.message.isOutgoing && it.archived == null }?.id
 
     fun add(message: TdApi.Message, patch: MessagePatch?) {
         if (message.id in items) {
@@ -140,6 +145,26 @@ internal class MessageTimeline(
         items[message.id] = item
         item.replyTarget?.let { repliesByTarget.getOrPut(it, ::mutableSetOf).add(item.id) }
         invalidateReply(MessageRef(message.chatId, message.id))
+        dirty = true
+    }
+
+    fun addArchived(snapshot: ArchivedMessage) {
+        if (items[snapshot.id]?.archived != null) return
+        remove(snapshot.id)
+        val message = TdApi.Message().apply {
+            chatId = snapshot.chatId
+            id = snapshot.id
+            senderId = if (snapshot.senderIsUser) TdApi.MessageSenderUser(snapshot.senderId)
+            else TdApi.MessageSenderChat(snapshot.senderId)
+            date = snapshot.date
+            editDate = snapshot.editDate
+            isOutgoing = snapshot.outgoing
+            isChannelPost = snapshot.channel
+            canBeSaved = snapshot.canCopy
+            authorSignature = snapshot.signature
+            content = TdApi.MessageUnsupported()
+        }
+        items[snapshot.id] = MessageItem(message, formatting, reveal, snapshot)
         dirty = true
     }
 
@@ -285,7 +310,7 @@ internal class MessageTimeline(
     }
 
     private fun joins(older: MessageItem?, newer: MessageItem?): Boolean {
-        if (older == null || newer == null || older.sender == null || older.sender != newer.sender ||
+        if (older == null || newer == null || older.archived != null || newer.archived != null || older.sender == null || older.sender != newer.sender ||
             older.message.isOutgoing != newer.message.isOutgoing ||
             older.message.isChannelPost != newer.message.isChannelPost
         ) return false
@@ -330,12 +355,12 @@ internal class MessageTimeline(
         }
         val origin = people.name(message.forwardInfo?.origin)
         val outgoing = message.isOutgoing
-        val delivery = if (!outgoing) null else when (newest.message.sendingState) {
+        val delivery = if (!outgoing || newest.archived != null) null else when (newest.message.sendingState) {
             is TdApi.MessageSendingStatePending -> Delivery.Sending
             is TdApi.MessageSendingStateFailed -> Delivery.Failed
             else -> if (newest.id <= outbox) Delivery.Read else Delivery.Sent
         }
-        val views = if (channel) viewsLabels.getOrPut(newest.views) {
+        val views = if (channel && newest.archived == null) viewsLabels.getOrPut(newest.views) {
             val count = numbers.format(newest.views)
             count to context.resources.getQuantityString(R.plurals.message_view_count, newest.views, count)
         } else null
@@ -360,7 +385,9 @@ internal class MessageTimeline(
             reply = reply, forwarded = origin?.let { context.getString(R.string.message_forwarded, it) },
             time = times.getOrPut(newest.message.date) { clock.time(newest.message.date) },
             signature = message.authorSignature.takeIf { channel && it.isNotBlank() },
-            edited = albumItems?.any { it.editDate > 0 } ?: (newest.editDate > 0),
+            editedIds = albumItems?.asReversed()?.filter(MessageItem::isEdited)?.map(MessageItem::id)?.toImmutableList()
+                ?: if (newest.isEdited) newest.singleId else persistentListOf(),
+            deleted = newest.archived != null,
             pinned = albumItems?.any { it.pinned } ?: newest.pinned,
             delivery = delivery, views = views?.first, viewsDescription = views?.second,
             canCopy = (albumItems?.all { it.message.canBeSaved } ?: message.canBeSaved) && body.copyText.isNotBlank(),

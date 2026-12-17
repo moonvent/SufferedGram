@@ -1,0 +1,37 @@
+<resources>
+    <string name="archive_keep_messages">Keep deleted messages</string>
+    <string name="archive_size">Archive size: %1$s</string>
+    <string name="archive_loading">Loading…</string>
+    <string name="archive_deleted">deleted</string>
+    <string name="archive_edit_history">Edit history</string>
+    <string name="archive_album_item">Edited item %1$d</string>
+    <string name="archive_history_empty">No versions stored</string>
+    <string name="archive_version_time">%1$s · %2$s</string>
+    <string name="archive_current_version">Current · %1$s</string>
+    <string name="archive_play_media">Play saved media</string>
+    <string name="archive_saved_media">Saved media</string>
+    <string name="archive_close">Close</string>
+    <string name="archive_observed_activity">Observed activity</string>
+    <string name="archive_no_activity">No activity observed yet</string>
+    <string name="archive_active">%1$s · active %2$s (%3$s)</string>
+    <string name="archive_activity_today">%1$s</string>
+    <string name="archive_activity_yesterday">yesterday at %1$s</string>
+    <string name="archive_activity_date">%1$s at %2$s</string>
+    <string name="archive_event_online">online</string>
+    <string name="archive_event_offline">last online</string>
+    <string name="archive_event_message">sent a message</string>
+    <string name="archive_event_read">read a message</string>
+    <string name="archive_event_typing">typing</string>
+    <string name="archive_event_recording_voice">recording a voice message</string>
+    <string name="archive_event_recording_video">recording a video</string>
+    <string name="archive_event_sending_voice">sending a voice message</string>
+    <string name="archive_event_sending_video">sending a video</string>
+    <string name="archive_event_sending_photo">sending a photo</string>
+    <string name="archive_event_sending_file">sending a file</string>
+    <string name="archive_event_choosing_sticker">choosing a sticker</string>
+    <string name="archive_event_choosing_location">choosing a location</string>
+    <string name="archive_event_choosing_contact">choosing a contact</string>
+    <string name="archive_event_playing_game">playing a game</string>
+    <string name="archive_event_watching_animation">watching animations</string>
+    <string name="archive_activity_entry">%1$s · %2$s</string>
+</resources>

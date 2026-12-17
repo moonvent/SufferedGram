@@ -3,6 +3,12 @@ package dev.tgclient.messages
 import android.content.Context
 import androidx.compose.runtime.Stable
 import dev.tgclient.R
+import dev.tgclient.archive.ArchivedMessage
+import dev.tgclient.archive.archiveContent
+import dev.tgclient.archive.archivedMessage
+import dev.tgclient.archive.messageArchive
+import dev.tgclient.archive.shouldArchiveDeletion
+import dev.tgclient.archive.sameAs
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.RecordedVideoNote
@@ -52,6 +58,7 @@ internal class MessageSession(
     }
 
     private val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
+    private val archive = context.messageArchive()
     private val formatting by lazy(LazyThreadSafetyMode.NONE) { MessageFormatting(context, files) }
     private val timeline by lazy(LazyThreadSafetyMode.NONE) { MessageTimeline(context, formatting, ::reveal) }
     private val people by lazy(LazyThreadSafetyMode.NONE) {
@@ -94,6 +101,9 @@ internal class MessageSession(
     private var requestedScroll: ScrollRequest? = null
     private var onLatest = false
 
+    private var loadedFirst = Long.MAX_VALUE
+    private var loadedLast = 0L
+    private var archiveRange: LongRange? = null
     private val deleted = HashSet<Long>()
     private val replacements = HashMap<Long, Long>()
     private val pendingPatches = HashMap<Long, MessagePatch>()
@@ -117,6 +127,18 @@ internal class MessageSession(
         scope.launch {
             previous?.join()
             scope.launch(start = CoroutineStart.UNDISPATCHED) { client.updates.collect(::handle) }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                archive.deletedMessages.collect { messages ->
+                    for (message in messages) {
+                        if (message.chatId == chatId &&
+                            (timeline.contains(message.id) || message.id in (archiveRange ?: LongRange.EMPTY))
+                        ) {
+                            addArchived(message)
+                            publish()
+                        }
+                    }
+                }
+            }
             load(Load.Initial)
         }
     }
@@ -165,7 +187,7 @@ internal class MessageSession(
     }
     fun page(nearOlder: Boolean, nearNewer: Boolean) = scope.launch {
         if (!initialized || retryLoad != null) return@launch
-        if (nearNewer && hasNewer && timeline.newestId != exhaustedNewerFrom) load(Load.Newer)
+        if (nearNewer && hasNewer && loadedLast != exhaustedNewerFrom) load(Load.Newer)
         else if (nearOlder && hasOlder) load(Load.Older)
     }
 
@@ -194,6 +216,7 @@ internal class MessageSession(
             val row = timeline.row(key) ?: continue
             for (id in row.messageIds) {
                 val item = timeline[id] ?: continue
+                if (item.archived != null || id in deleted) continue
                 requestOriginal(item.message)
                 if (id !in seen && item.message.sendingState == null && viewing.add(id)) ids += id
             }
@@ -230,7 +253,7 @@ internal class MessageSession(
     fun reply(id: Long) = scope.launch {
         val composer = mutableComposer.value
         if (!composer.allowed && !composer.voiceAllowed && !composer.videoNoteAllowed) return@launch
-        val item = timeline[replacements[id] ?: id] ?: return@launch
+        val item = timeline[replacements[id] ?: id]?.takeIf { it.archived == null } ?: return@launch
         draftReply = MessageRef(chatId, item.message.id)
         draftTopic = item.message.topicId
         draftChanged = true
@@ -323,6 +346,7 @@ internal class MessageSession(
             client.send(TdApi.OpenChat(chatId))
         }
         title = chat.title
+        archive.privateChat(chat)
         kind = when (val type = chat.type) {
             is TdApi.ChatTypeBasicGroup -> ChatKind.Group
             is TdApi.ChatTypeSupergroup -> if (type.isChannel) ChatKind.Channel else ChatKind.Group
@@ -394,9 +418,8 @@ internal class MessageSession(
                         }
                         if (!loaded) loadLatest()
                         if (initialAnchor != 0L && !loaded) error = R.string.message_unavailable
-                        initialized = true
                     }
-                    Load.Older -> hasOlder = loadOlder(timeline.oldestId)
+                    Load.Older -> hasOlder = loadOlder(loadedFirst)
                     Load.Newer -> loadNewer()
                     Load.Latest -> {
                         if (hasNewer || !initialized) loadLatest()
@@ -406,9 +429,11 @@ internal class MessageSession(
                         if (!chatLoaded) openChat()
                         if (timeline.contains(request.id)) requestScroll(request.id, highlight = true)
                         else if (!loadAround(request.id)) error = R.string.message_unavailable
-                        initialized = true
                     }
                 }
+                mergeArchived()
+                initialized = true
+                if (!hasNewer) mergeTail()
             } catch (_: TdException) {
                 error = R.string.message_loading_error
                 retryLoad = request
@@ -425,11 +450,11 @@ internal class MessageSession(
     }
 
     private suspend fun history(from: Long, offset: Int, limit: Int): Array<TdApi.Message> =
-        client.send(TdApi.GetChatHistory(chatId, from, offset, limit, false)).messages
+        client.send(TdApi.GetChatHistory(chatId, from, offset, limit, false)).messages.also(archive::seen)
 
     private suspend fun loadLatest() {
         val page = history(0L, 0, pageSize)
-        timeline.clear()
+        clearTimeline()
         hasNewer = false
         exhaustedNewerFrom = null
         addPage(page)
@@ -459,7 +484,7 @@ internal class MessageSession(
         val page = history(from, -20, pageSize)
         if (page.isEmpty()) return false
         addPage(page)
-        hasNewer = timeline.newestId < latestId
+        hasNewer = loadedLast < latestId
         var firstUnread = timeline.firstIncomingAfter(openingReadId)
         while (firstUnread == null && hasNewer && loadNewer()) {
             firstUnread = timeline.firstIncomingAfter(openingReadId)
@@ -469,7 +494,7 @@ internal class MessageSession(
         timeline.setUnread(firstUnread)
         requestScroll(firstUnread)
         val count = pageSize - timeline.size
-        hasOlder = count <= 0 || loadOlder(timeline.oldestId, count)
+        hasOlder = count <= 0 || loadOlder(loadedFirst, count)
         if (!hasNewer) mergeTail()
         return true
     }
@@ -478,48 +503,103 @@ internal class MessageSession(
         val target = try {
             client.send(TdApi.GetMessage(chatId, id))
         } catch (failure: TdException) {
-            if (failure.code == 404) return false
-            throw failure
+            if (failure.code != 404) throw failure
+            null
         }
-        if (target.id in deleted) return false
+        val archived = if (target == null || target.id in deleted) archive.deleted(chatId, id, id).firstOrNull()
+        else null
+        if (target == null && archived == null) return false
         val page = history(id, aroundOffset, pageSize)
-        if (target.id in deleted) return false
-        timeline.clear()
-        if (page.isEmpty() || page.last().id <= id && page.first().id >= id) addPage(page)
-        addPage(arrayOf(target))
+        if (id in deleted && archived == null) return false
+        clearTimeline()
+        if (archived != null || page.isEmpty() || page.last().id <= id && page.first().id >= id) addPage(page)
+        if (archived != null) {
+            extendLoadedRange(id)
+            addArchived(archived)
+        } else if (target != null) {
+            archive.seen(arrayOf(target))
+            addPage(arrayOf(target))
+        }
         exhaustedNewerFrom = null
-        hasNewer = timeline.newestId < latestId
+        hasNewer = loadedLast < latestId
         if (!hasNewer) mergeTail()
-        requestScroll(target.id, highlight = true)
+        requestScroll(id, highlight = true)
         val count = pageSize - timeline.size
-        hasOlder = count <= 0 || loadOlder(timeline.oldestId, count)
+        hasOlder = count <= 0 || loadOlder(loadedFirst, count)
         if (!hasNewer) mergeTail()
         return true
     }
 
     private suspend fun loadNewer(): Boolean {
-        val from = timeline.newestId
+        val from = loadedLast
         if (from == 0L) {
             loadLatest()
             return false
         }
         val page = history(from, -pageSize, pageSize)
         addPage(page.filter { it.id > from }.toTypedArray())
-        val advanced = timeline.newestId > from
+        val advanced = loadedLast > from
         exhaustedNewerFrom = if (advanced) null else from
-        hasNewer = timeline.newestId < latestId
+        hasNewer = loadedLast < latestId
         if (!hasNewer) mergeTail()
         return advanced
     }
 
     private fun addPage(page: Array<TdApi.Message>) {
-        for (message in page) if (message.id !in deleted) {
-            timeline.add(message, pendingPatches.remove(message.id))
+        for (message in page) {
+            extendLoadedRange(message.id)
+            if (message.id !in deleted) timeline.add(message, pendingPatches.remove(message.id))
+        }
+    }
+
+    private fun extendLoadedRange(id: Long) {
+        loadedFirst = minOf(loadedFirst, id)
+        loadedLast = maxOf(loadedLast, id)
+    }
+
+    private fun clearTimeline() {
+        timeline.clear()
+        loadedFirst = Long.MAX_VALUE
+        loadedLast = 0L
+        archiveRange = null
+    }
+
+    private suspend fun mergeArchived() {
+        val first = if (hasOlder) loadedFirst else 1L
+        val last = if (hasNewer) loadedLast else Long.MAX_VALUE
+        if (first > last) return
+        val previous = archiveRange
+        archiveRange = first..last
+        if (previous == null || last < previous.first || first > previous.last) {
+            archive.deleted(chatId, first, last).forEach(::addArchived)
+        } else {
+            if (first < previous.first) archive.deleted(chatId, first, previous.first - 1).forEach(::addArchived)
+            if (last > previous.last) archive.deleted(chatId, previous.last + 1, last).forEach(::addArchived)
+        }
+    }
+
+    private fun addArchived(message: ArchivedMessage) {
+        deleted += message.id
+        timeline.addArchived(message)
+    }
+
+    suspend fun editHistory(id: Long): List<ArchivedMessage> {
+        val stored = archive.versions(chatId, id)
+        return withContext(appScope.coroutineContext.minusKey(Job)) {
+            val item = timeline[id] ?: return@withContext stored
+            if (item.archived != null) return@withContext stored.ifEmpty { listOf(item.archived) }
+            val current = item.message.archivedMessage().copy(
+                content = item.content.archiveContent(), editDate = item.editDate
+            )
+            val last = stored.lastOrNull()
+            if (last != null && last.content.sameAs(current.content)) stored
+            else stored + current
         }
     }
 
     private fun mergeTail() {
         for (message in liveTail.values) if (message.id !in deleted) {
+            extendLoadedRange(message.id)
             timeline.add(message, pendingPatches.remove(message.id))
         }
         liveTail.clear()
@@ -532,7 +612,8 @@ internal class MessageSession(
         if (!initialized || hasNewer) {
             liveTail[message.id] = message
         } else {
-            val newest = message.id > timeline.newestId
+            val newest = message.id > loadedLast
+            extendLoadedRange(message.id)
             timeline.add(message, pendingPatches.remove(message.id))
             if (newest && onLatest) requestScroll(0L)
         }
@@ -610,7 +691,10 @@ internal class MessageSession(
             is TdApi.UpdateMessageIsPinned -> patch(update.chatId, update.messageId) { pinned = update.isPinned }
             is TdApi.UpdateMessageSendSucceeded -> replace(update.message, update.oldMessageId)
             is TdApi.UpdateMessageSendFailed -> replace(update.message, update.oldMessageId)
-            is TdApi.UpdateDeleteMessages -> if (update.chatId == chatId && !update.fromCache) remove(update.messageIds)
+            is TdApi.UpdateDeleteMessages -> if (update.chatId == chatId && !update.fromCache) {
+                val retain = archive.enabled.value && shouldArchiveDeletion(update.isPermanent, update.fromCache)
+                remove(update.messageIds, retain)
+            }
             is TdApi.UpdateChatLastMessage -> if (update.chatId == chatId) {
                 latestId = update.lastMessage?.id ?: 0L
             }
@@ -667,6 +751,7 @@ internal class MessageSession(
         }
         liveTail.remove(oldId)
         if (timeline.contains(oldId)) {
+            extendLoadedRange(message.id)
             timeline.replace(oldId, message, pendingPatches.remove(message.id))
             if (onLatest && !hasNewer) requestScroll(0L)
         } else {
@@ -676,14 +761,19 @@ internal class MessageSession(
         publish()
     }
 
-    private fun remove(ids: LongArray) {
+    private fun remove(ids: LongArray, retain: Boolean) {
         for (id in ids) {
             deleted += id
             liveTail.remove(id)
             unseenLive.remove(id)
             pendingPatches.remove(id)
-            if (!timeline.contains(id)) timeline.invalidateReply(MessageRef(chatId, id))
-            timeline.remove(id)
+            val item = timeline[id]
+            timeline.invalidateReply(MessageRef(chatId, id))
+            if (retain && item != null && item.message.sendingState == null) {
+                archive.seenDeletion(item.message, item.content, item.editDate)
+            } else {
+                timeline.remove(id)
+            }
         }
         if (unreadDivider in deleted) {
             unreadDivider = timeline.firstIncomingAfter(openingReadId)

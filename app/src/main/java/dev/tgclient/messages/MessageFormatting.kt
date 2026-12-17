@@ -18,6 +18,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import dev.tgclient.ui.ClockFormat
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.collections.immutable.toPersistentList
@@ -29,7 +30,7 @@ internal class MessageClock(
     private val locale: Locale = Locale.getDefault()
 ) {
     private val today = LocalDate.now(zone)
-    private val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withZone(zone)
+    private val time = ClockFormat.timeFormatter(locale).withZone(zone)
     private val weekday = DateTimeFormatter.ofPattern("EEEE", locale)
     private val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
 

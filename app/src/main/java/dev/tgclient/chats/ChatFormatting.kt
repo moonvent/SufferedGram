@@ -3,6 +3,7 @@ package dev.tgclient.chats
 import dev.tgclient.td.toFormattedText
 import android.content.Context
 import dev.tgclient.R
+import dev.tgclient.ui.ClockFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -11,21 +12,26 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import org.drinkless.tdlib.TdApi
 
-private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 private val weekdayFormat = DateTimeFormatter.ofPattern("EEE")
 private val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
 private val whitespace = Regex("[\\s\\p{Z}\\u0085]+")
 
 internal fun singleLine(text: String): String = text.replace(whitespace, " ").trim()
 
-internal data class ChatClock(val zone: ZoneId, val today: LocalDate = LocalDate.now(zone), val locale: Locale = Locale.getDefault()) {
+internal data class ChatClock(
+    val zone: ZoneId,
+    val today: LocalDate = LocalDate.now(zone),
+    val locale: Locale = Locale.getDefault(),
+    val hour24: Boolean = ClockFormat.is24Hour
+) {
+    private val timeFormat = ClockFormat.timeFormatter(locale, hour24)
 
     fun time(epochSeconds: Int): String {
         if (epochSeconds <= 0) return ""
         val timestamp = Instant.ofEpochSecond(epochSeconds.toLong()).atZone(zone)
         val date = timestamp.toLocalDate()
         return when {
-            date == today -> timestamp.format(timeFormat.withLocale(locale))
+            date == today -> timestamp.format(timeFormat)
             date > today.minusDays(7) && date < today -> timestamp.format(weekdayFormat.withLocale(locale))
             else -> timestamp.format(dateFormat.withLocale(locale))
         }

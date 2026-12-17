@@ -24,6 +24,7 @@ import dev.tgclient.profile.ChatActionTracker
 import dev.tgclient.profile.ProfileRepository
 import dev.tgclient.search.SearchRepository
 import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.ui.ClockFormat
 import dev.tgclient.td.TdClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,11 +42,13 @@ class TgApplication : Application(), CameraXConfig.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        ClockFormat.refresh(this)
         graph = AppGraph(this)
         ContextCompat.registerReceiver(
             this,
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
+                    ClockFormat.refresh(context)
                     graph.chats.onClockChanged()
                     graph.messages.onClockChanged()
                 }

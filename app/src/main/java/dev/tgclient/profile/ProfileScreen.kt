@@ -61,6 +61,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
+import dev.tgclient.ui.ClockFormat
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
@@ -371,7 +372,7 @@ private fun ProfileDescription(
 @Composable
 private fun BusinessHours(hours: TdApi.BusinessOpeningHours) {
     val locale = LocalContext.current.resources.configuration.locales[0]
-    val clock = remember(locale) { DateTimeFormatter.ofPattern("HH:mm", locale) }
+    val clock = remember(locale) { ClockFormat.timeFormatter(locale) }
     ProfileRow(R.drawable.ic_clock, stringResource(R.string.profile_business_hours)) {
         for (interval in hours.openingHours.orEmpty()) {
             val start = interval.startMinute

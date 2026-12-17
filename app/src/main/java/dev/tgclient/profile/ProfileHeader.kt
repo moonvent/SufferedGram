@@ -37,6 +37,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import dev.tgclient.ui.ClockFormat
 import java.util.Locale
 import kotlinx.coroutines.delay
 import org.drinkless.tdlib.TdApi
@@ -157,9 +158,9 @@ private fun offlineStatus(seconds: Int): String {
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val seen = remember(seconds, zone) { Instant.ofEpochSecond(seconds.toLong()).atZone(zone) }
     return when (seen.toLocalDate()) {
-        today -> stringResource(R.string.profile_seen_today, seen.format(timeFormatter.withLocale(locale)))
-        today.minusDays(1) -> stringResource(R.string.profile_seen_yesterday, seen.format(timeFormatter.withLocale(locale)))
-        else -> stringResource(R.string.profile_seen_date, seen.format(dateFormatter.withLocale(locale)))
+        today -> stringResource(R.string.profile_seen_today, seen.format(ClockFormat.timeFormatter(locale)))
+        today.minusDays(1) -> stringResource(R.string.profile_seen_yesterday, seen.format(ClockFormat.timeFormatter(locale)))
+        else -> stringResource(R.string.profile_seen_date, seen.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale)))
     }
 }
 
@@ -170,8 +171,6 @@ internal fun birthdateText(birthdate: TdApi.Birthdate, locale: Locale): String {
     return date.format(format)
 }
 
-private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-private val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yy")
 
 @Composable
 private fun ActivityDots() {

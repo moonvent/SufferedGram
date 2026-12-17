@@ -14,6 +14,8 @@ import dev.tgclient.archive.messageArchive
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import dev.tgclient.ui.ClockFormat
 import kotlinx.coroutines.delay
 import org.drinkless.tdlib.TdApi
 
@@ -41,8 +43,8 @@ internal fun observedTimeFormatter(): (Int) -> String {
     val zone = ZoneId.systemDefault()
     return remember(context, locale, today, zone) {
         val date = Instant.ofEpochMilli(today).atZone(zone).toLocalDate()
-        val timeFormat = DateTimeFormatter.ofPattern("HH:mm", locale)
-        val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yy", locale)
+        val timeFormat = ClockFormat.timeFormatter(locale)
+        val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale)
         val format: (Int) -> String = { seconds ->
             val event = Instant.ofEpochSecond(seconds.toLong()).atZone(zone)
             val time = event.format(timeFormat)

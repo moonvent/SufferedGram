@@ -40,6 +40,8 @@ import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackSpeedOptions
 import dev.tgclient.media.SpeedStep
+import dev.tgclient.media.VideoNoteCamera
+import dev.tgclient.media.VideoNoteFrameRate
 import dev.tgclient.media.speedLabel
 import dev.tgclient.media.speedNumber
 import dev.tgclient.notifications.BackgroundConnection
@@ -54,6 +56,7 @@ internal fun SettingsScreen(
     archive: MessageArchive,
     channelMediaCache: ChannelMediaCache,
     playback: MediaPlaybackController,
+    videoNoteCamera: VideoNoteCamera,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -108,6 +111,7 @@ internal fun SettingsScreen(
             )
             MediaStorageSettings(preferences, channelMediaCache)
             PlaybackSpeedSettings(playback)
+            VideoNoteFrameRateSetting(preferences, videoNoteCamera)
         }
     }
     if (archiveDialog) {
@@ -134,12 +138,23 @@ internal fun SettingsScreen(
 @Composable
 private fun PlaybackSpeedSettings(playback: MediaPlaybackController) {
     val options by playback.speedOptions.collectAsStateWithLifecycle()
-    SpeedSetting(R.string.settings_speed_step, options.step, SpeedStep.entries, { speedNumber(it.value) }, playback::setSpeedStep)
-    SpeedSetting(R.string.settings_maximum_speed, options.maximum, PlaybackSpeedOptions.maximumChoices, { speedLabel(it) }, playback::setMaximumSpeed)
+    ChoiceSetting(R.string.settings_speed_step, options.step, SpeedStep.entries, { speedNumber(it.value) }, playback::setSpeedStep)
+    ChoiceSetting(R.string.settings_maximum_speed, options.maximum, PlaybackSpeedOptions.maximumChoices, { speedLabel(it) }, playback::setMaximumSpeed)
 }
 
 @Composable
-private fun <T> SpeedSetting(
+private fun VideoNoteFrameRateSetting(preferences: SettingsPreferences, camera: VideoNoteCamera) {
+    val supported by produceState(false, camera) { value = camera.supports60() }
+    if (!supported) return
+    val rate by preferences.videoNoteFrameRate.collectAsStateWithLifecycle()
+    ChoiceSetting(
+        R.string.settings_video_note_frame_rate, rate ?: VideoNoteFrameRate.Smooth, VideoNoteFrameRate.entries,
+        { stringResource(R.string.settings_video_note_fps, it.fps) }, preferences::setVideoNoteFrameRate
+    )
+}
+
+@Composable
+private fun <T> ChoiceSetting(
     title: Int,
     current: T,
     choices: List<T>,

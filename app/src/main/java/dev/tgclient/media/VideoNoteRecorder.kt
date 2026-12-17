@@ -2,22 +2,16 @@ package dev.tgclient.media
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.camera2.CaptureRequest
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.MirrorMode
-import androidx.camera.core.Preview
-import androidx.camera.core.UseCaseGroup
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.lifecycle.awaitInstance
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.camera2.interop.camera2Interop
+import androidx.camera.core.SessionConfig
 import androidx.camera.video.ExperimentalPersistentRecording
 import androidx.camera.video.FileOutputOptions
-import androidx.camera.video.Quality
-import androidx.camera.video.QualitySelector
-import androidx.camera.video.Recorder
 import androidx.camera.video.Recording
-import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Stable
@@ -25,122 +19,248 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.doOnLayout
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import java.io.File
+import androidx.lifecycle.Observer
 import dev.tgclient.messages.SendMode
+import dev.tgclient.settings.SettingsPreferences
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalPersistentRecording::class)
+private const val TAP_LINGER_MS = 250L
+private const val RECORDING_LINGER_MS = 5_000L
+
+@OptIn(ExperimentalPersistentRecording::class, ExperimentalCamera2Interop::class)
 @Stable
 internal class VideoNoteRecorder(
     private val context: Context,
+    private val owner: LifecycleOwner,
+    private val camera: VideoNoteCamera,
+    private val preferences: SettingsPreferences,
     private val playback: MediaPlaybackController,
     private val onSend: (RecordedVideoNote, SendMode) -> Unit
 ) : NoteRecorder {
     private class Capture {
-        var opening = false
+        var starting = false
         var send = false
         var sendMode = SendMode()
-        var binding: CameraBinding? = null
         var recording: Recording? = null
-        var processing: Job? = null
     }
 
-    private class CameraBinding(
-        private val provider: ProcessCameraProvider,
-        private val owner: LifecycleOwner,
-        view: PreviewView
-    ) {
-        private val preview = Preview.Builder().build().apply { setSurfaceProvider(view.surfaceProvider) }
-        val video = VideoCapture.Builder(
-            Recorder.Builder().setQualitySelector(
-                QualitySelector.fromOrderedList(listOf(Quality.SD, Quality.HD, Quality.FHD, Quality.UHD))
-            ).build()
-        ).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).build()
-        private val group = UseCaseGroup.Builder().setViewPort(checkNotNull(view.viewPort))
-            .addUseCase(preview).addUseCase(video).build()
-        var selector: CameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
-            private set
-        val canFlip = provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) &&
-            provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+    private class PreparedCamera(
+        val cameras: VideoNoteCamera.Cameras,
+        val standard: VideoNoteUseCases,
+        val smooth: VideoNoteUseCases?
+    )
 
-        fun bind() {
-            if (!provider.hasCamera(selector)) selector = CameraSelector.DEFAULT_BACK_CAMERA
-            provider.bindToLifecycle(owner, selector, group)
-        }
+    private class Binding(
+        val lens: VideoNoteCamera.Lens,
+        val useCases: VideoNoteUseCases,
+        val session: SessionConfig,
+        val rate: VideoNoteFrameRate
+    )
 
-        fun flip() {
-            val previous = selector
-            selector = if (previous == CameraSelector.DEFAULT_FRONT_CAMERA) CameraSelector.DEFAULT_BACK_CAMERA
-            else CameraSelector.DEFAULT_FRONT_CAMERA
-            close()
-            try {
-                bind()
-            } catch (failure: RuntimeException) {
-                Log.w(VIDEO_NOTE_TAG, "Camera flip failed, restoring previous lens", failure)
-                selector = previous
-                bind()
-            }
-        }
-
-        fun close() = provider.unbind(preview, video)
-    }
-
-    // Finalize and file cleanup must run even when the preview leaves composition.
-    private val scope = CoroutineScope(Dispatchers.Main.immediate)
+    // Finalize notifications and file cleanup can outlive the preview and the chat.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val exports = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val exportOrder = Mutex()
     private var capture: Capture? = null
+    private var preparation: Job? = null
+    private var prepared: PreparedCamera? = null
+    private var view: PreviewView? = null
+    private var binding: Binding? = null
+    private val rejectedSmooth = mutableSetOf<VideoNoteCamera.Lens>()
+    private var linger: Job? = null
+    private var pressed = false
+    private var pressedAt: Long? = null
+    private var boundAt: Long? = null
+    private val streamObserver = Observer<PreviewView.StreamState> { stream ->
+        streaming = stream == PreviewView.StreamState.STREAMING
+        if (streaming) logFirstFrame()
+    }
+
     override var state by mutableStateOf<RecordingState?>(null)
         private set
     override var failed by mutableStateOf(false)
         private set
+    var previewRequest by mutableStateOf<Any?>(null)
+        private set
+    private val previewRequested get() = previewRequest != null
+    var streaming by mutableStateOf(false)
+        private set
     var canFlip by mutableStateOf(false)
         private set
+    val lastFrame = camera.lastFrame
+
+    fun warmUp() {
+        if (prepared != null || preparation != null) return
+        camera.loadLastFrame()
+        preparation = scope.launch {
+            try {
+                prepared = withContext(Dispatchers.Default) {
+                    val cameras = camera.available()
+                    check(cameras.lenses.isNotEmpty()) { "No video note camera" }
+                    PreparedCamera(
+                        cameras,
+                        VideoNoteUseCases(VideoNoteFrameRate.Standard),
+                        if (cameras.supports60) VideoNoteUseCases(VideoNoteFrameRate.Smooth) else null
+                    )
+                }
+                bindIfReady()
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                if (previewRequested && (pressed || capture != null)) cameraFailed(failure)
+                else Log.d(CAMERA_TAG, "Camera warm-up failed", failure)
+            } finally {
+                preparation = null
+            }
+        }
+    }
+
+    fun press(at: Long = SystemClock.uptimeMillis()) {
+        if (capture != null || owner.lifecycle.currentState != Lifecycle.State.RESUMED) return
+        linger?.cancel()
+        pressed = true
+        pressedAt = at
+        Log.d(CAMERA_TAG, "Record pressed")
+        if (!previewRequested) previewRequest = Any()
+        val active = binding
+        if (active != null) {
+            if (active.rate != desiredRate(active.lens)) {
+                unbind()
+                bindIfReady(active.lens)
+            } else {
+                logBound(reused = true)
+                if (streaming) logFirstFrame()
+            }
+        }
+        warmUp()
+        bindIfReady()
+    }
+
+    fun endPress() {
+        if (!pressed) return
+        pressed = false
+        if (capture == null && previewRequested) lingerFor(TAP_LINGER_MS)
+    }
 
     override fun start(locked: Boolean): Boolean {
-        if (capture != null || !playback.beginRecording()) return false
-        failed = false
-        capture = Capture()
-        state = RecordingState(locked = locked)
-        return true
+        if (capture != null || owner.lifecycle.currentState != Lifecycle.State.RESUMED) return false
+        val directStart = !pressed
+        if (directStart) press()
+        try {
+            if (!previewRequested || !playback.beginRecording()) return false
+            linger?.cancel()
+            failed = false
+            capture = Capture()
+            state = RecordingState(locked = locked)
+            startRecordingIfReady()
+            return capture != null
+        } finally {
+            if (directStart) endPress()
+        }
+    }
+
+    fun attach(preview: PreviewView) {
+        if (!previewRequested) return
+        view = preview
+        preview.previewStreamState.observe(owner, streamObserver)
+        preview.doOnLayout {
+            if (view === preview) bindIfReady()
+        }
+    }
+
+    fun detach(preview: PreviewView) {
+        if (view === preview) closeCamera()
+    }
+
+    private fun desiredRate(lens: VideoNoteCamera.Lens): VideoNoteFrameRate =
+        if (lens.supports60 && lens !in rejectedSmooth &&
+            preferences.videoNoteFrameRate.value != VideoNoteFrameRate.Standard
+        ) VideoNoteFrameRate.Smooth else VideoNoteFrameRate.Standard
+
+    private fun bindIfReady(requestedLens: VideoNoteCamera.Lens? = null) {
+        if (!previewRequested || binding != null || (!pressed && capture == null)) return
+        if (owner.lifecycle.currentState != Lifecycle.State.RESUMED) return
+        val warmed = prepared ?: return
+        val preview = view ?: return
+        if (preview.viewPort == null) return
+        val lens = requestedLens ?: warmed.cameras.lenses.first()
+        val smooth = warmed.smooth?.takeIf { desiredRate(lens) == VideoNoteFrameRate.Smooth }
+        try {
+            if (smooth == null) bind(warmed, lens, warmed.standard)
+            else {
+                try {
+                    bind(warmed, lens, smooth)
+                } catch (failure: RuntimeException) {
+                    Log.d(CAMERA_TAG, "60 fps bind failed, retrying at 30 fps", failure)
+                    rejectedSmooth += lens
+                    bind(warmed, lens, warmed.standard)
+                }
+            }
+            canFlip = warmed.cameras.lenses.size > 1
+            startRecordingIfReady()
+        } catch (failure: RuntimeException) {
+            cameraFailed(failure)
+        }
+    }
+
+    private fun bind(warmed: PreparedCamera, lens: VideoNoteCamera.Lens, useCases: VideoNoteUseCases) {
+        val preview = checkNotNull(view)
+        val rate = if (lens.supports60 && lens !in rejectedSmooth) useCases.rate else VideoNoteFrameRate.Standard
+        val session = SessionConfig.Builder(useCases.preview, useCases.video)
+            .setViewPort(checkNotNull(preview.viewPort))
+            .apply {
+                // A persistent recording keeps its VideoCapture when switching lenses.
+                if (rate != useCases.rate) lens.standardRange?.let { range ->
+                    camera2Interop { captureRequest[CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE] = range }
+                }
+            }
+            .build()
+        streaming = false
+        useCases.preview.setSurfaceProvider(preview.surfaceProvider)
+        try {
+            warmed.cameras.provider.bindToLifecycle(owner, lens.selector, session)
+        } catch (failure: RuntimeException) {
+            warmed.cameras.provider.unbind(session)
+            useCases.preview.setSurfaceProvider(null)
+            throw failure
+        }
+        binding = Binding(lens, useCases, session, rate)
+        logBound(reused = false, rate = rate)
     }
 
     @SuppressLint("MissingPermission")
-    fun attach(view: PreviewView, owner: LifecycleOwner) {
+    private fun startRecordingIfReady() {
         val current = capture ?: return
-        if (current.opening) return
-        current.opening = true
-        view.doOnLayout {
-            if (capture !== current) return@doOnLayout
-            scope.launch {
-                var raw: File? = null
-                try {
-                    val provider = ProcessCameraProvider.awaitInstance(context)
-                    if (capture !== current) return@launch
-                    val file = withContext(Dispatchers.IO) { context.newRecordingFile("video-", ".mp4") }
-                    raw = file
-                    if (capture !== current) {
-                        withContext(Dispatchers.IO) { file.delete() }
-                        return@launch
-                    }
-                    val binding = CameraBinding(provider, owner, view).also { current.binding = it }
-                    binding.bind()
-                    val output = FileOutputOptions.Builder(file).setDurationLimitMillis(VIDEO_NOTE_LIMIT_MS).build()
-                    current.recording = binding.video.output.prepareRecording(context, output).withAudioEnabled()
-                        .asPersistentRecording().start(context.mainExecutor) { event -> handle(current, file, event) }
-                } catch (failure: Exception) {
-                    if (failure is CancellationException) throw failure
-                    Log.w(VIDEO_NOTE_TAG, "Could not start camera", failure)
-                    if (capture === current) {
-                        failed = true
-                        reset(current)
-                    }
-                    raw?.let { withContext(Dispatchers.IO) { it.delete() } }
-                }
+        val active = binding ?: return
+        if (current.starting) return
+        current.starting = true
+        scope.launch {
+            var raw: File? = null
+            try {
+                val file = withContext(Dispatchers.IO) { context.newRecordingFile("video-", ".mp4") }
+                raw = file
+                if (capture !== current || binding !== active) return@launch
+                val output = FileOutputOptions.Builder(file).setDurationLimitMillis(VIDEO_NOTE_LIMIT_MS).build()
+                current.recording = active.useCases.video.output.prepareRecording(context, output).withAudioEnabled()
+                    .asPersistentRecording().start(context.mainExecutor) { event -> handle(current, file, event) }
+                raw = null
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                if (capture === current) cameraFailed(failure)
+            } finally {
+                raw?.let { withContext(Dispatchers.IO) { it.delete() } }
             }
         }
     }
@@ -158,87 +278,171 @@ internal class VideoNoteRecorder(
     override fun sendLocked(mode: SendMode) = finish(send = true, mode = mode)
 
     fun flip() {
-        if (!canFlip || state?.locked != true || state?.finishing == true) return
+        if (!canFlip || state?.locked != true || state?.finishing == true || state?.startedAt == null) return
+        val current = binding ?: return
+        val warmed = checkNotNull(prepared)
+        val other = warmed.cameras.lenses.first { it !== current.lens }
+        unbind()
         try {
-            capture?.binding?.flip()
+            bind(warmed, other, current.useCases)
         } catch (failure: RuntimeException) {
-            Log.w(VIDEO_NOTE_TAG, "Could not restore camera", failure)
-            failed = true
-            cancel()
+            Log.d(CAMERA_TAG, "Camera flip failed, restoring previous lens", failure)
+            try {
+                bind(warmed, current.lens, current.useCases)
+            } catch (restoreFailure: RuntimeException) {
+                cameraFailed(restoreFailure)
+            }
         }
+    }
+
+    fun closeCamera() {
+        exports.coroutineContext.cancelChildren()
+        pressed = false
+        finish(send = false)
+        dropPreview()
     }
 
     private fun finish(send: Boolean, mode: SendMode = SendMode()) {
         val current = capture ?: return
-        if (!send) {
-            current.send = false
-            current.processing?.cancel()
+        if (state?.finishing == true) {
+            if (!send) current.send = false
+            return
         }
-        if (state?.finishing == true) return
         current.send = send
         current.sendMode = mode
+        savePreviewFrame()
         state = state?.copy(finishing = true)
         val recording = current.recording
-        if (recording == null) reset(current) else recording.stop()
+        if (recording == null) {
+            resetCapture()
+            if (previewRequested) lingerFor(TAP_LINGER_MS)
+        } else recording.stop()
     }
 
     private fun handle(current: Capture, raw: File, event: VideoRecordEvent) {
         when (event) {
-            is VideoRecordEvent.Start -> if (state?.finishing == false) {
+            is VideoRecordEvent.Start -> if (capture === current && state?.finishing == false) {
                 state = state?.copy(startedAt = SystemClock.elapsedRealtime())
-                canFlip = current.binding?.canFlip == true
             }
             is VideoRecordEvent.Finalize -> {
-                val atLimit = event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED
+                check(capture === current)
                 val interrupted = state?.finishing == false
+                val atLimit = event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED
                 val shouldSend = current.send || (atLimit && interrupted)
-                current.send = shouldSend
-                current.recording = null
-                current.binding?.close()
-                current.binding = null
-                state = state?.copy(finishing = true)
-                current.processing = scope.launch {
-                    var cropped: File? = null
-                    var thumbnail: File? = null
-                    var result: RecordedVideoNote? = null
-                    try {
-                        if (shouldSend && (!event.hasError() || atLimit)) {
-                            withContext(Dispatchers.IO) {
-                                cropped = context.newRecordingFile("crop-", ".mp4")
-                                thumbnail = context.newRecordingFile("thumb-", ".jpg")
-                            }
-                            result = prepareVideoNote(context, raw, checkNotNull(cropped), checkNotNull(thumbnail))
-                        } else if (event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA &&
-                            (shouldSend || interrupted)
-                        ) {
-                            // Source inactivity can accompany cancellation when leaving the screen.
-                            failed = true
-                            Log.w(VIDEO_NOTE_TAG, "CameraX finalize error ${event.error}", event.cause)
-                        }
-                    } catch (failure: Exception) {
-                        if (failure is CancellationException) throw failure
-                        failed = current.send
-                        Log.w(VIDEO_NOTE_TAG, "Could not prepare video note", failure)
-                    } finally {
-                        val note = result?.takeIf { current.send }
-                        reset(current)
-                        if (note != null) onSend(note, current.sendMode)
-                        scope.launch(Dispatchers.IO) {
-                            if (raw != note?.file) raw.delete()
-                            if (cropped != note?.file) cropped?.delete()
-                            if (thumbnail != note?.thumbnail) thumbnail?.delete()
-                        }
+                if (interrupted) savePreviewFrame()
+                resetCapture()
+                if (previewRequested) lingerFor(RECORDING_LINGER_MS)
+                if (shouldSend && (!event.hasError() || atLimit)) {
+                    export(raw, current.sendMode)
+                } else {
+                    if (event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA &&
+                        (shouldSend || interrupted)
+                    ) {
+                        failed = true
+                        Log.w(CAMERA_TAG, "CameraX finalize error ${event.error}", event.cause)
                     }
+                    scope.launch(Dispatchers.IO) { raw.delete() }
                 }
             }
         }
     }
 
-    private fun reset(current: Capture) {
-        current.binding?.close()
+    private fun savePreviewFrame() {
+        if (state?.startedAt == null || !streaming) return
+        try {
+            // PreviewView requires the UI thread for this single surface snapshot.
+            view?.bitmap?.let(camera::saveLastFrame)
+        } catch (failure: RuntimeException) {
+            Log.d(CAMERA_TAG, "Could not snapshot the preview", failure)
+        }
+    }
+
+    private fun export(raw: File, mode: SendMode) {
+        exports.launch {
+            var cropped: File? = null
+            var thumbnail: File? = null
+            var note: RecordedVideoNote? = null
+            try {
+                exportOrder.withLock {
+                    withContext(Dispatchers.IO) {
+                        cropped = context.newRecordingFile("crop-", ".mp4")
+                        thumbnail = context.newRecordingFile("thumb-", ".jpg")
+                    }
+                    val result = prepareVideoNote(context, raw, checkNotNull(cropped), checkNotNull(thumbnail))
+                    if (result != null) {
+                        onSend(result, mode)
+                        note = result
+                    }
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                failed = true
+                Log.w(CAMERA_TAG, "Could not prepare video note", failure)
+            } finally {
+                scope.launch(Dispatchers.IO) {
+                    if (raw != note?.file) raw.delete()
+                    if (cropped != note?.file) cropped?.delete()
+                    if (thumbnail != note?.thumbnail) thumbnail?.delete()
+                }
+            }
+        }
+    }
+
+    private fun cameraFailed(failure: Exception) {
+        Log.w(CAMERA_TAG, "Could not start video note camera", failure)
+        failed = true
+        finish(send = false)
+        dropPreview()
+    }
+
+    private fun resetCapture() {
         capture = null
         state = null
-        canFlip = false
         playback.endRecording()
+    }
+
+    private fun lingerFor(duration: Long) {
+        linger?.cancel()
+        linger = scope.launch {
+            delay(duration)
+            if (capture == null && !pressed) dropPreview()
+        }
+    }
+
+    private fun unbind() {
+        val current = binding ?: return
+        checkNotNull(prepared).cameras.provider.unbind(current.session)
+        current.useCases.preview.setSurfaceProvider(null)
+        binding = null
+        streaming = false
+    }
+
+    private fun dropPreview() {
+        linger?.cancel()
+        pressed = false
+        pressedAt = null
+        boundAt = null
+        view?.previewStreamState?.removeObserver(streamObserver)
+        view = null
+        unbind()
+        canFlip = false
+        previewRequest = null
+    }
+
+    private fun logBound(reused: Boolean, rate: VideoNoteFrameRate? = null) {
+        val press = pressedAt ?: return
+        val bound = SystemClock.uptimeMillis()
+        boundAt = bound
+        val mode = if (reused) "reused" else "${rate?.fps} fps requested"
+        Log.d(CAMERA_TAG, "Press to bind complete: ${bound - press} ms ($mode)")
+    }
+
+    private fun logFirstFrame() {
+        val press = pressedAt ?: return
+        val bound = boundAt ?: return
+        val firstFrame = SystemClock.uptimeMillis()
+        Log.d(CAMERA_TAG, "Press to first frame: ${firstFrame - press} ms (bind to frame: ${firstFrame - bound} ms)")
+        pressedAt = null
+        boundAt = null
     }
 }

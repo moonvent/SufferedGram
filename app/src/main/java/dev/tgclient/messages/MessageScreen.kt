@@ -56,9 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -88,8 +90,10 @@ import dev.tgclient.media.MiniPlayer
 import dev.tgclient.media.RecordingContent
 import dev.tgclient.media.NoteRecordButton
 import dev.tgclient.media.NoteRecordingPreferences
+import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.VideoNoteRecorder
 import dev.tgclient.media.VideoRecordingOverlay
+import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.media.VoiceRecorder
 import dev.tgclient.profile.ChatHeader
 import dev.tgclient.notifications.LocalOpenChatTracker
@@ -118,6 +122,8 @@ internal fun MessageScreen(
     anchor: Long,
     files: FileRepository,
     playback: MediaPlaybackController,
+    videoNoteCamera: VideoNoteCamera,
+    settings: SettingsPreferences,
     onBack: () -> Unit,
     onSwipeBack: () -> Unit,
     swipeBackEnabled: Boolean,
@@ -145,31 +151,34 @@ internal fun MessageScreen(
     val voice = remember(session, playback, context) {
         VoiceRecorder(context, playback) { recording, mode -> session.sendVoice(recording, mode) }
     }
-    val video = remember(session, playback, context) {
-        VideoNoteRecorder(context, playback) { recording, mode -> session.sendVideoNote(recording, mode) }
+    val owner = LocalLifecycleOwner.current
+    val video = remember(session, playback, context, owner, videoNoteCamera, settings) {
+        VideoNoteRecorder(context, owner, videoNoteCamera, settings, playback) { recording, mode ->
+            session.sendVideoNote(recording, mode)
+        }
     }
     DisposableEffect(voice, video, actions) {
         onDispose {
             actions.stop()
             voice.cancel()
-            video.cancel()
+            video.closeCamera()
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         actions.stop()
         voice.cancel()
-        video.cancel()
+        video.closeCamera()
     }
     val feed by session.feed.collectAsStateWithLifecycle()
     val composer by session.composer.collectAsStateWithLifecycle()
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val lifecycle by owner.lifecycle.currentStateAsState()
     LaunchedEffect(playback, chatId, feed.playbackQueue) {
         playback.updateQueue(chatId, feed.playbackQueue)
     }
 
     LaunchedEffect(composer.voiceAllowed, composer.videoNoteAllowed) {
         if (!composer.voiceAllowed) voice.cancel()
-        if (!composer.videoNoteAllowed) video.cancel()
+        if (composer.videoNoteAllowed) video.warmUp() else video.closeCamera()
     }
     val voiceRecording = voice.state?.let { it.startedAt != null && !it.finishing } == true
     val videoRecording = video.state?.let { it.startedAt != null && !it.finishing } == true
@@ -430,9 +439,10 @@ private fun MessageList(
     val openChannel by rememberUpdatedState(onNextChannel)
     val pullThreshold = with(LocalDensity.current) { 192.dp.toPx() }
     val haptics = LocalHapticFeedback.current
-    val channelPull = remember(session, list, pullThreshold, haptics) {
+    val pullScope = rememberCoroutineScope()
+    val channelPull = remember(session, list, pullThreshold, haptics, pullScope) {
         NextChannelPull(
-            pullThreshold,
+            pullThreshold, pullScope,
             canPull = { canPull && !list.canScrollBackward },
             nextChannel = { findChannel(session.chatId) },
             tick = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
@@ -440,7 +450,7 @@ private fun MessageList(
         )
     }
     LaunchedEffect(offerChannelPull) {
-        if (!offerChannelPull) channelPull.reset()
+        if (!offerChannelPull) channelPull.cancel()
     }
 
     val highlight = remember(session) { Animatable(0f) }
@@ -511,20 +521,29 @@ private fun MessageList(
     val jump: (MessageRef) -> Unit = remember(session) {
         { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else openReply(ref) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().then(
+            if (feed.channel) Modifier.clipToBounds() else Modifier
+        ).then(
+            if (offerChannelPull) Modifier.trackChannelPull(channelPull).nestedScroll(channelPull) else Modifier
+        )
+    ) {
         val availableWidth = maxWidth - 20.dp
+        val viewportHeight = constraints.maxHeight.toFloat()
+        val pulledFeed = if (feed.channel) Modifier.graphicsLayer {
+            translationY = -channelPull.revealOffset.coerceAtMost(viewportHeight)
+            clip = true
+        } else Modifier
         if (feed.rows.isEmpty()) {
             Text(
-                stringResource(R.string.message_empty), Modifier.align(Alignment.Center),
+                stringResource(R.string.message_empty), Modifier.align(Alignment.Center).then(pulledFeed),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         LazyColumn(
             state = list,
             reverseLayout = true,
-            modifier = Modifier.fillMaxSize().testTag("message_feed").then(
-                if (offerChannelPull) Modifier.trackChannelPull(channelPull).nestedScroll(channelPull) else Modifier
-            ),
+            modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed),
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 8.dp)
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
@@ -538,7 +557,13 @@ private fun MessageList(
                 )
             }
         }
-        NextChannelHint(channelPull, files, Modifier.align(Alignment.BottomCenter).padding(10.dp))
+        NextChannelHint(
+            channelPull, files,
+            Modifier.align(Alignment.BottomCenter).graphicsLayer {
+                // The footer starts just beyond the viewport and follows the translated feed's bottom edge.
+                translationY = size.height - channelPull.revealOffset.coerceAtMost(viewportHeight)
+            }.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
         if (feed.hasNewer || !atLatest) {
             JumpToLatest(
                 feed.unread, onClick = { session.latest() },

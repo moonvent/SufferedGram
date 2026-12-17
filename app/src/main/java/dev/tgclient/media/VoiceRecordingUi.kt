@@ -169,17 +169,25 @@ internal fun NoteRecordButton(
                     if (!canStart || recorder.state != null) return@awaitEachGesture
                     down.consume()
                     val origin = coordinates?.localToScreen(down.position) ?: Offset.Unspecified
-                    val tapped = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                        waitForUpOrCancellation()?.let {
-                            it.consume()
-                            true
-                        } ?: false
+                    val videoRecorder = recorder as? VideoNoteRecorder
+                    if (videoRecorder != null && permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+                        videoRecorder.press(down.uptimeMillis)
                     }
-                    if (tapped != null) {
-                        if (tapped) toggle()
-                        return@awaitEachGesture
+                    try {
+                        val tapped = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            waitForUpOrCancellation()?.let {
+                                it.consume()
+                                true
+                            } ?: false
+                        }
+                        if (tapped != null) {
+                            if (tapped) toggle()
+                            return@awaitEachGesture
+                        }
+                        if (!canStart || !start(false)) return@awaitEachGesture
+                    } finally {
+                        videoRecorder?.endPress()
                     }
-                    if (!start(false)) return@awaitEachGesture
                     var released = false
                     try {
                         while (true) {

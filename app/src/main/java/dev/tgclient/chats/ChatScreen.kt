@@ -155,6 +155,7 @@ internal fun ChatNavigation(
             composable(settingsRoute) {
                 SettingsScreen(
                     graph.settings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
+                    graph.videoNoteCamera,
                     onBack = { navigation.popBackStack() }
                 )
             }
@@ -210,6 +211,8 @@ internal fun ChatNavigation(
                         anchor = arguments.getLong("anchor"),
                         files = graph.files,
                         playback = graph.playback,
+                        videoNoteCamera = graph.videoNoteCamera,
+                        settings = graph.settings,
                         onBack = { navigation.popBackStack() },
                         onSwipeBack = { navigation.popBackStack(listRoute, inclusive = false) },
                         swipeBackEnabled = !isProfileOpen,

@@ -483,7 +483,11 @@ internal class MessageSession(
 
     fun sendVideoNote(recording: RecordedVideoNote, mode: SendMode) = appScope.launch {
         val recordings = listOf(recording.file, recording.thumbnail)
-        if (!active || !mutableComposer.value.videoNoteAllowed || sendJob?.isActive == true) {
+        while (active && mutableComposer.value.videoNoteAllowed) {
+            val previous = sendJob?.takeIf { it.isActive } ?: break
+            previous.join()
+        }
+        if (!active || !mutableComposer.value.videoNoteAllowed) {
             recordedFiles.discard(recordings)
             return@launch
         }

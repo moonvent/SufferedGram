@@ -120,6 +120,20 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex): video-note CameraX setup is warmed in eligible chats. Only a record press
+  binds the camera. The preview stays bound for five seconds after recording, and a dimmed,
+  blurred last frame or pulsing gradient fades out on the first live frame. Settings offers
+  30 or 60 fps when a lens supports 60 fps for the selected quality. TgCamera logs bind and
+  preview timings, measured FPS, and square crop time. All 48 unit tests and the release build
+  passed with zero Kotlin warnings. Phone checks remain for privacy indicator timing, cold and
+  repeat starts, gestures, lens switching, and recorded and cropped FPS.
+
+- 2026-12-17 (Codex): the next-channel footer appears below the newest post as the feed moves up
+  with resistance. Both move through graphics layers, with a spring return on release. The 192 dp
+  pull reaches a 96 dp reveal, ticks once, and opens the next channel only on release. All 48 unit
+  tests and the release build passed with zero Kotlin warnings. Phone checks remain for footer
+  placement, gesture behavior, the channel transition, and frame rate.
+
 - 2026-12-17 (Codex, t9): the next-channel gesture takes a 192 dp pull, ticks once at full progress,
   and opens on release. Top folder tabs use the pager's snap spring and a continuous indicator.
   The viewer copies full-size photos through FileProvider and shows download progress. Hashtags

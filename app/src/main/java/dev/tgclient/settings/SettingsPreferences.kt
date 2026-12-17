@@ -2,6 +2,7 @@ package dev.tgclient.settings
 
 import android.content.Context
 import dev.tgclient.R
+import dev.tgclient.media.VideoNoteFrameRate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,8 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     val savePrivateMedia = mutableSavePrivateMedia.asStateFlow()
     private val mutableChannelCache = MutableStateFlow<ChannelCache?>(null)
     val channelCache = mutableChannelCache.asStateFlow()
+    private val mutableVideoNoteFrameRate = MutableStateFlow<VideoNoteFrameRate?>(null)
+    val videoNoteFrameRate = mutableVideoNoteFrameRate.asStateFlow()
 
     init {
         scope.launch(io) {
@@ -38,6 +41,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(GALLERY, true))
             val days = preferences.getInt(CHANNEL_CACHE, ChannelCache.TwoDays.days)
             mutableChannelCache.compareAndSet(null, ChannelCache.entries.firstOrNull { it.days == days } ?: ChannelCache.TwoDays)
+            val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
+            val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth
+            mutableVideoNoteFrameRate.compareAndSet(null, frameRate)
         }
     }
 
@@ -56,9 +62,15 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
         scope.launch(io) { preferences.edit().putInt(CHANNEL_CACHE, cache.days).apply() }
     }
 
+    fun setVideoNoteFrameRate(rate: VideoNoteFrameRate) {
+        mutableVideoNoteFrameRate.value = rate
+        scope.launch(io) { preferences.edit().putInt(VIDEO_NOTE_FRAME_RATE, rate.fps).apply() }
+    }
+
     private companion object {
         const val GALLERY = "save_private_media"
         const val CHANNEL_CACHE = "channel_cache_days"
         const val FOLDER_POSITION = "folder_position"
+        const val VIDEO_NOTE_FRAME_RATE = "video_note_frame_rate"
     }
 }

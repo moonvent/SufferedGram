@@ -5,12 +5,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.util.Log
+import androidx.camera.camera2.Camera2Config
+import androidx.camera.core.CameraXConfig
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.VideoNoteCamera
+import dev.tgclient.media.videoNoteCameraLimiter
 import dev.tgclient.messages.MessageRepository
 import dev.tgclient.notifications.BackgroundConnection
 import dev.tgclient.notifications.MessageNotifications
@@ -24,9 +29,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class TgApplication : Application() {
+class TgApplication : Application(), CameraXConfig.Provider {
     lateinit var graph: AppGraph
         private set
+
+    override fun getCameraXConfig(): CameraXConfig = CameraXConfig.Builder.fromConfig(Camera2Config.defaultConfig())
+        .setAvailableCamerasLimiter(videoNoteCameraLimiter)
+        .setMinimumLoggingLevel(Log.ERROR)
+        .build()
 
     override fun onCreate() {
         super.onCreate()
@@ -55,6 +65,7 @@ class AppGraph(context: Context) {
     val auth = AuthRepository(context, tdClient, tdScope)
     val files = FileRepository(tdClient, tdScope)
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
+    internal val videoNoteCamera = VideoNoteCamera(context.applicationContext, tdScope)
     internal val archive = MessageArchive(context, tdClient, files, settings, tdScope)
     internal val channelMediaCache = ChannelMediaCache(tdClient, auth, settings, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)

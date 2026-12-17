@@ -121,6 +121,13 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 step 7 done on the phone (razr 40 ultra, Android 16): baseline + startup profiles generated
+  (app/src/release/generated/baselineProfiles, commit c06535d). Benchmarks, median / percentiles, None -> Baseline:
+  cold start to chat list (full display) 545 -> 483 ms, initial display ~380 ms both;
+  chat list scroll frame CPU P90 10.7 -> 6.5 ms, P99 26.7 -> 14.2 ms, overrun P90 +5.1 -> -2.4 ms (no jank);
+  message feed scroll about equal (P90 7.1 -> 6.6 ms, P99 13.2 -> 13.3 ms). Regenerate the profile after big
+  UI changes (stickers, rich media) with the user present.
+
 - 2026-12-17 (Codex, t14): app, tdlib and baselineprofile use minSdk 31, and the TDLib JNI build
   targets API 31. `notifications/BackgroundConnection.kt` treats the runtime notification permission
   as granted on 31-32 and uses an untyped foreground service on 31-33, with `specialUse` from 34.

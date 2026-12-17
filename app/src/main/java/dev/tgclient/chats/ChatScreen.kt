@@ -117,7 +117,10 @@ internal fun ChatNavigation(graph: AppGraph) {
             )
         }
         composable(settingsRoute) {
-            SettingsScreen(graph.settings, graph.backgroundConnection, graph.archive, onBack = { navigation.popBackStack() })
+            SettingsScreen(
+                graph.settings, graph.backgroundConnection, graph.archive, graph.channelMediaCache,
+                onBack = { navigation.popBackStack() }
+            )
         }
         composable(
             route = detailRoute,

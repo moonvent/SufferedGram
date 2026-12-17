@@ -13,17 +13,31 @@ internal enum class FolderPosition(val key: String, val label: Int) {
     TopTabs("top_tabs", R.string.settings_folders_top)
 }
 
+internal enum class ChannelCache(val days: Int, val label: Int) {
+    OneDay(1, R.string.storage_cache_one_day),
+    TwoDays(2, R.string.storage_cache_two_days),
+    SevenDays(7, R.string.storage_cache_seven_days)
+}
+
 internal class SettingsPreferences(context: Context, private val scope: CoroutineScope) {
     private val io = Dispatchers.IO.limitedParallelism(1)
     private val preferences by lazy { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     private val mutableFolderPosition = MutableStateFlow<FolderPosition?>(null)
     val folderPosition = mutableFolderPosition.asStateFlow()
 
+    private val mutableSavePrivateMedia = MutableStateFlow<Boolean?>(null)
+    val savePrivateMedia = mutableSavePrivateMedia.asStateFlow()
+    private val mutableChannelCache = MutableStateFlow<ChannelCache?>(null)
+    val channelCache = mutableChannelCache.asStateFlow()
+
     init {
         scope.launch(io) {
             val saved = preferences.getString(FOLDER_POSITION, null)
             val position = FolderPosition.entries.firstOrNull { it.key == saved } ?: FolderPosition.LeftRail
             mutableFolderPosition.compareAndSet(null, position)
+            mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(GALLERY, true))
+            val days = preferences.getInt(CHANNEL_CACHE, ChannelCache.TwoDays.days)
+            mutableChannelCache.compareAndSet(null, ChannelCache.entries.firstOrNull { it.days == days } ?: ChannelCache.TwoDays)
         }
     }
 
@@ -32,7 +46,19 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
         scope.launch(io) { preferences.edit().putString(FOLDER_POSITION, position.key).apply() }
     }
 
+    fun setSavePrivateMedia(save: Boolean) {
+        mutableSavePrivateMedia.value = save
+        scope.launch(io) { preferences.edit().putBoolean(GALLERY, save).apply() }
+    }
+
+    fun setChannelCache(cache: ChannelCache) {
+        mutableChannelCache.value = cache
+        scope.launch(io) { preferences.edit().putInt(CHANNEL_CACHE, cache.days).apply() }
+    }
+
     private companion object {
+        const val GALLERY = "save_private_media"
+        const val CHANNEL_CACHE = "channel_cache_days"
         const val FOLDER_POSITION = "folder_position"
     }
 }

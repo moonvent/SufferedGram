@@ -162,7 +162,7 @@ internal class MessageFormatting(private val context: Context, private val files
         val video = kind == MessageKind.Video || kind == MessageKind.Circle || kind == MessageKind.Animation
         val playable = media?.localPath?.takeIf { video || kind == MessageKind.Voice || kind == MessageKind.Audio }
         val image = if (media != null && label != null &&
-            (media.minithumbnail != null || kind == MessageKind.Photo && media.localPath != null)
+            (media.minithumbnail != null || (kind == MessageKind.Photo || kind == MessageKind.Video) && media.localPath != null)
         ) {
             val aspect = if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height else 1f
             MediaImage(
@@ -179,7 +179,8 @@ internal class MessageFormatting(private val context: Context, private val files
             },
             detail = media?.duration?.takeIf { it > 0 }?.let(::duration).orEmpty(),
             copyText = content.text?.text.orEmpty(),
-            archivedMedia = playable?.let { ArchivedPlayback(it, video) }
+            archivedMedia = playable?.let { ArchivedPlayback(it, video) },
+            archivedDocument = media?.localPath?.takeIf { kind == MessageKind.Document }
         )
     }
 

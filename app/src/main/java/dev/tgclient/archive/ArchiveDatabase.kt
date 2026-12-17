@@ -11,7 +11,7 @@ private const val snapshotColumns =
 
 private const val activityLimit = 5
 
-internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "archive.db", null, 3) {
+internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "archive.db", null, 4) {
     private val snapshotSchema = """
         chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, sender_id INTEGER NOT NULL,
         sender_is_user INTEGER NOT NULL, date INTEGER NOT NULL, edit_date INTEGER NOT NULL,
@@ -35,13 +35,12 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
                 PRIMARY KEY (user_id, time, kind)
             ) WITHOUT ROWID
         """.trimIndent())
-        createDownloadTable(db)
+        createMediaTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..2 && newVersion == 3) { "Missing archive migration from $oldVersion to $newVersion" }
-        if (oldVersion == 1) createDownloadTable(db)
-        db.execSQL("""
+        check(oldVersion in 1..3 && newVersion == 4) { "Missing archive migration from $oldVersion to $newVersion" }
+        if (oldVersion < 3) db.execSQL("""
             DELETE FROM activity WHERE (user_id, time, kind) IN (
                 SELECT user_id, time, kind FROM (
                     SELECT user_id, time, kind,
@@ -50,22 +49,84 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
                 ) WHERE position > $activityLimit
             )
         """.trimIndent())
+        db.execSQL("DROP TABLE IF EXISTS downloaded_files")
+        createMediaTables(db)
     }
 
-    private fun createDownloadTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE downloaded_files (remote_id TEXT PRIMARY KEY, path TEXT NOT NULL) WITHOUT ROWID")
+    private fun createMediaTables(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE media_refs (
+                remote_id TEXT NOT NULL, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, file_key TEXT NOT NULL,
+                PRIMARY KEY (remote_id, chat_id, message_id)
+            ) WITHOUT ROWID
+        """.trimIndent())
+        db.execSQL("CREATE INDEX media_by_message ON media_refs(chat_id, message_id)")
+        db.execSQL("CREATE INDEX media_by_file ON media_refs(file_key)")
+        db.execSQL("CREATE TABLE archive_media (file_key TEXT PRIMARY KEY, path TEXT NOT NULL) WITHOUT ROWID")
+        db.execSQL("""
+            CREATE TABLE gallery_candidates (
+                file_id TEXT PRIMARY KEY, media_id TEXT NOT NULL, mime TEXT NOT NULL
+            ) WITHOUT ROWID
+        """.trimIndent())
+        db.execSQL("CREATE INDEX gallery_candidates_by_media ON gallery_candidates(media_id)")
+        db.execSQL("""
+            CREATE TABLE gallery_media (
+                media_id TEXT PRIMARY KEY, uri TEXT NOT NULL, published INTEGER NOT NULL
+            ) WITHOUT ROWID
+        """.trimIndent())
     }
 
-    fun rememberDownload(remoteId: String, path: String) {
+    fun registerMedia(remoteId: String, chatId: Long, id: Long, fileKey: String) {
         writableDatabase.execSQL(
-            "INSERT OR REPLACE INTO downloaded_files(remote_id, path) VALUES (?, ?)", arrayOf(remoteId, path)
+            "INSERT OR REPLACE INTO media_refs VALUES (?, ?, ?, ?)", arrayOf<Any>(remoteId, chatId, id, fileKey)
         )
     }
 
-    fun downloadedPath(remoteId: String): String? =
-        readableDatabase.rawQuery("SELECT path FROM downloaded_files WHERE remote_id = ?", arrayOf(remoteId)).use {
+    fun mediaMessages(fileKey: String): List<Pair<Long, Long>> = readableDatabase.rawQuery(
+        "SELECT chat_id, message_id FROM media_refs WHERE file_key = ?", arrayOf(fileKey)
+    ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0) to cursor.getLong(1)) } }
+
+    fun mediaPath(fileKey: String): String? =
+        readableDatabase.rawQuery("SELECT path FROM archive_media WHERE file_key = ?", arrayOf(fileKey)).use {
             if (it.moveToFirst()) it.getString(0) else null
         }
+
+    fun saveMediaPath(fileKey: String, path: String) {
+        writableDatabase.execSQL("INSERT OR REPLACE INTO archive_media VALUES (?, ?)", arrayOf(fileKey, path))
+    }
+
+    fun mediaPaths(chatId: Long, id: Long): Map<String, String> = readableDatabase.rawQuery(
+        "SELECT remote_id, path FROM media_refs JOIN archive_media USING (file_key) WHERE chat_id = ? AND message_id = ?",
+        key(chatId, id)
+    ).use { cursor -> buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1)) } }
+
+    fun clearMedia() {
+        writableDatabase.delete("archive_media", null, null)
+        writableDatabase.delete("media_refs", null, null)
+    }
+
+    fun registerGalleryFile(fileId: String, mediaId: String, mime: String) {
+        writableDatabase.execSQL(
+            "INSERT OR IGNORE INTO gallery_candidates VALUES (?, ?, ?)", arrayOf(fileId, mediaId, mime)
+        )
+    }
+
+    fun galleryCandidate(fileId: String): Pair<String, String>? = readableDatabase.rawQuery(
+        "SELECT media_id, mime FROM gallery_candidates WHERE file_id = ?", arrayOf(fileId)
+    ).use { if (it.moveToFirst()) it.getString(0) to it.getString(1) else null }
+
+    fun galleryEntry(mediaId: String): Pair<String, Boolean>? = readableDatabase.rawQuery(
+        "SELECT uri, published FROM gallery_media WHERE media_id = ?", arrayOf(mediaId)
+    ).use { if (it.moveToFirst()) it.getString(0) to (it.getInt(1) != 0) else null }
+
+    fun rememberGalleryEntry(mediaId: String, uri: String, published: Boolean) {
+        writableDatabase.execSQL("INSERT OR REPLACE INTO gallery_media VALUES (?, ?, ?)", arrayOf<Any>(mediaId, uri, if (published) 1 else 0))
+    }
+
+    fun finishGalleryEntry(mediaId: String, uri: String) {
+        rememberGalleryEntry(mediaId, uri, published = true)
+        writableDatabase.delete("gallery_candidates", "media_id = ?", arrayOf(mediaId))
+    }
 
     fun messages(chatId: Long, first: Long, last: Long): List<ArchivedMessage> = readableDatabase.rawQuery(
         "SELECT $snapshotColumns FROM messages WHERE chat_id = ? AND message_id BETWEEN ? AND ? AND deleted_at > 0 ORDER BY message_id",
@@ -108,23 +169,6 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
         writableDatabase.execSQL(
             "INSERT INTO versions ($snapshotColumns) SELECT $snapshotColumns FROM messages WHERE chat_id = ? AND message_id = ?",
             arrayOf(chatId, id)
-        )
-    }
-
-    fun versionMedia(chatId: Long, id: Long): List<Pair<Long, ArchiveContent>> = writableDatabase.rawQuery(
-        "SELECT sequence, content FROM versions WHERE chat_id = ? AND message_id = ?", key(chatId, id)
-    ).use { cursor ->
-        buildList {
-            while (cursor.moveToNext()) {
-                val content = ArchiveCodec.decode(cursor.getBlob(1))
-                if (content.media != null) add(cursor.getLong(0) to content)
-            }
-        }
-    }
-
-    fun updateVersionMedia(sequence: Long, content: ArchiveContent) {
-        writableDatabase.execSQL(
-            "UPDATE versions SET content = ? WHERE sequence = ?", arrayOf<Any>(ArchiveCodec.encode(content), sequence)
         )
     }
 

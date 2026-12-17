@@ -10,8 +10,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -27,6 +29,8 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         val downloadProgress = progress.asStateFlow()
         val upload = MutableStateFlow<Int?>(null)
         val uploadProgress = upload.asStateFlow()
+        @Volatile var completedFile: TdApi.File? = null
+
         var revision = 0
         var receivedFile = false
         var download: Deferred<String?>? = null
@@ -35,12 +39,17 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
 
     private val entries = ConcurrentHashMap<Int, Entry>()
     private val visibleDownloads = Semaphore(6)
+    private val completions = MutableSharedFlow<TdApi.File>(extraBufferCapacity = Int.MAX_VALUE)
+    internal val completed = completions.asSharedFlow()
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
                 when (update) {
-                    is TdApi.UpdateFile -> entries[update.file.id]?.applyFile(update.file)
+                    is TdApi.UpdateFile -> {
+                        entries[update.file.id]?.applyFile(update.file)
+                        if (update.file.downloadedPath() != null) completions.tryEmit(update.file)
+                    }
                     is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                         is TdApi.AuthorizationStateLoggingOut,
                         is TdApi.AuthorizationStateClosing,
@@ -50,6 +59,8 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
             }
         }
     }
+
+    internal fun completedFile(fileId: Int): TdApi.File? = entries[fileId]?.completedFile
 
     fun localPath(fileId: Int): StateFlow<String?> =
         entries.computeIfAbsent(fileId) { Entry() }.localPath
@@ -136,7 +147,10 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         return scope.async {
             try {
                 val file = client.send(TdApi.DownloadFile(fileId, priority, 0, 0, true))
-                if (file.local.isDownloadingCompleted) entry.applyFile(file)
+                if (file.downloadedPath() != null) {
+                    entry.applyFile(file)
+                    completions.tryEmit(file)
+                }
                 entry.path.value
             } catch (_: TdException) {
                 // A later request can retry.
@@ -149,7 +163,9 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         receivedFile = true
         revision++
         val local = file.local
-        path.value = local.path.takeIf { local.isDownloadingCompleted && it.isNotBlank() }
+        val completedPath = file.downloadedPath()
+        completedFile = file.takeIf { completedPath != null }
+        path.value = completedPath
         val total = file.size.takeIf { it > 0 } ?: file.expectedSize
         val remote = file.remote
         upload.value = when {
@@ -176,3 +192,6 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         entries.clear()
     }
 }
+
+internal fun TdApi.File.downloadedPath(): String? =
+    local?.takeIf { it.isDownloadingCompleted }?.path?.takeIf(String::isNotBlank)

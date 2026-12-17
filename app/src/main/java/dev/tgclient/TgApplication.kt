@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.chats.ChatRepository
+import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.messages.MessageRepository
@@ -20,6 +21,7 @@ import dev.tgclient.td.TdClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class TgApplication : Application() {
     lateinit var graph: AppGraph
@@ -51,8 +53,9 @@ class AppGraph(context: Context) {
     private val tdClient = TdClient()
     val auth = AuthRepository(context, tdClient, tdScope)
     val files = FileRepository(tdClient, tdScope)
-    internal val archive = MessageArchive(context, tdClient, files, tdScope)
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
+    internal val archive = MessageArchive(context, tdClient, files, settings, tdScope)
+    internal val channelMediaCache = ChannelMediaCache(tdClient, auth, settings, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)
     val messages = MessageRepository(context, tdClient, files, tdScope)
     internal val chatActions = ChatActionTracker(context, tdClient, tdScope)
@@ -62,7 +65,9 @@ class AppGraph(context: Context) {
     internal val notifications = MessageNotifications(context.applicationContext, tdClient, auth, files, backgroundConnection, tdScope)
 
     init {
-        archive.start()
-        auth.start()
+        tdScope.launch {
+            archive.start()
+            auth.start()
+        }
     }
 }

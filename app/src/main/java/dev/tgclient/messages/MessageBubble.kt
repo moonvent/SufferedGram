@@ -20,11 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +56,7 @@ import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackItem
 import dev.tgclient.media.VideoNoteBubble
 import dev.tgclient.media.VoiceBubble
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun MessageItemRow(
@@ -333,6 +337,13 @@ internal fun BodyContent(
                     )
                 }
             }
+        }
+    }
+    body.archivedDocument?.let { path ->
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        TextButton(onClick = { scope.launch { openArchivedDocument(context, path, body.title) } }) {
+            Text(stringResource(R.string.storage_archive_open_document))
         }
     }
     for (block in body.blocks) {

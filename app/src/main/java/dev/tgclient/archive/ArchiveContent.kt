@@ -1,5 +1,6 @@
 package dev.tgclient.archive
 
+import dev.tgclient.files.downloadedPath
 import dev.tgclient.td.toFormattedText
 import org.drinkless.tdlib.TdApi
 
@@ -36,11 +37,12 @@ internal fun TdApi.MessageContent.archiveContent(): ArchiveContent {
         is TdApi.MessagePhoto -> {
             text = caption
             spoiler = hasSpoiler || isSecret
-            val size = photo.sizes.lastOrNull()
+            val sizes = photo.archiveSizes()
+            val size = sizes.firstOrNull()
             if (!isSecret && size != null) {
                 media = size.photo.archiveMedia(size.width, size.height, mini = photo.minithumbnail).copy(
-                    alternates = photo.sizes.dropLast(1).asReversed().map {
-                        ArchiveFile(it.photo.remote?.id.orEmpty(), it.photo.downloadedPath())
+                    alternates = sizes.drop(1).map {
+                        ArchiveFile(it.photo.archiveFileId(), it.photo.downloadedPath())
                     }
                 )
             }
@@ -96,11 +98,35 @@ private fun TdApi.File.archiveMedia(
     duration: Int = 0,
     mini: TdApi.Minithumbnail? = null
 ) = ArchiveMedia(
-    width, height, duration, id, remote?.id.orEmpty(), mini?.data,
+    width, height, duration, id, archiveFileId(), mini?.data,
     downloadedPath()
 )
 
-private fun TdApi.File.downloadedPath() = local?.path?.takeIf { local.isDownloadingCompleted && it.isNotBlank() }
+internal fun TdApi.File.archiveFileId(): String =
+    remote?.id.orEmpty().ifBlank { remote?.uniqueId.orEmpty().asUniqueKey() }
+
+internal fun TdApi.File.archiveFileKey(): String =
+    remote?.uniqueId.orEmpty().asUniqueKey().ifBlank { archiveFileId() }
+
+private fun String.asUniqueKey() = if (isBlank()) "" else "unique:$this"
+
+private fun TdApi.Photo.archiveSizes() = sizes.sortedByDescending { it.width.toLong() * it.height }
+
+internal fun TdApi.MessageContent.photoOrVideoFiles(): List<TdApi.File> = when (this) {
+    is TdApi.MessagePhoto -> if (isSecret) emptyList() else photo.archiveSizes().map { it.photo }
+    is TdApi.MessageVideo -> if (isSecret) emptyList() else listOf(video.video)
+    else -> emptyList()
+}
+
+internal fun TdApi.MessageContent.retainedFiles(): List<TdApi.File> = when (this) {
+    is TdApi.MessageVoiceNote -> listOf(voiceNote.voice)
+    is TdApi.MessageVideoNote -> if (isSecret) emptyList() else listOf(videoNote.video)
+    is TdApi.MessageDocument -> listOf(document.document)
+    is TdApi.MessageAnimation -> if (isSecret) emptyList() else listOf(animation.animation)
+    is TdApi.MessageAudio -> listOf(audio.audio)
+    is TdApi.MessageSticker -> listOf(sticker.sticker)
+    else -> photoOrVideoFiles()
+}
 
 internal data class ArchivedMessage(
     val chatId: Long,

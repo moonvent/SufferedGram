@@ -172,7 +172,8 @@ internal class MessageTimeline(
     }
 
     fun addArchived(snapshot: ArchivedMessage) {
-        if (items[snapshot.id]?.archived != null) return
+        val previous = items[snapshot.id]?.archived
+        if (previous != null && previous.content.media?.localPath == snapshot.content.media?.localPath) return
         remove(snapshot.id)
         val message = TdApi.Message().apply {
             chatId = snapshot.chatId

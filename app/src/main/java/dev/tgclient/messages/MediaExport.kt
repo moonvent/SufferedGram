@@ -1,10 +1,15 @@
 package dev.tgclient.messages
 
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.core.content.FileProvider
+import dev.tgclient.R
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -19,27 +24,36 @@ private fun ViewerMedia.exportName(): String {
 }
 
 internal suspend fun ViewerMedia.saveToGallery(context: Context, path: String) = withContext(Dispatchers.IO) {
+    val uri = createGalleryEntry(context, exportName(), mime)
+    var saved = false
+    try {
+        publishGalleryEntry(context, uri, path)
+        saved = true
+    } finally {
+        if (!saved) context.contentResolver.delete(uri, null, null)
+    }
+}
+
+internal fun createGalleryEntry(context: Context, name: String, mime: String): Uri {
     val video = mime.startsWith("video/")
-    val resolver = context.contentResolver
-    val table = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
+    val table = if (video) MediaStore.Video.Media.getContentUri(volume) else MediaStore.Images.Media.getContentUri(volume)
     val info = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, exportName())
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, mime)
         put(MediaStore.MediaColumns.RELATIVE_PATH, if (video) "Movies/TG Client" else "Pictures/TG Client")
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
-    val uri = resolver.insert(table, info) ?: throw IOException("Gallery entry could not be created")
-    var saved = false
-    try {
-        resolver.openOutputStream(uri)?.use { output ->
-            File(path).inputStream().use { it.copyTo(output) }
-        } ?: throw IOException("Gallery entry could not be written")
-        val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-        saved = resolver.update(uri, published, null, null) > 0
-        if (!saved) throw IOException("Gallery entry could not be published")
-    } finally {
-        if (!saved) resolver.delete(uri, null, null)
-    }
+    return context.contentResolver.insert(table, info) ?: throw IOException("Gallery entry could not be created")
+}
+
+internal fun publishGalleryEntry(context: Context, uri: Uri, path: String) {
+    val resolver = context.contentResolver
+    resolver.openOutputStream(uri, "wt")?.use { output ->
+        File(path).inputStream().use { it.copyTo(output) }
+    } ?: throw IOException("Gallery entry could not be written")
+    val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+    if (resolver.update(uri, published, null, null) <= 0) throw IOException("Gallery entry could not be published")
 }
 
 internal suspend fun ViewerMedia.shareUri(context: Context, path: String) = withContext(Dispatchers.IO) {
@@ -54,5 +68,26 @@ internal suspend fun ViewerMedia.shareUri(context: Context, path: String) = with
         FileProvider.getUriForFile(context, "${context.packageName}.viewer", copy).also { ready = true }
     } finally {
         if (!ready) directory.deleteRecursively()
+    }
+}
+
+internal suspend fun openArchivedDocument(context: Context, path: String, title: String) {
+    try {
+        val intent = withContext(Dispatchers.IO) {
+            val file = File(path)
+            val name = title.ifBlank { file.name }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.viewer", file, name)
+            val extension = name.substringAfterLast('.', file.extension).lowercase()
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.storage_archive_open_failed, Toast.LENGTH_SHORT).show()
+    } catch (_: IllegalArgumentException) {
+        Toast.makeText(context, R.string.storage_archive_open_failed, Toast.LENGTH_SHORT).show()
     }
 }

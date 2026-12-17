@@ -145,13 +145,12 @@ internal class MessageSession(
             scope.launch(start = CoroutineStart.UNDISPATCHED) { client.updates.collect(::handle) }
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 archive.deletedMessages.collect { messages ->
-                    for (message in messages) {
-                        if (message.chatId == chatId &&
-                            (timeline.contains(message.id) || message.id in (archiveRange ?: LongRange.EMPTY))
-                        ) {
-                            addArchived(message)
-                            publish()
-                        }
+                    val visible = messages.filter {
+                        it.chatId == chatId && (timeline.contains(it.id) || it.id in (archiveRange ?: LongRange.EMPTY))
+                    }
+                    if (visible.isNotEmpty()) {
+                        visible.forEach(::addArchived)
+                        publish()
                     }
                 }
             }
@@ -412,6 +411,7 @@ internal class MessageSession(
     private fun viewerMedia(message: TdApi.Message, content: TdApi.MessageContent, image: MediaImage?): ViewerMedia? {
         if (image == null || message.selfDestructType != null) return null
         val source = content.viewerSource() ?: return null
+        archive.seen(arrayOf(message))
         files.track(source.file)
         val signature = message.authorSignature.takeIf { it.isNotBlank() }
         val senderKey = message.senderId.senderKey().takeIf { signature == null }
@@ -626,7 +626,7 @@ internal class MessageSession(
         }
         title = chat.title
         privatePartner = (chat.type as? TdApi.ChatTypePrivate)?.userId
-        archive.privateChat(chat)
+        archive.observeChat(chat)
         kind = when (val type = chat.type) {
             is TdApi.ChatTypeBasicGroup -> ChatKind.Group
             is TdApi.ChatTypeSupergroup -> if (type.isChannel) ChatKind.Channel else ChatKind.Group

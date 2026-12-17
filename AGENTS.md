@@ -120,6 +120,15 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t4): the archive links or copies completed private and group media into
+  `filesDir/archive_media` and uses those paths for deleted rows and edit history. Turning off
+  retention offers to keep or delete the saved media. Private and Saved Messages photos and videos
+  export to the gallery by default, with deduplication by TDLib file unique ID. Settings shows
+  TDLib storage and sets or clears the channel-only cache. All 23 unit tests and the release build
+  passed with zero Kotlin warnings in the changed files. SQLite migration checks passed from archive
+  schema versions 1, 2, and 3. Phone checks remain for archive rendering and cleanup, gallery
+  deduplication, and channel-only eviction.
+
 - 2026-12-17 (Codex, t3): feed photos, videos, animations and document previews open in a full-screen
   pager. Albums seed the pager and TDLib supplies neighboring photos and videos in both directions.
   The viewer reuses the playback speed and supports gallery export, sharing and forwarding. The

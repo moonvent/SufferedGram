@@ -1,0 +1,18 @@
+<resources>
+    <string name="storage_save_private_gallery">Save media from private chats to gallery</string>
+    <string name="storage_channel_cache">Channel media cache</string>
+    <string name="storage_cache_one_day">1 day</string>
+    <string name="storage_cache_two_days">2 days</string>
+    <string name="storage_cache_seven_days">7 days</string>
+    <string name="storage_tdlib_used">TDLib storage used: %1$s</string>
+    <string name="storage_tdlib_unavailable">TDLib storage unavailable</string>
+    <string name="storage_channel_clear">Clear channel cache now</string>
+    <string name="storage_channel_clearing">Clearing channel cache…</string>
+    <string name="storage_channel_clear_failed">Could not clear the channel cache</string>
+    <string name="storage_archive_dialog_title">Turn off Keep deleted messages?</string>
+    <string name="storage_archive_dialog_body">Choose whether to keep the media already saved in the message archive.</string>
+    <string name="storage_archive_keep">Keep existing media</string>
+    <string name="storage_archive_delete">Delete existing media</string>
+    <string name="storage_archive_open_document">Open saved document</string>
+    <string name="storage_archive_open_failed">Could not open the saved document</string>
+</resources>

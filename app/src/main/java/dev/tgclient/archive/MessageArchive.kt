@@ -5,14 +5,11 @@ import android.os.SystemClock
 import android.util.Log
 import dev.tgclient.TgApplication
 import dev.tgclient.files.FileRepository
+import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.time.Instant
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -34,74 +31,85 @@ internal class MessageArchive(
     context: Context,
     private val client: TdClient,
     private val files: FileRepository,
+    settings: SettingsPreferences,
     private val scope: CoroutineScope
 ) {
     private val database = ArchiveDatabase(context)
-    private val dbFile = context.getDatabasePath("archive.db")
-    private val directory = File(context.filesDir, "archive")
-    private val preferences = context.getSharedPreferences("message_archive", Context.MODE_PRIVATE)
-    private val recording = MutableStateFlow(preferences.getBoolean("keep_messages", true))
+    private val dbFile by lazy { context.getDatabasePath("archive.db") }
+    private val mediaStore = ArchiveMediaStore(context, database, files)
+    private val gallery = PrivateGallery(context, client, database, files, settings, scope)
+    private val preferences by lazy { context.getSharedPreferences("message_archive", Context.MODE_PRIVATE) }
+    private val recording = MutableStateFlow(true)
     val enabled = recording.asStateFlow()
 
     private sealed interface Work {
         data class Updates(val update: TdApi.Update, val time: Int, val elapsed: Long, val keep: Boolean) : Work
-        data class Page(val messages: Array<TdApi.Message>) : Work
+        data class Page(val messages: Array<TdApi.Message>, val keep: Boolean) : Work
+        data class Completed(val file: TdApi.File) : Work
+        data class SetEnabled(val keep: Boolean, val deleteMedia: Boolean) : Work
         data class SeenDeletion(val message: TdApi.Message, val content: TdApi.MessageContent, val editDate: Int) : Work
-        data class PrivateChat(val chatId: Long, val userId: Long, val outbox: Long) : Work
+        data class Chat(val chat: TdApi.Chat) : Work
     }
 
     private val pending = Channel<Work>(Channel.UNLIMITED)
     private val deletions = MutableSharedFlow<List<ArchivedMessage>>()
     val deletedMessages = deletions.asSharedFlow()
     private val activityRevision = MutableStateFlow(0L)
+    private val mutableStorageRevision = MutableStateFlow(0L)
+    val storageRevision = mutableStorageRevision.asStateFlow()
 
     // Accessed by the writer only.
+    private val chatTypes = HashMap<Long, TdApi.ChatType>()
     private val privateChats = HashMap<Long, Long>()
     private val outbox = HashMap<Long, Long>()
     private var readySince: Long? = null
-    fun start() {
+    suspend fun start() {
+        val keepOnStartup = withContext(Dispatchers.IO) { preferences.getBoolean("keep_messages", true) }
+        recording.value = keepOnStartup
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
                 val keep = enabled.value
                 when (update) {
                     is TdApi.UpdateNewMessage, is TdApi.UpdateNewChat, is TdApi.UpdateConnectionState,
-                    is TdApi.UpdateUserStatus, is TdApi.UpdateChatAction, is TdApi.UpdateChatReadOutbox ->
+                    is TdApi.UpdateUserStatus, is TdApi.UpdateChatAction, is TdApi.UpdateChatReadOutbox,
+                    is TdApi.UpdateMessageContent, is TdApi.UpdateMessageSendSucceeded ->
                         pending.trySend(Work.Updates(update, now(), SystemClock.elapsedRealtime(), keep))
-                    is TdApi.UpdateMessageContent, is TdApi.UpdateMessageEdited, is TdApi.UpdateMessageSendSucceeded,
-                    is TdApi.UpdateDeleteMessages, is TdApi.UpdateFile -> if (keep && (
+                    is TdApi.UpdateMessageEdited, is TdApi.UpdateDeleteMessages -> if (keep && (
                         update !is TdApi.UpdateDeleteMessages || shouldArchiveDeletion(update.isPermanent, update.fromCache)
-                    ) && (update !is TdApi.UpdateFile || update.file.local?.isDownloadingCompleted == true)) {
+                    )) {
                         pending.trySend(Work.Updates(update, now(), SystemClock.elapsedRealtime(), true))
                     }
                 }
             }
         }
-        scope.launch(Dispatchers.IO) { writeBatches() }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            files.completed.collect { if (enabled.value) pending.trySend(Work.Completed(it)) }
+        }
+        scope.launch(Dispatchers.IO) { writeBatches(keepOnStartup) }
     }
 
-    fun setEnabled(keep: Boolean) {
+    fun setEnabled(keep: Boolean, deleteMedia: Boolean = false) {
         recording.value = keep
-        preferences.edit().putBoolean("keep_messages", keep).apply()
+        pending.trySend(Work.SetEnabled(keep, deleteMedia))
     }
 
     fun seen(messages: Array<TdApi.Message>) {
-        if (enabled.value && messages.isNotEmpty()) pending.trySend(Work.Page(messages))
+        if (messages.isNotEmpty()) pending.trySend(Work.Page(messages, enabled.value))
     }
 
     fun seenDeletion(message: TdApi.Message, content: TdApi.MessageContent, editDate: Int) {
         if (enabled.value && message.sendingState == null) pending.trySend(Work.SeenDeletion(message, content, editDate))
     }
 
-    fun privateChat(chat: TdApi.Chat) {
-        val private = chat.type as? TdApi.ChatTypePrivate ?: return
-        pending.trySend(Work.PrivateChat(chat.id, private.userId, chat.lastReadOutboxMessageId))
+    fun observeChat(chat: TdApi.Chat) {
+        pending.trySend(Work.Chat(chat))
     }
 
     suspend fun deleted(chatId: Long, first: Long, last: Long): List<ArchivedMessage> =
-        withContext(Dispatchers.IO) { database.messages(chatId, first, last) }
+        withContext(Dispatchers.IO) { database.messages(chatId, first, last).map(mediaStore::resolve) }
 
     suspend fun versions(chatId: Long, id: Long): List<ArchivedMessage> =
-        withContext(Dispatchers.IO) { database.versions(chatId, id) }
+        withContext(Dispatchers.IO) { database.versions(chatId, id).map(mediaStore::resolve) }
 
     fun activity(userId: Long) = activityRevision.map {
         withContext(Dispatchers.IO) { database.activity(userId) }
@@ -109,52 +117,95 @@ internal class MessageArchive(
 
     suspend fun sizeOnDisk(): Long = withContext(Dispatchers.IO) {
         dbFile.length() + File(dbFile.path + "-wal").length() +
-            (directory.listFiles()?.sumOf { it.length() } ?: 0L)
+            mediaStore.sizeOnDisk()
     }
 
-    private suspend fun writeBatches() {
+    private suspend fun writeBatches(keepOnStartup: Boolean) {
+        var keepRecording = keepOnStartup
         for (first in pending) {
-            delay(300)
+            if (first !is Work.Completed && first !is Work.SetEnabled) delay(30)
             val batch = buildList {
                 add(first)
                 while (size < 512) add(pending.tryReceive().getOrNull() ?: break)
             }
-            val removed = ArrayList<ArchivedMessage>()
-            val copies = ArrayList<File>()
+            val media = ArchiveMediaStore.Batch()
             var activityChanged = false
+            var storageChanged = false
+            var committed = false
             try {
+                resolveMediaChats(batch)
                 // A read receipt for a chat already known to TDLib can precede its NewChat update.
                 val resolved = resolvePrivateChats(batch)
                 val db = database.writableDatabase
                 db.beginTransactionNonExclusive()
                 try {
                     for (work in batch) when (work) {
-                        is Work.Page -> work.messages.forEach(::saveSeen)
-                        is Work.SeenDeletion -> {
+                        is Work.Page -> work.messages.forEach { saveSeen(it, work.keep && keepRecording, media) }
+                        is Work.SeenDeletion -> if (keepRecording) {
                             val message = work.message
-                            val old = database.current(message.chatId, message.id)
-                            if (old == null) {
+                            if (message.selfDestructType == null) {
+                                trackArchiveMedia(message.chatId, message.id, work.content, media)
+                            }
+                            if (database.current(message.chatId, message.id) == null) {
                                 val snapshot = message.archivedMessage().copy(
                                     content = work.content.archiveContent(), editDate = work.editDate
                                 )
-                                removed += markDeleted(snapshot, now(), copies)
+                                markDeleted(snapshot, now(), media)
                             }
                         }
-                        is Work.PrivateChat -> rememberChat(work)
+                        is Work.Chat -> rememberChat(work.chat)
+                        is Work.Completed -> if (keepRecording) mediaStore.completed(work.file, media)
+                        is Work.SetEnabled -> {
+                            keepRecording = work.keep
+                            if (work.deleteMedia) mediaStore.clear()
+                            preferences.edit().putBoolean("keep_messages", work.keep).apply()
+                            storageChanged = true
+                        }
                         is Work.Updates ->
-                            if (applyUpdate(work, resolved, removed, copies)) activityChanged = true
+                            if (applyUpdate(work, work.keep && keepRecording, resolved, media)) activityChanged = true
                     }
                     db.setTransactionSuccessful()
                 } finally {
                     db.endTransaction()
                 }
+                committed = true
+                val removed = media.changed.mapNotNull { (chatId, id) ->
+                    database.current(chatId, id)?.takeIf { it.deletedAt > 0 }?.let(mediaStore::resolve)
+                }
+                if (removed.isNotEmpty()) deletions.emit(removed)
             } catch (failure: android.database.sqlite.SQLiteException) {
-                copies.forEach(File::delete)
+                if (!committed) media.copies.forEach(File::delete)
                 Log.e("MessageArchive", "Archive transaction failed", failure)
                 continue
             }
             if (activityChanged) activityRevision.value++
-            if (removed.isNotEmpty()) deletions.emit(removed)
+            if (storageChanged) mutableStorageRevision.value++
+        }
+    }
+
+    private suspend fun resolveMediaChats(batch: List<Work>) {
+        val missing = LinkedHashSet<Long>()
+        fun requireType(chatId: Long, content: TdApi.MessageContent) {
+            if (chatId !in chatTypes && content.retainedFiles().isNotEmpty()) missing.add(chatId)
+        }
+        for (work in batch) when (work) {
+            is Work.Chat -> { chatTypes[work.chat.id] = work.chat.type }
+            is Work.Page -> work.messages.forEach { requireType(it.chatId, it.content) }
+            is Work.SeenDeletion -> requireType(work.message.chatId, work.content)
+            is Work.Updates -> when (val update = work.update) {
+                is TdApi.UpdateNewChat -> { chatTypes[update.chat.id] = update.chat.type }
+                is TdApi.UpdateNewMessage -> requireType(update.message.chatId, update.message.content)
+                is TdApi.UpdateMessageSendSucceeded -> requireType(update.message.chatId, update.message.content)
+                is TdApi.UpdateMessageContent -> requireType(update.chatId, update.newContent)
+            }
+            else -> Unit
+        }
+        for (id in missing) if (id !in chatTypes) {
+            try {
+                chatTypes[id] = client.send(TdApi.GetChat(id)).type
+            } catch (_: TdException) {
+                // The next chat update or history page can supply the type.
+            }
         }
     }
 
@@ -163,7 +214,7 @@ internal class MessageArchive(
         val knownChats = HashSet<Long>()
         val resolved = HashMap<Long, Long?>()
         for (work in batch) when (work) {
-            is Work.PrivateChat -> knownChats.add(work.chatId)
+            is Work.Chat -> knownChats.add(work.chat.id)
             is Work.Updates -> when (val update = work.update) {
                 is TdApi.UpdateConnectionState ->
                     ready = if (update.state is TdApi.ConnectionStateReady) ready ?: work.elapsed else null
@@ -179,21 +230,23 @@ internal class MessageArchive(
                     }
                 }
             }
-            is Work.Page, is Work.SeenDeletion -> Unit
+            else -> Unit
         }
         return resolved
     }
 
-    private fun rememberChat(chat: Work.PrivateChat) {
-        privateChats[chat.chatId] = chat.userId
-        outbox[chat.chatId] = maxOf(outbox[chat.chatId] ?: 0L, chat.outbox)
+    private fun rememberChat(chat: TdApi.Chat) {
+        chatTypes[chat.id] = chat.type
+        val private = chat.type as? TdApi.ChatTypePrivate ?: return
+        privateChats[chat.id] = private.userId
+        outbox[chat.id] = maxOf(outbox[chat.id] ?: 0L, chat.lastReadOutboxMessageId)
     }
 
     private fun applyUpdate(
         work: Work.Updates,
+        keep: Boolean,
         resolved: Map<Long, Long?>,
-        removed: MutableList<ArchivedMessage>,
-        copies: MutableList<File>
+        media: ArchiveMediaStore.Batch
     ): Boolean {
         var event: Pair<Long, ObservedEvent>? = null
         fun observe(userId: Long, kind: ActivityKind, time: Int = work.time) {
@@ -201,19 +254,23 @@ internal class MessageArchive(
         }
         when (val update = work.update) {
             is TdApi.UpdateNewMessage -> {
-                if (work.keep) saveSeen(update.message)
+                saveSeen(update.message, keep, media)
                 val user = update.message.senderId as? TdApi.MessageSenderUser
                 if (user != null && !update.message.isOutgoing && update.message.schedulingState == null) {
                     observe(user.userId, ActivityKind.Message, update.message.date)
                 }
             }
             is TdApi.UpdateMessageSendSucceeded -> {
-                database.replaceId(update.message.chatId, update.oldMessageId, update.message.id)
-                saveSeen(update.message)
+                if (keep) database.replaceId(update.message.chatId, update.oldMessageId, update.message.id)
+                saveSeen(update.message, keep, media)
             }
             is TdApi.UpdateMessageContent -> {
-                val previous = database.current(update.chatId, update.messageId)
+                if (chatTypes[update.chatId] is TdApi.ChatTypePrivate && update.newContent.photoOrVideoFiles().isNotEmpty()) {
+                    gallery.observeEdit(update.chatId, update.messageId)
+                }
+                val previous = if (keep) database.current(update.chatId, update.messageId) else null
                 if (previous != null && previous.deletedAt == 0) {
+                    trackArchiveMedia(update.chatId, update.messageId, update.newContent, media)
                     val content = update.newContent.archiveContent()
                     if (!previous.content.sameAs(content)) {
                         database.saveVersion(update.chatId, update.messageId)
@@ -223,24 +280,12 @@ internal class MessageArchive(
                     }
                 }
             }
-            is TdApi.UpdateMessageEdited -> database.setEditDate(update.chatId, update.messageId, update.editDate)
-            is TdApi.UpdateDeleteMessages -> for (id in update.messageIds) {
+            is TdApi.UpdateMessageEdited -> if (keep) database.setEditDate(update.chatId, update.messageId, update.editDate)
+            is TdApi.UpdateDeleteMessages -> if (keep) for (id in update.messageIds) {
                 val old = database.current(update.chatId, id) ?: continue
-                if (old.deletedAt == 0) {
-                    removed += markDeleted(old, work.time, copies)
-                }
+                if (old.deletedAt == 0) markDeleted(old, work.time, media)
             }
-            is TdApi.UpdateFile -> {
-                val file = update.file
-                val remote = file.remote?.id.orEmpty()
-                if (remote.isNotBlank() && file.local.path.isNotBlank()) database.rememberDownload(remote, file.local.path)
-            }
-            is TdApi.UpdateNewChat -> {
-                val chat = update.chat
-                (chat.type as? TdApi.ChatTypePrivate)?.let {
-                    rememberChat(Work.PrivateChat(chat.id, it.userId, chat.lastReadOutboxMessageId))
-                }
-            }
+            is TdApi.UpdateNewChat -> rememberChat(update.chat)
             is TdApi.UpdateConnectionState -> {
                 readySince = if (update.state is TdApi.ConnectionStateReady) readySince ?: work.elapsed else null
             }
@@ -268,8 +313,13 @@ internal class MessageArchive(
         return event?.let { (user, value) -> database.addActivity(user, value) } ?: false
     }
 
-    private fun saveSeen(message: TdApi.Message) {
+    private fun saveSeen(message: TdApi.Message, keep: Boolean, batch: ArchiveMediaStore.Batch) {
         if (message.schedulingState != null || message.sendingState is TdApi.MessageSendingStateFailed) return
+        if (message.sendingState == null && message.selfDestructType == null) {
+            if (chatTypes[message.chatId] is TdApi.ChatTypePrivate && message.canBeSaved) gallery.observe(message.content)
+            if (keep) trackArchiveMedia(message.chatId, message.id, message.content, batch)
+        }
+        if (!keep) return
         val old = database.current(message.chatId, message.id)
         if (old != null && (old.deletedAt > 0 || old.editDate > message.editDate)) return
         val snapshot = message.archivedMessage()
@@ -285,48 +335,16 @@ internal class MessageArchive(
         }
     }
 
-    private fun markDeleted(old: ArchivedMessage, deletedAt: Int, copies: MutableList<File>): ArchivedMessage {
-        val retained = HashMap<String, String>()
-        val deleted = old.copy(content = preserveMedia(old.content, copies, retained), deletedAt = deletedAt)
-        database.save(deleted)
-        for ((sequence, version) in database.versionMedia(old.chatId, old.id)) {
-            val preserved = preserveMedia(version, copies, retained)
-            if (preserved !== version) database.updateVersionMedia(sequence, preserved)
-        }
-        return deleted
+    private fun markDeleted(old: ArchivedMessage, deletedAt: Int, batch: ArchiveMediaStore.Batch) {
+        database.save(old.copy(deletedAt = deletedAt))
+        batch.changed += old.chatId to old.id
     }
 
-    private fun preserveMedia(
-        content: ArchiveContent, copies: MutableList<File>, retained: MutableMap<String, String>
-    ): ArchiveContent {
-        val media = content.media ?: return content
-        val note = content.kind == TdApi.MessageVoiceNote.CONSTRUCTOR || content.kind == TdApi.MessageVideoNote.CONSTRUCTOR
-        val tracked = if (media.remoteId.isBlank()) files.localPath(media.fileId).value else database.downloadedPath(media.remoteId)
-        val paths = sequence {
-            yield(tracked)
-            yield(media.sourcePath)
-            for (file in media.alternates) {
-                yield(database.downloadedPath(file.remoteId))
-                yield(file.sourcePath)
-            }
-        }
-        val source = paths.filterNotNull().map(::File).firstOrNull {
-            it.isFile && (note || it.length() <= 50L * 1024 * 1024)
-        } ?: return content
-        retained[source.path]?.let { return content.copy(media = media.copy(localPath = it)) }
-        val extension = source.extension.takeIf { it.length in 1..8 && it.all(Char::isLetterOrDigit) }
-        val name = UUID.randomUUID().toString() + (extension?.let { ".$it" } ?: "")
-        val destination = File(directory, name)
-        return try {
-            directory.mkdirs()
-            Files.copy(source.toPath(), destination.toPath(), StandardCopyOption.COPY_ATTRIBUTES)
-            copies += destination
-            retained[source.path] = destination.absolutePath
-            content.copy(media = media.copy(localPath = destination.absolutePath))
-        } catch (_: IOException) {
-            destination.delete()
-            content
-        }
+    private fun trackArchiveMedia(chatId: Long, id: Long, content: TdApi.MessageContent, batch: ArchiveMediaStore.Batch) {
+        val type = chatTypes[chatId]
+        if (type is TdApi.ChatTypePrivate || type is TdApi.ChatTypeBasicGroup ||
+            type is TdApi.ChatTypeSupergroup && !type.isChannel
+        ) mediaStore.track(chatId, id, content, batch)
     }
 
     private fun now(): Int = Instant.now().epochSecond.toInt()

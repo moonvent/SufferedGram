@@ -78,7 +78,8 @@ internal data class MessageBody(
     val copyText: String = "",
     val voice: VoiceContent? = null,
     val videoNote: VideoNoteContent? = null,
-    val archivedMedia: ArchivedPlayback? = null
+    val archivedMedia: ArchivedPlayback? = null,
+    val archivedDocument: String? = null
 )
 
 @Immutable

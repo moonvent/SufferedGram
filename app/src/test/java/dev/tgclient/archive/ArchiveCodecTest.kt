@@ -4,6 +4,7 @@ import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,10 +31,11 @@ class ArchiveCodecTest {
 
         val encoded = ArchiveCodec.encode(original)
         val decoded = ArchiveCodec.decode(encoded)
-        assertEquals(text, decoded.text?.text)
-        assertEquals(2, decoded.text?.entities?.first()?.length)
-        assertEquals(1234567890123L, (decoded.text?.entities?.first()?.type as TdApi.TextEntityTypeCustomEmoji).customEmojiId)
-        assertEquals("https://example.com/target", (decoded.text?.entities?.get(2)?.type as TdApi.TextEntityTypeTextUrl).url)
+        val decodedText = checkNotNull(decoded.text)
+        assertEquals(text, decodedText.text)
+        assertEquals(2, decodedText.entities.first().length)
+        assertEquals(1234567890123L, (decodedText.entities.first().type as TdApi.TextEntityTypeCustomEmoji).customEmojiId)
+        assertEquals("https://example.com/target", (decodedText.entities[2].type as TdApi.TextEntityTypeTextUrl).url)
         assertArrayEquals(original.media?.minithumbnail, decoded.media?.minithumbnail)
         assertEquals("/archive/video", decoded.media?.localPath)
         assertArrayEquals(encoded, ArchiveCodec.encode(decoded))
@@ -44,6 +46,47 @@ class ArchiveCodecTest {
         val text = "界".repeat(25_000)
         val content = ArchiveContent(TdApi.MessageText.CONSTRUCTOR, TdApi.FormattedText(text, emptyArray()))
         assertEquals(text, ArchiveCodec.decode(ArchiveCodec.encode(content)).text?.text)
+    }
+
+    @Test
+    fun archivePhotoIncludesDownloadableSizesLargestFirst() {
+        val small = TdApi.File().apply {
+            id = 1
+            local = TdApi.LocalFile().apply {
+                path = "/cache/photo"
+                isDownloadingCompleted = true
+            }
+            remote = TdApi.RemoteFile().apply { id = "small" }
+        }
+        val large = TdApi.File().apply {
+            id = 2
+            remote = TdApi.RemoteFile().apply {
+                id = "large"
+                uniqueId = "large-unique"
+            }
+        }
+        val content = TdApi.MessagePhoto().apply {
+            photo = TdApi.Photo(false, null, arrayOf(
+                TdApi.PhotoSize("large", large, 1920, 1080, intArrayOf()),
+                TdApi.PhotoSize("small", small, 640, 360, intArrayOf())
+            ))
+        }
+
+        assertEquals(listOf(large, small), content.retainedFiles())
+        val media = checkNotNull(content.archiveContent().media)
+        assertEquals("large", media.remoteId)
+        assertEquals(listOf(ArchiveFile("small", "/cache/photo")), media.alternates)
+        val alias = TdApi.File().apply {
+            remote = TdApi.RemoteFile().apply {
+                id = "another-reference"
+                uniqueId = "large-unique"
+            }
+        }
+        assertEquals(large.archiveFileKey(), alias.archiveFileKey())
+
+        content.isSecret = true
+        assertTrue(content.retainedFiles().isEmpty())
+        assertNull(content.archiveContent().media)
     }
 
     @Test

@@ -120,6 +120,28 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t1): chat rows grow with their text, Settings holds background connection and archive
+  options, and folders can switch between the left rail and top tabs. Both layouts include Archive even
+  with no custom folders. Long-press selection supports mute, read/unread, pin and archive. Profiles and
+  channel bars share the mute duration picker. The archive DB migrates and prunes activity to five events
+  per user. Unit tests, a SQLite migration/pruning check, and the release build passed with zero Kotlin
+  warnings. Phone checks remain for text scaling, settings and folder layout, bulk actions, timed mute
+  expiry, and activity history.
+
+- 2026-12-17 (user feedback round 2, phone away): deleted/observed activity/edit history work. Queue for Codex,
+  one task at a time, Claude reviews + commits each (briefs in the Claude scratchpad b2/, runner run_task.sh):
+  t1 chat list (taller rows, Settings screen, folders left/top setting, multi-select: mute 15m/30m/1h/8h/forever,
+  read/unread, pin, archive; same mute choice in profile/channel bar; activity history max 5);
+  t2 message actions (long-press sheet, reactions + who reacted, forwarding, pinned bar + all pinned);
+  t3 media viewer (zoom, pager, video) + attachments (photo picker, files, albums);
+  t4 storage (deleted media kept by archive — a deleted screenshot did not load; private media to
+  Pictures/TG Client; channel media cache 1-2 days via OptimizeStorage);
+  t5 global search (chats, usernames, messages) + speed step setting, max 3x;
+  t6 send silent / scheduled with marks in the feed (own always; incoming silent only via TDLib Notification.isSilent,
+  incoming scheduled is not exposed by Telegram) + scheduled list; chat export HTML/PDF, last 1/7/15/30/180/360 days.
+  Open bug for Claude with the phone: no notifications in the shade although permission is granted
+  (code looked right; check logcat tag of MessageNotifications, TDLib updateNotificationGroup, chat scope mute).
+
 - 2026-12-17: archive (`archive/`, Codex): own SQLite DB (not Room), updates queued without suspending and
   written in batches on IO; deleted messages stay in the feed with a trash mark, edited ones open a
   version history sheet; archive size and the "Keep deleted messages" toggle in the chat list menu.

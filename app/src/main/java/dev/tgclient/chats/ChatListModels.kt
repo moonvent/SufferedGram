@@ -46,7 +46,8 @@ data class ChatRow(
     val unread: String?,
     val muted: Boolean,
     val pinned: Boolean,
-    val draft: Boolean
+    val draft: Boolean,
+    val archived: Boolean
 )
 
 @Immutable

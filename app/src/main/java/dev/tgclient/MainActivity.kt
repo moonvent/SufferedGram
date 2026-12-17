@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                                 requestedNotificationChat = null
                                 profile = null
                             }) {
-                                ChatNavigation(graph.chats, graph.files, graph.auth, graph.messages, graph.playback)
+                                ChatNavigation(graph)
                             }
                             profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
                         }

@@ -15,6 +15,7 @@ import dev.tgclient.notifications.BackgroundConnection
 import dev.tgclient.notifications.MessageNotifications
 import dev.tgclient.profile.ChatActionTracker
 import dev.tgclient.profile.ProfileRepository
+import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.td.TdClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,7 @@ class AppGraph(context: Context) {
     val auth = AuthRepository(context, tdClient, tdScope)
     val files = FileRepository(tdClient, tdScope)
     internal val archive = MessageArchive(context, tdClient, files, tdScope)
+    internal val settings = SettingsPreferences(context.applicationContext, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)
     val messages = MessageRepository(context, tdClient, files, tdScope)
     internal val chatActions = ChatActionTracker(context, tdClient, tdScope)

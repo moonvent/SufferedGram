@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -83,6 +82,7 @@ import dev.tgclient.profile.LocalOpenProfile
 import dev.tgclient.profile.LocalProfileRepository
 import dev.tgclient.profile.OutgoingChatActions
 import dev.tgclient.profile.ProfileDestination
+import dev.tgclient.profile.ProfileMuteButton
 import dev.tgclient.profile.ProfileSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -486,7 +486,6 @@ private fun ChannelMuteBar(profile: ProfileSession) {
     val state by profile.state.collectAsStateWithLifecycle()
     if (state.chat?.isChannel != true) return
     val scopes by profile.repository.notificationScopes.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
             .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
@@ -494,12 +493,6 @@ private fun ChannelMuteBar(profile: ProfileSession) {
         if (state.muteError) Text(
             stringResource(R.string.profile_mute_error), color = MaterialTheme.colorScheme.error
         )
-        Button(
-            onClick = { scope.launch { profile.toggleMute() } },
-            enabled = !state.muteBusy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(if (state.muted(scopes)) R.string.profile_unmute else R.string.profile_mute))
-        }
+        ProfileMuteButton(profile, state.muted(scopes), state.muteBusy, Modifier.fillMaxWidth())
     }
 }

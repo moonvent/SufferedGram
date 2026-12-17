@@ -3,6 +3,7 @@ package dev.tgclient.chats
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.notifications.withMuteFor
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.time.ZoneId
@@ -17,6 +18,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.TdApi
 
 class ChatRepository(
@@ -54,6 +58,7 @@ class ChatRepository(
         var draft = chat.draftMessage
         var unread = chat.unreadCount
         var mentions = chat.unreadMentionCount
+        var reactions = chat.unreadReactionCount
         var markedUnread = chat.isMarkedAsUnread
         var notifications = chat.notificationSettings
         var row: ChatRow? = null
@@ -93,6 +98,7 @@ class ChatRepository(
     private var notificationJob: Job? = null
     private var snapshotJob: Job? = null
     private var clock: ChatClock? = null
+    private val selectionActions = Mutex()
     private val mutableState = MutableStateFlow(ChatListState())
     internal val state = mutableState.asStateFlow()
 
@@ -149,6 +155,15 @@ class ChatRepository(
             is TdApi.UpdateChatUnreadMentionCount -> updateChat(update.chatId) {
                 it.mentions = update.unreadMentionCount
             }
+            is TdApi.UpdateMessageMentionRead -> updateChat(update.chatId) {
+                it.mentions = update.unreadMentionCount
+            }
+            is TdApi.UpdateChatUnreadReactionCount -> updateChat(update.chatId) {
+                it.reactions = update.unreadReactionCount
+            }
+            is TdApi.UpdateMessageUnreadReactions -> updateChat(update.chatId) {
+                it.reactions = update.unreadReactionCount
+            }
             is TdApi.UpdateChatIsMarkedAsUnread -> updateChat(update.chatId) {
                 it.markedUnread = update.isMarkedAsUnread
             }
@@ -195,6 +210,55 @@ class ChatRepository(
             }
         }
     }
+
+    internal suspend fun applySelection(list: ChatListId, ids: Set<Long>, action: ChatAction, muteFor: Int): Boolean =
+        scope.async {
+            selectionActions.withLock {
+                var success = true
+                suspend fun send(request: TdApi.Function<TdApi.Ok>) {
+                    try {
+                        client.send(request)
+                    } catch (_: TdException) {
+                        success = false
+                    }
+                }
+
+                val tdList = list.toTdList()
+                for (id in ids) {
+                    if (!ready) return@withLock false
+                    val entry = chats[id] ?: continue
+                    when (action) {
+                        ChatAction.Mute -> send(TdApi.SetChatNotificationSettings(
+                            id, entry.notifications.withMuteFor(muteFor, scopeMuted[entry.notificationScope])
+                        ))
+                        ChatAction.MarkRead -> {
+                            entry.message?.id?.let { messageId ->
+                                send(TdApi.ViewMessages(id, longArrayOf(messageId), TdApi.MessageSourceChatList(), true))
+                            }
+                            send(TdApi.ReadAllChatMentions(id))
+                            send(TdApi.ReadAllChatReactions(id))
+                            if (entry.markedUnread) send(TdApi.ToggleChatIsMarkedAsUnread(id, false))
+                        }
+                        ChatAction.MarkUnread -> send(TdApi.ToggleChatIsMarkedAsUnread(id, true))
+                        ChatAction.Pin, ChatAction.Unpin -> {
+                            val pinned = action == ChatAction.Pin
+                            val position = entry.positions[list]
+                            if (position != null && position.pinned != pinned) {
+                                send(TdApi.ToggleChatIsPinned(tdList, id, pinned))
+                            }
+                        }
+                        ChatAction.Archive, ChatAction.Unarchive -> {
+                            val archive = action == ChatAction.Archive
+                            if (entry.positions.containsKey(ChatListId.Archive) != archive) {
+                                val target = if (archive) ChatListId.Archive else ChatListId.Main
+                                send(TdApi.AddChatToList(id, target.toTdList()))
+                            }
+                        }
+                    }
+                }
+                success
+            }
+        }.await()
 
     internal fun onClockChanged() {
         scope.launch {
@@ -243,7 +307,7 @@ class ChatRepository(
         val folders = update.chatFolders.map { folder ->
             ChatFolderTab(ChatListId(folder.id), folder.name.text.text, folderIcon(folder.icon?.name), folder.colorId)
         }
-        val newTabs = if (folders.isEmpty()) emptyList() else folders.toMutableList().apply {
+        val newTabs = folders.toMutableList().apply {
             add(update.mainChatListPosition.coerceIn(0, size), ChatFolderTab(ChatListId.Main, "", R.drawable.ic_folder_all))
             add(ChatFolderTab(ChatListId.Archive, "", R.drawable.ic_folder_archive))
         }
@@ -342,6 +406,7 @@ class ChatRepository(
                 current.remove()
                 lists.getValue(id).ordered.remove(position)
                 invalidateList(id)
+                if (id == ChatListId.Archive) invalidate(entry)
             }
         }
         for (position in positions) setPosition(entry, position)
@@ -362,6 +427,7 @@ class ChatRepository(
             list.ordered.add(next)
         }
         invalidateList(id)
+        if (id == ChatListId.Archive && (previous == null || position.order == 0L)) invalidate(entry)
     }
 
     private fun invalidateList(id: ChatListId) {
@@ -482,7 +548,7 @@ class ChatRepository(
             entry.unread > 0 && entry.mentions > 0 -> context.getString(R.string.mention_count, entry.unread)
             entry.unread > 0 -> entry.unread.toString()
             entry.mentions > 0 -> context.getString(R.string.mention_badge)
-            entry.markedUnread -> context.getString(R.string.unread_badge)
+            entry.markedUnread || entry.reactions > 0 -> context.getString(R.string.unread_badge)
             else -> null
         }
         val muted = if (entry.notifications.useDefaultMuteFor) {
@@ -500,7 +566,8 @@ class ChatRepository(
             unread = unread,
             muted = muted,
             pinned = false,
-            draft = draft != null
+            draft = draft != null,
+            archived = ChatListId.Archive in entry.positions
         )
     }
 

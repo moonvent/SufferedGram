@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
@@ -32,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,15 +66,7 @@ internal fun ChatFolderRail(
     onSelect: (ChatListId) -> Unit
 ) {
     val list = rememberLazyListState()
-    LaunchedEffect(selected, folders.size) {
-        val index = folders.indexOfFirst { it.id == selected }
-        if (index >= 0) {
-            val layout = snapshotFlow { list.layoutInfo }.first { it.totalItemsCount == folders.size }
-            if (layout.visibleItemsInfo.none { it.key == selected.value }) {
-                list.scrollToItem(index)
-            }
-        }
-    }
+    KeepSelectedFolderVisible(list, folders, selected)
     LazyColumn(
         state = list,
         modifier = Modifier.width(72.dp).fillMaxHeight()
@@ -86,7 +81,49 @@ internal fun ChatFolderRail(
 }
 
 @Composable
-private fun ChatFolderItem(tab: ChatFolderTab, selected: Boolean, onSelect: (ChatListId) -> Unit) {
+internal fun ChatFolderTabs(
+    folders: ImmutableList<ChatFolderTab>,
+    selected: ChatListId,
+    onSelect: (ChatListId) -> Unit
+) {
+    val list = rememberLazyListState()
+    KeepSelectedFolderVisible(list, folders, selected)
+    LazyRow(
+        state = list,
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 4.dp)
+    ) {
+        items(folders, key = { it.id.value }) { tab ->
+            ChatFolderItem(tab, tab.id == selected, onSelect, modifier = Modifier.width(92.dp), minLabelLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun KeepSelectedFolderVisible(
+    list: LazyListState,
+    folders: ImmutableList<ChatFolderTab>,
+    selected: ChatListId
+) {
+    LaunchedEffect(list, selected, folders.size) {
+        val index = folders.indexOfFirst { it.id == selected }
+        if (index >= 0) {
+            val layout = snapshotFlow { list.layoutInfo }.first { it.totalItemsCount == folders.size }
+            if (layout.visibleItemsInfo.none { it.key == selected.value }) {
+                list.scrollToItem(index)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatFolderItem(
+    tab: ChatFolderTab,
+    selected: Boolean,
+    onSelect: (ChatListId) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    minLabelLines: Int = 1
+) {
     val colors = MaterialTheme.colorScheme
     val label = when (tab.id) {
         ChatListId.Main -> stringResource(R.string.folder_all_chats)
@@ -104,7 +141,7 @@ private fun ChatFolderItem(tab: ChatFolderTab, selected: Boolean, onSelect: (Cha
             ?: colors.onSurfaceVariant
     }
     Column(
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier
             .selectable(selected, role = Role.Tab, onClick = { onSelect(tab.id) })
             .semantics { unread?.let { stateDescription = it } }
             .heightIn(min = 60.dp)
@@ -140,7 +177,8 @@ private fun ChatFolderItem(tab: ChatFolderTab, selected: Boolean, onSelect: (Cha
         // may wrap to two lines.
         BasicText(
             text = label,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp)
+                .heightIn(min = with(LocalDensity.current) { (13 * minLabelLines).sp.toDp() }),
             style = MaterialTheme.typography.labelSmall.copy(
                 color = if (selected) colors.primary else colors.onSurfaceVariant,
                 lineHeight = 13.sp,

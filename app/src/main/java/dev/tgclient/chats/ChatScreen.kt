@@ -1,10 +1,10 @@
 package dev.tgclient.chats
 
-import androidx.compose.ui.res.stringResource
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -36,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +50,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -61,50 +68,56 @@ import androidx.navigation.navArgument
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Scale
+import dev.tgclient.AppGraph
 import dev.tgclient.R
-import dev.tgclient.auth.AuthRepository
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
-import dev.tgclient.messages.MessageRepository
 import dev.tgclient.messages.MessageScreen
+import dev.tgclient.settings.FolderPosition
+import dev.tgclient.settings.SettingsScreen
 import java.io.File
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.launch
 
 private const val listRoute = "chats"
+private const val settingsRoute = "settings"
 private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}"
 private const val chatContentType = "chat"
 
 @Composable
-internal fun ChatNavigation(
-    chats: ChatRepository,
-    files: FileRepository,
-    auth: AuthRepository,
-    messages: MessageRepository,
-    playback: MediaPlaybackController
-) {
+internal fun ChatNavigation(graph: AppGraph) {
     val navigation = rememberNavController()
     NavHost(navController = navigation, startDestination = listRoute) {
         composable(listRoute) {
-            val state by chats.state.collectAsStateWithLifecycle()
-            val authState by auth.state.collectAsStateWithLifecycle()
+            val state by graph.chats.state.collectAsStateWithLifecycle()
+            val authState by graph.auth.state.collectAsStateWithLifecycle()
+            val position by graph.settings.folderPosition.collectAsStateWithLifecycle()
             ChatListScreen(
                 state = state,
-                files = files,
-                playback = playback,
+                files = graph.files,
+                playback = graph.playback,
                 onOpenPlayback = { chatId, messageId ->
                     navigation.navigate("chat/$chatId?anchor=$messageId")
                 },
                 logoutBusy = authState.busy,
                 logoutError = authState.error,
-                onSelectFolder = chats::select,
-                onRetry = chats::retry,
-                onLogout = auth::logout,
+                folderPosition = position ?: FolderPosition.LeftRail,
+                onSelectFolder = graph.chats::select,
+                onRetry = graph.chats::retry,
+                onLogout = graph.auth::logout,
+                onSettings = { navigation.navigate(settingsRoute) },
+                onSelectionAction = graph.chats::applySelection,
                 onChat = { chat ->
                     navigation.navigate("chat/${chat.id}?title=${Uri.encode(chat.title)}") {
                         launchSingleTop = true
                     }
                 }
             )
+        }
+        composable(settingsRoute) {
+            SettingsScreen(graph.settings, graph.backgroundConnection, graph.archive, onBack = { navigation.popBackStack() })
         }
         composable(
             route = detailRoute,
@@ -122,12 +135,12 @@ internal fun ChatNavigation(
         ) { entry ->
             val arguments = entry.arguments
             MessageScreen(
-                repository = messages,
+                repository = graph.messages,
                 chatId = arguments?.getLong("id") ?: return@composable,
                 title = arguments.getString("title").orEmpty(),
                 anchor = arguments.getLong("anchor"),
-                files = files,
-                playback = playback,
+                files = graph.files,
+                playback = graph.playback,
                 onBack = { navigation.popBackStack() },
                 onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
             )
@@ -144,52 +157,88 @@ private fun ChatListScreen(
     onOpenPlayback: (Long, Long) -> Unit,
     logoutBusy: Boolean,
     logoutError: String?,
+    folderPosition: FolderPosition,
     onSelectFolder: (ChatListId) -> Unit,
     onRetry: () -> Unit,
     onLogout: () -> Unit,
+    onSettings: () -> Unit,
+    onSelectionAction: suspend (ChatListId, Set<Long>, ChatAction, Int) -> Boolean,
     onChat: (ChatRow) -> Unit
 ) {
     ReportDrawnWhen { state.rows.isNotEmpty() || !state.loading }
     var menuOpen by remember { mutableStateOf(false) }
     val listStates = rememberSaveableStateHolder()
+    var selectedIds by remember(state.selected) { mutableStateOf(persistentSetOf<Long>()) }
+    val selection = if (selectedIds.isEmpty()) null else remember(selectedIds, state.rows) {
+        ChatSelection(state.rows.filter { it.id in selectedIds }).takeIf { it.count > 0 }
+    }
+    val snackbar = remember { SnackbarHostState() }
+    val actionScope = rememberCoroutineScope()
+    val actionError = stringResource(R.string.chat_action_error)
+    var actionInProgress by remember { mutableStateOf(false) }
+    val selecting = selection != null
+    fun clearSelection() { selectedIds = persistentSetOf() }
+    BackHandler(enabled = selecting, onBack = ::clearSelection)
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.chats_title))
-                        state.connectionStatus?.let { status ->
-                            Text(
-                                stringResource(status),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    Box {
-                        IconButton(onClick = { menuOpen = true }, enabled = !logoutBusy) {
-                            if (logoutBusy) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.menu))
+            if (selection != null) {
+                ChatSelectionBar(selection, !actionInProgress, ::clearSelection) { action, muteFor ->
+                    clearSelection()
+                    actionInProgress = true
+                    actionScope.launch {
+                        try {
+                            if (!onSelectionAction(state.selected, selection.ids, action, muteFor)) {
+                                snackbar.showSnackbar(actionError)
                             }
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            dev.tgclient.notifications.BackgroundConnectionMenuItem { menuOpen = false }
-                            dev.tgclient.archive.ArchiveMenuItems()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sign_out)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onLogout()
-                                }
-                            )
+                        } finally {
+                            actionInProgress = false
                         }
                     }
                 }
-            )
+            } else {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(stringResource(R.string.chats_title))
+                            state.connectionStatus?.let { status ->
+                                Text(
+                                    stringResource(status),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        Box {
+                            IconButton(onClick = { menuOpen = true }, enabled = !logoutBusy) {
+                                if (logoutBusy) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.menu))
+                                }
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.settings_title)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onSettings()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.sign_out)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onLogout()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                )
+            }
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
@@ -202,13 +251,27 @@ private fun ChatListScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
+            if (state.folders.isNotEmpty() && folderPosition == FolderPosition.TopTabs) {
+                ChatFolderTabs(state.folders, state.selected, onSelectFolder)
+            }
             Row(Modifier.fillMaxSize()) {
-                if (state.folders.isNotEmpty()) {
+                if (state.folders.isNotEmpty() && folderPosition == FolderPosition.LeftRail) {
                     ChatFolderRail(state.folders, state.selected, onSelectFolder)
                 }
                 Box(Modifier.weight(1f).fillMaxSize()) {
                     listStates.SaveableStateProvider(state.selected.value) {
-                        ChatRows(state, files, onRetry, onChat)
+                        ChatRows(
+                            state, files, onRetry, selectedIds, selecting,
+                            onTap = { row ->
+                                if (selecting) {
+                                    selectedIds = if (row.id in selectedIds) selectedIds.removing(row.id)
+                                    else selectedIds.adding(row.id)
+                                } else onChat(row)
+                            },
+                            onLongPress = { row ->
+                                selectedIds = if (selecting) selectedIds.adding(row.id) else persistentSetOf(row.id)
+                            }
+                        )
                     }
                 }
             }
@@ -217,7 +280,15 @@ private fun ChatListScreen(
 }
 
 @Composable
-private fun ChatRows(state: ChatListState, files: FileRepository, onRetry: () -> Unit, onChat: (ChatRow) -> Unit) {
+private fun ChatRows(
+    state: ChatListState,
+    files: FileRepository,
+    onRetry: () -> Unit,
+    selectedIds: ImmutableSet<Long>,
+    selecting: Boolean,
+    onTap: (ChatRow) -> Unit,
+    onLongPress: (ChatRow) -> Unit
+) {
     val list = rememberLazyListState()
     val firstChat = state.rows.firstOrNull()?.id
     val wasAtTop = remember(firstChat) {
@@ -247,7 +318,7 @@ private fun ChatRows(state: ChatListState, files: FileRepository, onRetry: () ->
                     1 -> "chat_row_second"
                     else -> null
                 }
-                ChatRowItem(chat, tag, files, onChat)
+                ChatRowItem(chat, tag, files, if (selecting) chat.id in selectedIds else null, onTap, onLongPress)
             }
             if (state.error != null) {
                 item(key = "loadError", contentType = "status") { LoadError(state.error, onRetry) }
@@ -268,12 +339,28 @@ private fun LoadError(error: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun ChatRowItem(row: ChatRow, tag: String?, files: FileRepository, onChat: (ChatRow) -> Unit) {
+private fun ChatRowItem(
+    row: ChatRow,
+    tag: String?,
+    files: FileRepository,
+    isSelected: Boolean?,
+    onTap: (ChatRow) -> Unit,
+    onLongPress: (ChatRow) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val rowTag = if (tag != null) Modifier.testTag(tag) else Modifier
+    val selection = if (isSelected != null) Modifier.semantics { selected = isSelected } else Modifier
+    val fontPadding = PlatformTextStyle(includeFontPadding = true)
     Row(
-        modifier = rowTag.fillMaxWidth().height(72.dp).clickable { onChat(row) }.padding(horizontal = 16.dp),
+        modifier = rowTag.fillMaxWidth().heightIn(min = 76.dp).then(selection)
+            .background(if (isSelected == true) colors.secondaryContainer else Color.Transparent)
+            .combinedClickable(
+                onLongClickLabel = stringResource(R.string.chat_select),
+                onLongClick = { onLongPress(row) },
+                onClick = { onTap(row) }
+            )
+            .padding(horizontal = 16.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -291,7 +378,7 @@ private fun ChatRowItem(row: ChatRow, tag: String?, files: FileRepository, onCha
                     Text(
                         text = row.title,
                         modifier = Modifier.weight(1f, fill = false),
-                        style = type.titleMedium,
+                        style = type.titleMedium.copy(platformStyle = fontPadding),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -305,18 +392,20 @@ private fun ChatRowItem(row: ChatRow, tag: String?, files: FileRepository, onCha
                     }
                 }
                 if (row.time.isNotEmpty()) {
-                    Text(row.time, style = type.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+                    Text(
+                        row.time, style = type.labelMedium.copy(platformStyle = fontPadding),
+                        color = colors.onSurfaceVariant, maxLines = 1
+                    )
                 }
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.height(22.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = row.preview,
                     modifier = Modifier.weight(1f),
-                    style = type.bodyMedium,
+                    style = type.bodyMedium.copy(platformStyle = fontPadding),
                     fontSize = 14.sp,
                     color = if (row.draft) colors.primary else colors.onSurfaceVariant,
                     maxLines = 1,
@@ -324,15 +413,15 @@ private fun ChatRowItem(row: ChatRow, tag: String?, files: FileRepository, onCha
                 )
                 if (row.unread != null) {
                     Box(
-                        Modifier.widthIn(min = 22.dp).height(22.dp)
+                        Modifier.widthIn(min = 22.dp).heightIn(min = 22.dp)
                             .background(if (row.muted) colors.surfaceVariant else colors.primary, CircleShape)
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             row.unread,
                             color = if (row.muted) colors.onSurfaceVariant else colors.onPrimary,
-                            style = type.labelMedium,
+                            style = type.labelMedium.copy(platformStyle = fontPadding),
                             maxLines = 1
                         )
                     }

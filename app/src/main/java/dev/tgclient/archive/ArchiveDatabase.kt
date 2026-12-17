@@ -9,7 +9,9 @@ import android.database.sqlite.SQLiteOpenHelper
 private const val snapshotColumns =
     "chat_id, message_id, sender_id, sender_is_user, date, edit_date, content_at, outgoing, channel, can_copy, signature, content, deleted_at"
 
-internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "archive.db", null, 2) {
+private const val activityLimit = 5
+
+internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "archive.db", null, 3) {
     private val snapshotSchema = """
         chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, sender_id INTEGER NOT NULL,
         sender_is_user INTEGER NOT NULL, date INTEGER NOT NULL, edit_date INTEGER NOT NULL,
@@ -37,8 +39,17 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion == 1 && newVersion == 2) createDownloadTable(db)
-        else error("Missing archive migration from $oldVersion to $newVersion")
+        check(oldVersion in 1..2 && newVersion == 3) { "Missing archive migration from $oldVersion to $newVersion" }
+        if (oldVersion == 1) createDownloadTable(db)
+        db.execSQL("""
+            DELETE FROM activity WHERE (user_id, time, kind) IN (
+                SELECT user_id, time, kind FROM (
+                    SELECT user_id, time, kind,
+                        row_number() OVER (PARTITION BY user_id ORDER BY time DESC, kind DESC) AS position
+                    FROM activity
+                ) WHERE position > $activityLimit
+            )
+        """.trimIndent())
     }
 
     private fun createDownloadTable(db: SQLiteDatabase) {
@@ -133,7 +144,7 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
     }
 
     fun activity(userId: Long): List<ObservedEvent> = readableDatabase.rawQuery(
-        "SELECT time, kind FROM activity WHERE user_id = ? ORDER BY time DESC, kind DESC LIMIT 20",
+        "SELECT time, kind FROM activity WHERE user_id = ? ORDER BY time DESC, kind DESC LIMIT $activityLimit",
         arrayOf(userId.toString())
     ).use { cursor ->
         buildList { while (cursor.moveToNext()) add(ObservedEvent(cursor.getInt(0), ActivityKind.valueOf(cursor.getString(1)))) }
@@ -153,7 +164,7 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
         db.execSQL(
             """
             DELETE FROM activity WHERE user_id = ? AND (time, kind) IN (
-                SELECT time, kind FROM activity WHERE user_id = ? ORDER BY time DESC, kind DESC LIMIT -1 OFFSET 20
+                SELECT time, kind FROM activity WHERE user_id = ? ORDER BY time DESC, kind DESC LIMIT -1 OFFSET $activityLimit
             )
             """.trimIndent(), arrayOf(userId, userId)
         )

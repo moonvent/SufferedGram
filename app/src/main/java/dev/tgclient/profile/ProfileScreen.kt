@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -161,9 +160,7 @@ private fun ProfileOverview(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.chat != null) {
-                        Button(enabled = !state.muteBusy, onClick = { scope.launch { profile.toggleMute() } }) {
-                            Text(stringResource(if (state.muted(scopes)) R.string.profile_unmute else R.string.profile_mute))
-                        }
+                        ProfileMuteButton(profile, state.muted(scopes), state.muteBusy)
                     }
                     if (link != null) TextButton(onClick = { shareLink(context, link) }) {
                         Text(stringResource(R.string.profile_share_link))
@@ -205,7 +202,7 @@ private fun ProfileOverview(
                 ) { Text(display, color = MaterialTheme.colorScheme.primary) }
             }
             if (!info?.bio?.text.isNullOrBlank()) {
-                ProfileRow(R.drawable.ic_profile_info, stringResource(R.string.profile_bio)) { BioText(info?.bio) }
+                ProfileRow(R.drawable.ic_profile_info, stringResource(R.string.profile_bio)) { BioText(info.bio) }
             }
             info?.birthdate?.let { birthdate ->
                 ProfileRow(R.drawable.ic_profile_calendar, stringResource(R.string.profile_birthdate)) {

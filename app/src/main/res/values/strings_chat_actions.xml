@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_select">Select chat</string>
+    <string name="chat_clear_selection">Clear selection</string>
+    <plurals name="chat_selection_count">
+        <item quantity="one">%d chat selected</item>
+        <item quantity="other">%d chats selected</item>
+    </plurals>
+    <string name="chat_mark_read">Mark as read</string>
+    <string name="chat_mark_unread">Mark as unread</string>
+    <string name="chat_pin">Pin</string>
+    <string name="chat_unpin">Unpin</string>
+    <string name="chat_unarchive">Unarchive</string>
+    <string name="chat_action_error">Could not complete the action for every selected chat.</string>
+    <string name="chat_mute_cancel">Cancel</string>
+    <string name="chat_mute_duration">Mute for</string>
+    <string name="chat_mute_fifteen_minutes">15 minutes</string>
+    <string name="chat_mute_thirty_minutes">30 minutes</string>
+    <string name="chat_mute_one_hour">1 hour</string>
+    <string name="chat_mute_eight_hours">8 hours</string>
+    <string name="chat_mute_forever">Forever</string>
+</resources>

@@ -5,6 +5,7 @@ import dev.tgclient.chats.ChatAvatar
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
+import dev.tgclient.notifications.withMuteFor
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
@@ -280,21 +281,12 @@ internal class ProfileSession(
         }
     }
 
-    suspend fun toggleMute() {
+    suspend fun setMute(seconds: Int) {
         val before = state.value
-        val existing = before.chat?.notifications ?: return
+        val chat = before.chat ?: return
         if (before.muteBusy) return
-        val scopes = repository.notificationScopes.value
-        val mute = !before.muted(scopes)
-        val useDefault = !mute && scopes[before.chat.notificationScope.constructor] == false
-        val next = TdApi.ChatNotificationSettings(
-            useDefault, if (mute) Int.MAX_VALUE else 0,
-            existing.useDefaultSound, existing.soundId, existing.useDefaultShowPreview, existing.showPreview,
-            existing.useDefaultMuteStories, existing.muteStories, existing.useDefaultStorySound, existing.storySoundId,
-            existing.useDefaultShowStoryPoster, existing.showStoryPoster,
-            existing.useDefaultDisablePinnedMessageNotifications, existing.disablePinnedMessageNotifications,
-            existing.useDefaultDisableMentionNotifications, existing.disableMentionNotifications
-        )
+        val existing = chat.notifications
+        val next = existing.withMuteFor(seconds, repository.notificationScopes.value[chat.notificationScope.constructor])
         mutableState.update { it.copy(muteBusy = true, muteError = false) }
         try {
             client.send(TdApi.SetChatNotificationSettings(chatId, next))

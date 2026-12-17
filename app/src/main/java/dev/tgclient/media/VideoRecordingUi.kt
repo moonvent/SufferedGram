@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,9 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.tgclient.R
+import dev.tgclient.messages.SendOptionsButton
 
 @Composable
-internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, modifier: Modifier = Modifier) {
+internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Boolean, modifier: Modifier = Modifier) {
     val state = recorder.state ?: return
     val owner = LocalLifecycleOwner.current
     BackHandler(onBack = recorder::cancel)
@@ -82,7 +82,7 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, modifier: Modifi
                         if (recorder.canFlip) {
                             TextButton(onClick = recorder::flip) { Text(stringResource(R.string.video_record_flip)) }
                         }
-                        FilledTonalButton(onClick = recorder::sendLocked) { Text(stringResource(R.string.message_send)) }
+                        SendOptionsButton(enabled = true, whenOnline = whenOnline, onSend = recorder::sendLocked)
                     }
                 }
             } else if (!state.finishing) {

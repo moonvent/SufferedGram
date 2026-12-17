@@ -120,6 +120,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t6): the composer supports silent and scheduled sends for text, attachments,
+  and locked voice and video notes. Attachments wait for Send so the same options are available.
+  The clock opens a live scheduled list with edit, send now, and delete. Archive schema 5 keeps
+  send marks and metadata for exporting messages later deleted. Scheduled delivery uses TDLib's
+  explicit video publication update where available and a one-minute content match otherwise.
+  The chat header exports HTML or A4 PDF to Documents/TG Client with cancellable history paging.
+  HTML embeds included photos and saves JPEG copies in the media folder. All 32 tests and the release
+  build passed with zero Kotlin warnings in changed files. SQLite migrations from versions 1 to 4
+  passed. Phone checks remain for composer gestures, live scheduled delivery, notification marks,
+  and opening, sharing, and cancelling exports.
+
 - 2026-12-17 (Codex, t5): global search combines local chats and contacts, public and server chats,
   exact usernames, and paged message results with highlighted snippets and anchored navigation.
   TDLib stores up to ten recently opened search results per account. Settings controls playback
@@ -172,6 +183,8 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
   t5 global search (chats, usernames, messages) + speed step setting, max 3x;
   t6 send silent / scheduled with marks in the feed (own always; incoming silent only via TDLib Notification.isSilent,
   incoming scheduled is not exposed by Telegram) + scheduled list; chat export HTML/PDF, last 1/7/15/30/180/360 days.
+  All six done and committed 2026-12-17 (af0e1d3, aa8769f, 511ecbb, 6877645, 73d7170, then t6); none checked on
+  the phone yet: next session installs and walks the phone checks listed in each Codex entry above.
   Open bug for Claude with the phone: no notifications in the shade although permission is granted
   (code looked right; check logcat tag of MessageNotifications, TDLib updateNotificationGroup, chat scope mute).
 

@@ -64,7 +64,7 @@ class AppGraph(context: Context) {
     internal val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
     internal val playback = MediaPlaybackController(context.applicationContext, files, tdClient)
     internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, auth, tdScope)
-    internal val notifications = MessageNotifications(context.applicationContext, tdClient, auth, files, backgroundConnection, tdScope)
+    internal val notifications = MessageNotifications(context.applicationContext, tdClient, auth, files, backgroundConnection, archive, tdScope)
 
     init {
         tdScope.launch {

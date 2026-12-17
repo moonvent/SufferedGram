@@ -1,0 +1,37 @@
+<resources>
+    <string name="export_language">en</string>
+    <string name="export_chat_menu">Chat options</string>
+    <string name="export_chat">Export chat</string>
+    <string name="export_chat_fallback">Chat</string>
+    <string name="export_period">Period</string>
+    <string name="export_last_day">Last 1 day</string>
+    <string name="export_last_days">Last %d days</string>
+    <string name="export_all">All</string>
+    <string name="export_custom">Custom range</string>
+    <string name="export_date_range">%1$s - %2$s</string>
+    <string name="export_all_through">All through %s</string>
+    <string name="export_format">Format</string>
+    <string name="export_html">HTML</string>
+    <string name="export_pdf">PDF</string>
+    <string name="export_include_media">Include media</string>
+    <string name="export_include_history">Include deleted and edited versions</string>
+    <string name="export_start">Export</string>
+    <string name="export_cancel">Cancel</string>
+    <string name="export_use_dates">Use dates</string>
+    <string name="export_working">Exporting chat</string>
+    <string name="export_progress">Collected %d messages</string>
+    <string name="export_saved">Chat exported</string>
+    <string name="export_failed">Could not export this chat. Try again.</string>
+    <string name="export_open">Open</string>
+    <string name="export_share">Share</string>
+    <string name="export_open_failed">No app could open this export.</string>
+    <string name="export_page">Page %d</string>
+    <string name="export_empty">No messages in this period.</string>
+    <string name="export_reply">Reply</string>
+    <string name="export_reply_unavailable">Original message unavailable</string>
+    <string name="export_older_versions">Earlier versions</string>
+    <string name="export_truncated_quote">%s…</string>
+    <string name="export_custom_reaction">Custom emoji</string>
+    <string name="export_paid_reaction">Star</string>
+    <string name="export_reaction_count">%1$s × %2$d</string>
+</resources>

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
 import java.io.IOException
+import dev.tgclient.messages.SendMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,16 +29,16 @@ internal interface NoteRecorder {
     fun lock()
     fun release()
     fun cancel()
-    fun sendLocked()
+    fun sendLocked(mode: SendMode)
 }
 
 @Stable
 internal class VoiceRecorder(
     private val context: Context,
     private val playback: MediaPlaybackController,
-    private val onSend: (RecordedVoice) -> Unit
+    private val onSend: (RecordedVoice, SendMode) -> Unit
 ) : NoteRecorder {
-    private data class Finish(val send: Boolean, val time: Long)
+    private data class Finish(val send: Boolean, val time: Long, val mode: SendMode)
 
     // Cleanup owns this coroutine even if the composer leaves the screen.
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
@@ -71,7 +72,7 @@ internal class VoiceRecorder(
             }
             if (result != null) {
                 if (discarded) withContext(Dispatchers.IO) { result.file.delete() }
-                else onSend(result)
+                else onSend(result, signal.await().mode)
             }
         }
         return true
@@ -90,11 +91,11 @@ internal class VoiceRecorder(
         finish(send = false)
     }
 
-    override fun sendLocked() = finish(send = true)
+    override fun sendLocked(mode: SendMode) = finish(send = true, mode = mode)
 
-    private fun finish(send: Boolean) {
+    private fun finish(send: Boolean, mode: SendMode = SendMode()) {
         val signal = finish ?: return
-        if (signal.complete(Finish(send, SystemClock.elapsedRealtime()))) {
+        if (signal.complete(Finish(send, SystemClock.elapsedRealtime(), mode))) {
             state = state?.copy(finishing = true)
         }
     }

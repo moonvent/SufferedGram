@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,6 +61,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
+import dev.tgclient.messages.SendOptionsButton
 import kotlinx.coroutines.delay
 
 @Composable
@@ -120,6 +120,7 @@ internal fun NoteRecordButton(
     enabled: Boolean,
     barWidthPx: Int,
     preferences: NoteRecordingPreferences?,
+    whenOnline: Boolean,
     onToggle: () -> Unit
 ) {
     val context = LocalContext.current
@@ -221,9 +222,9 @@ internal fun NoteRecordButton(
     ) {
         when {
             recording?.finishing == true -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            recording?.locked == true && !video -> FilledIconButton(onClick = recorder::sendLocked) {
-                Icon(painterResource(R.drawable.ic_send), stringResource(R.string.voice_record_send))
-            }
+            recording?.locked == true && !video -> SendOptionsButton(
+                enabled = true, whenOnline = whenOnline, onSend = recorder::sendLocked
+            )
             else -> {
                 val colors = MaterialTheme.colorScheme
                 Box(

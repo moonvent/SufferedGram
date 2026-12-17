@@ -114,6 +114,7 @@ internal data class MessageRow(
     val editedIds: ImmutableList<Long>,
     val deleted: Boolean,
     val pinned: Boolean,
+    val sendMarks: Int,
     val delivery: Delivery?,
     val views: String?,
     val viewsDescription: String?,
@@ -146,6 +147,7 @@ internal data class MessageFeedState(
 @Immutable
 internal data class ComposerState(
     val ready: Boolean = false,
+    val whenOnline: Boolean = false,
     val allowed: Boolean = false,
     val voiceAllowed: Boolean = false,
     val videoNoteAllowed: Boolean = false,

@@ -11,7 +11,7 @@ private const val snapshotColumns =
 
 private const val activityLimit = 5
 
-internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "archive.db", null, 4) {
+internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "archive.db", null, 5) {
     private val snapshotSchema = """
         chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, sender_id INTEGER NOT NULL,
         sender_is_user INTEGER NOT NULL, date INTEGER NOT NULL, edit_date INTEGER NOT NULL,
@@ -36,10 +36,11 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
             ) WITHOUT ROWID
         """.trimIndent())
         createMediaTables(db)
+        createExportAndMarkTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..3 && newVersion == 4) { "Missing archive migration from $oldVersion to $newVersion" }
+        check(oldVersion in 1..4 && newVersion == 5) { "Missing archive migration from $oldVersion to $newVersion" }
         if (oldVersion < 3) db.execSQL("""
             DELETE FROM activity WHERE (user_id, time, kind) IN (
                 SELECT user_id, time, kind FROM (
@@ -49,8 +50,103 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
                 ) WHERE position > $activityLimit
             )
         """.trimIndent())
-        db.execSQL("DROP TABLE IF EXISTS downloaded_files")
-        createMediaTables(db)
+        if (oldVersion < 4) {
+            db.execSQL("DROP TABLE IF EXISTS downloaded_files")
+            createMediaTables(db)
+        }
+        createExportAndMarkTables(db)
+    }
+
+    private fun createExportAndMarkTables(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE send_marks (
+                chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, flags INTEGER NOT NULL,
+                PRIMARY KEY (chat_id, message_id)
+            ) WITHOUT ROWID
+        """.trimIndent())
+        db.execSQL("""
+            CREATE TABLE scheduled_marks (
+                chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+                removed_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (chat_id, message_id)
+            ) WITHOUT ROWID
+        """.trimIndent())
+        db.execSQL("""
+            CREATE TABLE export_metadata (
+                chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL,
+                reply_chat INTEGER, reply_id INTEGER, quote BLOB,
+                forward_id INTEGER, forward_is_user INTEGER, forward_label TEXT,
+                reactions TEXT NOT NULL, PRIMARY KEY (chat_id, message_id)
+            ) WITHOUT ROWID
+        """.trimIndent())
+        db.execSQL("CREATE INDEX export_deleted ON messages(chat_id, date, message_id) WHERE deleted_at > 0")
+        db.execSQL("CREATE INDEX scheduled_removed ON scheduled_marks(removed_at) WHERE removed_at > 0")
+    }
+
+    fun sendMarks(chatId: Long, ids: Collection<Long>): Map<Long, Int> = buildMap {
+        for (batch in ids.chunked(500)) {
+            val slots = batch.joinToString(",") { "?" }
+            readableDatabase.rawQuery(
+                "SELECT message_id, flags FROM send_marks WHERE chat_id = ? AND message_id IN ($slots)",
+                arrayOf(chatId.toString()) + batch.map(Long::toString)
+            ).use { while (it.moveToNext()) put(it.getLong(0), it.getInt(1)) }
+        }
+    }
+
+    fun addSendMarks(chatId: Long, id: Long, flags: Int) {
+        writableDatabase.execSQL("""
+            INSERT INTO send_marks VALUES (?, ?, ?)
+            ON CONFLICT(chat_id, message_id) DO UPDATE SET flags = flags | excluded.flags
+        """.trimIndent(), arrayOf<Any>(chatId, id, flags))
+    }
+
+    fun forgetSendMarks(chatId: Long, id: Long) {
+        writableDatabase.delete("send_marks", "chat_id = ? AND message_id = ?", key(chatId, id))
+    }
+
+    fun saveScheduled(chatId: Long, id: Long, fingerprint: String) {
+        writableDatabase.execSQL("""
+            INSERT INTO scheduled_marks(chat_id, message_id, fingerprint) VALUES (?, ?, ?)
+            ON CONFLICT(chat_id, message_id) DO UPDATE SET fingerprint = excluded.fingerprint
+        """.trimIndent(), arrayOf<Any>(chatId, id, fingerprint))
+    }
+
+    fun hasScheduled(chatId: Long): Boolean = readableDatabase.rawQuery(
+        "SELECT 1 FROM scheduled_marks WHERE chat_id = ? LIMIT 1", arrayOf(chatId.toString())
+    ).use { it.moveToFirst() }
+
+    fun updateScheduled(chatId: Long, id: Long, fingerprint: String) {
+        writableDatabase.execSQL(
+            "UPDATE scheduled_marks SET fingerprint = ? WHERE chat_id = ? AND message_id = ? AND removed_at = 0",
+            arrayOf<Any>(fingerprint, chatId, id)
+        )
+    }
+
+    fun removeScheduled(chatId: Long, id: Long, time: Int): String? {
+        writableDatabase.execSQL(
+            "UPDATE scheduled_marks SET removed_at = ? WHERE chat_id = ? AND message_id = ? AND removed_at = 0",
+            arrayOf<Any>(time, chatId, id)
+        )
+        return readableDatabase.rawQuery(
+            "SELECT fingerprint FROM scheduled_marks WHERE chat_id = ? AND message_id = ?", key(chatId, id)
+        ).use { if (it.moveToFirst()) it.getString(0) else null }
+    }
+
+    fun removedSchedules(chatId: Long, fingerprint: String, time: Int): List<Long> = readableDatabase.rawQuery(
+        "SELECT message_id FROM scheduled_marks WHERE chat_id = ? AND fingerprint = ? AND removed_at BETWEEN ? AND ?",
+        arrayOf(chatId.toString(), fingerprint, (time - 60).toString(), (time + 60).toString())
+    ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
+
+    fun forgetScheduled(chatId: Long, id: Long) {
+        writableDatabase.delete("scheduled_marks", "chat_id = ? AND message_id = ?", key(chatId, id))
+    }
+
+    fun pruneSchedules(time: Int) {
+        writableDatabase.execSQL("""
+            DELETE FROM send_marks WHERE (chat_id, message_id) IN (
+                SELECT chat_id, message_id FROM scheduled_marks WHERE removed_at > 0 AND removed_at < ?
+            )
+        """.trimIndent(), arrayOf(time - 60))
+        writableDatabase.execSQL("DELETE FROM scheduled_marks WHERE removed_at > 0 AND removed_at < ?", arrayOf(time - 60))
     }
 
     private fun createMediaTables(db: SQLiteDatabase) {
@@ -133,6 +229,81 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
         arrayOf(chatId.toString(), first.toString(), last.toString())
     ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.snapshot()) } }
 
+    fun saveExportMetadata(chatId: Long, id: Long, metadata: ArchiveExportMetadata) {
+        if (metadata.reply == null && metadata.forward == null && metadata.reactions.isEmpty()) return
+        val reply = metadata.reply
+        val forward = metadata.forward
+        writableDatabase.execSQL("""
+            INSERT INTO export_metadata VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(chat_id, message_id) DO UPDATE SET
+                reply_chat = coalesce(excluded.reply_chat, reply_chat), reply_id = coalesce(excluded.reply_id, reply_id),
+                quote = coalesce(excluded.quote, quote), forward_id = coalesce(excluded.forward_id, forward_id),
+                forward_is_user = coalesce(excluded.forward_is_user, forward_is_user),
+                forward_label = coalesce(excluded.forward_label, forward_label), reactions = excluded.reactions
+            WHERE excluded.quote IS NOT quote OR excluded.reactions != reactions
+                OR excluded.reply_id IS NOT reply_id OR excluded.forward_id IS NOT forward_id
+        """.trimIndent(), arrayOf<Any?>(chatId, id, reply?.chatId, reply?.id, reply?.quote?.let(ArchiveCodec::encode),
+            forward?.id, forward?.user?.let { if (it) 1 else 0 }, forward?.label, metadata.reactions.encodeReactions()))
+    }
+
+    fun setArchiveReactions(chatId: Long, id: Long, reactions: List<ArchiveReaction>) {
+        if (reactions.isEmpty()) {
+            writableDatabase.execSQL("UPDATE export_metadata SET reactions = '[]' WHERE chat_id = ? AND message_id = ?",
+                arrayOf(chatId, id))
+        } else {
+            writableDatabase.execSQL("""
+                INSERT INTO export_metadata(chat_id, message_id, reactions)
+                SELECT chat_id, message_id, ? FROM messages WHERE chat_id = ? AND message_id = ? AND deleted_at = 0
+                ON CONFLICT(chat_id, message_id) DO UPDATE SET reactions = excluded.reactions
+                WHERE reactions != excluded.reactions
+            """.trimIndent(), arrayOf<Any>(reactions.encodeReactions(), chatId, id))
+        }
+    }
+
+    fun exportMetadata(chatId: Long, ids: Collection<Long>): Map<Long, ArchiveExportMetadata> {
+        if (ids.isEmpty()) return emptyMap()
+        val slots = ids.joinToString(",") { "?" }
+        return readableDatabase.rawQuery(
+            "SELECT message_id, reply_chat, reply_id, quote, forward_id, forward_is_user, forward_label, reactions " +
+                "FROM export_metadata WHERE chat_id = ? AND message_id IN ($slots)",
+            arrayOf(chatId.toString()) + ids.map(Long::toString)
+        ).use { cursor ->
+            buildMap {
+                while (cursor.moveToNext()) {
+                    val reply = if (cursor.isNull(1)) null else ArchiveReply(
+                        cursor.getLong(1), cursor.getLong(2), if (cursor.isNull(3)) null else ArchiveCodec.decode(cursor.getBlob(3))
+                    )
+                    val forward = if (cursor.isNull(4)) null else
+                        ArchiveForward(cursor.getLong(4), cursor.getInt(5) != 0, cursor.getString(6).orEmpty())
+                    put(cursor.getLong(0), ArchiveExportMetadata(reply, forward, cursor.getString(7).decodeReactions()))
+                }
+            }
+        }
+    }
+
+    fun deletedForExport(chatId: Long, start: Long, end: Long, fromDate: Int, fromId: Long): List<ArchivedMessage> =
+        readableDatabase.rawQuery(
+            "SELECT $snapshotColumns FROM messages WHERE chat_id = ? AND deleted_at > 0 " +
+                "AND date >= ? AND date < ? AND (date, message_id) > (?, ?) ORDER BY date, message_id LIMIT 100",
+            arrayOf(chatId.toString(), start.toString(), end.toString(), fromDate.toString(), fromId.toString())
+        ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.snapshot()) } }
+
+    fun olderVersions(chatId: Long, ids: Collection<Long>): Map<Long, List<ArchivedMessage>> {
+        if (ids.isEmpty()) return emptyMap()
+        val slots = ids.joinToString(",") { "?" }
+        return readableDatabase.rawQuery(
+            "SELECT $snapshotColumns FROM versions WHERE chat_id = ? AND message_id IN ($slots) ORDER BY sequence",
+            arrayOf(chatId.toString()) + ids.map(Long::toString)
+        ).use { cursor ->
+            val versions = mutableMapOf<Long, MutableList<ArchivedMessage>>()
+            while (cursor.moveToNext()) {
+                val snapshot = cursor.snapshot()
+                versions.getOrPut(snapshot.id, ::mutableListOf).add(snapshot)
+            }
+            versions
+        }
+    }
+
     fun current(chatId: Long, id: Long): ArchivedMessage? = readableDatabase.rawQuery(
         "SELECT $snapshotColumns FROM messages WHERE chat_id = ? AND message_id = ?", key(chatId, id)
     ).use { if (it.moveToFirst()) it.snapshot() else null }
@@ -181,6 +352,11 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
 
     fun replaceId(chatId: Long, oldId: Long, id: Long) {
         if (oldId == id) return
+        writableDatabase.execSQL(
+            "UPDATE OR IGNORE export_metadata SET message_id = ? WHERE chat_id = ? AND message_id = ?",
+            arrayOf(id, chatId, oldId)
+        )
+        writableDatabase.delete("export_metadata", "chat_id = ? AND message_id = ?", key(chatId, oldId))
         writableDatabase.delete("messages", "chat_id = ? AND message_id = ?", key(chatId, oldId))
         writableDatabase.execSQL(
             "UPDATE versions SET message_id = ? WHERE chat_id = ? AND message_id = ?", arrayOf(id, chatId, oldId)

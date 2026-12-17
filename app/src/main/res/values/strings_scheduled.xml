@@ -1,0 +1,25 @@
+<resources>
+    <string name="send_options">Send options</string>
+    <string name="send_without_sound">Send without sound</string>
+    <string name="schedule_message">Schedule message</string>
+    <string name="schedule_choose_time">Choose time</string>
+    <string name="schedule_when_online">When online</string>
+    <string name="scheduled_messages">Scheduled messages</string>
+    <string name="scheduled_empty">No scheduled messages</string>
+    <string name="scheduled_processing">When video processing finishes</string>
+    <string name="scheduled_edit">Edit text</string>
+    <string name="scheduled_save">Save</string>
+    <string name="scheduled_send_now">Send now</string>
+    <string name="scheduled_cancel">Cancel</string>
+    <string name="scheduled_delete">Delete</string>
+    <string name="scheduled_send_now_title">Send this message now?</string>
+    <string name="scheduled_delete_title">Delete this scheduled message?</string>
+    <string name="scheduled_action_error">Could not update the scheduled message.</string>
+    <string name="message_sent_silently">Sent silently</string>
+    <string name="message_was_scheduled">Scheduled</string>
+    <string name="attachment_remove_selection">Remove selected attachments</string>
+    <plurals name="attachment_selected">
+        <item quantity="one">%d attachment selected</item>
+        <item quantity="other">%d attachments selected</item>
+    </plurals>
+</resources>

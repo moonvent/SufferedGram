@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import android.content.ClipData
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +62,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +73,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import dev.tgclient.R
+import dev.tgclient.export.ChatExportDialog
 import dev.tgclient.td.TdException
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
@@ -89,6 +94,8 @@ import dev.tgclient.profile.ProfileMuteButton
 import dev.tgclient.profile.ProfileSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
@@ -125,10 +132,10 @@ internal fun MessageScreen(
     val actions = remember(profile) { OutgoingChatActions(profiles.actions, chatId, senderScope) }
     val context = LocalContext.current.applicationContext
     val voice = remember(session, playback, context) {
-        VoiceRecorder(context, playback) { session.sendVoice(it) }
+        VoiceRecorder(context, playback) { recording, mode -> session.sendVoice(recording, mode) }
     }
     val video = remember(session, playback, context) {
-        VideoNoteRecorder(context, playback) { session.sendVideoNote(it) }
+        VideoNoteRecorder(context, playback) { recording, mode -> session.sendVideoNote(recording, mode) }
     }
     DisposableEffect(voice, video, actions) {
         onDispose {
@@ -162,6 +169,12 @@ internal fun MessageScreen(
             else -> null
         })
     }
+    val scheduledAvailable by remember(session) {
+        session.scheduled.map { it.available }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = session.scheduled.value.available)
+    var exportOpen by remember(session) { mutableStateOf(false) }
+    var headerMenu by remember(session) { mutableStateOf(false) }
+    var scheduledOpen by remember(session) { mutableStateOf(false) }
     val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed || composer.attachmentsAllowed
     val selection = remember(session) { MessageSelection() }
     val screenScope = rememberCoroutineScope()
@@ -222,6 +235,19 @@ internal fun MessageScreen(
                             })
                         }
                     },
+                    actions = {
+                        Box {
+                            IconButton(onClick = { headerMenu = true }) {
+                                Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.export_chat_menu))
+                            }
+                            DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.export_chat)) }, onClick = {
+                                    headerMenu = false
+                                    exportOpen = true
+                                })
+                            }
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
@@ -232,9 +258,12 @@ internal fun MessageScreen(
             bottomBar = {
                 if (selection.active) Unit
                 else if (composer.ready && canCompose) {
-                    MessageComposer(session, composer, voice, video, actions)
+                    MessageComposer(session, composer, voice, video, actions, scheduledAvailable) { scheduledOpen = true }
                 } else if (composer.ready) {
-                    ChannelMuteBar(profile)
+                    Column {
+                        if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
+                        ChannelMuteBar(profile)
+                    }
                 }
             }
         ) { insets ->
@@ -261,7 +290,11 @@ internal fun MessageScreen(
                 }
             }
         }
-        VideoRecordingOverlay(video)
+        VideoRecordingOverlay(video, composer.whenOnline)
+        if (scheduledOpen) ScheduledMessagesSheet(session) { scheduledOpen = false }
+        if (exportOpen) ChatExportDialog(onDismiss = { exportOpen = false }) { options, progress ->
+            session.exportChat(feed.title, options, progress)
+        }
         if (allPinned) PinnedMessageList(session) { allPinned = false }
         media?.let { tap ->
             ChatMediaViewer(tap, session, files, playback, onForward = { prepareForward(listOf(it)) }) {
@@ -461,10 +494,11 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 @Composable
 private fun MessageComposer(
     session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder,
-    actions: OutgoingChatActions
+    actions: OutgoingChatActions, hasScheduled: Boolean, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var text by remember(session) { mutableStateOf(state.initialText) }
+    var attachments by remember(session) { mutableStateOf<Pair<List<Uri>, Boolean>?>(null) }
     var submitted by remember(session) { mutableStateOf<String?>(null) }
     val context = LocalContext.current.applicationContext
     val preferences by produceState<NoteRecordingPreferences?>(null, context) {
@@ -477,7 +511,10 @@ private fun MessageComposer(
     val recording = recorder.state
     var barWidthPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(state.accepted) {
-        if (submitted != null && text == submitted) text = ""
+        if (submitted != null) {
+            if (text == submitted) text = ""
+            attachments = null
+        }
         submitted = null
     }
     val colors = MaterialTheme.colorScheme
@@ -491,6 +528,17 @@ private fun MessageComposer(
                 ReplyHeader(reply, Modifier.weight(1f))
                 IconButton(onClick = { session.cancelReply() }) {
                     Icon(painterResource(R.drawable.ic_close), stringResource(R.string.message_reply_cancel))
+                }
+            }
+        }
+        attachments?.let { (uris, _) ->
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    pluralStringResource(R.plurals.attachment_selected, uris.size, uris.size),
+                    Modifier.weight(1f)
+                )
+                IconButton(onClick = { attachments = null }, enabled = !state.sending) {
+                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.attachment_remove_selection))
                 }
             }
         }
@@ -511,13 +559,10 @@ private fun MessageComposer(
             if (recording != null) {
                 RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
             } else {
-                if (state.attachmentsAllowed) {
-                    AttachmentMenu(state) { uris, asMedia ->
-                        actions.stop()
-                        submitted = text
-                        session.sendAttachments(uris, asMedia, text)
-                    }
+                if (state.attachmentsAllowed && attachments == null) {
+                    AttachmentMenu(state) { uris, asMedia -> attachments = uris to asMedia }
                 }
+                if (hasScheduled) ScheduledButton(openScheduled)
                 TextField(
                     value = text,
                     onValueChange = { value ->
@@ -543,28 +588,35 @@ private fun MessageComposer(
                     )
                 )
             }
-            if (recording == null && text.isNotBlank()) {
-                FilledIconButton(
-                    onClick = {
-                        actions.stop()
-                        submitted = text
-                        session.send(text)
-                    },
-                    enabled = state.allowed && !state.sending,
+            if (recording == null && (text.isNotBlank() || attachments != null)) {
+                SendOptionsButton(
+                    enabled = !state.sending && (if (attachments == null) state.allowed else state.attachmentsAllowed),
+                    whenOnline = state.whenOnline,
                     modifier = Modifier.padding(bottom = 4.dp)
-                ) {
-                    Icon(painterResource(R.drawable.ic_send), stringResource(R.string.message_send))
+                ) { mode ->
+                    actions.stop()
+                    submitted = text
+                    val selection = attachments
+                    if (selection == null) session.send(text, mode)
+                    else session.sendAttachments(selection.first, selection.second, text, mode)
                 }
             } else if (state.voiceAllowed || state.videoNoteAllowed || recording != null) {
                 NoteRecordButton(
                     recorder, videoMode,
                     (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending,
-                    barWidthPx, preferences
+                    barWidthPx, preferences, state.whenOnline
                 ) {
                     if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ScheduledButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.scheduled_messages))
     }
 }
 

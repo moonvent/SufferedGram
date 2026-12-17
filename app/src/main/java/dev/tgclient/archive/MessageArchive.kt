@@ -35,6 +35,7 @@ internal class MessageArchive(
     private val scope: CoroutineScope
 ) {
     private val database = ArchiveDatabase(context)
+    private val marks = SendMarks(database)
     private val dbFile by lazy { context.getDatabasePath("archive.db") }
     private val mediaStore = ArchiveMediaStore(context, database, files)
     private val gallery = PrivateGallery(context, client, database, files, settings, scope)
@@ -49,11 +50,16 @@ internal class MessageArchive(
         data class SetEnabled(val keep: Boolean, val deleteMedia: Boolean) : Work
         data class SeenDeletion(val message: TdApi.Message, val content: TdApi.MessageContent, val editDate: Int) : Work
         data class Chat(val chat: TdApi.Chat) : Work
+        data class Mark(val chatId: Long, val id: Long, val flags: Int) : Work
+        data class Scheduled(val messages: Array<TdApi.Message>) : Work
     }
 
+    private val scheduledFetches = mutableSetOf<Long>()
     private val pending = Channel<Work>(Channel.UNLIMITED)
     private val deletions = MutableSharedFlow<List<ArchivedMessage>>()
     val deletedMessages = deletions.asSharedFlow()
+    private val markUpdates = MutableSharedFlow<Pair<Long, Map<Long, Int>>>(extraBufferCapacity = 32)
+    val sendMarkUpdates = markUpdates.asSharedFlow()
     private val activityRevision = MutableStateFlow(0L)
     private val mutableStorageRevision = MutableStateFlow(0L)
     val storageRevision = mutableStorageRevision.asStateFlow()
@@ -70,13 +76,24 @@ internal class MessageArchive(
             client.updates.collect { update ->
                 val keep = enabled.value
                 when (update) {
+                    is TdApi.UpdateNewChat -> if (update.chat.hasScheduledMessages) fetchSchedules(update.chat.id)
+                    is TdApi.UpdateChatHasScheduledMessages -> if (update.hasScheduledMessages) fetchSchedules(update.chatId)
+                }
+                when (update) {
                     is TdApi.UpdateNewMessage, is TdApi.UpdateNewChat, is TdApi.UpdateConnectionState,
                     is TdApi.UpdateUserStatus, is TdApi.UpdateChatAction, is TdApi.UpdateChatReadOutbox,
-                    is TdApi.UpdateMessageContent, is TdApi.UpdateMessageSendSucceeded ->
+                    is TdApi.UpdateMessageContent, is TdApi.UpdateMessageSendSucceeded,
+                    is TdApi.UpdateMessageSendFailed, is TdApi.UpdateDeleteMessages ->
                         pending.trySend(Work.Updates(update, now(), SystemClock.elapsedRealtime(), keep))
-                    is TdApi.UpdateMessageEdited, is TdApi.UpdateDeleteMessages -> if (keep && (
-                        update !is TdApi.UpdateDeleteMessages || shouldArchiveDeletion(update.isPermanent, update.fromCache)
-                    )) {
+                    is TdApi.UpdateVideoPublished -> scope.launch {
+                        try {
+                            val message = client.send(TdApi.GetMessage(update.chatId, update.messageId))
+                            if (message.isOutgoing) recordSendMarks(message.chatId, message.id, SCHEDULED_MARK)
+                        } catch (_: TdException) {
+                            // The published message may already have been deleted.
+                        }
+                    }
+                    is TdApi.UpdateMessageEdited, is TdApi.UpdateMessageInteractionInfo -> if (keep) {
                         pending.trySend(Work.Updates(update, now(), SystemClock.elapsedRealtime(), true))
                     }
                 }
@@ -101,6 +118,30 @@ internal class MessageArchive(
         if (enabled.value && message.sendingState == null) pending.trySend(Work.SeenDeletion(message, content, editDate))
     }
 
+    private fun fetchSchedules(chatId: Long) {
+        if (!scheduledFetches.add(chatId)) return
+        scope.launch {
+            try {
+                observeScheduled(client.send(TdApi.GetChatScheduledMessages(chatId)).messages)
+            } catch (_: TdException) {
+                // A later update or opening the chat can retry the scheduled list.
+            } finally {
+                scheduledFetches.remove(chatId)
+            }
+        }
+    }
+
+    fun recordSendMarks(chatId: Long, id: Long, flags: Int) {
+        if (flags != 0) pending.trySend(Work.Mark(chatId, id, flags))
+    }
+
+    fun observeScheduled(messages: Array<TdApi.Message>) {
+        if (messages.isNotEmpty()) pending.trySend(Work.Scheduled(messages))
+    }
+
+    suspend fun sendMarks(chatId: Long, ids: Collection<Long>): Map<Long, Int> =
+        withContext(Dispatchers.IO) { database.sendMarks(chatId, ids) }
+
     fun observeChat(chat: TdApi.Chat) {
         pending.trySend(Work.Chat(chat))
     }
@@ -110,6 +151,17 @@ internal class MessageArchive(
 
     suspend fun versions(chatId: Long, id: Long): List<ArchivedMessage> =
         withContext(Dispatchers.IO) { database.versions(chatId, id).map(mediaStore::resolve) }
+
+    suspend fun deletedForExport(chatId: Long, start: Long, end: Long, fromDate: Int, fromId: Long) =
+        withContext(Dispatchers.IO) {
+            database.deletedForExport(chatId, start, end, fromDate, fromId).map(mediaStore::resolve)
+        }
+
+    suspend fun olderVersions(chatId: Long, ids: Collection<Long>): Map<Long, List<ArchivedMessage>> =
+        withContext(Dispatchers.IO) { database.olderVersions(chatId, ids).mapValues { (_, rows) -> rows.map(mediaStore::resolve) } }
+
+    suspend fun exportMetadata(chatId: Long, ids: Collection<Long>) =
+        withContext(Dispatchers.IO) { database.exportMetadata(chatId, ids) }
 
     fun activity(userId: Long) = activityRevision.map {
         withContext(Dispatchers.IO) { database.activity(userId) }
@@ -150,10 +202,13 @@ internal class MessageArchive(
                                 val snapshot = message.archivedMessage().copy(
                                     content = work.content.archiveContent(), editDate = work.editDate
                                 )
+                                database.saveExportMetadata(message.chatId, message.id, message.exportMetadata())
                                 markDeleted(snapshot, now(), media)
                             }
                         }
                         is Work.Chat -> rememberChat(work.chat)
+                        is Work.Mark -> marks.record(work.chatId, work.id, work.flags)
+                        is Work.Scheduled -> work.messages.forEach(marks::scheduled)
                         is Work.Completed -> if (keepRecording) mediaStore.completed(work.file, media)
                         is Work.SetEnabled -> {
                             keepRecording = work.keep
@@ -161,20 +216,26 @@ internal class MessageArchive(
                             preferences.edit().putBoolean("keep_messages", work.keep).apply()
                             storageChanged = true
                         }
-                        is Work.Updates ->
+                        is Work.Updates -> {
+                            marks.update(work.update, work.time)
                             if (applyUpdate(work, work.keep && keepRecording, resolved, media)) activityChanged = true
+                        }
                     }
                     db.setTransactionSuccessful()
                 } finally {
                     db.endTransaction()
                 }
                 committed = true
+                for ((chat, flags) in marks.takeChanges()) markUpdates.emit(chat to flags)
                 val removed = media.changed.mapNotNull { (chatId, id) ->
                     database.current(chatId, id)?.takeIf { it.deletedAt > 0 }?.let(mediaStore::resolve)
                 }
                 if (removed.isNotEmpty()) deletions.emit(removed)
             } catch (failure: android.database.sqlite.SQLiteException) {
-                if (!committed) media.copies.forEach(File::delete)
+                if (!committed) {
+                    marks.takeChanges()
+                    media.copies.forEach(File::delete)
+                }
                 Log.e("MessageArchive", "Archive transaction failed", failure)
                 continue
             }
@@ -280,8 +341,13 @@ internal class MessageArchive(
                     }
                 }
             }
+            is TdApi.UpdateMessageInteractionInfo -> if (keep) {
+                database.setArchiveReactions(update.chatId, update.messageId, update.interactionInfo?.reactions.archiveReactions())
+            }
             is TdApi.UpdateMessageEdited -> if (keep) database.setEditDate(update.chatId, update.messageId, update.editDate)
-            is TdApi.UpdateDeleteMessages -> if (keep) for (id in update.messageIds) {
+            is TdApi.UpdateDeleteMessages -> if (
+                keep && shouldArchiveDeletion(update.isPermanent, update.fromCache)
+            ) for (id in update.messageIds) {
                 val old = database.current(update.chatId, id) ?: continue
                 if (old.deletedAt == 0) markDeleted(old, work.time, media)
             }
@@ -323,6 +389,7 @@ internal class MessageArchive(
         val old = database.current(message.chatId, message.id)
         if (old != null && (old.deletedAt > 0 || old.editDate > message.editDate)) return
         val snapshot = message.archivedMessage()
+        database.saveExportMetadata(message.chatId, message.id, message.exportMetadata())
         if (old == null) {
             database.save(snapshot)
         } else if (old.content.sameAs(snapshot.content)) {

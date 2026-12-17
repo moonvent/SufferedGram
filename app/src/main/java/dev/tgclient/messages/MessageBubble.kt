@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
+import dev.tgclient.archive.SCHEDULED_MARK
+import dev.tgclient.archive.SILENT_MARK
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.avatarColors
 import dev.tgclient.files.FileRepository
@@ -415,6 +417,12 @@ private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (Lis
         if (message.deleted) {
             Icon(painterResource(R.drawable.ic_archive_trash), null, Modifier.size(13.dp), tint)
             Text(stringResource(R.string.archive_deleted), color = tint, style = style, maxLines = 1)
+        }
+        if (message.sendMarks and SILENT_MARK != 0) {
+            Icon(painterResource(R.drawable.ic_muted), stringResource(R.string.message_sent_silently), Modifier.size(13.dp), tint)
+        }
+        if (message.sendMarks and SCHEDULED_MARK != 0) {
+            Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.message_was_scheduled), Modifier.size(13.dp), tint)
         }
         Text(message.time, color = tint, style = style, maxLines = 1)
         val delivery = message.delivery

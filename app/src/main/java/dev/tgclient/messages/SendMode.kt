@@ -1,0 +1,19 @@
+package dev.tgclient.messages
+
+import dev.tgclient.archive.SCHEDULED_MARK
+import dev.tgclient.archive.SILENT_MARK
+import org.drinkless.tdlib.TdApi
+
+internal data class SendMode(
+    val silent: Boolean = false,
+    val schedule: TdApi.MessageSchedulingState? = null
+) {
+    val marks: Int
+        get() = (if (silent) SILENT_MARK else 0) or (if (schedule != null) SCHEDULED_MARK else 0)
+
+    fun options(): TdApi.MessageSendOptions? =
+        if (marks == 0) null else TdApi.MessageSendOptions().apply {
+            disableNotification = silent
+            schedulingState = schedule
+        }
+}

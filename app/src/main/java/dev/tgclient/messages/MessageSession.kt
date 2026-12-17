@@ -10,6 +10,8 @@ import dev.tgclient.archive.archivedMessage
 import dev.tgclient.archive.messageArchive
 import dev.tgclient.archive.shouldArchiveDeletion
 import dev.tgclient.archive.sameAs
+import dev.tgclient.export.ChatExporter
+import dev.tgclient.export.ExportOptions
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.RecordedVideoNote
@@ -76,12 +78,28 @@ internal class MessageSession(
     }
     private val pinnedMessages = PinnedMessages(chatId, client, scope) { formatting.preview(it) }
     val pins = pinnedMessages.state
+    private val scheduledMessages = ScheduledMessages(chatId, client, archive, scope) {
+        mutableActionErrors.tryEmit(R.string.scheduled_action_error)
+    }
+    val scheduled = scheduledMessages.state
+    private var defaultSilent = false
+    private val recentMarks = LinkedHashMap<Long, Int>()
+
+    suspend fun exportChat(title: String, options: ExportOptions, progress: (Int) -> Unit) =
+        ChatExporter(context, client, chatId, title, options).export(progress)
+
+    fun refreshScheduled() = scheduledMessages.refresh()
+    fun editScheduled(id: Long, text: String) = scheduledMessages.edit(id, text)
+    fun sendScheduledNow(id: Long) = scheduledMessages.sendNow(id)
+    fun deleteScheduled(id: Long) = scheduledMessages.delete(id)
+
     private val mutableActionErrors = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     val actionErrors = mutableActionErrors.asSharedFlow()
     private val emojiThumbnails = mutableMapOf<Long, Deferred<Int?>>()
     private val reacting = mutableSetOf<Long>()
     private var defaultReactionType: Reaction? = null
     private var privatePartner: Long? = null
+    private var partnerIsRegular = false
     private var myId = 0L
 
     private val mutableFeed = MutableStateFlow(MessageFeedState(initialTitle))
@@ -151,6 +169,17 @@ internal class MessageSession(
                     if (visible.isNotEmpty()) {
                         visible.forEach(::addArchived)
                         publish()
+                    }
+                }
+            }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                archive.sendMarkUpdates.collect { (id, flags) ->
+                    if (id == chatId) {
+                        for ((message, bits) in flags) {
+                            recentMarks[message] = (recentMarks[message] ?: 0) or bits
+                            if (recentMarks.size > 1024) recentMarks.remove(recentMarks.keys.first())
+                        }
+                        if (timeline.mark(flags)) publish()
                     }
                 }
             }
@@ -282,18 +311,19 @@ internal class MessageSession(
         updateReplyBar()
     }
 
-    fun send(text: String) = scope.launch {
+    fun send(text: String, mode: SendMode) = scope.launch {
         if (text.isBlank() || !mutableComposer.value.allowed || sendJob?.isActive == true) return@launch
         draftText = text
         draftChanged = true
-        sendContent(TdApi.InputMessageText(plainText(text), null, false), text = text)
+        sendContent(TdApi.InputMessageText(plainText(text), null, false), text = text, mode = mode)
     }
 
-    fun sendAttachments(uris: List<Uri>, asMedia: Boolean, text: String) = scope.launch {
+    fun sendAttachments(uris: List<Uri>, asMedia: Boolean, text: String, mode: SendMode) = scope.launch {
         val permissions = mutableComposer.value
         if (!active || uris.isEmpty() || sendJob?.isActive == true || !permissions.attachmentsAllowed) return@launch
         val reply = draftReply
         val topic = draftTopic
+        val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
         mutableComposer.value = permissions.copy(sending = true, sendError = null)
         sendJob = appScope.launch {
             var accepted = 0
@@ -309,10 +339,10 @@ internal class MessageSession(
                     }
                     val inputReply = reply?.takeIf { accepted == 0 }?.toInputReply()
                     val messages = if (size == 1) {
-                        val request = TdApi.SendMessage(chatId, topic, inputReply, null, null, contents.single())
+                        val request = TdApi.SendMessage(chatId, topic, inputReply, effectiveMode.options(), null, contents.single())
                         listOf(recordedFiles.send(request, listOf(batch.single().file)))
                     } else {
-                        val request = TdApi.SendMessageAlbum(chatId, topic, inputReply, null, contents.toTypedArray())
+                        val request = TdApi.SendMessageAlbum(chatId, topic, inputReply, effectiveMode.options(), contents.toTypedArray())
                         recordedFiles.sendAlbum(request, batch.map(Attachment::file))
                     }
                     remaining = remaining.drop(size)
@@ -325,6 +355,7 @@ internal class MessageSession(
                         }
                     }
                     accepted += messages.size
+                    messages.forEach { rememberSend(it, effectiveMode) }
                     if (active) for (message in messages) {
                         if (!timeline.contains(message.id) && message.id !in deleted) insertLive(message)
                     }
@@ -345,7 +376,7 @@ internal class MessageSession(
                     mutableComposer.value = current.copy(
                         sending = false, accepted = current.accepted + if (accepted > 0) 1 else 0, sendError = error
                     )
-                    if (accepted > 0) latest()
+                    if (accepted > 0 && mode.schedule == null) latest()
                 }
             }
         }
@@ -431,7 +462,7 @@ internal class MessageSession(
         }
     }
 
-    fun sendVoice(recording: RecordedVoice) = appScope.launch {
+    fun sendVoice(recording: RecordedVoice, mode: SendMode) = appScope.launch {
         if (!active || !mutableComposer.value.voiceAllowed || sendJob?.isActive == true) {
             recordedFiles.discard(listOf(recording.file))
             return@launch
@@ -439,10 +470,10 @@ internal class MessageSession(
         val voice = TdApi.InputVoiceNote(
             TdApi.InputFileLocal(recording.file.absolutePath), recording.duration, recording.waveform
         )
-        sendContent(TdApi.InputMessageVoiceNote(voice, null, null), recordings = listOf(recording.file))
+        sendContent(TdApi.InputMessageVoiceNote(voice, null, null), recordings = listOf(recording.file), mode = mode)
     }
 
-    fun sendVideoNote(recording: RecordedVideoNote) = appScope.launch {
+    fun sendVideoNote(recording: RecordedVideoNote, mode: SendMode) = appScope.launch {
         val recordings = listOf(recording.file, recording.thumbnail)
         if (!active || !mutableComposer.value.videoNoteAllowed || sendJob?.isActive == true) {
             recordedFiles.discard(recordings)
@@ -454,20 +485,22 @@ internal class MessageSession(
         val note = TdApi.InputVideoNote(
             TdApi.InputFileLocal(recording.file.absolutePath), thumbnail, recording.duration, recording.length
         )
-        sendContent(TdApi.InputMessageVideoNote(note, null), recordings = recordings)
+        sendContent(TdApi.InputMessageVideoNote(note, null), recordings = recordings, mode = mode)
     }
 
     private fun sendContent(
-        content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList()
+        content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList(), mode: SendMode
     ) {
         val reply = draftReply
         val topic = draftTopic
+        val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
         mutableComposer.value = mutableComposer.value.copy(sending = true, sendError = null)
         sendJob = appScope.launch {
             try {
                 // TDLib can keep reading InputFileLocal throughout the upload and any retry.
-                val request = TdApi.SendMessage(chatId, topic, reply?.toInputReply(), null, null, content)
+                val request = TdApi.SendMessage(chatId, topic, reply?.toInputReply(), effectiveMode.options(), null, content)
                 val message = if (recordings.isEmpty()) client.send(request) else recordedFiles.send(request, recordings)
+                rememberSend(message, effectiveMode)
                 if (draftText == text) draftText = ""
                 if (draftReply == reply) {
                     draftReply = null
@@ -479,7 +512,7 @@ internal class MessageSession(
                     mutableComposer.value = mutableComposer.value.copy(
                         sending = false, accepted = mutableComposer.value.accepted + 1
                     )
-                    latest()
+                    if (mode.schedule == null) latest()
                 }
             } catch (failure: TdException) {
                 if (active) {
@@ -489,6 +522,16 @@ internal class MessageSession(
                 }
             }
         }
+    }
+
+    private fun rememberSend(message: TdApi.Message, mode: SendMode) {
+        archive.recordSendMarks(chatId, message.id, mode.marks)
+        if (mode.marks != 0 && active) {
+            recentMarks[message.id] = (recentMarks[message.id] ?: 0) or mode.marks
+            if (recentMarks.size > 1024) recentMarks.remove(recentMarks.keys.first())
+            if (timeline.mark(mapOf(message.id to mode.marks))) publish()
+        }
+        if (message.schedulingState != null && active) scheduledMessages.refresh()
     }
 
     suspend fun messageActions(id: Long): MessageActions = onSession {
@@ -625,6 +668,8 @@ internal class MessageSession(
             client.send(TdApi.OpenChat(chatId))
         }
         title = chat.title
+        defaultSilent = chat.defaultDisableNotification
+        scheduledMessages.initialize(chat.hasScheduledMessages)
         privatePartner = (chat.type as? TdApi.ChatTypePrivate)?.userId
         archive.observeChat(chat)
         kind = when (val type = chat.type) {
@@ -671,6 +716,19 @@ internal class MessageSession(
         }
         chatLoaded = true
         pinnedMessages.refresh()
+        scope.launch {
+            val partner = privatePartner ?: return@launch
+            try {
+                if (myId == 0L) myId = client.send(TdApi.GetMe()).id
+                if (myId != partner) {
+                    val user = client.send(TdApi.GetUser(partner))
+                    partnerIsRegular = user.type is TdApi.UserTypeRegular
+                    setPartnerStatus(user.status)
+                }
+            } catch (_: TdException) {
+                // A date can still be selected if the partner's status is unavailable.
+            }
+        }
     }
 
     private fun applyChannelRights(group: TdApi.Supergroup) {
@@ -832,10 +890,14 @@ internal class MessageSession(
         return advanced
     }
 
-    private fun addPage(page: Array<TdApi.Message>) {
+    private suspend fun addPage(page: Array<TdApi.Message>) {
+        val flags = archive.sendMarks(chatId, page.map { it.id })
         for (message in page) {
             extendLoadedRange(message.id)
-            if (message.id !in deleted) timeline.add(message, pendingPatches.remove(message.id))
+            if (message.id !in deleted) {
+                timeline.add(message, pendingPatches.remove(message.id))
+                timeline.mark(message.id, (flags[message.id] ?: 0) or (recentMarks[message.id] ?: 0))
+            }
         }
     }
 
@@ -858,16 +920,25 @@ internal class MessageSession(
         val previous = archiveRange
         archiveRange = first..last
         if (previous == null || last < previous.first || first > previous.last) {
-            archive.deleted(chatId, first, last).forEach(::addArchived)
+            addArchivedPage(archive.deleted(chatId, first, last))
         } else {
-            if (first < previous.first) archive.deleted(chatId, first, previous.first - 1).forEach(::addArchived)
-            if (last > previous.last) archive.deleted(chatId, previous.last + 1, last).forEach(::addArchived)
+            if (first < previous.first) addArchivedPage(archive.deleted(chatId, first, previous.first - 1))
+            if (last > previous.last) addArchivedPage(archive.deleted(chatId, previous.last + 1, last))
+        }
+    }
+
+    private suspend fun addArchivedPage(messages: List<ArchivedMessage>) {
+        val flags = archive.sendMarks(chatId, messages.map { it.id })
+        for (message in messages) {
+            addArchived(message)
+            timeline.mark(message.id, flags[message.id] ?: 0)
         }
     }
 
     private fun addArchived(message: ArchivedMessage) {
         deleted += message.id
         timeline.addArchived(message)
+        timeline.mark(message.id, recentMarks[message.id] ?: 0)
     }
 
     suspend fun editHistory(id: Long): List<ArchivedMessage> {
@@ -888,6 +959,7 @@ internal class MessageSession(
         for (message in liveTail.values) if (message.id !in deleted) {
             extendLoadedRange(message.id)
             timeline.add(message, pendingPatches.remove(message.id))
+            timeline.mark(message.id, recentMarks[message.id] ?: 0)
         }
         liveTail.clear()
     }
@@ -902,6 +974,7 @@ internal class MessageSession(
             val newest = message.id > loadedLast
             extendLoadedRange(message.id)
             timeline.add(message, pendingPatches.remove(message.id))
+            timeline.mark(message.id, recentMarks[message.id] ?: 0)
             if (newest && onLatest) requestScroll(0L)
         }
         publish()
@@ -967,6 +1040,7 @@ internal class MessageSession(
     }
 
     private fun handle(update: TdApi.Update) {
+        scheduledMessages.handle(update)
         when (update) {
             is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) {
                 insertLive(update.message)
@@ -1017,7 +1091,19 @@ internal class MessageSession(
                 }
             }
             is TdApi.UpdateChatPhoto -> people.updatePhoto(update.chatId, update.photo)
-            is TdApi.UpdateUser -> people.update(update.user)
+            is TdApi.UpdateUser -> {
+                people.update(update.user)
+                if (update.user.id == privatePartner && myId != 0L && myId != update.user.id) {
+                    partnerIsRegular = update.user.type is TdApi.UserTypeRegular
+                    setPartnerStatus(update.user.status)
+                }
+            }
+            is TdApi.UpdateUserStatus -> if (update.userId == privatePartner && myId != 0L && myId != update.userId) {
+                setPartnerStatus(update.status)
+            }
+            is TdApi.UpdateChatDefaultDisableNotification -> if (update.chatId == chatId) {
+                defaultSilent = update.defaultDisableNotification
+            }
             is TdApi.UpdateSupergroup -> applyChannelRights(update.supergroup)
             is TdApi.UpdateChatPermissions -> if (update.chatId == chatId && channelId == null && chatLoaded) {
                 mutableComposer.value = mutableComposer.value.copy(
@@ -1029,6 +1115,13 @@ internal class MessageSession(
                     documentsAllowed = update.permissions.canSendDocuments
                 )
             }
+        }
+    }
+
+    private fun setPartnerStatus(status: TdApi.UserStatus) {
+        val available = partnerIsRegular && (status is TdApi.UserStatusOnline || status is TdApi.UserStatusOffline)
+        if (mutableComposer.value.whenOnline != available) {
+            mutableComposer.value = mutableComposer.value.copy(whenOnline = available)
         }
     }
 
@@ -1055,7 +1148,9 @@ internal class MessageSession(
         liveTail.remove(oldId)
         if (timeline.contains(oldId)) {
             extendLoadedRange(message.id)
+            val marks = (timeline[oldId]?.sendMarks ?: 0) or (recentMarks[message.id] ?: 0)
             timeline.replace(oldId, message, pendingPatches.remove(message.id))
+            timeline.mark(message.id, marks)
             if (onLatest && !hasNewer) requestScroll(0L)
         } else {
             insertLive(message)

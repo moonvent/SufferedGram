@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.LifecycleOwner
 import java.io.File
+import dev.tgclient.messages.SendMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,11 +40,12 @@ import kotlinx.coroutines.withContext
 internal class VideoNoteRecorder(
     private val context: Context,
     private val playback: MediaPlaybackController,
-    private val onSend: (RecordedVideoNote) -> Unit
+    private val onSend: (RecordedVideoNote, SendMode) -> Unit
 ) : NoteRecorder {
     private class Capture {
         var opening = false
         var send = false
+        var sendMode = SendMode()
         var binding: CameraBinding? = null
         var recording: Recording? = null
         var processing: Job? = null
@@ -153,7 +155,7 @@ internal class VideoNoteRecorder(
 
     override fun cancel() = finish(send = false)
 
-    override fun sendLocked() = finish(send = true)
+    override fun sendLocked(mode: SendMode) = finish(send = true, mode = mode)
 
     fun flip() {
         if (!canFlip || state?.locked != true || state?.finishing == true) return
@@ -166,7 +168,7 @@ internal class VideoNoteRecorder(
         }
     }
 
-    private fun finish(send: Boolean) {
+    private fun finish(send: Boolean, mode: SendMode = SendMode()) {
         val current = capture ?: return
         if (!send) {
             current.send = false
@@ -174,6 +176,7 @@ internal class VideoNoteRecorder(
         }
         if (state?.finishing == true) return
         current.send = send
+        current.sendMode = mode
         state = state?.copy(finishing = true)
         val recording = current.recording
         if (recording == null) reset(current) else recording.stop()
@@ -219,7 +222,7 @@ internal class VideoNoteRecorder(
                     } finally {
                         val note = result?.takeIf { current.send }
                         reset(current)
-                        if (note != null) onSend(note)
+                        if (note != null) onSend(note, current.sendMode)
                         scope.launch(Dispatchers.IO) {
                             if (raw != note?.file) raw.delete()
                             if (cropped != note?.file) cropped?.delete()

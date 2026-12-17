@@ -11,6 +11,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import dev.tgclient.R
+import dev.tgclient.archive.MessageArchive
+import dev.tgclient.archive.SILENT_MARK
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.files.FileRepository
@@ -37,6 +39,7 @@ internal class MessageNotifications(
     private val auth: AuthRepository,
     private val files: FileRepository,
     background: BackgroundConnection,
+    private val archive: MessageArchive,
     private val scope: CoroutineScope
 ) : OpenChatTracker {
     private class Group(val chatId: Long) {
@@ -77,6 +80,7 @@ internal class MessageNotifications(
                     is TdApi.UpdateActiveNotifications -> replaceGroups(update.groups)
                     is TdApi.UpdateNotificationGroup -> updateGroup(update)
                     is TdApi.UpdateNotification -> {
+                        recordSilent(update.notification)
                         val group = groups[update.notificationGroupId]
                         if (group?.messages?.containsKey(update.notification.id) == true) {
                             group.messages[update.notification.id] = update.notification
@@ -149,7 +153,10 @@ internal class MessageNotifications(
             if (!incoming.type.isMessageGroup()) continue
             groups[incoming.id] = Group(incoming.chatId).apply {
                 total = incoming.totalCount
-                incoming.notifications.forEach { messages[it.id] = it }
+                incoming.notifications.forEach {
+                    recordSilent(it)
+                    messages[it.id] = it
+                }
             }
         }
         (posted.keys - groups.keys).forEach(::cancel)
@@ -167,6 +174,7 @@ internal class MessageNotifications(
             group.audible.remove(notificationId)
         }
         for (notification in update.addedNotifications) {
+            recordSilent(notification)
             group.messages[notification.id] = notification
             if (update.notificationSoundId != 0L && !notification.isSilent) group.audible.add(notification.id)
         }
@@ -175,6 +183,11 @@ internal class MessageNotifications(
         if (update.addedNotifications.isNotEmpty()) {
             Log.d(NOTIFICATION_LOG, "TDLib added ${update.addedNotifications.size} message notifications")
         }
+    }
+
+    private fun recordSilent(notification: TdApi.Notification) {
+        val message = (notification.type as? TdApi.NotificationTypeNewMessage)?.message ?: return
+        if (notification.isSilent && !message.isOutgoing) archive.recordSendMarks(message.chatId, message.id, SILENT_MARK)
     }
 
     private fun TdApi.NotificationGroupType.isMessageGroup(): Boolean =

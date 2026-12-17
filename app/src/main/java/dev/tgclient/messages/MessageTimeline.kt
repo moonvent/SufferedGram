@@ -54,6 +54,7 @@ internal class MessageItem(
     var pinned = message.isPinned
         private set
     var refresh = true
+    var sendMarks = 0
     private var cachedBody: MessageBody? = null
     private var cachedPreview: String? = null
     private var contentOpened = false
@@ -132,7 +133,7 @@ internal class MessageTimeline(
     private var cachedRows: ImmutableList<MessageRow> = persistentListOf()
     private var rowsByKey = mutableMapOf<Long, MessageRow>()
     private var rowIndices = emptyMap<Long, Int>()
-    private val changedInteractions = mutableSetOf<Long>()
+    private val changedMetadata = mutableSetOf<Long>()
     var playbackQueue: ImmutableList<PlaybackItem> = persistentListOf()
         private set
     private var dirty = true
@@ -174,6 +175,7 @@ internal class MessageTimeline(
     fun addArchived(snapshot: ArchivedMessage) {
         val previous = items[snapshot.id]?.archived
         if (previous != null && previous.content.media?.localPath == snapshot.content.media?.localPath) return
+        val flags = items[snapshot.id]?.sendMarks ?: 0
         remove(snapshot.id)
         val message = TdApi.Message().apply {
             chatId = snapshot.chatId
@@ -188,7 +190,7 @@ internal class MessageTimeline(
             authorSignature = snapshot.signature
             content = TdApi.MessageUnsupported()
         }
-        items[snapshot.id] = MessageItem(message, formatting, reveal, snapshot)
+        items[snapshot.id] = MessageItem(message, formatting, reveal, snapshot).apply { sendMarks = flags }
         dirty = true
     }
 
@@ -208,8 +210,24 @@ internal class MessageTimeline(
         if (patch.content != null) invalidateReply(MessageRef(item.message.chatId, id))
         if (patch.reactions != null && patch.content == null && patch.editDate == null &&
             patch.pinned == null && !patch.contentOpened
-        ) changedInteractions.add(id)
+        ) changedMetadata.add(id)
         else dirty = true
+    }
+
+    fun mark(id: Long, flags: Int): Boolean {
+        val item = items[id] ?: return false
+        val updated = item.sendMarks or flags
+        if (item.sendMarks == updated) return false
+        item.sendMarks = updated
+        item.refresh = true
+        changedMetadata.add(id)
+        return true
+    }
+
+    fun mark(flags: Map<Long, Int>): Boolean {
+        var changed = false
+        for ((id, bits) in flags) if (mark(id, bits)) changed = true
+        return changed
     }
 
     fun reveal(id: Long, offset: Int) {
@@ -236,7 +254,7 @@ internal class MessageTimeline(
 
     fun clear() {
         items.clear()
-        changedInteractions.clear()
+        changedMetadata.clear()
         albumKeys.clear()
         repliesByTarget.clear()
         days.clear()
@@ -282,7 +300,7 @@ internal class MessageTimeline(
         replySource: (MessageRef) -> ReplySource?,
         replyUnavailable: (MessageRef) -> Boolean
     ): ImmutableList<MessageRow> {
-        if (!dirty) return updateInteractionRows()
+        if (!dirty) return updateMetadataRows()
         val rows = persistentListOf<MessageRow>().builder()
         val byKey = HashMap<Long, MessageRow>(items.size)
         val indices = HashMap<Long, Int>(items.size)
@@ -335,31 +353,34 @@ internal class MessageTimeline(
         cachedRows = rows.build()
         rowsByKey = byKey
         rowIndices = indices
-        changedInteractions.clear()
+        changedMetadata.clear()
         playbackQueue = cachedRows.asReversed().mapNotNull(MessageRow::playbackItem).toImmutableList()
         dirty = false
         labelsDirty = false
         return cachedRows
     }
 
-    private fun updateInteractionRows(): ImmutableList<MessageRow> {
-        if (changedInteractions.isEmpty()) return cachedRows
+    private fun updateMetadataRows(): ImmutableList<MessageRow> {
+        if (changedMetadata.isEmpty()) return cachedRows
         val rows = cachedRows.toPersistentList().builder()
-        val indices = changedInteractions.mapNotNull(rowIndices::get).distinct()
+        val indices = changedMetadata.mapNotNull(rowIndices::get).distinct()
         for (index in indices) {
             val row = rows[index]
             val members = row.messageIds.mapNotNull(items::get)
             val newest = members.firstOrNull() ?: continue
             val reactions = members.asReversed().flatMap(MessageItem::reactions).toImmutableList()
             val views = views(newest, row.channel)
-            val updated = row.copy(reactions = reactions, views = views?.first, viewsDescription = views?.second)
+            val updated = row.copy(
+                reactions = reactions, views = views?.first, viewsDescription = views?.second,
+                sendMarks = members.fold(0) { flags, item -> flags or item.sendMarks }
+            )
             if (updated != row) {
                 rows[index] = updated
                 rowsByKey[row.id] = updated
             }
             members.forEach { it.refresh = false }
         }
-        changedInteractions.clear()
+        changedMetadata.clear()
         cachedRows = rows.build()
         return cachedRows
     }
@@ -449,6 +470,7 @@ internal class MessageTimeline(
                 ?: if (newest.isEdited) newest.singleId else persistentListOf(),
             deleted = newest.archived != null,
             pinned = albumItems?.any { it.pinned } ?: newest.pinned,
+            sendMarks = albumItems?.fold(0) { flags, item -> flags or item.sendMarks } ?: newest.sendMarks,
             delivery = delivery, views = views?.first, viewsDescription = views?.second,
             canCopy = (albumItems?.all { it.message.canBeSaved } ?: message.canBeSaved) && body.copyText.isNotBlank(),
             actionable = newest.archived == null && albumItems.orEmpty().all { it.message.sendingState == null } &&

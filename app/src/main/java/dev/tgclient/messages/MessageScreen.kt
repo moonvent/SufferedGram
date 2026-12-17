@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -73,6 +74,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import dev.tgclient.R
+import dev.tgclient.chats.ChatRow
 import dev.tgclient.export.ChatExportDialog
 import dev.tgclient.td.TdException
 import dev.tgclient.files.FileRepository
@@ -112,7 +114,9 @@ internal fun MessageScreen(
     files: FileRepository,
     playback: MediaPlaybackController,
     onBack: () -> Unit,
-    onOpenMessage: (MessageRef) -> Unit
+    onOpenMessage: (MessageRef) -> Unit,
+    nextUnreadChannel: (Long) -> ChatRow?,
+    onNextChannel: (ChatRow) -> Unit
 ) {
     val session = remember(repository, chatId, anchor) { repository.session(chatId, title, anchor) }
     DisposableEffect(session) {
@@ -182,22 +186,23 @@ internal fun MessageScreen(
     val clipLabel = stringResource(R.string.message_compose)
     var menuId by remember(session) { mutableStateOf<Long?>(null) }
     var who by remember(session) { mutableStateOf<ReactionChip?>(null) }
+    var deletePrompt by remember(session) { mutableStateOf<DeletePrompt?>(null) }
     var pinPrompt by remember(session) { mutableStateOf<PinPrompt?>(null) }
     var media by remember(session) { mutableStateOf<MediaTap?>(null) }
     val showMedia: (MediaTap) -> Unit = remember(session) { { media = it } }
     var forward by remember(session) { mutableStateOf<ForwardRequest?>(null) }
-    var forwardPreparation by remember(session) { mutableStateOf<Job?>(null) }
+    var actionPreparation by remember(session) { mutableStateOf<Job?>(null) }
     val clearSelection: () -> Unit = {
-        forwardPreparation?.cancel()
-        forwardPreparation = null
+        actionPreparation?.cancel()
+        actionPreparation = null
         selection.clear()
     }
     var allPinned by remember(session) { mutableStateOf(false) }
     val showMenu: (Long) -> Unit = remember(session) { { menuId = it } }
     val showWho: (ReactionChip) -> Unit = remember(session) { { who = it } }
     val prepareForward: (List<Long>) -> Unit = { ids ->
-        if (ids.isNotEmpty() && forwardPreparation == null) {
-            forwardPreparation = screenScope.launch {
+        if (ids.isNotEmpty() && actionPreparation == null) {
+            actionPreparation = screenScope.launch {
                 try {
                     val request = session.prepareForward(ids)
                     if (request != null) {
@@ -209,7 +214,23 @@ internal fun MessageScreen(
                 } catch (_: TdException) {
                     Toast.makeText(context, R.string.message_forward_error, Toast.LENGTH_SHORT).show()
                 } finally {
-                    if (forwardPreparation === coroutineContext[Job]) forwardPreparation = null
+                    if (actionPreparation === coroutineContext[Job]) actionPreparation = null
+                }
+            }
+        }
+    }
+    val prepareDelete: (List<Long>) -> Unit = { ids ->
+        if (ids.isNotEmpty() && actionPreparation == null) {
+            actionPreparation = screenScope.launch {
+                try {
+                    deletePrompt = session.prepareDelete(ids)
+                    if (deletePrompt == null) {
+                        Toast.makeText(context, R.string.message_delete_restricted, Toast.LENGTH_SHORT).show()
+                    }
+                } catch (_: TdException) {
+                    Toast.makeText(context, R.string.message_delete_error, Toast.LENGTH_SHORT).show()
+                } finally {
+                    if (actionPreparation === coroutineContext[Job]) actionPreparation = null
                 }
             }
         }
@@ -225,7 +246,11 @@ internal fun MessageScreen(
         Scaffold(
             topBar = {
                 if (selection.active) {
-                    MessageSelectionBar(selection, forwardPreparation != null, clearSelection) { prepareForward(selection.ids()) }
+                    MessageSelectionBar(
+                        selection, actionPreparation != null, clearSelection,
+                        onDelete = { prepareDelete(selection.ids()) },
+                        onForward = { prepareForward(selection.ids()) }
+                    )
                 } else TopAppBar(
                     title = {
                         ChatHeader(profile, feed.title, files) {
@@ -257,7 +282,7 @@ internal fun MessageScreen(
             },
             bottomBar = {
                 if (selection.active) Unit
-                else if (composer.ready && canCompose) {
+                else if (composer.ready && (canCompose || composer.edit != null)) {
                     MessageComposer(session, composer, voice, video, actions, scheduledAvailable) { scheduledOpen = true }
                 } else if (composer.ready) {
                     Column {
@@ -280,9 +305,9 @@ internal fun MessageScreen(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
-                        feed.rows.isNotEmpty() -> MessageList(
+                        feed.rows.isNotEmpty() || (feed.channel && error == null) -> MessageList(
                             session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED && !overlay,
-                            selection, showMenu, showWho, showMedia, onOpenMessage
+                            selection, showMenu, showWho, showMedia, onOpenMessage, nextUnreadChannel, onNextChannel
                         )
                         error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
                         else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -291,7 +316,9 @@ internal fun MessageScreen(
             }
         }
         VideoRecordingOverlay(video, composer.whenOnline)
-        if (scheduledOpen) ScheduledMessagesSheet(session) { scheduledOpen = false }
+        if (scheduledOpen) ScheduledMessagesSheet(session) {
+            scheduledOpen = false
+        }
         if (exportOpen) ChatExportDialog(onDismiss = { exportOpen = false }) { options, progress ->
             session.exportChat(feed.title, options, progress)
         }
@@ -321,10 +348,24 @@ internal fun MessageScreen(
             },
             onForward = { menuId = null; prepareForward(row.messageIds) },
             onPin = { menuId = null; pinPrompt = it },
+            onEdit = { edit ->
+                menuId = null
+                actions.stop()
+                voice.cancel()
+                video.cancel()
+                session.beginEdit(edit)
+            },
+            onDelete = { menuId = null; prepareDelete(row.messageIds) },
             onSelect = { menuId = null; selection.toggle(row) }
         )
     }
     who?.let { MessageReactorsSheet(it, session, files) { who = null } }
+    deletePrompt?.let { prompt ->
+        DeleteMessageDialog(prompt, session, onDismiss = { deletePrompt = null }) {
+            deletePrompt = null
+            clearSelection()
+        }
+    }
     pinPrompt?.let { PinMessageDialog(it, session) { pinPrompt = null } }
 }
 
@@ -348,7 +389,9 @@ private fun MessageList(
     onMenu: (Long) -> Unit,
     onWho: (ReactionChip) -> Unit,
     onMedia: (MediaTap) -> Unit,
-    onOpenMessage: (MessageRef) -> Unit
+    onOpenMessage: (MessageRef) -> Unit,
+    nextUnreadChannel: (Long) -> ChatRow?,
+    onNextChannel: (ChatRow) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
     val latestFeed by rememberUpdatedState(feed)
@@ -356,6 +399,23 @@ private fun MessageList(
     val endThreshold = with(LocalDensity.current) { 24.dp.roundToPx() }
     val atLatest by remember(list, endThreshold) {
         derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= endThreshold }
+    }
+
+    val offerChannelPull = feed.channel && foreground && !feed.hasNewer && !selection.active
+    val canPull by rememberUpdatedState(offerChannelPull)
+    val findChannel by rememberUpdatedState(nextUnreadChannel)
+    val openChannel by rememberUpdatedState(onNextChannel)
+    val pullThreshold = with(LocalDensity.current) { 96.dp.toPx() }
+    val channelPull = remember(session, list, pullThreshold) {
+        NextChannelPull(
+            pullThreshold,
+            canPull = { canPull && !list.canScrollBackward },
+            nextChannel = { findChannel(session.chatId) },
+            open = { openChannel(it) }
+        )
+    }
+    LaunchedEffect(offerChannelPull) {
+        if (!offerChannelPull) channelPull.reset()
     }
 
     val highlight = remember(session) { Animatable(0f) }
@@ -428,10 +488,18 @@ private fun MessageList(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val availableWidth = maxWidth - 20.dp
+        if (feed.rows.isEmpty()) {
+            Text(
+                stringResource(R.string.message_empty), Modifier.align(Alignment.Center),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         LazyColumn(
             state = list,
             reverseLayout = true,
-            modifier = Modifier.fillMaxSize().testTag("message_feed"),
+            modifier = Modifier.fillMaxSize().testTag("message_feed").then(
+                if (offerChannelPull) Modifier.nestedScroll(channelPull) else Modifier
+            ),
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 8.dp)
         ) {
             items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
@@ -445,6 +513,7 @@ private fun MessageList(
                 )
             }
         }
+        NextChannelHint(channelPull, files, Modifier.align(Alignment.BottomCenter).padding(10.dp))
         if (feed.hasNewer || !atLatest) {
             JumpToLatest(
                 feed.unread, onClick = { session.latest() },
@@ -516,6 +585,10 @@ private fun MessageComposer(
             attachments = null
         }
         submitted = null
+    }
+    state.edit?.let { edit ->
+        EditMessageComposer(session, state, edit)
+        return
     }
     val colors = MaterialTheme.colorScheme
     Column(

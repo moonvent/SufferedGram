@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import dev.tgclient.R
+import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.archive.SILENT_MARK
 import dev.tgclient.auth.AuthRepository
@@ -229,14 +230,16 @@ internal class MessageNotifications(
             is TdApi.ChatTypeSupergroup -> if (type.isChannel) CHANNEL_CHANNEL else GROUP_CHANNEL
             else -> return
         }
-        val title = chat.title.ifBlank { context.getString(R.string.untitled_chat) }
+        val saved = chat.isSavedMessages(client.myUserId)
+        val title = if (saved) context.getString(R.string.saved_messages)
+            else chat.title.ifBlank { context.getString(R.string.untitled_chat) }
         val paths = mutableMapOf<Int, String?>()
         val localUser = Person.Builder().setName(context.getString(R.string.you)).build()
         val style = NotificationCompat.MessagingStyle(localUser)
             .setGroupConversation(channel != PRIVATE_CHANNEL)
-        if (channel != PRIVATE_CHANNEL) style.setConversationTitle(title)
+        if (saved || channel != PRIVATE_CHANNEL) style.setConversationTitle(title)
         val senders = mutableMapOf<String, Person>()
-        val fallback = NotificationPerson("chat/${chat.id}", title, chat.photo?.small)
+        val fallback = NotificationPerson("chat/${chat.id}", title, chat.photo?.small.takeUnless { saved }, saved)
         for (entry in snapshot) {
             val (sender, senderName, outgoing) = when (val type = entry.type) {
                 is TdApi.NotificationTypeNewMessage -> Triple(type.message.senderId, null, type.message.isOutgoing)
@@ -250,7 +253,7 @@ internal class MessageNotifications(
             }
             val person = if (outgoing) null else senders.getOrPut(key) {
                 val fallbackName = senderName ?: title.takeIf { channel == PRIVATE_CHANNEL }
-                people.person(sender?.let { people.sender(it, chat, fallbackName) } ?: fallback, paths)
+                people.person(if (saved) fallback else sender?.let { people.sender(it, chat, fallbackName) } ?: fallback, paths)
             }
             style.addMessage(entry.type.preview(context), entry.date * 1000L, person)
         }
@@ -270,6 +273,7 @@ internal class MessageNotifications(
             .setStyle(style)
             .setAllowSystemGeneratedContextualActions(false)
             .setDeleteIntent(NotificationIntents.action(context, NotificationIntents.DISMISS, chat.id, groupId, latest.id))
+        if (saved) builder.setLargeIcon(people.savedAvatar)
         if (messageIds.isNotEmpty()) {
             if (channel != CHANNEL_CHANNEL && chat.permissions.canSendBasicMessages) {
                 val label = context.getString(R.string.notification_reply)

@@ -148,12 +148,13 @@ internal fun SearchableProfileChatPicker(
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(query, retry) {
+    val savedTitle = stringResource(R.string.saved_messages)
+    LaunchedEffect(query, retry, savedTitle) {
         loading = true
         loadError = false
         if (query.isNotBlank()) delay(180)
         try {
-            rows = repository.shareTargets(query.trim(), forForwarding = selected != null)
+            rows = repository.shareTargets(query.trim(), savedTitle, forForwarding = selected != null)
         } catch (_: TdException) {
             loadError = true
         } finally {
@@ -196,9 +197,10 @@ private fun ProfileChatItem(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val title = row.title.ifBlank { stringResource(R.string.untitled_chat) }
+    val title = if (row.saved) stringResource(R.string.saved_messages)
+        else row.title.ifBlank { stringResource(R.string.untitled_chat) }
     val avatar = remember(row, title) {
-        ChatAvatar(row.photoId, chatInitials(context, title), Math.floorMod(row.id.hashCode(), 8))
+        ChatAvatar(row.photoId, chatInitials(context, title), Math.floorMod(row.id.hashCode(), 8), row.saved)
     }
     val action = if (selected == null) Modifier.clickable(enabled = enabled, onClick = onClick)
     else Modifier.toggleable(selected, enabled = enabled, role = Role.Checkbox) { onClick() }

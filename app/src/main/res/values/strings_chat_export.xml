@@ -29,7 +29,7 @@
     <string name="export_empty">No messages in this period.</string>
     <string name="export_reply">Reply</string>
     <string name="export_reply_unavailable">Original message unavailable</string>
-    <string name="export_older_versions">Earlier versions</string>
+    <string name="export_earlier_version">Earlier version</string>
     <string name="export_truncated_quote">%s…</string>
     <string name="export_custom_reaction">Custom emoji</string>
     <string name="export_paid_reaction">Star</string>

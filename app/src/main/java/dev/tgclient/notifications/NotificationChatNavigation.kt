@@ -37,6 +37,12 @@ internal fun NotificationChatNavigation(
                 files = graph.files,
                 playback = graph.playback,
                 onBack = { navigation.popBackStack() },
+                nextUnreadChannel = graph.chats::nextUnreadChannel,
+                onNextChannel = { channel ->
+                    navigation.navigate("notification/${channel.id}/0") {
+                        popUpTo(entry.destination.id) { inclusive = true }
+                    }
+                },
                 onOpenMessage = { navigation.navigate("notification/${it.chatId}/${it.id}") }
             )
         }

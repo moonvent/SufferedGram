@@ -79,7 +79,8 @@ internal data class MessageBody(
     val voice: VoiceContent? = null,
     val videoNote: VideoNoteContent? = null,
     val archivedMedia: ArchivedPlayback? = null,
-    val archivedDocument: String? = null
+    val archivedDocument: String? = null,
+    val summaryIcon: Int? = null
 )
 
 @Immutable
@@ -135,6 +136,7 @@ internal data class UnreadBadge(val count: String, val jumpDescription: String)
 internal data class MessageFeedState(
     val title: String,
     val rows: ImmutableList<MessageRow> = persistentListOf(),
+    val channel: Boolean = false,
     val loading: Boolean = true,
     val hasOlder: Boolean = false,
     val hasNewer: Boolean = false,
@@ -158,6 +160,8 @@ internal data class ComposerState(
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,
     val accepted: Int = 0,
+    val edit: MessageEdit? = null,
+    val editError: Boolean = false,
     val sendError: String? = null
 ) {
     val attachmentsAllowed get() = photosAllowed || videosAllowed || documentsAllowed

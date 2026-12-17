@@ -80,6 +80,12 @@ internal fun TdApi.MessageContent.archiveContent(): ArchiveContent {
                 videoNote.length, videoNote.length, videoNote.duration, videoNote.minithumbnail
             )
         }
+        is TdApi.MessagePaidMedia -> text = caption
+        is TdApi.MessageWidget -> text = caption
+        is TdApi.MessageInvoice -> {
+            text = paidMediaCaption
+            title = productInfo.title
+        }
         is TdApi.MessageSticker -> {
             title = sticker.emoji
             media = sticker.sticker.archiveMedia(sticker.width, sticker.height)

@@ -284,8 +284,12 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
     fun deletedForExport(chatId: Long, start: Long, end: Long, fromDate: Int, fromId: Long): List<ArchivedMessage> =
         readableDatabase.rawQuery(
             "SELECT $snapshotColumns FROM messages WHERE chat_id = ? AND deleted_at > 0 " +
-                "AND date >= ? AND date < ? AND (date, message_id) > (?, ?) ORDER BY date, message_id LIMIT 100",
-            arrayOf(chatId.toString(), start.toString(), end.toString(), fromDate.toString(), fromId.toString())
+                "AND ((date >= ? AND date < ?) OR (deleted_at >= ? AND deleted_at < ?)) " +
+                "AND (date, message_id) > (?, ?) ORDER BY date, message_id LIMIT 100",
+            arrayOf(
+                chatId.toString(), start.toString(), end.toString(), start.toString(), end.toString(),
+                fromDate.toString(), fromId.toString()
+            )
         ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.snapshot()) } }
 
     fun olderVersions(chatId: Long, ids: Collection<Long>): Map<Long, List<ArchivedMessage>> {

@@ -20,19 +20,22 @@ internal class ExportSpool(file: File) : AutoCloseable {
         execSQL("PRAGMA synchronous = OFF")
         rawQuery("PRAGMA journal_mode = MEMORY", null).use { it.moveToFirst() }
         execSQL("""
-            CREATE TABLE export (id INTEGER PRIMARY KEY, date INTEGER NOT NULL, message BLOB NOT NULL)
+            CREATE TABLE export (
+                id INTEGER NOT NULL, revision INTEGER NOT NULL, date INTEGER NOT NULL,
+                message BLOB NOT NULL, PRIMARY KEY (id, revision)
+            ) WITHOUT ROWID
         """.trimIndent())
-        execSQL("CREATE INDEX export_date ON export(date, id)")
+        execSQL("CREATE INDEX export_date ON export(date, id, revision)")
     }
 
-    fun put(id: Long, date: Int, message: ExportMessage) {
+    fun put(id: Long, date: Int, message: ExportMessage, revision: Int = Int.MAX_VALUE) {
         val bytes = ByteArrayOutputStream()
         ObjectOutputStream(bytes).use { it.writeObject(message) }
-        db.execSQL("INSERT OR REPLACE INTO export VALUES (?, ?, ?)", arrayOf<Any>(id, date, bytes.toByteArray()))
+        db.execSQL("INSERT OR REPLACE INTO export VALUES (?, ?, ?, ?)", arrayOf<Any>(id, revision, date, bytes.toByteArray()))
     }
 
     fun <T> read(block: (Sequence<ExportMessage>) -> T): T =
-        db.rawQuery("SELECT message FROM export ORDER BY date, id", null).use { cursor ->
+        db.rawQuery("SELECT message FROM export ORDER BY date, id, revision", null).use { cursor ->
             block(sequence {
                 while (cursor.moveToNext()) {
                     yield(ObjectInputStream(ByteArrayInputStream(cursor.getBlob(0))).use {

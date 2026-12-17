@@ -40,16 +40,12 @@ internal class ChatActionTracker(
     private val chats = ConcurrentHashMap<Long, ChatActivity>()
     private val names = mutableMapOf<SenderKey, String?>()
     private val privateChats = mutableSetOf<Long>()
-    private val selfId = MutableStateFlow(0L)
-    val myId = selfId.asStateFlow()
+    val myId = client.ownUserId
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
                 when (update) {
-                    is TdApi.UpdateOption -> if (update.name == "my_id") {
-                        selfId.value = (update.value as? TdApi.OptionValueInteger)?.value ?: 0L
-                    }
                     is TdApi.UpdateNewChat -> if (update.chat.type is TdApi.ChatTypePrivate) {
                         privateChats += update.chat.id
                     }
@@ -58,7 +54,6 @@ internal class ChatActionTracker(
                     is TdApi.UpdateChatAction -> onAction(update)
                     is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                         is TdApi.AuthorizationStateLoggingOut, is TdApi.AuthorizationStateClosed -> {
-                            selfId.value = 0L
                             privateChats.clear()
                             names.clear()
                             for (chat in chats.values) {

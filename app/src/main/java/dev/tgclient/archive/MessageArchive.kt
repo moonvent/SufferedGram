@@ -10,6 +10,7 @@ import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,7 @@ internal class MessageArchive(
         data class Chat(val chat: TdApi.Chat) : Work
         data class Mark(val chatId: Long, val id: Long, val flags: Int) : Work
         data class Scheduled(val messages: Array<TdApi.Message>) : Work
+        data class Flush(val done: CompletableDeferred<Unit>) : Work
     }
 
     private val scheduledFetches = mutableSetOf<Long>()
@@ -152,6 +154,12 @@ internal class MessageArchive(
     suspend fun versions(chatId: Long, id: Long): List<ArchivedMessage> =
         withContext(Dispatchers.IO) { database.versions(chatId, id).map(mediaStore::resolve) }
 
+    suspend fun awaitPendingWrites() {
+        val done = CompletableDeferred<Unit>()
+        pending.trySend(Work.Flush(done)).getOrThrow()
+        done.await()
+    }
+
     suspend fun deletedForExport(chatId: Long, start: Long, end: Long, fromDate: Int, fromId: Long) =
         withContext(Dispatchers.IO) {
             database.deletedForExport(chatId, start, end, fromDate, fromId).map(mediaStore::resolve)
@@ -198,14 +206,22 @@ internal class MessageArchive(
                             if (message.selfDestructType == null) {
                                 trackArchiveMedia(message.chatId, message.id, work.content, media)
                             }
-                            if (database.current(message.chatId, message.id) == null) {
+                            val previous = database.current(message.chatId, message.id)
+                            if (previous == null || previous.deletedAt == 0) {
                                 val snapshot = message.archivedMessage().copy(
                                     content = work.content.archiveContent(), editDate = work.editDate
                                 )
-                                database.saveExportMetadata(message.chatId, message.id, message.exportMetadata())
-                                markDeleted(snapshot, now(), media)
+                                val latest = if (previous == null) {
+                                    database.saveExportMetadata(message.chatId, message.id, message.exportMetadata())
+                                    snapshot
+                                } else if (snapshot.editDate >= previous.editDate && !previous.content.sameAs(snapshot.content)) {
+                                    database.saveVersion(message.chatId, message.id)
+                                    snapshot.copy(contentAt = maxOf(snapshot.editDate, previous.contentAt))
+                                } else previous
+                                markDeleted(latest, now(), media)
                             }
                         }
+                        is Work.Flush -> Unit
                         is Work.Chat -> rememberChat(work.chat)
                         is Work.Mark -> marks.record(work.chatId, work.id, work.flags)
                         is Work.Scheduled -> work.messages.forEach(marks::scheduled)
@@ -226,6 +242,7 @@ internal class MessageArchive(
                     db.endTransaction()
                 }
                 committed = true
+                for (work in batch) if (work is Work.Flush) work.done.complete(Unit)
                 for ((chat, flags) in marks.takeChanges()) markUpdates.emit(chat to flags)
                 val removed = media.changed.mapNotNull { (chatId, id) ->
                     database.current(chatId, id)?.takeIf { it.deletedAt > 0 }?.let(mediaStore::resolve)
@@ -236,6 +253,7 @@ internal class MessageArchive(
                     marks.takeChanges()
                     media.copies.forEach(File::delete)
                 }
+                for (work in batch) if (work is Work.Flush) work.done.completeExceptionally(failure)
                 Log.e("MessageArchive", "Archive transaction failed", failure)
                 continue
             }

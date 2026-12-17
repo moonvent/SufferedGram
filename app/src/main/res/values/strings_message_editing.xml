@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="message_edit">Edit</string>
+    <string name="message_editing">Editing</string>
+    <string name="message_edit_cancel">Cancel editing</string>
+    <string name="message_edit_error">Could not edit message</string>
+    <string name="message_delete">Delete</string>
+    <plurals name="message_delete_title">
+        <item quantity="one">Delete this message?</item>
+        <item quantity="other">Delete %d messages?</item>
+    </plurals>
+    <string name="message_delete_self">Delete for me</string>
+    <string name="message_delete_all">Delete for everyone</string>
+    <string name="message_delete_partner">Also delete for %1$s</string>
+    <string name="message_delete_restricted">The selected messages cannot be deleted together</string>
+    <string name="message_delete_error">Could not delete messages</string>
+</resources>

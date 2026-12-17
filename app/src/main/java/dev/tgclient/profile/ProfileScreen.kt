@@ -77,7 +77,10 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
     val state by profile.state.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(ProfilePage.Overview) }
     val back = { if (page == ProfilePage.Overview) onClose() else page = ProfilePage.Overview }
-    val title = singleLine(state.chat?.title ?: destination.title).ifBlank { stringResource(R.string.untitled_chat) }
+    val myId by profile.repository.actions.myId.collectAsStateWithLifecycle()
+    val saved = myId != 0L && profile.chatId == myId
+    val title = if (saved) stringResource(R.string.saved_messages)
+        else singleLine(state.chat?.title ?: destination.title).ifBlank { stringResource(R.string.untitled_chat) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(profile, state.chat?.type, retry) { profile.loadDetails() }
     Dialog(
@@ -90,6 +93,7 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
                 profile = profile,
                 state = state,
                 title = title,
+                saved = saved,
                 files = files,
                 onBack = back,
                 onPhotos = { page = ProfilePage.Photos },
@@ -115,6 +119,7 @@ private fun ProfileOverview(
     profile: ProfileSession,
     state: ProfileState,
     title: String,
+    saved: Boolean,
     files: FileRepository,
     onBack: () -> Unit,
     onPhotos: () -> Unit,
@@ -128,8 +133,8 @@ private fun ProfileOverview(
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val scopes by profile.repository.notificationScopes.collectAsStateWithLifecycle()
-    val avatar = remember(state.chat?.photo, state.user?.profilePhoto, title) {
-        state.avatar(context, profile.chatId, title)
+    val avatar = remember(state.chat?.photo, state.user?.profilePhoto, title, saved) {
+        state.avatar(context, profile.chatId, title, saved)
     }
     val user = state.user
     val myId by profile.repository.actions.myId.collectAsStateWithLifecycle()

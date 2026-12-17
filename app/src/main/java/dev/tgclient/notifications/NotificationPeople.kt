@@ -27,6 +27,17 @@ internal class NotificationPeople(
 ) {
     private val icons = LruCache<String, IconCompat>(64)
 
+    val savedAvatar: Bitmap by lazy {
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.rgb(62, 99, 164))
+        context.getDrawable(R.drawable.ic_bookmark)?.apply {
+            setBounds(24, 24, 72, 72)
+            draw(canvas)
+        }
+        bitmap
+    }
+
     fun clear() = icons.evictAll()
 
     suspend fun sender(id: TdApi.MessageSender, chat: TdApi.Chat, fallback: String?): NotificationPerson =
@@ -60,7 +71,7 @@ internal class NotificationPeople(
         return Person.Builder()
             .setKey(sender.key)
             .setName(sender.name)
-            .setIcon(photo ?: letterIcon(sender.name))
+            .setIcon(if (sender.saved) IconCompat.createWithAdaptiveBitmap(savedAvatar) else photo ?: letterIcon(sender.name))
             .build()
     }
 
@@ -86,7 +97,7 @@ internal class NotificationPeople(
         ?: context.getString(R.string.sender_unknown)
 }
 
-internal data class NotificationPerson(val key: String?, val name: String, val photo: TdApi.File?)
+internal data class NotificationPerson(val key: String?, val name: String, val photo: TdApi.File?, val saved: Boolean = false)
 
 internal suspend inline fun <T> lookup(block: () -> T): T? = try {
     block()

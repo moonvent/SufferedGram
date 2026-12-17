@@ -120,6 +120,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t7): the composer edits text and captions, including scheduled messages,
+  while preserving formatting entities. Message actions and selection offer deletion at the scopes
+  allowed by TDLib, and retained deletions keep their trash mark. At the newest channel message,
+  pulling up opens the next unread channel in the current folder, wrapping at the end. Saved Messages
+  uses a bookmark avatar, and the reaction picker uses 32 dp custom emoji. All TDLib message-content
+  types have preview labels. HTML and PDF export show archived deletions and earlier versions in time
+  order, including older messages deleted during the selected period. All 40 unit tests, the SQLite
+  export query check, and the release build passed with zero Kotlin warnings in changed files. Phone
+  checks remain for edits, deletion scopes and retention, channel pulls, Saved Messages, reaction and
+  fallback bubbles, and both export formats.
+
 - 2026-12-17 (Codex, t6): the composer supports silent and scheduled sends for text, attachments,
   and locked voice and video notes. Attachments wait for Send so the same options are available.
   The clock opens a live scheduled list with edit, send now, and delete. Archive schema 5 keeps
@@ -185,8 +196,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
   incoming scheduled is not exposed by Telegram) + scheduled list; chat export HTML/PDF, last 1/7/15/30/180/360 days.
   All six done and committed 2026-12-17 (af0e1d3, aa8769f, 511ecbb, 6877645, 73d7170, then t6); none checked on
   the phone yet: next session installs and walks the phone checks listed in each Codex entry above.
-  Open bug for Claude with the phone: no notifications in the shade although permission is granted
-  (code looked right; check logcat tag of MessageNotifications, TDLib updateNotificationGroup, chat scope mute).
+  Phone check 2026-12-17 (Claude): rows, Settings, top folders, search, pinned bar, deleted/edited marks,
+  edit history, action sheet, viewer paging, silent send + mark, PDF export all work. Notifications are NOT
+  broken: TDLib delays them 30 s (server option notification_cloud_delay_ms, not client-writable) while another
+  client (desktop) is online, and drops them if the message is read there meanwhile — same as official apps.
+  Debug recipe: `Client.execute(SetLogTagVerbosityLevel("notifications", 1))` -> logcat tag DLTD. Fixed: the app
+  now sets option "online" while on screen (5c60f3f). Test message "test_silent" left in Saved Messages: delete
+  it once delete exists (t7). t7 queued: edit/delete, next-channel gesture, Saved Messages title, reaction size,
+  export deleted, unsupported content types (#tg notes in Saved Messages are the user's feature requests).
 
 - 2026-12-17: archive (`archive/`, Codex): own SQLite DB (not Room), updates queued without suspending and
   written in batches on IO; deleted messages stay in the feed with a trash mark, edited ones open a

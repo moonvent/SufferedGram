@@ -89,16 +89,6 @@ internal class ScheduledMessages(
         }
     }
 
-    fun edit(id: Long, text: String) = action {
-        val properties = client.send(TdApi.GetMessageProperties(chatId, id))
-        if (!properties.canBeEdited) {
-            onError()
-            return@action
-        }
-        val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, false)
-        client.send(TdApi.EditMessageText(chatId, id, null, content))
-    }
-
     fun sendNow(id: Long) = action {
         val properties = client.send(TdApi.GetMessageProperties(chatId, id))
         if (properties.canEditSchedulingState) client.send(TdApi.EditMessageSchedulingState(chatId, id, null))

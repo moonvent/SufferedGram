@@ -4,7 +4,9 @@ import android.util.Log
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.Client
@@ -17,6 +19,10 @@ class TdClient {
     // suspending the native callback thread or dropping events during a burst.
     private val mutableUpdates = MutableSharedFlow<TdApi.Update>(extraBufferCapacity = Int.MAX_VALUE)
     val updates: SharedFlow<TdApi.Update> = mutableUpdates.asSharedFlow()
+
+    private val accountId = MutableStateFlow(0L)
+    internal val ownUserId = accountId.asStateFlow()
+    internal val myUserId get() = accountId.value
 
     @Volatile
     private var nativeClient: Client? = null
@@ -36,6 +42,14 @@ class TdClient {
     }
 
     internal fun onUpdate(update: TdApi.Update) {
+        when (update) {
+            is TdApi.UpdateOption -> if (update.name == "my_id") {
+                accountId.value = (update.value as? TdApi.OptionValueInteger)?.value ?: 0L
+            }
+            is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
+                is TdApi.AuthorizationStateLoggingOut, is TdApi.AuthorizationStateClosed -> accountId.value = 0L
+            }
+        }
         check(mutableUpdates.tryEmit(update)) { "TDLib update buffer exhausted" }
     }
 

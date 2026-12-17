@@ -6,7 +6,9 @@ internal data class MessageActions(
     val reactions: List<ReactionChoice>,
     val canReply: Boolean,
     val canForward: Boolean,
-    val pinOptions: PinOptions?
+    val pinOptions: PinOptions?,
+    val edit: MessageEdit?,
+    val canDelete: Boolean
 )
 
 internal data class Reactor(val key: SenderKey, val person: MessagePeople.Person)
@@ -14,3 +16,10 @@ internal data class ReactorsPage(val reactors: List<Reactor>, val next: String)
 
 internal data class ForwardRequest(val ids: List<Long>, val canHideSender: Boolean)
 internal data class ForwardResult(val sent: Int, val attempted: Int)
+
+internal data class DeletePrompt(
+    val ids: List<Long>,
+    val forSelf: Boolean,
+    val forEveryone: Boolean,
+    val partner: String?
+)

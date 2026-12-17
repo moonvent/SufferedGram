@@ -8,7 +8,7 @@ import org.junit.Test
 
 class HtmlExportTest {
     private val firstDay = LocalDate.of(2026, 12, 16)
-    private val heading = ExportHeading("Chat <&> \"'\"", "A & B", "No messages", "Reply", "Earlier versions", "en")
+    private val heading = ExportHeading("Chat <&> \"'\"", "A & B", "No messages", "Reply", "en")
     private fun message(day: LocalDate = firstDay, text: String = "") = ExportMessage(
         day, "12:04", "A <sender>", ExportBody(ExportText(text))
     )
@@ -27,8 +27,7 @@ class HtmlExportTest {
                 photo = ExportPhoto("photo.jpg", "media/a\" onerror=\"bad.jpg")
             ),
             reply = ExportText("<reply>"),
-            forwarded = "From <forward>",
-            versions = listOf(ExportVersion("Before <now>", ExportBody(ExportText("Old & <text>"))))
+            forwarded = "From <forward>"
         )
         val html = buildString { writeChatHtml(this, heading, sequenceOf(row)) }
         assertTrue(html.contains("Chat &lt;&amp;&gt; &quot;&#39;&quot;"))
@@ -36,7 +35,6 @@ class HtmlExportTest {
         assertTrue(html.contains("&lt;two&gt;"))
         assertTrue(html.contains("From &lt;forward&gt;"))
         assertTrue(html.contains("&lt;reply&gt;"))
-        assertTrue(html.contains("Old &amp; &lt;text&gt;"))
         assertTrue(html.contains("src=\"media/a&quot; onerror=&quot;bad.jpg\""))
         assertFalse(html.contains("href=\"javascript:"))
         assertFalse(html.contains(" onerror=\"bad"))
@@ -57,6 +55,26 @@ class HtmlExportTest {
         val empty = buildString { writeChatHtml(this, heading, emptySequence()) }
         assertTrue(empty.contains("<p>No messages</p>"))
         assertFalse(empty.contains("<section>"))
+    }
+
+    @Test
+    fun includesAnOlderMessageDeletedInThePeriodAndShowsItsEarlierVersion() {
+        val period = 100L until 200L
+        assertEquals(175, exportDeletedDate(sentAt = 25, deletedAt = 175, period))
+        assertEquals(125, exportDeletedDate(sentAt = 125, deletedAt = 200, period))
+        assertEquals(null, exportDeletedDate(sentAt = 25, deletedAt = 200, period))
+        assertEquals(null, exportDeletedDate(sentAt = 125, deletedAt = 0, period))
+
+        val original = message(text = "Old & <text>").copy(marks = listOf("Earlier version"))
+        val deleted = message(firstDay.plusDays(1), "Final deleted text").copy(marks = listOf("Deleted"))
+        val html = buildString {
+            writeChatHtml(this, heading, sequenceOf(original, message(text = "Live text"), deleted))
+        }
+        assertTrue(html.contains("<span>Earlier version</span>"))
+        assertTrue(html.contains("<span>Deleted</span>"))
+        assertTrue(html.contains("Old &amp; &lt;text&gt;"))
+        assertTrue(html.indexOf("Old &amp; &lt;text&gt;") < html.indexOf("Live text"))
+        assertTrue(html.indexOf("Live text") < html.indexOf("Final deleted text"))
     }
 
     @Test

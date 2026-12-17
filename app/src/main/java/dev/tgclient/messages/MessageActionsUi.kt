@@ -82,6 +82,8 @@ internal fun MessageActionsSheet(
     onCopy: () -> Unit,
     onForward: () -> Unit,
     onPin: (PinPrompt) -> Unit,
+    onEdit: (MessageEdit) -> Unit,
+    onDelete: () -> Unit,
     onSelect: () -> Unit
 ) {
     var actions by remember(row.actionId) { mutableStateOf<MessageActions?>(null) }
@@ -113,7 +115,7 @@ internal fun MessageActionsSheet(
                             enabled = chosen || !choice.needsPremium,
                             modifier = Modifier.size(42.dp)
                         ) {
-                            ReactionSymbol(choice.type, session, files)
+                            ReactionSymbol(choice.type, session, files, large = true)
                         }
                     }
                     if (!expanded && available.size > 7) {
@@ -137,6 +139,10 @@ internal fun MessageActionsSheet(
                 val label = if (row.pinned) R.string.message_action_unpin else R.string.message_action_pin
                 ActionLine(label) { onPin(PinPrompt(row.actionId, row.pinned, options)) }
             }
+            actions?.edit?.let { edit ->
+                ActionLine(R.string.message_edit) { onEdit(edit) }
+            }
+            if (actions?.canDelete == true) ActionLine(R.string.message_delete, onDelete)
             if (row.actionable) ActionLine(R.string.message_action_select, onSelect)
         }
     }
@@ -218,6 +224,7 @@ internal fun MessageSelectionBar(
     selection: MessageSelection,
     preparing: Boolean,
     onClear: () -> Unit,
+    onDelete: () -> Unit,
     onForward: () -> Unit
 ) {
     val count = selection.count
@@ -230,8 +237,13 @@ internal fun MessageSelectionBar(
         },
         actions = {
             if (preparing) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(20.dp))
-            else IconButton(onClick = onForward) {
-                Icon(painterResource(R.drawable.ic_message_forward), stringResource(R.string.message_action_forward))
+            else {
+                IconButton(onClick = onForward) {
+                    Icon(painterResource(R.drawable.ic_message_forward), stringResource(R.string.message_action_forward))
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(painterResource(R.drawable.ic_archive_trash), stringResource(R.string.message_delete))
+                }
             }
         }
     )

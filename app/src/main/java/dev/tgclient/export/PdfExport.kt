@@ -61,12 +61,6 @@ internal fun writeChatPdf(
                 }
                 writer.body(message.body, photoFile)
                 if (message.reactions.isNotEmpty()) writer.text(message.reactions.joinToString(" · "), muted = true)
-                if (message.versions.isNotEmpty()) writer.text(heading.previousLabel, bold = true, indent = 14)
-                for (version in message.versions) {
-                    checkCancelled()
-                    writer.text(version.time, muted = true, indent = 14)
-                    writer.body(version.body, photoFile, indent = 14)
-                }
             }
             if (day == null) writer.text(heading.empty)
         } finally {

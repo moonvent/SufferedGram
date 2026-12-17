@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_unread_channel">Next unread channel: %1$s</string>
+    <string name="no_unread_channels">No unread channels</string>
+</resources>

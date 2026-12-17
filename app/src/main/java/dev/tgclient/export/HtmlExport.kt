@@ -47,15 +47,6 @@ internal fun writeChatHtml(
         if (message.reactions.isNotEmpty()) {
             out.append("<p class=\"muted\">").escaped(message.reactions.joinToString(" · ")).append("</p>")
         }
-        if (message.versions.isNotEmpty()) {
-            out.append("<details><summary>").escaped(heading.previousLabel).append("</summary>")
-            for (version in message.versions) {
-                checkCancelled()
-                out.append("<p><time>").escaped(version.time).append("</time></p>")
-                out.body(version.body, embedPhoto)
-            }
-            out.append("</details>")
-        }
         out.append("</article>")
     }
     if (day != null) out.append("</section>") else out.append("<p>").escaped(heading.empty).append("</p>")

@@ -3,6 +3,7 @@ package dev.tgclient.search
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.chats.ChatAvatar
+import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.chats.previewText
 import dev.tgclient.chats.singleLine
@@ -83,6 +84,10 @@ internal class SearchRepository(
         val chatResult = known.await()
         val userResult = contacts.await()
         val rows = chatRows(chatResult?.chatIds)
+        val savedId = client.myUserId
+        val saved = if (savedId != 0L && rows.none { it.chatId == savedId } &&
+            context.getString(R.string.saved_messages).startsWith(query, ignoreCase = true)
+        ) sendOrNull(TdApi.CreatePrivateChat(savedId, false))?.let(::chatRow) else null
         val knownUsers = rows.mapNotNullTo(HashSet()) { it.userId }
         val people = userResult?.userIds.orEmptyIds().distinct().filterNot { it in knownUsers }.map {
             async { sendOrNull(TdApi.GetUser(it))?.let(::contactRow) }
@@ -173,9 +178,11 @@ internal class SearchRepository(
 
     private fun chatRow(chat: TdApi.Chat): SearchChat? {
         if (chat.type is TdApi.ChatTypeSecret) return null
-        val title = singleLine(chat.title).ifBlank { context.getString(R.string.search_unknown_chat) }
+        val saved = chat.isSavedMessages(client.myUserId)
+        val title = if (saved) context.getString(R.string.saved_messages)
+            else singleLine(chat.title).ifBlank { context.getString(R.string.search_unknown_chat) }
         val userId = (chat.type as? TdApi.ChatTypePrivate)?.userId
-        return SearchChat(chat.id, userId, title, avatar(chat.id, title, chat.photo?.small))
+        return SearchChat(chat.id, userId, title, avatar(chat.id, title, chat.photo?.small, saved))
     }
 
     private fun unknownChat(id: Long): SearchChat {
@@ -184,16 +191,18 @@ internal class SearchRepository(
     }
 
     private fun contactRow(user: TdApi.User): SearchChat {
-        val title = userTitle(user)
-        return SearchChat(null, user.id, title, avatar(user.id, title, user.profilePhoto?.small))
+        val saved = user.id == client.myUserId
+        val title = if (saved) context.getString(R.string.saved_messages) else userTitle(user)
+        return SearchChat(user.id.takeIf { saved }, user.id, title, avatar(user.id, title, user.profilePhoto?.small, saved))
     }
 
     private fun userTitle(user: TdApi.User): String =
         singleLine("${user.firstName} ${user.lastName}").ifBlank { context.getString(R.string.user_unknown) }
 
-    private fun avatar(id: Long, title: String, photo: TdApi.File?): ChatAvatar {
-        photo?.let(files::track)
-        return ChatAvatar(photo?.id, chatInitials(context, title), Math.floorMod(id.hashCode(), 8))
+    private fun avatar(id: Long, title: String, photo: TdApi.File?, saved: Boolean = false): ChatAvatar {
+        val file = photo.takeUnless { saved }
+        file?.let(files::track)
+        return ChatAvatar(file?.id, chatInitials(context, title), Math.floorMod(id.hashCode(), 8), saved)
     }
 
     private suspend fun <T : TdApi.Object> sendOrNull(request: TdApi.Function<T>): T? = try {

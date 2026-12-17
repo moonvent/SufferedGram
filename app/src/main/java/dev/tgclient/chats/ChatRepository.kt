@@ -43,6 +43,7 @@ class ChatRepository(
 
     private class Entry(chat: TdApi.Chat) {
         val id = chat.id
+        val privateUserId = (chat.type as? TdApi.ChatTypePrivate)?.userId
         val notificationScope = when (val type = chat.type) {
             is TdApi.ChatTypeBasicGroup -> NotificationScope.Group
             is TdApi.ChatTypeSupergroup ->
@@ -108,6 +109,8 @@ class ChatRepository(
         }
     }
 
+    internal fun nextUnreadChannel(chatId: Long): ChatRow? = state.value.rows.nextUnreadChannel(chatId)
+
     private fun handle(update: TdApi.Update) {
         when (update) {
             is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
@@ -135,6 +138,9 @@ class ChatRepository(
                 scheduleSnapshot()
             }
             is TdApi.UpdateNewChat -> addChat(update.chat)
+            is TdApi.UpdateOption -> if (update.name == "my_id") {
+                chats[client.myUserId]?.let(::invalidate)
+            }
             is TdApi.UpdateChatFolders -> updateFolders(update)
             is TdApi.UpdateUnreadChatCount -> updateUnreadCount(update)
             is TdApi.UpdateChatPosition -> chats[update.chatId]?.let { setPosition(it, update.position) }
@@ -557,17 +563,23 @@ class ChatRepository(
             entry.notifications.muteFor > 0
         }
 
+        val saved = entry.privateUserId == client.myUserId
+        val title = if (saved) context.getString(R.string.saved_messages)
+            else entry.title.ifBlank { context.getString(R.string.untitled_chat) }
         return ChatRow(
             id = entry.id,
-            title = entry.title.ifBlank { context.getString(R.string.untitled_chat) },
+            title = title,
             preview = preview,
             time = clock.time(draft?.date ?: entry.message?.date ?: 0),
-            avatar = ChatAvatar(entry.avatarFileId, chatInitials(context, entry.title), Math.floorMod(entry.id.hashCode(), 8)),
+            avatar = ChatAvatar(
+                entry.avatarFileId.takeUnless { saved }, chatInitials(context, title), Math.floorMod(entry.id.hashCode(), 8), saved
+            ),
             unread = unread,
             muted = muted,
             pinned = false,
             draft = draft != null,
-            archived = ChatListId.Archive in entry.positions
+            archived = ChatListId.Archive in entry.positions,
+            unreadChannel = entry.notificationScope == NotificationScope.Channel && entry.unread > 0
         )
     }
 

@@ -314,7 +314,7 @@ internal fun BodyContent(
         )
     }
     if (body.title.isNotBlank()) {
-        val icon = when (body.kind) {
+        val icon = body.summaryIcon ?: when (body.kind) {
             MessageKind.Document -> R.drawable.ic_document
             MessageKind.Audio -> R.drawable.ic_audio
             else -> null

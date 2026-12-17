@@ -15,6 +15,7 @@ import dev.tgclient.archive.SCHEDULED_MARK
 import dev.tgclient.archive.SILENT_MARK
 import dev.tgclient.archive.archiveContent
 import dev.tgclient.archive.messageArchive
+import dev.tgclient.chats.messageContentLabel
 import dev.tgclient.chats.preview
 import dev.tgclient.files.downloadedPath
 import dev.tgclient.messages.MessageClock
@@ -63,6 +64,7 @@ internal class ChatExporter(
     private val clock = MessageClock(context)
     private val start = options.start?.atStartOfDay(zone)?.toEpochSecond() ?: 0L
     private val end = options.end.plusDays(1).atStartOfDay(zone).toEpochSecond()
+    private val period = start until end
     private val names = mutableMapOf<SenderKey, String>()
     private val replies = LinkedHashMap<Pair<Long, Long>, ExportText>()
     private val photoFolder = "media/${UUID.randomUUID()}"
@@ -79,7 +81,7 @@ internal class ChatExporter(
         try {
             val heading = ExportHeading(
                 chatTitle, dates, context.getString(R.string.export_empty), context.getString(R.string.export_reply),
-                context.getString(R.string.export_older_versions), context.getString(R.string.export_language)
+                context.getString(R.string.export_language)
             )
             val checkCancelled = { coroutineContext.ensureActive() }
             val uri = ExportSpool(File(temp, "history.db")).use { spool ->
@@ -120,21 +122,25 @@ internal class ChatExporter(
     }
 
     private suspend fun collect(spool: ExportSpool, temp: File, progress: (Int) -> Unit) {
+        if (options.history) archive.awaitPendingWrites()
         var count = 0
         var cursor = 0L
         while (true) {
             val page = client.send(TdApi.GetChatHistory(chatId, cursor, 0, 100, false)).messages
             val older = page.filter { cursor == 0L || it.id < cursor }
             if (older.isEmpty()) break
-            val valid = older.filter { it.date.toLong() in start until end && it.schedulingState == null &&
+            val valid = older.filter { it.date.toLong() in period && it.schedulingState == null &&
                 it.sendingState == null }
             val marks = archive.sendMarks(chatId, valid.map { it.id })
             val versions = if (options.history) archive.olderVersions(chatId, valid.map { it.id })
                 else emptyMap()
             for (message in valid) {
                 currentCoroutineContext().ensureActive()
-                val row = liveMessage(message, marks[message.id] ?: 0, versions[message.id].orEmpty(), temp)
-                spool.put(message.id, message.date, row)
+                val earlier = versions[message.id].orEmpty()
+                val date = if (earlier.isNotEmpty() && message.editDate.toLong() in period) message.editDate else message.date
+                val row = liveMessage(message, date, marks[message.id] ?: 0, earlier.isNotEmpty(), temp)
+                spool.put(message.id, date, row)
+                putEarlierVersions(spool, message.id, row.sender, earlier, temp)
                 count++
                 if (count % 25 == 0) progress(count)
             }
@@ -143,6 +149,7 @@ internal class ChatExporter(
             progress(count)
         }
         if (options.history) {
+            archive.awaitPendingWrites()
             var date = 0
             var id = Long.MIN_VALUE
             while (true) {
@@ -154,8 +161,10 @@ internal class ChatExporter(
                 val details = archive.exportMetadata(chatId, ids)
                 for (message in deleted) {
                     currentCoroutineContext().ensureActive()
-                    spool.put(message.id, message.date,
-                        deletedMessage(message, marks[message.id] ?: 0, versions[message.id].orEmpty(), details[message.id], temp))
+                    val event = exportDeletedDate(message.date, message.deletedAt, period) ?: continue
+                    val row = deletedMessage(message, event, marks[message.id] ?: 0, details[message.id], temp)
+                    spool.put(message.id, event, row)
+                    putEarlierVersions(spool, message.id, row.sender, versions[message.id].orEmpty(), temp)
                     count++
                     if (count % 25 == 0) progress(count)
                 }
@@ -168,7 +177,7 @@ internal class ChatExporter(
     }
 
     private suspend fun liveMessage(
-        message: TdApi.Message, flags: Int, versions: List<ArchivedMessage>, temp: File
+        message: TdApi.Message, date: Int, flags: Int, edited: Boolean, temp: File
     ): ExportMessage {
         val content = message.content.archiveContent()
         val body = body(content, temp, label = message.content.takeUnless {
@@ -177,28 +186,26 @@ internal class ChatExporter(
         val sender = message.authorSignature.orEmpty().ifBlank { name(message.senderId.senderKey()) }
         val origin = originName(message.forwardInfo?.origin)
         return ExportMessage(
-            day(message.date), clock.time(message.date), sender, body,
+            day(date), clock.time(date), sender, body,
             reply = reply(message.replyTo as? TdApi.MessageReplyToMessage),
             forwarded = origin?.let { context.getString(R.string.message_forwarded, it) },
-            marks = marks(flags, message.editDate > 0 || versions.isNotEmpty(), deleted = false),
-            reactions = reactions(message.interactionInfo?.reactions.archiveReactions()),
-            versions = versions.map { version(it, temp) }
+            marks = marks(flags, message.editDate > 0 || edited, deleted = false),
+            reactions = reactions(message.interactionInfo?.reactions.archiveReactions())
         )
     }
 
     private suspend fun deletedMessage(
-        message: ArchivedMessage, flags: Int, versions: List<ArchivedMessage>, details: ArchiveExportMetadata?, temp: File
+        message: ArchivedMessage, date: Int, flags: Int, details: ArchiveExportMetadata?, temp: File
     ): ExportMessage {
         val origin = details?.forward?.let { it.label.ifBlank { name(SenderKey(it.id, it.user)) } }
         return ExportMessage(
-            day(message.date), clock.time(message.date),
+            day(date), clock.time(date),
             message.signature.ifBlank { name(SenderKey(message.senderId, message.senderIsUser)) },
             body(message.content, temp, retained = true, permitPhoto = message.canCopy),
             reply = details?.reply?.let { archivedReply(it) },
             forwarded = origin?.let { context.getString(R.string.message_forwarded, it) },
             marks = marks(flags, message.editDate > 0 || message.contentAt > 0, deleted = true),
-            reactions = reactions(details?.reactions.orEmpty()),
-            versions = versions.map { version(it, temp) }
+            reactions = reactions(details?.reactions.orEmpty())
         )
     }
 
@@ -211,8 +218,20 @@ internal class ChatExporter(
         context.getString(R.string.export_reaction_count, label, reaction.count)
     }
 
-    private suspend fun version(message: ArchivedMessage, temp: File) =
-        ExportVersion(clock.dateTime(message.versionTime), body(message.content, temp, retained = true, permitPhoto = message.canCopy))
+    private suspend fun putEarlierVersions(
+        spool: ExportSpool, id: Long, sender: String, versions: List<ArchivedMessage>, temp: File
+    ) {
+        for ((revision, version) in versions.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val date = version.versionTime
+            val row = ExportMessage(
+                day(date), clock.time(date), sender,
+                body(version.content, temp, retained = true, permitPhoto = version.canCopy),
+                marks = listOf(context.getString(R.string.export_earlier_version))
+            )
+            spool.put(id, date, row, revision)
+        }
+    }
 
     private suspend fun body(
         content: ArchiveContent, temp: File, label: String? = archiveLabel(content), retained: Boolean = false,
@@ -337,25 +356,11 @@ internal class ChatExporter(
         if (flags and SCHEDULED_MARK != 0) add(context.getString(R.string.message_was_scheduled))
     }
 
-    private fun archiveLabel(content: ArchiveContent): String? {
-        val label = when (content.kind) {
-            TdApi.MessageText.CONSTRUCTOR, TdApi.MessageRichMessage.CONSTRUCTOR -> return null
-            TdApi.MessagePhoto.CONSTRUCTOR, TdApi.MessageExpiredPhoto.CONSTRUCTOR -> R.string.photo
-            TdApi.MessageVideo.CONSTRUCTOR, TdApi.MessageExpiredVideo.CONSTRUCTOR -> R.string.video
-            TdApi.MessageVoiceNote.CONSTRUCTOR, TdApi.MessageExpiredVoiceNote.CONSTRUCTOR -> R.string.voice_note
-            TdApi.MessageVideoNote.CONSTRUCTOR, TdApi.MessageExpiredVideoNote.CONSTRUCTOR -> R.string.video_note
-            TdApi.MessageAnimation.CONSTRUCTOR -> R.string.animation
-            TdApi.MessageDocument.CONSTRUCTOR -> R.string.file
-            TdApi.MessageAudio.CONSTRUCTOR -> R.string.audio
-            TdApi.MessageSticker.CONSTRUCTOR -> R.string.sticker
-            TdApi.MessagePoll.CONSTRUCTOR -> R.string.poll
-            TdApi.MessageLocation.CONSTRUCTOR, TdApi.MessageVenue.CONSTRUCTOR -> R.string.location
-            TdApi.MessageContact.CONSTRUCTOR -> R.string.contact
-            TdApi.MessageStory.CONSTRUCTOR -> R.string.story
-            else -> R.string.message_unsupported
+    private fun archiveLabel(content: ArchiveContent): String? =
+        when (content.kind) {
+            TdApi.MessageText.CONSTRUCTOR, TdApi.MessageRichMessage.CONSTRUCTOR -> null
+            else -> context.getString(messageContentLabel(content.kind) ?: R.string.message_unavailable)
         }
-        return context.getString(label)
-    }
 }
 
 private fun TdApi.FormattedText?.toExportText(): ExportText {

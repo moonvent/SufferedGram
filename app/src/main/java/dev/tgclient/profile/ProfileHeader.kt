@@ -51,15 +51,18 @@ internal fun ChatHeader(
     val state by profile.state.collectAsStateWithLifecycle()
     val scopes by profile.repository.notificationScopes.collectAsStateWithLifecycle()
     val action by remember(profile) { profile.repository.actions.text(profile.chatId) }.collectAsStateWithLifecycle()
-    val title = singleLine(state.chat?.title ?: fallbackTitle).ifBlank { stringResource(R.string.untitled_chat) }
+    val myId by profile.repository.actions.myId.collectAsStateWithLifecycle()
+    val saved = myId != 0L && profile.chatId == myId
+    val title = if (saved) stringResource(R.string.saved_messages)
+        else singleLine(state.chat?.title ?: fallbackTitle).ifBlank { stringResource(R.string.untitled_chat) }
     val context = LocalContext.current
     Row(
         Modifier.clickable(onClickLabel = stringResource(R.string.profile_open), onClick = onOpenProfile)
             .padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
     ) {
-        Avatar(remember(state.chat?.photo, state.user?.profilePhoto, title) {
-            state.avatar(context, profile.chatId, title)
+        Avatar(remember(state.chat?.photo, state.user?.profilePhoto, title, saved) {
+            state.avatar(context, profile.chatId, title, saved)
         }, files, 40.dp)
         Column {
             ProfileTitle(title, state.muted(scopes))

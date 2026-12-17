@@ -67,29 +67,7 @@ internal fun TdApi.DraftMessage.preview(context: Context): String =
 
 internal fun TdApi.MessageContent.preview(context: Context): String = when (this) {
     is TdApi.MessageText -> singleLine(text.previewText(context))
-    is TdApi.MessagePhoto, is TdApi.MessageExpiredPhoto -> context.getString(R.string.photo)
-    is TdApi.MessageVideo, is TdApi.MessageExpiredVideo -> context.getString(R.string.video)
-    is TdApi.MessageVoiceNote, is TdApi.MessageExpiredVoiceNote -> context.getString(R.string.voice_note)
-    is TdApi.MessageVideoNote, is TdApi.MessageExpiredVideoNote -> context.getString(R.string.video_note)
-    is TdApi.MessageSticker -> context.getString(R.string.sticker)
-    is TdApi.MessageDocument -> context.getString(R.string.file)
-    is TdApi.MessageAnimation -> context.getString(R.string.animation)
-    is TdApi.MessageAudio -> context.getString(R.string.audio)
-    is TdApi.MessagePaidMedia -> context.getString(R.string.paid_media)
     is TdApi.MessageRichMessage -> singleLine(message.toFormattedText().previewText(context))
-        .ifEmpty { context.getString(R.string.rich_text) }
-    is TdApi.MessageLocation, is TdApi.MessageVenue -> context.getString(R.string.location)
-    is TdApi.MessageContact -> context.getString(R.string.contact)
-    is TdApi.MessageAnimatedEmoji -> emoji
-    is TdApi.MessageDice -> emoji
-    is TdApi.MessagePoll -> context.getString(R.string.poll)
-    is TdApi.MessageStory -> context.getString(R.string.story)
-    is TdApi.MessageGame -> context.getString(R.string.game)
-    is TdApi.MessagePinMessage -> context.getString(R.string.message_pinned)
-    is TdApi.MessageBasicGroupChatCreate, is TdApi.MessageSupergroupChatCreate -> context.getString(R.string.chat_created)
-    is TdApi.MessageChatChangeTitle -> context.getString(R.string.chat_title_changed)
-    is TdApi.MessageChatChangePhoto, is TdApi.MessageChatDeletePhoto -> context.getString(R.string.chat_photo_changed)
-    is TdApi.MessageChatAddMembers, is TdApi.MessageChatJoinByLink -> context.getString(R.string.chat_joined)
-    is TdApi.MessageChatDeleteMember -> context.getString(R.string.chat_left)
-    else -> context.getString(R.string.message_unsupported)
+        .ifBlank { context.getString(R.string.rich_text) }
+    else -> summaryLabel(context)
 }

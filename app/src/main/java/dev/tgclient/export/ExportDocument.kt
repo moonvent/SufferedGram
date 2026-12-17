@@ -24,8 +24,6 @@ internal data class ExportBody(
     val spoiler: Boolean = false
 ) : Serializable
 
-internal data class ExportVersion(val time: String, val body: ExportBody) : Serializable
-
 internal data class ExportMessage(
     val day: LocalDate,
     val time: String,
@@ -34,8 +32,7 @@ internal data class ExportMessage(
     val reply: ExportText? = null,
     val forwarded: String? = null,
     val marks: List<String> = emptyList(),
-    val reactions: List<String> = emptyList(),
-    val versions: List<ExportVersion> = emptyList()
+    val reactions: List<String> = emptyList()
 ) : Serializable
 
 internal data class ExportHeading(
@@ -43,7 +40,6 @@ internal data class ExportHeading(
     val period: String,
     val empty: String,
     val replyLabel: String,
-    val previousLabel: String,
     val language: String
 )
 
@@ -59,4 +55,12 @@ internal fun safeExportUrl(value: String): String? {
     return link.takeIf {
         uri.scheme.lowercase() in setOf("https", "http") && !uri.rawAuthority.isNullOrBlank() && uri.rawUserInfo == null
     }
+}
+
+// A deletion can bring a message sent before the selected period into the export.
+internal fun exportDeletedDate(sentAt: Int, deletedAt: Int, period: LongRange): Int? = when {
+    deletedAt <= 0 -> null
+    deletedAt.toLong() in period -> deletedAt
+    sentAt.toLong() in period -> sentAt
+    else -> null
 }

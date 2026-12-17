@@ -159,6 +159,12 @@ internal fun ChatNavigation(graph: AppGraph) {
                 files = graph.files,
                 playback = graph.playback,
                 onBack = { navigation.popBackStack() },
+                nextUnreadChannel = graph.chats::nextUnreadChannel,
+                onNextChannel = { channel ->
+                    navigation.navigate("chat/${channel.id}?title=${Uri.encode(channel.title)}") {
+                        popUpTo(entry.destination.id) { inclusive = true }
+                    }
+                },
                 onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
             )
         }
@@ -465,13 +471,17 @@ internal fun Avatar(avatar: ChatAvatar, files: FileRepository, diameter: Dp = 52
         Modifier.size(diameter).clip(CircleShape).background(avatarColors[avatar.colorIndex]),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            avatar.initials,
-            style = if (diameter < 40.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
-            color = Color.White,
-            maxLines = 1
-        )
-        val id = avatar.fileId
+        if (avatar.saved) {
+            Icon(painterResource(R.drawable.ic_bookmark), null, Modifier.size(diameter * 0.53f), tint = Color.White)
+        } else {
+            Text(
+                avatar.initials,
+                style = if (diameter < 40.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                maxLines = 1
+            )
+        }
+        val id = avatar.fileId.takeUnless { avatar.saved }
         if (id != null) {
             val pathFlow = remember(files, id) { files.localPath(id) }
             val path by pathFlow.collectAsStateWithLifecycle()

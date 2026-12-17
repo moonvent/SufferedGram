@@ -2,6 +2,7 @@ package dev.tgclient.profile
 
 import android.content.Context
 import dev.tgclient.chats.ChatAvatar
+import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
@@ -69,9 +70,9 @@ internal data class ProfileState(
         else chat.notifications.muteFor > 0
     }
 
-    fun avatar(context: Context, id: Long, title: String): ChatAvatar = ChatAvatar(
-        chat?.photo?.small?.id ?: user?.profilePhoto?.small?.id,
-        chatInitials(context, title), Math.floorMod(id.hashCode(), 8)
+    fun avatar(context: Context, id: Long, title: String, saved: Boolean): ChatAvatar = ChatAvatar(
+        if (saved) null else chat?.photo?.small?.id ?: user?.profilePhoto?.small?.id,
+        chatInitials(context, title), Math.floorMod(id.hashCode(), 8), saved
     )
 }
 
@@ -128,14 +129,15 @@ internal class ProfileRepository(
             async {
                 val chat = tdResult { client.send(TdApi.GetChat(id)) } ?: return@async null
                 if (forForwarding != null && !canShareTo(chat, forForwarding)) return@async null
-                val photo = chat.photo?.small
+                val saved = chat.isSavedMessages(client.myUserId)
+                val photo = chat.photo?.small.takeUnless { saved }
                 photo?.let(files::track)
-                ProfileChatRow(chat.id, singleLine(chat.title), photo?.id)
+                ProfileChatRow(chat.id, singleLine(chat.title), photo?.id, saved)
             }
         }.awaitAll().filterNotNull()
     }
 
-    suspend fun shareTargets(query: String, forForwarding: Boolean = false): List<ProfileChatRow> =
+    suspend fun shareTargets(query: String, savedTitle: String, forForwarding: Boolean = false): List<ProfileChatRow> =
         withContext(scope.coroutineContext.minusKey(Job)) {
             val ids = if (query.isBlank()) {
                 val savedId = actions.myId.value.takeIf { it != 0L } ?: client.send(TdApi.GetMe()).id
@@ -145,9 +147,15 @@ internal class ProfileRepository(
                 (longArrayOf(savedId) + main.await() + archive.await()).distinct().toLongArray()
             } else {
                 val local = client.send(TdApi.SearchChats(query, null, 80)).chatIds
-                if (local.isEmpty() && forForwarding) {
+                val results = if (local.isEmpty() && forForwarding) {
                     tdResult { client.send(TdApi.SearchChatsOnServer(query, null, 80)).chatIds } ?: local
                 } else local
+                val self = client.myUserId
+                if (self != 0L && self !in results && savedTitle.startsWith(query, ignoreCase = true)) {
+                    tdResult { client.send(TdApi.CreatePrivateChat(self, false)) }?.let {
+                        longArrayOf(it.id) + results
+                    } ?: results
+                } else results
             }
             chatRows(ids, forForwarding = forForwarding)
         }
@@ -181,7 +189,7 @@ internal class ProfileRepository(
     }
 }
 
-internal data class ProfileChatRow(val id: Long, val title: String, val photoId: Int?)
+internal data class ProfileChatRow(val id: Long, val title: String, val photoId: Int?, val saved: Boolean)
 
 internal class ProfileSession(
     val chatId: Long,

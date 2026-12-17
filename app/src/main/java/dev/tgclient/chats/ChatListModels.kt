@@ -47,11 +47,12 @@ data class ChatRow(
     val muted: Boolean,
     val pinned: Boolean,
     val draft: Boolean,
-    val archived: Boolean
+    val archived: Boolean,
+    val unreadChannel: Boolean = false
 )
 
 @Immutable
-data class ChatAvatar(val fileId: Int?, val initials: String, val colorIndex: Int)
+data class ChatAvatar(val fileId: Int?, val initials: String, val colorIndex: Int, val saved: Boolean = false)
 
 @Immutable
 internal data class ChatListState(
@@ -62,3 +63,17 @@ internal data class ChatListState(
     val selected: ChatListId = ChatListId.Main,
     val folders: ImmutableList<ChatFolderTab> = persistentListOf()
 )
+
+internal fun TdApi.Chat.isSavedMessages(myId: Long): Boolean =
+    myId != 0L && (type as? TdApi.ChatTypePrivate)?.userId == myId
+
+internal fun List<ChatRow>.nextUnreadChannel(chatId: Long): ChatRow? {
+    val current = indexOfFirst { it.id == chatId }
+    for (index in current + 1 until size) {
+        if (this[index].unreadChannel) return this[index]
+    }
+    for (index in 0 until current) {
+        if (this[index].unreadChannel) return this[index]
+    }
+    return null
+}

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.tgclient.R
@@ -85,9 +86,10 @@ internal fun MessageReactionChips(
 }
 
 @Composable
-internal fun ReactionSymbol(type: Reaction, session: MessageSession, files: FileRepository) {
+internal fun ReactionSymbol(type: Reaction, session: MessageSession, files: FileRepository, large: Boolean = false) {
+    val style = MaterialTheme.typography.bodyLarge.let { if (large) it.copy(fontSize = 32.sp, lineHeight = 38.sp) else it }
     when (type) {
-        is Reaction.Emoji -> Text(type.value, style = MaterialTheme.typography.bodyLarge)
+        is Reaction.Emoji -> Text(type.value, style = style)
         is Reaction.Custom -> {
             val fileId by produceState<Int?>(null, session, type.id) { value = session.emojiThumbnail(type.id) }
             val id = fileId
@@ -100,10 +102,10 @@ internal fun ReactionSymbol(type: Reaction, session: MessageSession, files: File
             val description = stringResource(R.string.message_reaction_custom)
             var decoded by remember(path) { mutableStateOf(false) }
             Box(
-                Modifier.size(20.dp).semantics { contentDescription = description },
+                Modifier.size(if (large) 32.dp else 20.dp).semantics { contentDescription = description },
                 contentAlignment = Alignment.Center
             ) {
-                if (!decoded) Text(stringResource(R.string.message_reaction_placeholder))
+                if (!decoded) Text(stringResource(R.string.message_reaction_placeholder), style = style)
                 if (path != null && id != null) {
                     val model = remember(path) { File(path) }
                     AsyncImage(
@@ -118,7 +120,8 @@ internal fun ReactionSymbol(type: Reaction, session: MessageSession, files: File
             val description = stringResource(R.string.message_reaction_paid)
             Text(
                 stringResource(R.string.message_reaction_star),
-                Modifier.semantics { this.contentDescription = description }
+                Modifier.semantics { this.contentDescription = description },
+                style = style
             )
         }
     }

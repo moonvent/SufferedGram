@@ -5,6 +5,8 @@ import android.content.Context
 import android.text.format.Formatter
 import dev.tgclient.R
 import dev.tgclient.archive.ArchiveContent
+import dev.tgclient.chats.messageContentLabel
+import dev.tgclient.chats.summaryLabel
 import dev.tgclient.chats.preview
 import dev.tgclient.chats.previewText
 import dev.tgclient.chats.singleLine
@@ -103,9 +105,7 @@ internal class MessageFormatting(private val context: Context, private val files
             }
             is TdApi.MessageSticker -> MessageBody(
                 MessageKind.Sticker,
-                title = content.sticker.emoji.takeIf(String::isNotBlank)?.let {
-                    context.getString(R.string.message_sticker_emoji, it)
-                } ?: context.getString(R.string.sticker)
+                title = content.summaryLabel(context)
             )
             is TdApi.MessageDocument -> with(content.document) {
                 MessageBody(
@@ -125,14 +125,19 @@ internal class MessageFormatting(private val context: Context, private val files
                 )
             }
             is TdApi.MessageLocation -> location(content.location.latitude, content.location.longitude)
-            is TdApi.MessageLiveLocation -> content.location.location.let { location(it.latitude, it.longitude) }
-            is TdApi.MessageVenue -> summary(MessageKind.Location, R.string.location, content.venue.title)
-            is TdApi.MessageContact -> summary(
-                MessageKind.Contact, R.string.contact,
-                singleLine("${content.contact.firstName} ${content.contact.lastName}")
+            is TdApi.MessageLiveLocation -> MessageBody(
+                MessageKind.Location, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_profile_place,
+                detail = with(content.location.location) {
+                    context.getString(R.string.message_location_coordinates, latitude, longitude)
+                }
             )
-            is TdApi.MessagePoll -> summary(MessageKind.Poll, R.string.poll, singleLine(content.poll.question.previewText(context)))
-            else -> MessageBody(MessageKind.Other, title = context.getString(R.string.message_unsupported))
+            is TdApi.MessageVenue -> MessageBody(MessageKind.Location, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_profile_place)
+            is TdApi.MessageContact -> MessageBody(MessageKind.Contact, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_profile_person)
+            is TdApi.MessagePoll -> MessageBody(MessageKind.Poll, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_folder_unread)
+            else -> MessageBody(
+                MessageKind.Other, blocks, title = content.summaryLabel(context), copyText = copy,
+                summaryIcon = summaryIcon(content.constructor)
+            )
         }
     }
 
@@ -156,7 +161,7 @@ internal class MessageFormatting(private val context: Context, private val files
             TdApi.MessageStory.CONSTRUCTOR -> MessageKind.Other to R.string.story
             TdApi.MessageGame.CONSTRUCTOR -> MessageKind.Other to R.string.game
             TdApi.MessagePaidMedia.CONSTRUCTOR -> MessageKind.Other to R.string.paid_media
-            else -> MessageKind.Other to R.string.message_unsupported
+            else -> MessageKind.Other to (messageContentLabel(content.kind) ?: R.string.message_unavailable)
         }
         val media = content.media
         val video = kind == MessageKind.Video || kind == MessageKind.Circle || kind == MessageKind.Animation
@@ -174,25 +179,25 @@ internal class MessageFormatting(private val context: Context, private val files
         } else null
         return MessageBody(
             kind, formatMessageText(content.text, spoilerMask, revealed, reveal), image,
-            title = content.title.ifBlank {
-                if (image == null && label != null) context.getString(label) else ""
+            title = when {
+                kind == MessageKind.Sticker && content.title.isNotBlank() ->
+                    context.getString(R.string.message_sticker_emoji, content.title)
+                content.title.isNotBlank() -> content.title
+                image == null && label != null -> context.getString(label)
+                else -> ""
             },
             detail = media?.duration?.takeIf { it > 0 }?.let(::duration).orEmpty(),
             copyText = content.text?.text.orEmpty(),
             archivedMedia = playable?.let { ArchivedPlayback(it, video) },
-            archivedDocument = media?.localPath?.takeIf { kind == MessageKind.Document }
+            archivedDocument = media?.localPath?.takeIf { kind == MessageKind.Document },
+            summaryIcon = if (kind == MessageKind.Other) summaryIcon(content.kind) else null
         )
     }
 
     private fun location(latitude: Double, longitude: Double) = MessageBody(
-        MessageKind.Location, title = context.getString(R.string.message_location_coordinates, latitude, longitude)
+        MessageKind.Location, title = context.getString(R.string.message_location_coordinates, latitude, longitude),
+        summaryIcon = R.drawable.ic_profile_place
     )
-
-    private fun summary(kind: MessageKind, labelId: Int, value: String): MessageBody {
-        val label = context.getString(labelId)
-        return MessageBody(kind, title = if (value.isBlank()) label else
-            context.getString(R.string.message_labeled_value, label, value))
-    }
 
     fun viewerImage(content: TdApi.MessageContent, album: Boolean): MediaImage? = when (content) {
         is TdApi.MessagePhoto -> photo(content.photo, album, content.hasSpoiler, content.isSecret)
@@ -288,29 +293,6 @@ internal class MessageFormatting(private val context: Context, private val files
             is TdApi.MessageVideoChatStarted -> R.string.message_video_chat_started
             is TdApi.MessageVideoChatEnded -> R.string.message_video_chat_ended
             is TdApi.MessageScreenshotTaken -> R.string.message_screenshot
-            is TdApi.MessageCustomServiceAction, is TdApi.MessageVideoChatScheduled,
-            is TdApi.MessageInviteVideoChatParticipants, is TdApi.MessageChatOwnerLeft,
-            is TdApi.MessageChatOwnerChanged, is TdApi.MessageChatHasProtectedContentToggled,
-            is TdApi.MessageChatHasProtectedContentDisableRequested, is TdApi.MessageChatBoost,
-            is TdApi.MessageChatAddedToCommunity, is TdApi.MessageChatRemovedFromCommunity,
-            is TdApi.MessageChecklistTasksDone, is TdApi.MessageChecklistTasksAdded,
-            is TdApi.MessagePollOptionAdded, is TdApi.MessagePollOptionDeleted,
-            is TdApi.MessageProximityAlertTriggered, is TdApi.MessageCall, is TdApi.MessageGroupCall,
-            is TdApi.MessageGameScore, is TdApi.MessageManagedBotCreated, is TdApi.MessageBotInvite,
-            is TdApi.MessagePaymentSuccessful, is TdApi.MessagePaymentSuccessfulBot, is TdApi.MessagePaymentRefunded,
-            is TdApi.MessageGiftedPremium, is TdApi.MessagePremiumGiftCode, is TdApi.MessageGiveawayCreated,
-            is TdApi.MessageGiveawayCompleted, is TdApi.MessageGiveawayPrizeStars, is TdApi.MessageGiftedStars,
-            is TdApi.MessageGiftedGrams, is TdApi.MessageGift, is TdApi.MessageUpgradedGift,
-            is TdApi.MessageRefundedUpgradedGift, is TdApi.MessageUpgradedGiftPurchaseOffer,
-            is TdApi.MessageUpgradedGiftPurchaseOfferRejected, is TdApi.MessageUpgradedGiftOnChainPurchaseOffer,
-            is TdApi.MessagePaidMessagesRefunded, is TdApi.MessagePaidMessagePriceChanged,
-            is TdApi.MessageDirectMessagePriceChanged, is TdApi.MessageSuggestedPostApprovalFailed,
-            is TdApi.MessageSuggestedPostApproved, is TdApi.MessageSuggestedPostDeclined,
-            is TdApi.MessageSuggestedPostPaid, is TdApi.MessageSuggestedPostRefunded,
-            is TdApi.MessageSuggestProfilePhoto, is TdApi.MessageSuggestBirthdate, is TdApi.MessageUsersShared,
-            is TdApi.MessageChatShared, is TdApi.MessageBotWriteAccessAllowed, is TdApi.MessageWebAppDataSent,
-            is TdApi.MessageWebAppDataReceived, is TdApi.MessagePassportDataSent, is TdApi.MessagePassportDataReceived,
-            is TdApi.MessageTonWalletTransfer, is TdApi.MessageTonConnectRequest -> R.string.message_service
             else -> return null
         }
         return context.getString(id)
@@ -326,5 +308,33 @@ private fun TdApi.MessageContent.formattedText(): TdApi.FormattedText? = when (t
     is TdApi.MessageAudio -> caption
     is TdApi.MessageDocument -> caption
     is TdApi.MessageVoiceNote -> caption
+    is TdApi.MessagePaidMedia -> caption
+    is TdApi.MessageWidget -> caption
+    is TdApi.MessageInvoice -> paidMediaCaption
     else -> null
+}
+
+private fun summaryIcon(kind: Int): Int = when (kind) {
+    TdApi.MessageCall.CONSTRUCTOR, TdApi.MessageGroupCall.CONSTRUCTOR -> R.drawable.ic_profile_phone
+    TdApi.MessageVideoChatScheduled.CONSTRUCTOR, TdApi.MessageInviteVideoChatParticipants.CONSTRUCTOR,
+    TdApi.MessageExpiredVideo.CONSTRUCTOR, TdApi.MessageExpiredVideoNote.CONSTRUCTOR -> R.drawable.ic_video_note
+    TdApi.MessageExpiredVoiceNote.CONSTRUCTOR -> R.drawable.ic_audio
+    TdApi.MessageExpiredPhoto.CONSTRUCTOR, TdApi.MessageSuggestProfilePhoto.CONSTRUCTOR -> R.drawable.ic_attach
+    TdApi.MessageDice.CONSTRUCTOR, TdApi.MessageStakeDice.CONSTRUCTOR,
+    TdApi.MessageGame.CONSTRUCTOR, TdApi.MessageGameScore.CONSTRUCTOR -> R.drawable.ic_folder_game
+    TdApi.MessageGift.CONSTRUCTOR, TdApi.MessageUpgradedGift.CONSTRUCTOR,
+    TdApi.MessageGiftedStars.CONSTRUCTOR, TdApi.MessageGiftedGrams.CONSTRUCTOR,
+    TdApi.MessageGiftedPremium.CONSTRUCTOR, TdApi.MessagePremiumGiftCode.CONSTRUCTOR,
+    TdApi.MessageGiveaway.CONSTRUCTOR, TdApi.MessageGiveawayCreated.CONSTRUCTOR,
+    TdApi.MessageGiveawayCompleted.CONSTRUCTOR, TdApi.MessageGiveawayWinners.CONSTRUCTOR,
+    TdApi.MessageGiveawayPrizeStars.CONSTRUCTOR -> R.drawable.ic_folder_party
+    TdApi.MessageInvoice.CONSTRUCTOR, TdApi.MessagePaymentSuccessful.CONSTRUCTOR,
+    TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR, TdApi.MessagePaymentRefunded.CONSTRUCTOR,
+    TdApi.MessagePaidMedia.CONSTRUCTOR, TdApi.MessageTonWalletTransfer.CONSTRUCTOR -> R.drawable.ic_folder_money
+    TdApi.MessageStory.CONSTRUCTOR -> R.drawable.ic_folder_note
+    TdApi.MessagePollOptionAdded.CONSTRUCTOR, TdApi.MessagePollOptionDeleted.CONSTRUCTOR,
+    TdApi.MessageChecklist.CONSTRUCTOR, TdApi.MessageChecklistTasksDone.CONSTRUCTOR,
+    TdApi.MessageChecklistTasksAdded.CONSTRUCTOR -> R.drawable.ic_folder_unread
+    TdApi.MessageAnimatedEmoji.CONSTRUCTOR -> R.drawable.ic_folder_favorite
+    else -> R.drawable.ic_profile_info
 }

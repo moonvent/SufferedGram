@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.Stable
 import dev.tgclient.R
+import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.archive.ArchivedMessage
 import dev.tgclient.archive.archiveContent
 import dev.tgclient.archive.archivedMessage
@@ -89,7 +90,6 @@ internal class MessageSession(
         ChatExporter(context, client, chatId, title, options).export(progress)
 
     fun refreshScheduled() = scheduledMessages.refresh()
-    fun editScheduled(id: Long, text: String) = scheduledMessages.edit(id, text)
     fun sendScheduledNow(id: Long) = scheduledMessages.sendNow(id)
     fun deleteScheduled(id: Long) = scheduledMessages.delete(id)
 
@@ -549,7 +549,77 @@ internal class MessageSession(
             ChatKind.Group -> PinOptions.Group
             ChatKind.Channel -> PinOptions.Silent
         } else null
-        MessageActions(reactions, properties.canBeReplied, properties.canBeForwarded, pin)
+        val edit = timeline[id]?.takeIf { properties.canBeEdited && it.archived == null }
+            ?.let { it.message.editTarget(it.content) }
+        MessageActions(
+            reactions, properties.canBeReplied, properties.canBeForwarded, pin, edit,
+            properties.canBeDeletedOnlyForSelf || properties.canBeDeletedForAllUsers
+        )
+    }
+
+    fun beginEdit(edit: MessageEdit) = scope.launch {
+        if (edit.id in deleted || mutableComposer.value.sending) return@launch
+        mutableComposer.value = mutableComposer.value.copy(edit = edit, editError = false)
+    }
+
+    suspend fun beginScheduledEdit(message: TdApi.Message): Boolean = onSession {
+        val edit = message.editTarget() ?: return@onSession false
+        if (!client.send(TdApi.GetMessageProperties(chatId, edit.id)).canBeEdited ||
+            mutableComposer.value.sending
+        ) return@onSession false
+        mutableComposer.value = mutableComposer.value.copy(edit = edit, editError = false)
+        true
+    }
+
+    fun cancelEdit() = scope.launch {
+        if (!mutableComposer.value.sending) {
+            mutableComposer.value = mutableComposer.value.copy(edit = null, editError = false)
+        }
+    }
+
+    fun applyEdit(edit: MessageEdit, text: TdApi.FormattedText) = scope.launch {
+        val state = mutableComposer.value
+        if (state.edit !== edit || state.sending || (!edit.caption && text.text.isBlank())) return@launch
+        if (text === edit.original) {
+            mutableComposer.value = state.copy(edit = null, editError = false)
+            return@launch
+        }
+        mutableComposer.value = state.copy(sending = true, editError = false)
+        var failed = false
+        try {
+            edit.apply(client, text)
+            if (edit.message.schedulingState != null) scheduledMessages.refresh()
+        } catch (_: TdException) {
+            failed = true
+        } finally {
+            mutableComposer.value = mutableComposer.value.copy(
+                sending = false, edit = edit.takeIf { failed && edit.id !in deleted }, editError = failed
+            )
+        }
+    }
+
+    suspend fun prepareDelete(ids: List<Long>): DeletePrompt? = onSession {
+        if (ids.isEmpty() || ids.any { it in deleted }) return@onSession null
+        var self = true
+        var everyone = true
+        for (id in ids) {
+            val properties = client.send(TdApi.GetMessageProperties(chatId, id))
+            self = self && properties.canBeDeletedOnlyForSelf
+            everyone = everyone && properties.canBeDeletedForAllUsers
+            if (!self && !everyone) return@onSession null
+        }
+        val partner = title.takeIf { everyone && privatePartner != null && privatePartner != client.myUserId }
+            ?.ifBlank { context.getString(R.string.untitled_chat) }
+        DeletePrompt(ids, self, everyone, partner)
+    }
+
+    suspend fun deleteMessages(prompt: DeletePrompt, revoke: Boolean) = onSession {
+        val ids = prompt.ids.toLongArray()
+        client.send(TdApi.DeleteMessages(chatId, ids, revoke))
+        if (ids.any { it !in deleted }) {
+            remove(ids, archive.enabled.value)
+            pinnedMessages.remove(ids)
+        }
     }
 
     fun react(id: Long, type: Reaction? = null) = scope.launch {
@@ -667,7 +737,7 @@ internal class MessageSession(
             opened = true
             client.send(TdApi.OpenChat(chatId))
         }
-        title = chat.title
+        title = if (chat.isSavedMessages(client.myUserId)) context.getString(R.string.saved_messages) else chat.title
         defaultSilent = chat.defaultDisableNotification
         scheduledMessages.initialize(chat.hasScheduledMessages)
         privatePartner = (chat.type as? TdApi.ChatTypePrivate)?.userId
@@ -1086,7 +1156,7 @@ internal class MessageSession(
             is TdApi.UpdateChatTitle -> {
                 people.updateTitle(update.chatId, update.title)
                 if (update.chatId == chatId) {
-                    title = update.title
+                    if (privatePartner != client.myUserId) title = update.title
                     publish()
                 }
             }
@@ -1161,7 +1231,7 @@ internal class MessageSession(
 
     private fun remove(ids: LongArray, retain: Boolean) {
         for (id in ids) {
-            deleted += id
+            if (!deleted.add(id)) continue
             liveTail.remove(id)
             unseenLive.remove(id)
             pendingPatches.remove(id)
@@ -1178,6 +1248,7 @@ internal class MessageSession(
             timeline.setUnread(unreadDivider)
         }
         if (draftReply?.id in deleted) cancelReply()
+        if (mutableComposer.value.edit?.id in deleted && !mutableComposer.value.sending) cancelEdit()
         publish()
     }
 
@@ -1193,7 +1264,7 @@ internal class MessageSession(
                 if (index >= 0) ScrollTarget(request, index, id.takeIf { highlight }) else null
             }
             mutableFeed.value = MessageFeedState(
-                title, rows, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
+                title, rows, channel = kind == ChatKind.Channel, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
                 hasNewer = initialized && hasNewer, unread = unreadBadge(),
                 scrollTarget = scroll, error = error, playbackQueue = timeline.playbackQueue
             )

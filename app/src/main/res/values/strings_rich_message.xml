@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rich_unsupported_block">[Unsupported block]</string>
+    <string name="rich_details">Details</string>
+    <string name="rich_quote">Quote</string>
+    <string name="rich_related_articles">Related articles</string>
+    <string name="rich_expand">Expand section</string>
+    <string name="rich_collapse">Collapse section</string>
+    <string name="rich_expanded_marker">▾</string>
+    <string name="rich_collapsed_marker">▸</string>
+    <string name="rich_open_map">Open in maps</string>
+    <string name="rich_no_map_app">No maps app available</string>
+    <string name="rich_audio_downloading">Downloading audio</string>
+    <string name="rich_audio_seek">Seek audio</string>
+    <string name="rich_list_bullet">•</string>
+    <string name="rich_list_checked">☑</string>
+    <string name="rich_list_unchecked">☐</string>
+</resources>

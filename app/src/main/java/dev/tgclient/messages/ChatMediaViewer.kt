@@ -3,6 +3,7 @@ package dev.tgclient.messages
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.drawable.AnimatedImageDrawable
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -76,6 +77,9 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.files.TdVideoDataSource
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.td.TdException
 import java.io.File
@@ -137,7 +141,7 @@ private fun ViewerPager(
     onClose: () -> Unit
 ) {
     var items by remember(seed) { mutableStateOf(seed) }
-    val initial = remember(seed) { seed.firstOrNull { it.id == tap.messageId } ?: seed.first() }
+    val initial = remember(seed) { seed.firstOrNull { it.id == tap.viewerId } ?: seed.first() }
     val pager = rememberPagerState(initialPage = seed.indexOf(initial)) { items.size }
     var pagingError by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
@@ -145,6 +149,7 @@ private fun ViewerPager(
     var newerFrom by remember(seed) { mutableStateOf(seed.last().id) }
     var firstLoad by remember(seed) { mutableStateOf(true) }
     LaunchedEffect(session, pager, retry) {
+        if (tap.richMediaId != null) return@LaunchedEffect
         pagingError = false
         snapshotFlow { pager.settledPage }.collect { index ->
             if (index !in items.indices) return@collect
@@ -244,7 +249,7 @@ private fun ViewerHeader(
         scope.launch {
             try {
                 val path = item.archivedPath ?: run {
-                    if (!session.viewerCanSave(item.id)) error("Media cannot be exported")
+                    if (!session.viewerCanSave(item.sourceMessageId)) error("Media cannot be exported")
                     item.fileId?.let { files.loadForPlayback(it) } ?: error("Media could not be downloaded")
                 }
                 when (action) {
@@ -329,6 +334,7 @@ private fun ViewerClose(onClose: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
+@androidx.annotation.OptIn(UnstableApi::class)
 private fun ViewerMediaPage(
     item: ViewerMedia,
     immediatePath: String?,
@@ -354,7 +360,13 @@ private fun ViewerMediaPage(
     }
     var attempt by remember { mutableIntStateOf(0) }
     var failed by remember(item.id, attempt) { mutableStateOf(false) }
-    val showFull = revealed && !item.previewOnly && (active || !item.motion && !item.loop)
+    var streamFailed by remember(item.id, attempt) { mutableStateOf(false) }
+    val streaming = remember(files, fileId, item.streamSize, active, revealed, streamFailed) {
+        if (active && revealed && !streamFailed && fileId != null && item.streamSize != null &&
+            files.localPath(fileId).value == null
+        ) DataSource.Factory { TdVideoDataSource(files, fileId, item.streamSize) } else null
+    }
+    val showFull = revealed && streaming == null && !item.previewOnly && (active || !item.motion && !item.loop)
     val fullPath = if (!showFull) null else if (fileId == null) item.archivedPath else {
         val path by remember(files, fileId) { files.localPath(fileId) }.collectAsStateWithLifecycle()
         if (active) {
@@ -456,11 +468,19 @@ private fun ViewerMediaPage(
                     Text(stringResource(R.string.message_media_spoiler), color = Color.White)
                 }
             }
-            if (active && fullPath != null && item.motion) {
-                key(attempt) { ViewerVideo(fullPath, item.loop, playback, layer, onError = { failed = true }) }
+            if (active && !failed && item.motion && (streaming != null || fullPath != null)) {
+                val uri = remember(streaming, fullPath, fileId) {
+                    if (streaming != null) Uri.fromParts("tdlib", fileId.toString(), null) else Uri.fromFile(File(fullPath!!))
+                }
+                key(attempt) {
+                    ViewerVideo(
+                        uri, streaming, item.loop, silent = item.silentLoop,
+                        playback, layer, onError = { if (streaming != null) streamFailed = true else failed = true }
+                    )
+                }
             }
         }
-        if (active && revealed && !failed) {
+        if (active && revealed && !failed && streaming == null) {
             val loading = if (item.previewOnly) thumbnailId.takeIf { thumbnailPath == null }
                 else fileId.takeIf { fullPath == null }
             if (loading != null) ViewerProgress(files, loading, Modifier.align(Alignment.Center))

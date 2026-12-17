@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
-import dev.tgclient.messages.VoiceContent
 import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -89,15 +88,16 @@ internal fun MiniPlayer(
 }
 
 @Composable
-internal fun VoiceBubble(
+internal fun SoundBubble(
     item: PlaybackItem,
-    voice: VoiceContent,
-    outgoing: Boolean,
+    waveform: VoiceSamples?,
+    unlistened: Boolean,
     width: Dp,
     playback: MediaPlaybackController,
     voiceQueue: () -> List<PlaybackItem>,
     onLongClick: (() -> Unit)?,
-    onDoubleClick: (() -> Unit)?
+    onDoubleClick: (() -> Unit)?,
+    title: String? = null
 ) {
     val itemControls = remember(playback, item.key) {
         playback.controls.map { it.takeIf { state -> state.item?.key == item.key } }.distinctUntilChanged()
@@ -130,20 +130,23 @@ internal fun VoiceBubble(
             }
         }
         Column(Modifier.weight(1f)) {
+            if (title != null) {
+                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val position = if (current == null) null else playback.state.collectAsStateWithLifecycle()
             val drawFraction: () -> Float = {
                 val state = position?.value
                 if (state == null || state.controls.item?.key != item.key || state.durationMs <= 0) 0f
                 else (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
             }
-            Waveform(voice.waveform, drawFraction) { playback.seek(item, voiceQueue(), it) }
+            SoundProgress(waveform, drawFraction) { playback.seek(item, voiceQueue(), it) }
             Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                val seconds by remember(position, item.key, voice.durationMs) {
+                val seconds by remember(position, item.key, item.durationMs) {
                     derivedStateOf {
                         val state = position?.value
                         val time = if (state?.controls?.playing == true && state.controls.item?.key == item.key) {
                             state.positionMs
-                        } else voice.durationMs
+                        } else item.durationMs
                         (time / 1000).toInt()
                     }
                 }
@@ -151,7 +154,7 @@ internal fun VoiceBubble(
                     mediaTime(seconds), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (!outgoing && !voice.listened && current?.started != true) {
+                if (unlistened && current?.started != true) {
                     val unlistened = stringResource(R.string.voice_unlistened)
                     Box(
                         Modifier.padding(start = 6.dp).size(6.dp).background(accent, CircleShape)
@@ -179,6 +182,7 @@ internal fun PlaybackIcon(
             when {
                 controls.phase != PlaybackPhase.Downloading -> R.string.media_buffering
                 video || controls.item?.key?.kind == PlaybackKind.VideoNote -> R.string.video_downloading
+                controls.item?.key?.kind == PlaybackKind.Audio -> R.string.rich_audio_downloading
                 else -> R.string.voice_downloading
             }
         )
@@ -205,18 +209,18 @@ internal fun PlaybackIcon(
 }
 
 @Composable
-private fun Waveform(samples: VoiceSamples, position: () -> Float, onSeek: (Float) -> Unit) {
+private fun SoundProgress(samples: VoiceSamples?, position: () -> Float, onSeek: (Float) -> Unit) {
     val seek by rememberUpdatedState(onSeek)
     val playedPosition by rememberUpdatedState(position)
     val dragPosition = remember { mutableFloatStateOf(Float.NaN) }
-    val description = stringResource(R.string.voice_seek)
+    val description = stringResource(if (samples == null) R.string.rich_audio_seek else R.string.voice_seek)
     val accent = MaterialTheme.colorScheme.primary
     val dimmed = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
     val accessibilityPosition by remember {
         derivedStateOf { (playedPosition() * 20).toInt() / 20f }
     }
     Canvas(
-        Modifier.fillMaxWidth().height(30.dp)
+        Modifier.fillMaxWidth().height(if (samples == null) 18.dp else 30.dp)
             .semantics {
                 contentDescription = description
                 progressBarRangeInfo = ProgressBarRangeInfo(accessibilityPosition, 0f..1f)
@@ -260,17 +264,23 @@ private fun Waveform(samples: VoiceSamples, position: () -> Float, onSeek: (Floa
                 val stroke = 2.5.dp.toPx()
                 val count = (size.width / (stroke + 2.dp.toPx())).toInt().coerceAtLeast(1)
                 val step = size.width / count
-                val bars = samples.resample(count)
+                val bars = samples?.resample(count)
                 val heightScale = (size.height - stroke) / 62f
                 onDrawBehind {
                     val fraction = dragPosition.floatValue.takeUnless(Float::isNaN) ?: playedPosition()
-                    for (index in bars.indices) {
-                        val x = (index + 0.5f) * step
-                        val height = bars[index] * heightScale
-                        drawLine(
-                            if (x <= fraction * size.width) accent else dimmed,
-                            Offset(x, center.y - height), Offset(x, center.y + height), stroke, StrokeCap.Round
-                        )
+                    if (bars == null) {
+                        val start = Offset(0f, center.y)
+                        drawLine(dimmed, start, Offset(size.width, center.y), stroke, StrokeCap.Round)
+                        if (fraction > 0) drawLine(accent, start, Offset(fraction * size.width, center.y), stroke, StrokeCap.Round)
+                    } else {
+                        for (index in bars.indices) {
+                            val x = (index + 0.5f) * step
+                            val height = bars[index] * heightScale
+                            drawLine(
+                                if (x <= fraction * size.width) accent else dimmed,
+                                Offset(x, center.y - height), Offset(x, center.y + height), stroke, StrokeCap.Round
+                            )
+                        }
                     }
                 }
             }

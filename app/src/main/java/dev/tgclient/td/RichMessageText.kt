@@ -4,10 +4,16 @@ import org.drinkless.tdlib.TdApi
 
 /**
  * Flattens a rich message (TDLib page blocks) into plain formatted text with entities, so the
- * regular message renderer and previews can show it. Media blocks are skipped for now.
+ * previews and archived text can use it without loading media.
  */
 fun TdApi.RichMessage.toFormattedText(): TdApi.FormattedText =
     RichTextFlattener().apply { blocks.forEach { block(it) } }.build()
+
+internal fun TdApi.PageBlock.toBlockText(): TdApi.FormattedText =
+    RichTextFlattener().apply { block(this@toBlockText) }.build()
+
+internal fun TdApi.RichText.toFormattedText(): TdApi.FormattedText =
+    RichTextFlattener().apply { rich(this@toFormattedText) }.build()
 
 private class RichTextFlattener {
     private val out = StringBuilder()
@@ -91,7 +97,7 @@ private class RichTextFlattener {
         if (out.length == before) out.setLength(start)
     }
 
-    private fun rich(text: TdApi.RichText?) {
+    fun rich(text: TdApi.RichText?) {
         when (text) {
             null -> Unit
             is TdApi.RichTextPlain -> plain(text.text)

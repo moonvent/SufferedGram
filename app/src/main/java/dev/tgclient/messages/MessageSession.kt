@@ -73,7 +73,9 @@ internal class MessageSession(
     private val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
     private val archive = context.messageArchive()
     private val viewerClock by lazy(LazyThreadSafetyMode.NONE) { MessageClock(context) }
-    private val formatting by lazy(LazyThreadSafetyMode.NONE) { MessageFormatting(context, files) }
+    private val formatting by lazy(LazyThreadSafetyMode.NONE) {
+        MessageFormatting(context, files) { action -> scope.launch { action() } }
+    }
     private val timeline by lazy(LazyThreadSafetyMode.NONE) { MessageTimeline(context, formatting, ::reveal) }
     private val people by lazy(LazyThreadSafetyMode.NONE) {
         MessagePeople(context, client, files, scope) {
@@ -403,6 +405,25 @@ internal class MessageSession(
     }
 
     suspend fun viewerSeed(tap: MediaTap): List<ViewerMedia> = onSession {
+        if (tap.richMediaId != null) {
+            val item = timeline[replacements[tap.messageId] ?: tap.messageId] ?: return@onSession emptyList()
+            val message = item.message
+            val visuals = item.body().richPage?.visuals.orEmpty()
+            if (message.selfDestructType != null || visuals.none { it.id == tap.richMediaId }) return@onSession emptyList()
+            val signature = message.authorSignature.takeIf { it.isNotBlank() }
+            val senderKey = item.sender.takeIf { signature == null }
+            val sender = signature ?: people.cachedName(senderKey) ?: title
+            val date = viewerClock.dateTime(message.date)
+            return@onSession visuals.map { visual ->
+                ViewerMedia(
+                    visual.id, sender, senderKey, date,
+                    if (visual.id == tap.richMediaId) tap.thumbnail else visual.image,
+                    visual.fileId, visual.mime, visual.fileName, visual.motion, visual.loop,
+                    previewOnly = false, canSave = message.canBeSaved, isPhoto = visual.isPhoto,
+                    sourceMessageId = message.id, streamSize = visual.streamSize, silentLoop = visual.silentLoop
+                )
+            }
+        }
         (tap.albumIds + tap.messageId).distinct().sorted().mapNotNull { id ->
             val item = timeline[replacements[id] ?: id] ?: return@mapNotNull null
             val image = if (id == tap.messageId) tap.thumbnail else item.body().image
@@ -473,7 +494,7 @@ internal class MessageSession(
                 size = source.file.size.takeIf { it > 0 } ?: source.file.expectedSize,
                 canExport = message.canBeSaved
             ) else null,
-            isPhoto = content is TdApi.MessagePhoto
+            isPhoto = content is TdApi.MessagePhoto, streamSize = source.streamSize
         )
     }
 

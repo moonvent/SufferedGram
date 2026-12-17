@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -90,16 +92,18 @@ internal fun MessageImage(
     wide: Boolean = false,
     modifier: Modifier = Modifier,
     onOpen: ((MediaImage, String?) -> Unit)? = null,
-    onMenu: (() -> Unit)? = null
+    onMenu: (() -> Unit)? = null,
+    loadOnVisibility: Boolean = false
 ) {
     val shape = if (circle) CircleShape else RoundedCornerShape(8.dp)
     val context = LocalContext.current
     val pixelWidth = with(LocalDensity.current) { width.roundToPx().coerceAtLeast(1) }
     val pixelHeight = remember(pixelWidth, ratio) { (pixelWidth / ratio).toInt().coerceAtLeast(1) }
     var revealed by remember(image) { mutableStateOf(!image.hasSpoiler) }
+    var visible by remember(loadOnVisibility) { mutableStateOf(!loadOnVisibility) }
     val description = stringResource(image.descriptionId)
     val fileId = if (wide) image.wideFileId ?: image.fileId else image.fileId
-    val path = if (fileId != null && revealed) {
+    val path = if (fileId != null && revealed && visible) {
         val flow = remember(files, fileId) { files.localPath(fileId) }
         val local by flow.collectAsStateWithLifecycle()
         if (local == null) LaunchedEffect(files, fileId) { files.loadVisible(fileId) }
@@ -116,14 +120,16 @@ internal fun MessageImage(
         else -> Modifier
     }
     Box(
-        modifier.width(width).aspectRatio(ratio).clip(shape)
+        modifier.width(width).aspectRatio(ratio)
+            .then(if (loadOnVisibility) Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty } else Modifier)
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .semantics { contentDescription = description }.then(interaction),
         contentAlignment = Alignment.Center
     ) {
         var fullImageShown by remember(path, image) { mutableStateOf(false) }
         val miniature = image.minithumbnail
-        if (!fullImageShown && miniature != null) {
+        if (visible && !fullImageShown && miniature != null) {
             val placeholder = remember(context, miniature, pixelWidth, pixelHeight) {
                 ImageRequest.Builder(context).data(miniature.coilData()).size(pixelWidth, pixelHeight)
                     .memoryCacheKey("${miniature.cacheKey}:${pixelWidth}x${pixelHeight}")
@@ -136,7 +142,7 @@ internal fun MessageImage(
                 contentScale = ContentScale.Crop
             )
         }
-        if (path != null) {
+        if (visible && path != null) {
             val request = remember(context, path, pixelWidth, pixelHeight) {
                 ImageRequest.Builder(context).data(File(path)).size(pixelWidth, pixelHeight)
                     .scale(Scale.FILL).crossfade(false).build()

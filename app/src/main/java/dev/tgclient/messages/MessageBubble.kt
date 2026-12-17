@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,7 +59,7 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackItem
 import dev.tgclient.media.VideoNoteBubble
-import dev.tgclient.media.VoiceBubble
+import dev.tgclient.media.SoundBubble
 import dev.tgclient.stickers.StickerArt
 
 @Composable
@@ -268,15 +269,22 @@ private fun MessageBubble(
                 val widthInside = width - 18.dp
                 val voice = message.body.voice
                 val playbackItem = message.playbackItem
+                val richPage = message.body.richPage
                 if (voice != null && playbackItem != null) {
-                    VoiceBubble(
-                        playbackItem, voice, outgoing, widthInside, playback, playbackQueue, onMenu, onQuickReaction
+                    SoundBubble(
+                        playbackItem, voice.waveform, !outgoing && !voice.listened, widthInside,
+                        playback, playbackQueue, onMenu, onQuickReaction
                     )
                 }
                 val openMedia: (MediaImage, String?) -> Unit = { image, path ->
                     image.viewerMessageId?.let { onMedia(MediaTap(it, message.messageIds, image, path)) }
                 }
                 when {
+                    richPage != null -> RichMessageContent(
+                        richPage, widthInside, foreground, files, playback,
+                        MessageRef(session.chatId, message.actionId), message.copySender,
+                        onMenu, onQuickReaction, onMedia
+                    )
                     sticker != null -> Box(
                         Modifier.widthIn(min = minOf(88.dp, widthInside.coerceAtLeast(0.dp))),
                         contentAlignment = Alignment.Center
@@ -401,18 +409,7 @@ internal fun BodyContent(
     body.attachment?.let {
         FileAttachmentRow(it, files, foreground, onSelect = onMenu, onQuickReaction = onQuickReaction)
     }
-    for (block in body.blocks) {
-        if (block.isCode) {
-            Text(
-                block.text,
-                Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(6.dp))
-                    .horizontalScroll(rememberScrollState()).padding(8.dp),
-                color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
-            )
-        } else {
-            Text(block.text.withMessageTagLinks(), color = foreground, style = MaterialTheme.typography.bodyLarge)
-        }
-    }
+    MessageTextBlocks(body.blocks, foreground)
     body.web?.let { preview ->
         val uri = LocalUriHandler.current
         val url = preview.url
@@ -436,6 +433,26 @@ internal fun BodyContent(
                     fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun MessageTextBlocks(
+    blocks: List<TextBlock>,
+    foreground: Color,
+    style: TextStyle = MaterialTheme.typography.bodyLarge
+) {
+    for (block in blocks) {
+        if (block.isCode) {
+            Text(
+                block.text,
+                Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(6.dp))
+                    .horizontalScroll(rememberScrollState()).padding(8.dp),
+                color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+            )
+        } else {
+            Text(block.text.withMessageTagLinks(), color = foreground, style = style)
         }
     }
 }

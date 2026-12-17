@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -94,6 +95,44 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
             val download = entry.download
             if (download != null && download.isActive && entry.priority == 32) download.await()
             else startDownload(fileId, entry, 32).await()
+        }
+
+    // The viewer's loading thread reads only a range confirmed by TDLib.
+    internal suspend fun streamRangePath(fileId: Int, offset: Long, length: Int): String =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val entry = entries.computeIfAbsent(fileId) { Entry() }
+            entry.path.value?.let { return@withContext it }
+            suspend fun fullDownloadPath(): String? =
+                entry.path.value ?: entry.download?.takeIf { it.isActive }?.await()
+            fullDownloadPath()?.let { return@withContext it }
+            try {
+                val file = client.send(TdApi.GetFile(fileId))
+                file.downloadedPath()?.let { return@withContext it }
+                val local = file.local
+                if (local.path.isNotEmpty()) {
+                    val start = local.downloadOffset
+                    if (offset >= start && local.downloadedPrefixSize - (offset - start) >= length) {
+                        return@withContext local.path
+                    }
+                    if (client.send(TdApi.GetFileDownloadedPrefixSize(fileId, offset)).size >= length) {
+                        return@withContext local.path
+                    }
+                }
+                // A full download may have started while TDLib was answering the cache queries.
+                fullDownloadPath()?.let { return@withContext it }
+                client.send(TdApi.DownloadFile(fileId, 32, offset, length.toLong(), true)).local.path
+                    .takeIf(String::isNotEmpty) ?: throw IOException("TDLib returned no video path")
+            } catch (error: TdException) {
+                // An export may replace the range request with a full download.
+                fullDownloadPath() ?: throw IOException("Video range unavailable", error)
+            }
+        }
+
+    internal suspend fun readStreamRange(fileId: Int, offset: Long, length: Int): ByteArray =
+        try {
+            client.send(TdApi.ReadFilePart(fileId, offset, length.toLong())).data
+        } catch (error: TdException) {
+            throw IOException("Video range unavailable", error)
         }
 
     // The photo supplied with a chat includes the initial local file state.

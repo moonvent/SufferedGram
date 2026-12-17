@@ -26,9 +26,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
-internal enum class PlaybackKind { Voice, VideoNote }
+internal enum class PlaybackKind { Voice, VideoNote, Audio }
 
-internal data class PlaybackKey(val chatId: Long, val messageId: Long, val kind: PlaybackKind)
+internal data class PlaybackKey(val chatId: Long, val messageId: Long, val kind: PlaybackKind, val fileId: Int? = null)
 
 internal data class PlaybackItem(
     val key: PlaybackKey,

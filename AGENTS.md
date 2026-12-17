@@ -121,6 +121,15 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t17): rich messages render cached blocks for formatted text, quotes, lists,
+  dividers, photos, videos, animations, audio, voice notes, covers, collages, slideshows, embedded
+  posts, maps, details and related articles. Thumbnails start loading when visible. Visual media
+  shares the viewer in reading order, and TDLib-marked streamable videos with known sizes use
+  range downloads. Maps open by coordinate, and unsupported blocks show a placeholder. Chat
+  previews and notifications use flattened text. All 69 unit tests and the release build passed
+  with zero Kotlin warnings. Phone checks remain for rendering and links, thumbnail loading
+  while scrolling, viewer paging and seeking, sound controls and maps.
+
 - 2026-12-17 (Codex, t16): the feed shows WEBP with Coil, TGS with Lottie Compose, animated emoji,
   and static WEBM thumbnails. TGS parsing runs on one worker and caches 32 compositions. At most six
   visible stickers loop when the chat is active and Autoplay stickers is enabled. The composer grid

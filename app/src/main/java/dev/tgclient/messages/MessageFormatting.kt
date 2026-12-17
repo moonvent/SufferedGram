@@ -46,7 +46,11 @@ internal class MessageClock(
     }
 }
 
-internal class MessageFormatting(private val context: Context, private val files: FileRepository) {
+internal class MessageFormatting(
+    private val context: Context,
+    private val files: FileRepository,
+    private val dispatchRichAction: (() -> Unit) -> Unit = { it() }
+) {
     private val spoilerMask = context.getString(R.string.message_spoiler_mask).first()
 
     fun preview(content: TdApi.MessageContent): String =
@@ -64,8 +68,12 @@ internal class MessageFormatting(private val context: Context, private val files
         if (service != null) return MessageBody(MessageKind.Service, title = service)
 
         val formatted = content.formattedText()
-        val blocks = formatMessageText(formatted, spoilerMask, revealed, reveal = reveal)
         val copy = formatted?.text.orEmpty()
+        if (content is TdApi.MessageRichMessage) {
+            val mapper = RichBlockMapper({ RichBlockText(it, spoilerMask, dispatchRichAction) }, ::viewerImage, files::track)
+            return MessageBody(MessageKind.Text, copyText = copy, richPage = mapper.map(content.message))
+        }
+        val blocks = formatMessageText(formatted, spoilerMask, revealed, reveal = reveal)
         return when (content) {
             is TdApi.MessageText -> MessageBody(
                 MessageKind.Text, blocks, web = content.linkPreview?.let {
@@ -73,7 +81,6 @@ internal class MessageFormatting(private val context: Context, private val files
                         .takeIf { preview -> preview.site.isNotEmpty() || preview.title.isNotEmpty() }
                 }, copyText = copy
             )
-            is TdApi.MessageRichMessage -> MessageBody(MessageKind.Text, blocks, copyText = copy)
             is TdApi.MessagePhoto -> MessageBody(
                 MessageKind.Photo, blocks, image = viewerImage(content, album), copyText = copy
             )

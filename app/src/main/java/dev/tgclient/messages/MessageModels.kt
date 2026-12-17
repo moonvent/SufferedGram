@@ -82,7 +82,8 @@ internal data class MessageBody(
     val archivedMedia: ArchivedPlayback? = null,
     val attachment: FileAttachment? = null,
     val summaryIcon: Int? = null,
-    val sticker: StickerContent? = null
+    val sticker: StickerContent? = null,
+    val richPage: RichPage? = null
 )
 
 @Immutable

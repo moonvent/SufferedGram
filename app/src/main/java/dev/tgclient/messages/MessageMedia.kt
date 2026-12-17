@@ -8,18 +8,26 @@ internal data class ViewerSource(
     val name: String,
     val motion: Boolean = false,
     val loop: Boolean = false,
-    val previewOnly: Boolean = false
+    val previewOnly: Boolean = false,
+    val streamSize: Long? = null
 )
 
 internal fun TdApi.MessageContent.viewerSource(): ViewerSource? = when (this) {
     is TdApi.MessagePhoto -> if (isSecret) null else photo.sizes
         .maxByOrNull { it.width.toLong() * it.height }?.let { ViewerSource(it.photo, "image/jpeg", "") }
     is TdApi.MessageVideo -> if (isSecret) null else with(video) {
-        ViewerSource(video, mimeType.ifBlank { "video/mp4" }, fileName, motion = true)
+        video?.let { file ->
+            ViewerSource(
+                file, mimeType.ifBlank { "video/mp4" }, fileName, motion = true,
+                streamSize = file.size.takeIf { supportsStreaming && it > 0 }
+            )
+        }
     }
     is TdApi.MessageAnimation -> if (isSecret) null else with(animation) {
         val gif = mimeType == "image/gif" || fileName.endsWith(".gif", ignoreCase = true)
-        ViewerSource(animation, if (gif) "image/gif" else mimeType.ifBlank { "video/mp4" }, fileName, !gif, loop = true)
+        animation?.let {
+            ViewerSource(it, if (gif) "image/gif" else mimeType.ifBlank { "video/mp4" }, fileName, !gif, loop = true)
+        }
     }
     is TdApi.MessageDocument -> with(document) {
         val image = mimeType.startsWith("image/")
@@ -29,7 +37,15 @@ internal fun TdApi.MessageContent.viewerSource(): ViewerSource? = when (this) {
     else -> null
 }
 
-internal data class MediaTap(val messageId: Long, val albumIds: List<Long>, val thumbnail: MediaImage, val path: String?)
+internal data class MediaTap(
+    val messageId: Long,
+    val albumIds: List<Long>,
+    val thumbnail: MediaImage,
+    val path: String?,
+    val richMediaId: Long? = null
+) {
+    val viewerId get() = richMediaId ?: messageId
+}
 
 internal data class ViewerMedia(
     val id: Long,
@@ -46,7 +62,10 @@ internal data class ViewerMedia(
     val canSave: Boolean,
     val archivedPath: String? = null,
     val attachment: FileAttachment? = null,
-    val isPhoto: Boolean = false
+    val isPhoto: Boolean = false,
+    val sourceMessageId: Long = id,
+    val streamSize: Long? = null,
+    val silentLoop: Boolean = loop
 )
 
 internal data class ViewerPage(val items: List<ViewerMedia>, val nextOlder: Long, val edge: Long?)

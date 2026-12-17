@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,32 +44,39 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import dev.tgclient.R
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.SpeedButton
-import java.io.File
 import kotlinx.coroutines.delay
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun ViewerVideo(
-    path: String, loop: Boolean, playback: MediaPlaybackController, layer: Modifier, onError: () -> Unit
+    uri: Uri,
+    stream: DataSource.Factory?,
+    loop: Boolean,
+    silent: Boolean,
+    playback: MediaPlaybackController,
+    layer: Modifier,
+    onError: () -> Unit
 ) {
     val context = LocalContext.current
     val error by rememberUpdatedState(onError)
     val controls by playback.controls.collectAsStateWithLifecycle()
-    val player = remember(path, loop) {
+    val player = remember(uri, stream, loop, silent) {
         ExoPlayer.Builder(context.applicationContext)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                !loop
+                !silent
             )
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
-                volume = if (loop) 0f else 1f
+                volume = if (silent) 0f else 1f
                 repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             }
     }
@@ -86,7 +94,9 @@ internal fun ViewerVideo(
         }
         playback.stop()
         player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+        val item = MediaItem.fromUri(uri)
+        if (stream == null) player.setMediaItem(item)
+        else player.setMediaSource(ProgressiveMediaSource.Factory(stream).createMediaSource(item))
         player.playWhenReady = true
         player.prepare()
         onDispose {
@@ -103,7 +113,8 @@ internal fun ViewerVideo(
             surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
             contentScale = ContentScale.Fit
         )
-        if (!loop) {
+        if (!rendered) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+        if (!silent) {
             ViewerVideoControls(player, playing, duration, controls.speed, playback, Modifier.align(Alignment.BottomCenter))
         }
     }

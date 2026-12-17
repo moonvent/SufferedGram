@@ -1,5 +1,7 @@
 package dev.tgclient.messages
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,9 +37,13 @@ import dev.tgclient.R
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.ChatRow
 import dev.tgclient.files.FileRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 internal class NextChannelPull(
     private val threshold: Float,
+    private val scope: CoroutineScope,
     private val canPull: () -> Boolean,
     private val nextChannel: () -> ChatRow?,
     private val tick: () -> Unit,
@@ -48,21 +54,30 @@ internal class NextChannelPull(
     var target by mutableStateOf<ChatRow?>(null)
         private set
     private var distance by mutableFloatStateOf(0f)
+    // Keep the returning footer visible while a new gesture counts from zero.
+    private var returningDistance by mutableFloatStateOf(0f)
     private var touching = false
     private var ticked = false
-    val progress get() = (distance / threshold).coerceIn(0f, 1f)
+    private var returnJob: Job? = null
+    val progress get() = (if (distance > 0f) distance else returningDistance) / threshold
+    val revealOffset: Float
+        get() {
+            val fraction = maxOf(distance, returningDistance) / threshold
+            // Increase resistance toward the threshold, where the feed has moved half the drag distance.
+            return threshold * fraction * (0.75f - 0.25f * fraction)
+        }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (!visible || source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+        if (!touching || distance == 0f || source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
         val consumed = minOf(distance, available.y)
         distance -= consumed
-        if (distance == 0f) clearDistance()
+        hideHintIfClosed()
         return Offset(0f, consumed)
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (!touching || source != NestedScrollSource.UserInput || available.y >= 0f || !canPull()) return Offset.Zero
-        if (!visible) {
+        if (distance == 0f) {
             target = nextChannel()
             visible = true
         }
@@ -83,20 +98,31 @@ internal class NextChannelPull(
 
     fun release() {
         val channel = target.takeIf { touching && distance == threshold && canPull() }
-        reset()
+        cancel()
         if (channel != null) open(channel)
     }
 
-    fun reset() {
+    fun cancel() {
+        if (!touching) return
         touching = false
         ticked = false
-        clearDistance()
+        if (distance == 0f) return
+        returnJob?.cancel()
+        returningDistance = maxOf(distance, returningDistance)
+        distance = 0f
+        returnJob = scope.launch {
+            animate(returningDistance, 0f, animationSpec = spring(visibilityThreshold = 0.5f)) { value, _ ->
+                returningDistance = value
+            }
+            hideHintIfClosed()
+        }
     }
 
-    private fun clearDistance() {
-        distance = 0f
-        visible = false
-        target = null
+    private fun hideHintIfClosed() {
+        if (distance == 0f && returningDistance == 0f) {
+            visible = false
+            target = null
+        }
     }
 }
 
@@ -114,7 +140,7 @@ internal fun Modifier.trackChannelPull(pull: NextChannelPull): Modifier = pointe
                 }
             }
         } finally {
-            pull.reset()
+            pull.cancel()
         }
     }
 }

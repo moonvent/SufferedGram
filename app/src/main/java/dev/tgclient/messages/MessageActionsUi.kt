@@ -51,6 +51,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.tgclient.settings.SelectionPanelSide
+import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.settings.selectionSideDrag
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
 import dev.tgclient.profile.ProfileRepository
@@ -82,6 +88,7 @@ internal data class PinPrompt(val id: Long, val pinned: Boolean, val options: Pi
 
 @Composable
 internal fun MessageSelectionPanel(
+    settings: SettingsPreferences,
     rows: List<MessageRow>,
     session: MessageSession,
     files: FileRepository,
@@ -111,8 +118,15 @@ internal fun MessageSelectionPanel(
         }
     }
 
+    val side by settings.selectionPanelSide.collectAsStateWithLifecycle()
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val alignment = when (side ?: SelectionPanelSide.Right) {
+        SelectionPanelSide.Center -> Alignment.CenterHorizontally
+        SelectionPanelSide.Left -> if (ltr) Alignment.Start else Alignment.End
+        SelectionPanelSide.Right -> if (ltr) Alignment.End else Alignment.Start
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
-        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+        Column(Modifier.fillMaxWidth().selectionSideDrag(settings).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -132,7 +146,7 @@ internal fun MessageSelectionPanel(
             ) {
                 val available = actions?.reactions.orEmpty()
                 if (row != null && available.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp, alignment)) {
                         for (choice in if (expanded) available else available.take(7)) key(choice.type) {
                             val chosen = row.reactions.any {
                                 it.messageId == row.actionId && it.type == choice.type && it.chosen
@@ -161,7 +175,7 @@ internal fun MessageSelectionPanel(
                     if (failed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
                     else CircularProgressIndicator(Modifier.padding(10.dp).size(22.dp))
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, alignment)) {
                     if (canCompose && row != null && !row.deleted && (actions?.canReply == true || !row.actionable)) {
                         SelectionAction(R.string.message_reply) { session.reply(row.actionId); onClear() }
                     }

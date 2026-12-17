@@ -10,10 +10,12 @@ import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,13 +35,13 @@ internal class MessageArchive(
     context: Context,
     private val client: TdClient,
     private val files: FileRepository,
-    settings: SettingsPreferences,
+    private val settings: SettingsPreferences,
     private val scope: CoroutineScope
 ) {
     private val database = ArchiveDatabase(context)
     private val marks = SendMarks(database)
     private val dbFile by lazy { context.getDatabasePath("archive.db") }
-    private val mediaStore = ArchiveMediaStore(context, database, files)
+    private val mediaStore = ArchiveMediaStore(context, database, files, settings)
     private val gallery = PrivateGallery(context, client, database, files, settings, scope)
     private val preferences by lazy { context.getSharedPreferences("message_archive", Context.MODE_PRIVATE) }
     private val recording = MutableStateFlow(true)
@@ -48,6 +51,7 @@ internal class MessageArchive(
         data class Updates(val update: TdApi.Update, val time: Int, val elapsed: Long, val keep: Boolean) : Work
         data class Page(val messages: Array<TdApi.Message>, val keep: Boolean) : Work
         data class Completed(val file: TdApi.File) : Work
+        data class PruneChannels(val clear: CompletableDeferred<Unit>? = null) : Work
         data class SetEnabled(val keep: Boolean, val deleteMedia: Boolean) : Work
         data class SeenDeletion(val message: TdApi.Message, val content: TdApi.MessageContent, val editDate: Int) : Work
         data class Chat(val chat: TdApi.Chat) : Work
@@ -58,6 +62,8 @@ internal class MessageArchive(
 
     private val scheduledFetches = mutableSetOf<Long>()
     private val pending = Channel<Work>(Channel.UNLIMITED)
+    private val prefetches = Channel<Int>(Channel.UNLIMITED)
+    private val queuedPrefetches = ConcurrentHashMap.newKeySet<Int>()
     private val deletions = MutableSharedFlow<List<ArchivedMessage>>()
     val deletedMessages = deletions.asSharedFlow()
     private val markUpdates = MutableSharedFlow<Pair<Long, Map<Long, Int>>>(extraBufferCapacity = 32)
@@ -103,6 +109,20 @@ internal class MessageArchive(
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             files.completed.collect { if (enabled.value) pending.trySend(Work.Completed(it)) }
+        }
+        repeat(2) {
+            scope.launch(Dispatchers.IO) {
+                for (id in prefetches) {
+                    try {
+                        if (enabled.value) files.prefetchMedia(id)
+                    } finally {
+                        queuedPrefetches.remove(id)
+                    }
+                }
+            }
+        }
+        scope.launch {
+            settings.channelCache.filterNotNull().collect { pending.trySend(Work.PruneChannels()) }
         }
         scope.launch(Dispatchers.IO) { writeBatches(keepOnStartup) }
     }
@@ -175,13 +195,23 @@ internal class MessageArchive(
         withContext(Dispatchers.IO) { database.activity(userId) }
     }.distinctUntilChanged()
 
-    suspend fun sizeOnDisk(): Long = withContext(Dispatchers.IO) {
-        dbFile.length() + File(dbFile.path + "-wal").length() +
-            mediaStore.sizeOnDisk()
+    suspend fun clearChannelMedia() {
+        val done = CompletableDeferred<Unit>()
+        pending.trySend(Work.PruneChannels(done)).getOrThrow()
+        done.await()
+    }
+
+    data class StorageSize(val total: Long, val media: Long)
+
+    suspend fun sizeOnDisk(): StorageSize = withContext(Dispatchers.IO) {
+        val media = mediaStore.sizeOnDisk()
+        StorageSize(dbFile.length() + File(dbFile.path + "-wal").length() + media, media)
     }
 
     private suspend fun writeBatches(keepOnStartup: Boolean) {
         var keepRecording = keepOnStartup
+        var expiryJob: Job? = null
+        var nextExpiry: Long? = null
         for (first in pending) {
             if (first !is Work.Completed && first !is Work.SetEnabled) delay(30)
             val batch = buildList {
@@ -191,6 +221,8 @@ internal class MessageArchive(
             val media = ArchiveMediaStore.Batch()
             var activityChanged = false
             var storageChanged = false
+            var pruned = false
+            var nextFromPrune: Long? = null
             var committed = false
             try {
                 resolveMediaChats(batch)
@@ -226,6 +258,10 @@ internal class MessageArchive(
                         is Work.Mark -> marks.record(work.chatId, work.id, work.flags)
                         is Work.Scheduled -> work.messages.forEach(marks::scheduled)
                         is Work.Completed -> if (keepRecording) mediaStore.completed(work.file, media)
+                        is Work.PruneChannels -> {
+                            pruned = true
+                            nextFromPrune = mediaStore.pruneChannels(work.clear != null, media)
+                        }
                         is Work.SetEnabled -> {
                             keepRecording = work.keep
                             if (work.deleteMedia) mediaStore.clear()
@@ -242,7 +278,27 @@ internal class MessageArchive(
                     db.endTransaction()
                 }
                 committed = true
-                for (work in batch) if (work is Work.Flush) work.done.complete(Unit)
+                media.replaced.forEach(File::delete)
+                if (keepRecording) for (id in media.downloads) {
+                    if (queuedPrefetches.add(id)) prefetches.trySend(id)
+                }
+                val previousExpiry = nextExpiry
+                nextExpiry = if (pruned) nextFromPrune else previousExpiry
+                media.nextExpiry?.let { nextExpiry = minOf(nextExpiry ?: it, it) }
+                if (previousExpiry != nextExpiry || pruned) {
+                    expiryJob?.cancel()
+                    expiryJob = nextExpiry?.let { time ->
+                        scope.launch {
+                            delay((time - System.currentTimeMillis()).coerceAtLeast(1L))
+                            pending.trySend(Work.PruneChannels())
+                        }
+                    }
+                }
+                for (work in batch) when (work) {
+                    is Work.Flush -> work.done.complete(Unit)
+                    is Work.PruneChannels -> work.clear?.complete(Unit)
+                    else -> Unit
+                }
                 for ((chat, flags) in marks.takeChanges()) markUpdates.emit(chat to flags)
                 val removed = media.changed.mapNotNull { (chatId, id) ->
                     database.current(chatId, id)?.takeIf { it.deletedAt > 0 }?.let(mediaStore::resolve)
@@ -253,12 +309,16 @@ internal class MessageArchive(
                     marks.takeChanges()
                     media.copies.forEach(File::delete)
                 }
-                for (work in batch) if (work is Work.Flush) work.done.completeExceptionally(failure)
+                for (work in batch) when (work) {
+                    is Work.Flush -> work.done.completeExceptionally(failure)
+                    is Work.PruneChannels -> work.clear?.completeExceptionally(failure)
+                    else -> Unit
+                }
                 Log.e("MessageArchive", "Archive transaction failed", failure)
                 continue
             }
             if (activityChanged) activityRevision.value++
-            if (storageChanged) mutableStorageRevision.value++
+            if (storageChanged || media.storageChanged) mutableStorageRevision.value++
         }
     }
 
@@ -419,8 +479,11 @@ internal class MessageArchive(
             val content = snapshot.content.withKnownPollCounts(old.content)
             if (!old.content.sameAs(content)) database.save(old.copy(content = content))
         } else if (old.content.sameAs(snapshot.content)) {
+            val media = snapshot.content.media
+            val previousMedia = old.content.media
             if (snapshot.editDate > old.editDate ||
-                (snapshot.content.media?.sourcePath != null && snapshot.content.media.sourcePath != old.content.media?.sourcePath)
+                (media?.sourcePath != null && media.sourcePath != previousMedia?.sourcePath) ||
+                (media?.waveform != null && previousMedia?.waveform == null)
             ) database.save(snapshot.copy(contentAt = old.contentAt))
         } else if (snapshot.editDate > old.editDate) {
             database.saveVersion(old.chatId, old.id)
@@ -436,8 +499,8 @@ internal class MessageArchive(
     private fun trackArchiveMedia(chatId: Long, id: Long, content: TdApi.MessageContent, batch: ArchiveMediaStore.Batch) {
         val type = chatTypes[chatId]
         if (type is TdApi.ChatTypePrivate || type is TdApi.ChatTypeBasicGroup ||
-            type is TdApi.ChatTypeSupergroup && !type.isChannel
-        ) mediaStore.track(chatId, id, content, batch)
+            type is TdApi.ChatTypeSupergroup
+        ) mediaStore.track(chatId, id, content, type is TdApi.ChatTypeSupergroup && type.isChannel, batch)
     }
 
     private fun now(): Int = Instant.now().epochSecond.toInt()

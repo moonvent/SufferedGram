@@ -306,7 +306,7 @@ internal class MessageSession(
         if (!active || !initialized) return@withContext
         coroutineScope {
             for (key in keys) {
-                val fileId = timeline.row(key)?.playbackItem?.fileId ?: continue
+                val fileId = timeline.row(key)?.playbackItem?.takeIf { it.archivedPath == null }?.fileId ?: continue
                 launch { files.prefetchMedia(fileId) }
             }
         }
@@ -495,6 +495,9 @@ internal class MessageSession(
     }
 
     suspend fun viewerSeed(tap: MediaTap): List<ViewerMedia> = onSession {
+        tap.archivedVersion?.let { version ->
+            return@onSession listOfNotNull(archivedViewerMedia(version, tap.thumbnail))
+        }
         if (tap.richMediaId != null) {
             val item = timeline[replacements[tap.messageId] ?: tap.messageId] ?: return@onSession emptyList()
             val message = item.message
@@ -519,19 +522,25 @@ internal class MessageSession(
             val image = if (id == tap.messageId) tap.thumbnail else item.body().image
             val archived = item.archived
             if (archived != null && image != null) {
-                val kind = item.body().kind
-                val path = archived.content.media?.localPath
-                val gif = kind == MessageKind.Animation && path?.endsWith(".gif", ignoreCase = true) == true
-                val motion = kind == MessageKind.Video || kind == MessageKind.Animation && !gif
-                ViewerMedia(
-                    id, archived.signature.ifBlank { title }, item.sender.takeIf { archived.signature.isBlank() },
-                    viewerClock.dateTime(archived.date), image, null,
-                    if (gif) "image/gif" else if (motion) "video/mp4" else "image/jpeg", "",
-                    motion, kind == MessageKind.Animation, path == null, archived.canCopy && path != null,
-                    archivedPath = path, isPhoto = kind == MessageKind.Photo
-                )
+                archivedViewerMedia(archived, image)
             } else viewerMedia(item.message, item.content, image)
         }
+    }
+
+    private fun archivedViewerMedia(message: ArchivedMessage, image: MediaImage): ViewerMedia? {
+        val path = message.content.media?.localPath ?: return null
+        val kind = message.content.kind
+        val animation = kind == TdApi.MessageAnimation.CONSTRUCTOR
+        val gif = animation && path.endsWith(".gif", ignoreCase = true)
+        val motion = kind == TdApi.MessageVideo.CONSTRUCTOR || animation && !gif
+        val sender = SenderKey(message.senderId, message.senderIsUser)
+        return ViewerMedia(
+            message.id, message.signature.ifBlank { title }, sender.takeIf { message.signature.isBlank() },
+            viewerClock.dateTime(message.date), image, null,
+            if (gif) "image/gif" else if (motion) "video/mp4" else "image/jpeg", "",
+            motion, animation, previewOnly = false, canSave = message.canCopy,
+            archivedPath = path, isPhoto = kind == TdApi.MessagePhoto.CONSTRUCTOR
+        )
     }
 
     suspend fun viewerPage(from: Long, newer: Boolean): ViewerPage = onSession {

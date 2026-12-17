@@ -63,6 +63,42 @@ class ArchiveCodecTest {
     }
 
     @Test
+    fun roundTripsVoiceWaveformAndReadsSnapshotsWithoutIt() {
+        val media = ArchiveMedia(0, 0, 5, 42, "note", null, null, waveform = byteArrayOf(1, 2, 3))
+        val voice = ArchiveContent(TdApi.MessageVoiceNote.CONSTRUCTOR, media = media)
+        val decoded = ArchiveCodec.decode(ArchiveCodec.encode(voice))
+        assertEquals(5, decoded.media?.duration)
+        assertArrayEquals(media.waveform, decoded.media?.waveform)
+        val legacy = voice.copy(media = media.copy(waveform = null))
+        assertNull(ArchiveCodec.decode(ArchiveCodec.encode(legacy)).media?.waveform)
+    }
+
+    @Test
+    fun prefetchRequiresADownloadableFileWithAKnownSmallSize() {
+        val file = TdApi.File().apply {
+            local = TdApi.LocalFile().apply { canBeDownloaded = true }
+        }
+        assertFalse(file.canPrefetchForArchive())
+        file.expectedSize = 1024
+        assertTrue(file.canPrefetchForArchive())
+        file.size = 8L * 1024 * 1024 + 1
+        assertFalse(file.canPrefetchForArchive())
+        file.size = 1024
+        file.local.canBeDownloaded = false
+        assertFalse(file.canPrefetchForArchive())
+    }
+
+    @Test
+    fun channelCopiesExpireFromTheOriginalCacheTime() {
+        val originalCacheTime = 1_800_000_000_000L
+        val path = "$originalCacheTime-cached.mp4"
+        val day = 86_400_000L
+        assertEquals(originalCacheTime + day, archiveChannelExpiry(path, day))
+        assertEquals(originalCacheTime + 7 * day, archiveChannelExpiry(path, 7 * day))
+        assertEquals(0L, archiveChannelExpiry("missing-timestamp.mp4", day))
+    }
+
+    @Test
     fun roundTripsTextBeyondModifiedUtfLimit() {
         val text = "界".repeat(25_000)
         val content = ArchiveContent(TdApi.MessageText.CONSTRUCTOR, TdApi.FormattedText(text, emptyArray()))

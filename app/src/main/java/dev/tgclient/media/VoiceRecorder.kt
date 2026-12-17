@@ -19,7 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class RecordedVoice(val file: File, val duration: Int, val waveform: ByteArray)
 
-internal data class RecordingState(val startedAt: Long? = null, val locked: Boolean = false, val finishing: Boolean = false)
+internal data class RecordingState(val startedAt: Long? = null, val locked: Boolean = false, val finishing: Boolean = false, val cancelled: Boolean = false)
 
 @Stable
 internal interface NoteRecorder {
@@ -49,12 +49,16 @@ internal class VoiceRecorder(
     override var failed by mutableStateOf(false)
         private set
 
+    var cancelledChip by mutableStateOf<RecordingState?>(null)
+        private set
+
     override fun start(locked: Boolean): Boolean {
         if (finish != null || !playback.beginRecording()) return false
         discarded = false
         failed = false
         val signal = CompletableDeferred<Finish>()
         finish = signal
+        cancelledChip = null
         state = RecordingState(locked = locked)
         scope.launch {
             val result = try {
@@ -96,7 +100,8 @@ internal class VoiceRecorder(
     private fun finish(send: Boolean, mode: SendMode = SendMode()) {
         val signal = finish ?: return
         if (signal.complete(Finish(send, SystemClock.elapsedRealtime(), mode))) {
-            state = state?.copy(finishing = true)
+            state = state?.copy(finishing = true, cancelled = !send)
+            if (!send) cancelledChip = state
         }
     }
 

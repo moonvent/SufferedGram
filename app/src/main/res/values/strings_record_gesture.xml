@@ -1,0 +1,4 @@
+<resources>
+    <string name="record_target_lock">Lock</string>
+    <string name="record_target_cancel">Cancel</string>
+</resources>

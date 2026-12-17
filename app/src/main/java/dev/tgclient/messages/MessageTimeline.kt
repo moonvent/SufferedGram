@@ -4,8 +4,6 @@ import android.content.Context
 import dev.tgclient.archive.ArchivedMessage
 import dev.tgclient.R
 import dev.tgclient.media.PlaybackItem
-import dev.tgclient.media.PlaybackKey
-import dev.tgclient.media.PlaybackKind
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.TreeMap
@@ -70,7 +68,7 @@ internal class MessageItem(
             }
         }
     ).let { body ->
-        val retainedMedia = archived != null && (body.kind == MessageKind.Photo ||
+        val retainedMedia = archived != null && body.archivedPath != null && (body.kind == MessageKind.Photo ||
             body.kind == MessageKind.Video || body.kind == MessageKind.Animation)
         val image = if (body.image != null &&
             (retainedMedia || message.selfDestructType == null && content.viewerSource() != null)
@@ -473,11 +471,7 @@ internal class MessageTimeline(
         val views = views(newest, channel)
 
         fun mediaSender() = message.authorSignature.takeIf { channel && it.isNotBlank() } ?: people.name(first.sender)
-        val playbackItem = body.voice?.let {
-            PlaybackItem(PlaybackKey(message.chatId, message.id, PlaybackKind.Voice), it.fileId, it.durationMs, mediaSender())
-        } ?: body.videoNote?.let {
-            PlaybackItem(PlaybackKey(message.chatId, message.id, PlaybackKind.VideoNote), it.fileId, it.durationMs, mediaSender())
-        }
+        val playbackItem = body.notePlaybackItem(message.chatId, message.id, ::mediaSender)
         return MessageRow(
             id = key, messageIds = ids, kind = if (albumParts.isNotEmpty()) MessageKind.Album else base.kind,
             body = body,

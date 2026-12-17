@@ -159,6 +159,9 @@ internal class VideoNoteRecorder(
         if (capture == null && previewRequested) lingerFor(TAP_LINGER_MS)
     }
 
+    var cancelledChip by mutableStateOf<RecordingState?>(null)
+        private set
+
     override fun start(locked: Boolean): Boolean {
         if (capture != null || owner.lifecycle.currentState != Lifecycle.State.RESUMED) return false
         val directStart = !pressed
@@ -168,6 +171,7 @@ internal class VideoNoteRecorder(
             linger?.cancel()
             failed = false
             capture = Capture()
+            cancelledChip = null
             state = RecordingState(locked = locked)
             startRecordingIfReady()
             return capture != null
@@ -317,7 +321,8 @@ internal class VideoNoteRecorder(
         current.sendMode = mode
         if (send) current.sendOrigin = previewBounds()
         savePreviewFrame()
-        state = state?.copy(finishing = true)
+        state = state?.copy(finishing = true, cancelled = !send)
+        if (!send) cancelledChip = state
         val recording = current.recording
         if (recording == null) {
             resetCapture()

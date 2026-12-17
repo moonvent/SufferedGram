@@ -65,7 +65,7 @@ internal fun SettingsScreen(
     val connected by connection.enabled.collectAsStateWithLifecycle()
     val keepDeleted by archive.enabled.collectAsStateWithLifecycle()
     val archiveRevision by archive.storageRevision.collectAsStateWithLifecycle()
-    val size by produceState<Long?>(null, archive, archiveRevision) { value = archive.sizeOnDisk() }
+    val size by produceState<MessageArchive.StorageSize?>(null, archive, archiveRevision) { value = archive.sizeOnDisk() }
     var archiveDialog by remember { mutableStateOf(false) }
     var folderMenuOpen by remember { mutableStateOf(false) }
     Scaffold(
@@ -100,14 +100,18 @@ internal fun SettingsScreen(
                     }
                 }
             }
+            SelectionPanelSetting(preferences)
             SettingsSwitch(R.string.notification_background_connection, connected, connection::setEnabled)
             SettingsSwitch(R.string.archive_keep_messages, keepDeleted) { keep ->
                 if (keep) archive.setEnabled(true) else archiveDialog = true
             }
             ListItem(
                 headlineContent = {
-                    Text(size?.let { stringResource(R.string.archive_size, Formatter.formatFileSize(context, it)) }
+                    Text(size?.let { stringResource(R.string.archive_size, Formatter.formatFileSize(context, it.total)) }
                         ?: stringResource(R.string.archive_loading))
+                },
+                supportingContent = {
+                    size?.let { Text(stringResource(R.string.archive_media_size, Formatter.formatFileSize(context, it.media))) }
                 }
             )
             MediaStorageSettings(preferences, channelMediaCache)
@@ -242,6 +246,8 @@ private fun MediaStorageSettings(preferences: SettingsPreferences, cache: Channe
                 try {
                     cache.clearNow()
                 } catch (_: TdException) {
+                    clearFailed = true
+                } catch (_: android.database.sqlite.SQLiteException) {
                     clearFailed = true
                 } finally {
                     clearing = false

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +74,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboard
@@ -102,6 +103,9 @@ import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
 import dev.tgclient.media.RecordingContent
 import dev.tgclient.media.NoteRecordButton
+import dev.tgclient.media.NoteRecordGesture
+import dev.tgclient.media.NoteRecordGestureOverlay
+import dev.tgclient.media.RecordingChipExit
 import dev.tgclient.media.NoteRecordingPreferences
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.VideoNoteRecorder
@@ -320,6 +324,7 @@ internal fun MessageScreen(
         addPollOption != null || pollVotes != null
     val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
     val animateStickers = autoplayStickers == true && foreground && !modalOpen && video.state == null
+    val recordGesture = remember(session) { NoteRecordGesture() }
     ChatSwipeBack(
         enabled = swipeBackEnabled && !overlay && !selection.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
             voice.state == null && video.state == null,
@@ -363,7 +368,7 @@ internal fun MessageScreen(
                     ) {
                         val rows = selection.rows(feed.rows)
                         MessageSelectionPanel(
-                            rows, session, files, canCompose, actionPreparation != null, clearSelection,
+                            settings, rows, session, files, canCompose, actionPreparation != null, clearSelection,
                             onCopy = {
                                 val copyable = rows.filter(MessageRow::canCopy)
                                 val text = if (rows.size == 1) copyable.firstOrNull()?.body?.copyText.orEmpty() else {
@@ -395,7 +400,7 @@ internal fun MessageScreen(
                         if (canCompose || composer.edit != null) {
                             MessageComposer(
                                 session, composer, voice, video, actions, composerPosition, scheduledAvailable,
-                                files, stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }
+                                files, recordGesture, stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
@@ -427,6 +432,7 @@ internal fun MessageScreen(
             }
         }
         VideoRecordingOverlay(video, composer.whenOnline)
+        NoteRecordGestureOverlay(recordGesture)
         if (scheduledOpen) ScheduledMessagesSheet(session) {
             scheduledOpen = false
         }
@@ -661,23 +667,12 @@ private fun MessageList(
 
     val playbackQueue = remember(session) { { session.feed.value.playbackQueue } }
     var historyIds by remember(session) { mutableStateOf<List<Long>?>(null) }
-    var archivedMedia by remember(session) { mutableStateOf<ArchivedPlayback?>(null) }
     val showHistory: (List<Long>) -> Unit = remember(session) { { historyIds = it } }
-    val showArchivedMedia: (ArchivedPlayback) -> Unit = remember(session, playback) {
-        {
-            playback.stop()
-            archivedMedia = it
-        }
-    }
     historyIds?.let {
-        EditHistorySheet(session, it, files, { historyIds = null }, showArchivedMedia)
-    }
-    archivedMedia?.let { media ->
-        val controls by playback.controls.collectAsStateWithLifecycle()
-        ArchivedMediaDialog(media, controls.speed) { archivedMedia = null }
+        EditHistorySheet(session, it, files, playback, { historyIds = null }, onMedia)
     }
 
-    val stickerPlayback = animateStickers && historyIds == null && archivedMedia == null
+    val stickerPlayback = animateStickers && historyIds == null
     val playingStickers = remember(list) { mutableStateOf(emptySet<Long>()) }
     LaunchedEffect(list, stickerPlayback) {
         if (!stickerPlayback) {
@@ -740,7 +735,7 @@ private fun MessageList(
                 MessageItemRow(
                     row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
                     onJump = jump, onPollVotes = onPollVotes, onAddPollOption = onAddPollOption,
-                    onHistory = showHistory, onArchivedMedia = showArchivedMedia, onMedia = onMedia,
+                    onHistory = showHistory, onMedia = onMedia,
                     animateEntrance = foreground, playSticker = playing, onStickerSet = onStickerSet,
                     atEntranceDestination = atEntranceDestination,
                     modifier = Modifier.drawBehind {
@@ -811,7 +806,7 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 private fun MessageComposer(
     session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder,
     actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
-    files: FileRepository, stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
+    files: FileRepository, recordGesture: NoteRecordGesture, stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
     openPoll: () -> Unit, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
@@ -837,7 +832,6 @@ private fun MessageComposer(
     val centerControls = recording == null && (text.isEmpty() || !multiline)
     val topPadding = if (centerControls) 4.dp else 0.dp
     val controlPadding = Modifier.padding(top = topPadding, bottom = 4.dp)
-    var barWidthPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(state.accepted) {
         if (submitted != null) {
             if (text == submitted) text = ""
@@ -875,103 +869,109 @@ private fun MessageComposer(
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error
             )
         }
-        Row(
-            Modifier.fillMaxWidth().onSizeChanged { barWidthPx = it.width }
-                .onGloballyPositioned { position.coordinates = it }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = if (centerControls) Alignment.CenterVertically else Alignment.Bottom
-        ) {
-            if (recording != null) {
-                RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
-            } else {
-                if ((state.attachmentsAllowed || state.pollsAllowed) && attachments == null) {
-                    Box(controlPadding) {
-                        AttachmentMenu(state, onPoll = { keyboard?.hide(); focus.clearFocus(); openPoll() }) {
-                            attachments = it
-                        }
-                    }
-                }
-                if (hasScheduled) Box(controlPadding) { ScheduledButton(openScheduled) }
-                val enabled = state.allowed || text.isNotEmpty()
-                val style = MaterialTheme.typography.bodyLarge
-                BasicTextField(
-                    value = text,
-                    onValueChange = { value ->
-                        text = value
-                        session.type(value)
-                        if (state.allowed) actions.edit(value)
-                    },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f).onFocusChanged {
-                        if (it.isFocused && stickerPanelOpen) setStickerPanel(false)
-                    },
-                    textStyle = style.copy(color = colors.onSurface),
-                    cursorBrush = SolidColor(colors.primary),
-                    maxLines = 6,
-                    onTextLayout = { multiline = it.lineCount > 1 },
-                    decorationBox = { input ->
-                        Box(
-                            Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
-                                .padding(horizontal = 16.dp, vertical = 16.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            // The input keeps its single-line height even while the placeholder is visible.
-                            input()
-                            if (text.isEmpty()) {
-                                Text(
-                                    stringResource(when {
-                                        state.allowed -> R.string.message_compose
-                                        videoMode -> R.string.video_note
-                                        else -> R.string.voice_note
-                                    }),
-                                    Modifier.matchParentSize().wrapContentHeight(Alignment.CenterVertically),
-                                    color = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
-                                    style = style, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
+        Box {
+            Row(
+                Modifier.fillMaxWidth()
+                    .onGloballyPositioned { position.coordinates = it }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = if (centerControls) Alignment.CenterVertically else Alignment.Bottom
+            ) {
+                if (recording != null) {
+                    if (!recording.cancelled) RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
+                    else Spacer(Modifier.weight(1f).height(56.dp))
+                } else {
+                    if ((state.attachmentsAllowed || state.pollsAllowed) && attachments == null) {
+                        Box(controlPadding) {
+                            AttachmentMenu(state, onPoll = { keyboard?.hide(); focus.clearFocus(); openPoll() }) {
+                                attachments = it
                             }
                         }
                     }
-                )
-            }
-            if (stickerButton) {
-                IconButton(
-                    onClick = {
-                        if (!stickerPanelOpen) {
-                            focus.clearFocus()
-                            keyboard?.hide()
+                    if (hasScheduled) Box(controlPadding) { ScheduledButton(openScheduled) }
+                    val enabled = state.allowed || text.isNotEmpty()
+                    val style = MaterialTheme.typography.bodyLarge
+                    BasicTextField(
+                        value = text,
+                        onValueChange = { value ->
+                            text = value
+                            session.type(value)
+                            if (state.allowed) actions.edit(value)
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f).onFocusChanged {
+                            if (it.isFocused && stickerPanelOpen) setStickerPanel(false)
+                        },
+                        textStyle = style.copy(color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
+                        maxLines = 6,
+                        onTextLayout = { multiline = it.lineCount > 1 },
+                        decorationBox = { input ->
+                            Box(
+                                Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                // The input keeps its single-line height even while the placeholder is visible.
+                                input()
+                                if (text.isEmpty()) {
+                                    Text(
+                                        stringResource(when {
+                                            state.allowed -> R.string.message_compose
+                                            videoMode -> R.string.video_note
+                                            else -> R.string.voice_note
+                                        }),
+                                        Modifier.matchParentSize().wrapContentHeight(Alignment.CenterVertically),
+                                        color = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
+                                        style = style, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
-                        setStickerPanel(!stickerPanelOpen)
-                    },
-                    modifier = controlPadding
-                ) {
-                    Icon(
-                        painterResource(if (stickerPanelOpen) R.drawable.ic_close else R.drawable.ic_stickers),
-                        stringResource(if (stickerPanelOpen) R.string.stickers_close else R.string.stickers_open)
                     )
                 }
-            }
-            if (recording == null && (text.isNotBlank() || attachments != null)) {
-                SendOptionsButton(
-                    enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed),
-                    whenOnline = state.whenOnline,
-                    modifier = controlPadding
-                ) { mode ->
-                    actions.stop()
-                    submitted = text
-                    val selection = attachments
-                    if (selection == null) session.send(text, mode, position.bounds())
-                    else session.sendAttachments(selection.uris, selection.asMedia, text, mode)
-                }
-            } else if (state.voiceAllowed || state.videoNoteAllowed || recording != null) {
-                Box(Modifier.padding(top = topPadding)) {
-                    NoteRecordButton(
-                        recorder, videoMode,
-                        (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending,
-                        barWidthPx, preferences, state.whenOnline
+                if (stickerButton) {
+                    IconButton(
+                        onClick = {
+                            if (!stickerPanelOpen) {
+                                focus.clearFocus()
+                                keyboard?.hide()
+                            }
+                            setStickerPanel(!stickerPanelOpen)
+                        },
+                        modifier = controlPadding
                     ) {
-                        if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)
+                        Icon(
+                            painterResource(if (stickerPanelOpen) R.drawable.ic_close else R.drawable.ic_stickers),
+                            stringResource(if (stickerPanelOpen) R.string.stickers_close else R.string.stickers_open)
+                        )
                     }
                 }
+                if (recording == null && (text.isNotBlank() || attachments != null)) {
+                    SendOptionsButton(
+                        enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed),
+                        whenOnline = state.whenOnline,
+                        modifier = controlPadding
+                    ) { mode ->
+                        actions.stop()
+                        submitted = text
+                        val selection = attachments
+                        if (selection == null) session.send(text, mode, position.bounds())
+                        else session.sendAttachments(selection.uris, selection.asMedia, text, mode)
+                    }
+                } else if (state.voiceAllowed || state.videoNoteAllowed || recording != null) {
+                    Box(Modifier.padding(top = topPadding)) {
+                        NoteRecordButton(
+                            recorder, videoMode,
+                            (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending,
+                            recordGesture, preferences, state.whenOnline
+                        ) {
+                            if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)
+                        }
+                    }
+                }
+            }
+            RecordingChipExit(voice.cancelledChip, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 56.dp, bottom = 4.dp)) {
+                RecordingContent(it, {}, Modifier)
             }
         }
         if (stickerButton && stickerPanelOpen && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {

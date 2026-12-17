@@ -93,6 +93,7 @@ import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.SettingsScreen
+import dev.tgclient.settings.SettingsPreferences
 import java.io.File
 import kotlin.math.abs
 import kotlinx.collections.immutable.ImmutableSet
@@ -132,6 +133,7 @@ internal fun ChatNavigation(
     Box(Modifier.fillMaxSize()) {
         Box(if (browsing) Modifier else Modifier.clearAndSetSemantics {}) {
             ChatListScreen(
+                settings = graph.settings,
                 state = state,
                 files = graph.files,
                 playback = graph.playback,
@@ -247,6 +249,7 @@ internal fun ChatNavigation(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatListScreen(
+    settings: SettingsPreferences,
     state: ChatListState,
     files: FileRepository,
     playback: MediaPlaybackController,
@@ -293,7 +296,7 @@ private fun ChatListScreen(
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                 MiniPlayer(playback, onOpenPlayback)
                 if (selection != null) {
-                    ChatSelectionBar(selection, !actionInProgress, ::clearSelection) { action, muteFor ->
+                    ChatSelectionBar(settings, selection, !actionInProgress, ::clearSelection) { action, muteFor ->
                         clearSelection()
                         actionInProgress = true
                         actionScope.launch {

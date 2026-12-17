@@ -1,0 +1,6 @@
+<resources>
+    <string name="selection_panel_setting">Selection panel</string>
+    <string name="selection_panel_left">Left</string>
+    <string name="selection_panel_right">Right</string>
+    <string name="selection_panel_center">Center</string>
+</resources>

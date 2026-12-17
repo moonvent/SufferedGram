@@ -25,7 +25,8 @@ internal data class ArchiveMedia(
     val minithumbnail: ByteArray?,
     val sourcePath: String?,
     val localPath: String? = null,
-    val alternates: List<ArchiveFile> = emptyList()
+    val alternates: List<ArchiveFile> = emptyList(),
+    val waveform: ByteArray? = null
 )
 
 internal data class ArchiveFile(val remoteId: String, val sourcePath: String?)
@@ -77,7 +78,7 @@ internal fun TdApi.MessageContent.archiveContent(): ArchiveContent {
         }
         is TdApi.MessageVoiceNote -> {
             text = caption
-            media = voiceNote.voice.archiveMedia(duration = voiceNote.duration)
+            media = voiceNote.voice.archiveMedia(duration = voiceNote.duration).copy(waveform = voiceNote.waveform)
         }
         is TdApi.MessageVideoNote -> if (!isSecret) {
             media = videoNote.video.archiveMedia(
@@ -184,7 +185,7 @@ internal fun ArchiveContent.withKnownPollCounts(previous: ArchiveContent): Archi
 
 internal fun ArchiveContent.sameAs(other: ArchiveContent): Boolean {
     fun ArchiveContent.withoutCache() = copy(
-        media = media?.copy(fileId = 0, sourcePath = null, localPath = null, alternates = emptyList())
+        media = media?.copy(fileId = 0, sourcePath = null, localPath = null, alternates = emptyList(), waveform = null)
     )
     return ArchiveCodec.encode(withoutCache()).contentEquals(ArchiveCodec.encode(other.withoutCache()))
 }

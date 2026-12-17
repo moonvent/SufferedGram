@@ -1,24 +1,18 @@
 package dev.tgclient.messages
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -28,14 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.MediaItem
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.compose.PlayerSurface
 import dev.tgclient.R
 import dev.tgclient.archive.ArchivedMessage
 import dev.tgclient.files.FileRepository
-import java.io.File
+import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.SoundBubble
+import dev.tgclient.media.VideoNoteBubble
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,8 +35,9 @@ internal fun EditHistorySheet(
     session: MessageSession,
     ids: List<Long>,
     files: FileRepository,
+    playback: MediaPlaybackController,
     onDismiss: () -> Unit,
-    onMedia: (ArchivedPlayback) -> Unit
+    onMedia: (MediaTap) -> Unit
 ) {
     val versions by produceState<List<List<ArchivedMessage>>?>(null, session, ids) {
         value = ids.map { session.editHistory(it) }.filter { it.isNotEmpty() }
@@ -89,13 +82,29 @@ internal fun EditHistorySheet(
                             val body = remember(version, formatting, revealed) {
                                 formatting.archivedBody(version.content, revealed) { revealed = revealed + it }
                             }
-                            BodyContent(body, width, MaterialTheme.colorScheme.onSurface, files)
-                            body.archivedMedia?.let { media ->
-                                ArchivedMediaButton {
-                                    onDismiss()
-                                    onMedia(media)
+                            val note = body.notePlaybackItem(version.chatId, version.id) { version.signature }
+                            if (note != null) {
+                                val queue = { listOf(note) }
+                                val voice = body.voice
+                                val video = body.videoNote
+                                if (voice != null) {
+                                    SoundBubble(note, voice.waveform, false, width, playback, queue, null, null)
+                                } else if (video != null) {
+                                    VideoNoteBubble(note, video, version.outgoing, width, files, playback, queue, null, null)
                                 }
                             }
+                            val visual = body.image?.takeIf {
+                                body.archivedPath != null && body.kind in archiveViewerKinds
+                            }
+                            val display = if (visual != null) body.copy(image = visual.copy(viewerMessageId = version.id)) else body
+                            BodyContent(
+                                display.copy(attachment = display.attachment?.copy(canExport = version.canCopy)),
+                                width, MaterialTheme.colorScheme.onSurface, files, showImage = body.videoNote == null,
+                                onOpen = if (visual == null) null else { image, path ->
+                                    onDismiss()
+                                    onMedia(MediaTap(version.id, emptyList(), image, path, archivedVersion = version))
+                                }
+                            )
                         }
                     }
                 }
@@ -104,31 +113,4 @@ internal fun EditHistorySheet(
     }
 }
 
-@Composable
-internal fun ArchivedMediaButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(stringResource(R.string.archive_play_media)) }
-}
-
-@OptIn(UnstableApi::class)
-@Composable
-internal fun ArchivedMediaDialog(media: ArchivedPlayback, speed: Float, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val player = remember(media) { ExoPlayer.Builder(context).build() }
-    DisposableEffect(player) {
-        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(media.path))))
-        player.setPlaybackSpeed(speed)
-        player.prepare()
-        player.play()
-        onDispose { player.release() }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.archive_saved_media)) },
-        text = {
-            Column {
-                if (media.video) PlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(1f))
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.archive_close)) } }
-    )
-}
+private val archiveViewerKinds = setOf(MessageKind.Photo, MessageKind.Video, MessageKind.Animation)

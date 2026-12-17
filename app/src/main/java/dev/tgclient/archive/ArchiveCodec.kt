@@ -12,7 +12,12 @@ internal object ArchiveCodec {
         val bytes = ByteArrayOutputStream()
         val hasPollSnapshot = content.pollOptions.isNotEmpty() || content.pollVoters != null
         DataOutputStream(bytes).use { out ->
-            out.writeByte(if (hasPollSnapshot) 2 else 1)
+            val waveform = content.media?.waveform
+            out.writeByte(when {
+                waveform != null -> 3
+                hasPollSnapshot -> 2
+                else -> 1
+            })
             out.writeInt(content.kind)
             out.writeString(content.title)
             out.writeBoolean(content.spoiler)
@@ -39,7 +44,8 @@ internal object ArchiveCodec {
                     writeString(file.sourcePath)
                 }
             }
-            if (hasPollSnapshot) with(out) {
+            if (waveform != null) out.writeBytesOrNull(waveform)
+            if (hasPollSnapshot || waveform != null) with(out) {
                 writeInt(content.pollVoters ?: -1)
                 writeInt(content.pollOptions.size)
                 for (option in content.pollOptions) {
@@ -53,7 +59,7 @@ internal object ArchiveCodec {
 
     fun decode(bytes: ByteArray): ArchiveContent = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
         val version = input.readUnsignedByte()
-        require(version in 1..2)
+        require(version in 1..3)
         val kind = input.readInt()
         val title = input.readString().orEmpty()
         val spoiler = input.readBoolean()
@@ -62,11 +68,12 @@ internal object ArchiveCodec {
             ArchiveMedia(
                 readInt(), readInt(), readInt(), readInt(), readString().orEmpty(),
                 readBytesOrNull(), readString(), readString(),
-                List(readInt()) { ArchiveFile(readString().orEmpty(), readString()) }
+                List(readInt()) { ArchiveFile(readString().orEmpty(), readString()) },
+                waveform = if (version == 3) readBytesOrNull() else null
             )
         } else null
-        val total = if (version == 2) input.readInt().takeIf { it >= 0 } else null
-        val options = if (version == 2) List(input.readInt()) {
+        val total = if (version >= 2) input.readInt().takeIf { it >= 0 } else null
+        val options = if (version >= 2) List(input.readInt()) {
             ArchivePollOption(input.readString().orEmpty(), input.readInt().takeIf { it >= 0 })
         } else emptyList()
         ArchiveContent(kind, text, media, title, spoiler, options, total)

@@ -121,6 +121,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t20): voice and video note holds start at 200 ms. The record button
+  follows the finger at 1.5x scale, and releasing on Lock or Cancel selects that action.
+  The cancel chip slides left. The archive keeps completed media and prefetches eligible
+  photos and notes up to 8 MiB. Channel copies expire under the channel cache setting and
+  are removed by its clear action. Deleted notes use the shared player, photos and videos
+  use the media viewer, and retained files use the attachment actions. Settings shows
+  saved media size and sets the shared chat and message selection alignment. A horizontal
+  swipe saves the new side. All 86 unit tests and the release build passed with zero
+  Kotlin warnings. Phone checks remain for gestures and camera startup, playback and file
+  actions after deletion, cache expiry, and selection alignment and persistence.
+
 - 2026-12-17 (Codex, t19): Settings replays the interactive disclaimer. Declining clears
   acceptance and closes the app. Message jumps center and highlight the target row, including
   albums and retained deletions. Missing targets show a short snackbar. Notification taps

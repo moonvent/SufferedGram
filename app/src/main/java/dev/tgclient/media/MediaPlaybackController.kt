@@ -22,19 +22,27 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 internal enum class PlaybackKind { Voice, VideoNote, Audio }
 
-internal data class PlaybackKey(val chatId: Long, val messageId: Long, val kind: PlaybackKind, val fileId: Int? = null)
+internal data class PlaybackKey(
+    val chatId: Long,
+    val messageId: Long,
+    val kind: PlaybackKind,
+    val fileId: Int? = null,
+    val archivedPath: String? = null
+)
 
 internal data class PlaybackItem(
     val key: PlaybackKey,
     val fileId: Int,
     val durationMs: Long,
-    val sender: String
+    val sender: String,
+    val archivedPath: String? = null
 )
 
 internal enum class PlaybackPhase { Idle, Downloading, Buffering, Ready, Failed }
@@ -186,16 +194,7 @@ internal class MediaPlaybackController(
             positionMs, item.durationMs
         )
         loading = scope.launch {
-            val progress = launch {
-                files.downloadProgress(item.fileId).collect { percent ->
-                    publish(controls.value.copy(downloadPercent = percent))
-                }
-            }
-            val path = try {
-                files.loadForPlayback(item.fileId)
-            } finally {
-                progress.cancel()
-            }
+            val path = item.archivedPath ?: loadMedia(item.fileId)
             if (path == null) {
                 fail()
                 return@launch
@@ -207,6 +206,19 @@ internal class MediaPlaybackController(
             player.playWhenReady = requested
             prepared = true
             player.prepare()
+        }
+    }
+
+    private suspend fun loadMedia(fileId: Int): String? = coroutineScope {
+        val progress = launch {
+            files.downloadProgress(fileId).collect { percent ->
+                publish(controls.value.copy(downloadPercent = percent))
+            }
+        }
+        try {
+            files.loadForPlayback(fileId)
+        } finally {
+            progress.cancel()
         }
     }
 
@@ -300,7 +312,7 @@ internal class MediaPlaybackController(
             else stop()
             return
         }
-        if (source.isPlaying && !current.started) {
+        if (source.isPlaying && !current.started && item.archivedPath == null) {
             scope.launch {
                 try {
                     client.send(TdApi.OpenMessageContent(item.key.chatId, item.key.messageId))

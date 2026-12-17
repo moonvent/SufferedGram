@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
 import dev.tgclient.chats.ChatAvatar
 import dev.tgclient.media.PlaybackItem
+import dev.tgclient.media.PlaybackKey
+import dev.tgclient.media.PlaybackKind
 import dev.tgclient.media.VoiceSamples
 import dev.tgclient.stickers.StickerContent
 import java.security.MessageDigest
@@ -56,7 +58,7 @@ internal data class WebPreview(val site: String, val title: String, val url: Str
 internal data class VoiceContent(
     val fileId: Int,
     val durationMs: Long,
-    val waveform: VoiceSamples,
+    val waveform: VoiceSamples?,
     val listened: Boolean
 )
 
@@ -79,7 +81,7 @@ internal data class MessageBody(
     val copyText: String = "",
     val voice: VoiceContent? = null,
     val videoNote: VideoNoteContent? = null,
-    val archivedMedia: ArchivedPlayback? = null,
+    val archivedPath: String? = null,
     val attachment: FileAttachment? = null,
     val summaryIcon: Int? = null,
     val sticker: StickerContent? = null,
@@ -87,8 +89,21 @@ internal data class MessageBody(
     val poll: PollState? = null
 )
 
-@Immutable
-internal data class ArchivedPlayback(val path: String, val video: Boolean)
+internal inline fun MessageBody.notePlaybackItem(
+    chatId: Long,
+    messageId: Long,
+    sender: () -> String
+): PlaybackItem? {
+    voice?.let {
+        val key = PlaybackKey(chatId, messageId, PlaybackKind.Voice, archivedPath = archivedPath)
+        return PlaybackItem(key, it.fileId, it.durationMs, sender(), archivedPath)
+    }
+    videoNote?.let {
+        val key = PlaybackKey(chatId, messageId, PlaybackKind.VideoNote, archivedPath = archivedPath)
+        return PlaybackItem(key, it.fileId, it.durationMs, sender(), archivedPath)
+    }
+    return null
+}
 
 @Immutable
 internal data class PendingUpload(val messageId: Long, val fileId: Int)

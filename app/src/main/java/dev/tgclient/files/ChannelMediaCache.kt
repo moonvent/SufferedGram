@@ -1,6 +1,7 @@
 package dev.tgclient.files
 
 import android.util.Log
+import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.settings.SettingsPreferences
@@ -26,6 +27,7 @@ internal class ChannelMediaCache(
     private val client: TdClient,
     private val auth: AuthRepository,
     private val settings: SettingsPreferences,
+    private val archive: MessageArchive,
     scope: CoroutineScope
 ) {
     private val cleanup = Mutex()
@@ -60,7 +62,10 @@ internal class ChannelMediaCache(
     }
 
     suspend fun clearNow() = withContext(Dispatchers.IO) {
-        cleanup.withLock { optimize(ttl = 0) }
+        cleanup.withLock {
+            optimize(ttl = 0)
+            archive.clearChannelMedia()
+        }
     }
 
     private suspend fun optimize(ttl: Int) {

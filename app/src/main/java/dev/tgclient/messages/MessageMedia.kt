@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.archive.ArchivedMessage
 import org.drinkless.tdlib.TdApi
 
 internal data class ViewerSource(
@@ -42,7 +43,8 @@ internal data class MediaTap(
     val albumIds: List<Long>,
     val thumbnail: MediaImage,
     val path: String?,
-    val richMediaId: Long? = null
+    val richMediaId: Long? = null,
+    val archivedVersion: ArchivedMessage? = null
 ) {
     val viewerId get() = richMediaId ?: messageId
 }

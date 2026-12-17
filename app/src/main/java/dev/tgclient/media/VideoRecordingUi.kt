@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +57,9 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
     val previewRequest = recorder.previewRequest ?: return
     val state = recorder.state
     val visible = state != null
+    val cancelled = recorder.cancelledChip
+    val exit = rememberRecordingChipExit(cancelled)
+    val chipExiting by remember(exit) { derivedStateOf { exit.value < 1f } }
     BackHandler(enabled = visible, onBack = recorder::cancel)
     val scrim = if (visible) {
         Modifier.background(Color.Black.copy(alpha = 0.72f)).pointerInput(Unit) {
@@ -68,14 +70,15 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
     } else Modifier
     BoxWithConstraints(
         // Keep rendering behind the chat scaffold while the hold is pending and during the linger.
-        Modifier.fillMaxSize().zIndex(if (visible) 0f else -1f).then(scrim)
+        Modifier.fillMaxSize().zIndex(if (visible || chipExiting) 0f else -1f).then(scrim)
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
         val diameter = minOf(maxWidth * 0.75f, (maxHeight - 124.dp).coerceAtLeast(1.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(
-                Modifier.size(diameter).onGloballyPositioned { recorder.previewPosition = it }.clip(CircleShape),
+                Modifier.size(diameter).onGloballyPositioned { recorder.previewPosition = it }.clip(CircleShape)
+                    .then(if (!visible && chipExiting) Modifier.graphicsLayer { alpha = 0f } else Modifier),
                 contentAlignment = Alignment.Center
             ) {
                 key(previewRequest) {
@@ -98,14 +101,13 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
                 }
             }
             Box(Modifier.heightIn(min = 96.dp), contentAlignment = Alignment.TopCenter) {
+                RecordingChipExit(cancelled, animation = exit) { VideoRecordingChip(it) }
                 if (state != null) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Surface(shape = CircleShape) {
-                            Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { RecordingTimer(state.startedAt) }
-                        }
+                        if (!state.cancelled) VideoRecordingChip(state)
                         if (state.locked && !state.finishing) {
                             Surface(shape = CircleShape) {
                                 Row(
@@ -119,16 +121,18 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
                                     SendOptionsButton(enabled = true, whenOnline = whenOnline, onSend = recorder::sendLocked)
                                 }
                             }
-                        } else if (!state.finishing) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(stringResource(R.string.voice_record_slide), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                                Text(stringResource(R.string.voice_record_lock_hint), color = Color.White, style = MaterialTheme.typography.labelMedium)
-                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VideoRecordingChip(state: RecordingState) {
+    Surface(shape = CircleShape) {
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { RecordingTimer(state.startedAt) }
     }
 }
 

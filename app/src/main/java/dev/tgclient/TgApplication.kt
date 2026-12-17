@@ -69,7 +69,7 @@ class AppGraph(context: Context) {
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
     internal val videoNoteCamera = VideoNoteCamera(context.applicationContext, tdScope)
     internal val archive = MessageArchive(context, tdClient, files, settings, tdScope)
-    internal val channelMediaCache = ChannelMediaCache(tdClient, auth, settings, tdScope)
+    internal val channelMediaCache = ChannelMediaCache(tdClient, auth, settings, archive, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)
     internal val search = SearchRepository(context.applicationContext, tdClient, files, tdScope)
     val messages = MessageRepository(context, tdClient, files, tdScope)

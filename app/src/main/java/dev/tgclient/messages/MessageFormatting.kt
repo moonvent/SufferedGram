@@ -207,10 +207,10 @@ internal class MessageFormatting(
             else -> MessageKind.Other to (messageContentLabel(content.kind) ?: R.string.message_unavailable)
         }
         val media = content.media
-        val video = kind == MessageKind.Video || kind == MessageKind.Circle || kind == MessageKind.Animation
-        val playable = media?.localPath?.takeIf { video || kind == MessageKind.Voice || kind == MessageKind.Audio }
+        val path = media?.localPath
+        val hasViewer = kind == MessageKind.Photo || kind == MessageKind.Video || kind == MessageKind.Animation
         val image = if (media != null && label != null &&
-            (media.minithumbnail != null || (kind == MessageKind.Photo || kind == MessageKind.Video) && media.localPath != null)
+            (media.minithumbnail != null || path != null && (hasViewer || kind == MessageKind.Circle))
         ) {
             val aspect = if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height else 1f
             MediaImage(
@@ -225,12 +225,18 @@ internal class MessageFormatting(
             title = when {
                 kind == MessageKind.Sticker -> stickerLabel(context, content.title)
                 content.title.isNotBlank() -> content.title
-                image == null && label != null -> context.getString(label)
+                image == null && label != null && !(path != null && kind == MessageKind.Voice) -> context.getString(label)
                 else -> ""
             },
             detail = media?.duration?.takeIf { it > 0 }?.let(::duration).orEmpty(),
             copyText = content.text?.text.orEmpty(),
-            archivedMedia = playable?.let { ArchivedPlayback(it, video) },
+            voice = media?.takeIf { path != null && kind == MessageKind.Voice }?.let {
+                VoiceContent(it.fileId, it.duration * 1000L, it.waveform?.let(::VoiceSamples), listened = true)
+            },
+            videoNote = media?.takeIf { path != null && kind == MessageKind.Circle }?.let {
+                VideoNoteContent(it.fileId, it.duration * 1000L, checkNotNull(image), viewed = true)
+            },
+            archivedPath = path,
             attachment = media?.localPath?.takeIf { kind == MessageKind.Document || kind == MessageKind.Audio }
                 ?.let { path -> FileAttachment(name = content.title, path = path) },
             summaryIcon = if (kind == MessageKind.Other) summaryIcon(content.kind) else null

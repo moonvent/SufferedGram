@@ -196,6 +196,14 @@ internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "ar
         key(chatId, id)
     ).use { cursor -> buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1)) } }
 
+    fun channelMediaPaths(): Map<String, String> = readableDatabase.rawQuery(
+        "SELECT file_key, path FROM archive_media WHERE file_key LIKE 'channel:%'", null
+    ).use { cursor -> buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1)) } }
+
+    fun removeMedia(fileKey: String) {
+        writableDatabase.delete("archive_media", "file_key = ?", arrayOf(fileKey))
+    }
+
     fun clearMedia() {
         writableDatabase.delete("archive_media", null, null)
         writableDatabase.delete("media_refs", null, null)

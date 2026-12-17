@@ -75,7 +75,6 @@ internal fun MessageItemRow(
     onWho: (ReactionChip) -> Unit,
     onJump: (MessageRef) -> Unit,
     onHistory: (List<Long>) -> Unit,
-    onArchivedMedia: (ArchivedPlayback) -> Unit,
     onMedia: (MediaTap) -> Unit,
     animateEntrance: Boolean,
     playSticker: Boolean,
@@ -111,7 +110,7 @@ internal fun MessageItemRow(
                     message, session, files, playback, playbackQueue,
                     if (selecting) (availableWidth - 28.dp).coerceAtLeast(0.dp) else availableWidth,
                     menu, quick.takeUnless { selecting },
-                    onWho, onJump, onHistory, onArchivedMedia, onMedia,
+                    onWho, onJump, onHistory, onMedia,
                     entrance, playSticker, viewSet, onPollVotes, onAddPollOption,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier
                 )
@@ -189,7 +188,6 @@ private fun MessageBubble(
     onWho: (ReactionChip) -> Unit,
     onJump: (MessageRef) -> Unit,
     onHistory: (List<Long>) -> Unit,
-    onArchivedMedia: (ArchivedPlayback) -> Unit,
     onMedia: (MediaTap) -> Unit,
     entrance: Modifier,
     playSticker: Boolean,
@@ -333,9 +331,6 @@ private fun MessageBubble(
                         onQuickReaction = onQuickReaction
                     )
                 }
-                message.body.archivedMedia?.takeIf { message.body.image?.viewerMessageId == null }?.let { media ->
-                    ArchivedMediaButton { onArchivedMedia(media) }
-                }
                 for (upload in message.uploads) {
                     key(upload.messageId) { AttachmentUpload(upload, files, session) }
                 }
@@ -382,7 +377,7 @@ internal fun BodyContent(
         MessageImage(
             media, width, files, circle = body.kind == MessageKind.Circle,
             showPlay = (body.kind == MessageKind.Video || body.kind == MessageKind.Animation) &&
-                (body.archivedMedia != null || media.viewerMessageId != null),
+                media.viewerMessageId != null,
             onOpen = onOpen, onMenu = onMenu
         )
     }

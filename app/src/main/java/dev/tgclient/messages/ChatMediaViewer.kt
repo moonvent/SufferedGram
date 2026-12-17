@@ -149,7 +149,7 @@ private fun ViewerPager(
     var newerFrom by remember(seed) { mutableStateOf(seed.last().id) }
     var firstLoad by remember(seed) { mutableStateOf(true) }
     LaunchedEffect(session, pager, retry) {
-        if (tap.richMediaId != null) return@LaunchedEffect
+        if (tap.richMediaId != null || tap.archivedVersion != null) return@LaunchedEffect
         pagingError = false
         snapshotFlow { pager.settledPage }.collect { index ->
             if (index !in items.indices) return@collect

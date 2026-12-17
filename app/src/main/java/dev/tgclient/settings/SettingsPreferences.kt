@@ -22,6 +22,12 @@ internal enum class FolderPosition(val key: String, val label: Int) {
     }
 }
 
+internal enum class SelectionPanelSide(val label: Int) {
+    Left(R.string.selection_panel_left),
+    Right(R.string.selection_panel_right),
+    Center(R.string.selection_panel_center)
+}
+
 internal enum class ChannelCache(val days: Int, val label: Int) {
     OneDay(1, R.string.storage_cache_one_day),
     TwoDays(2, R.string.storage_cache_two_days),
@@ -33,6 +39,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val preferences by lazy { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     private val mutableFolderPosition = MutableStateFlow<FolderPosition?>(null)
     val folderPosition = mutableFolderPosition.asStateFlow()
+
+    private val mutableSelectionPanelSide = MutableStateFlow<SelectionPanelSide?>(null)
+    val selectionPanelSide = mutableSelectionPanelSide.asStateFlow()
 
     private val mutableSavePrivateMedia = MutableStateFlow<Boolean?>(null)
     val savePrivateMedia = mutableSavePrivateMedia.asStateFlow()
@@ -54,6 +63,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             val saved = preferences.getString(FOLDER_POSITION, null)
             val position = FolderPosition.fromKey(saved)
             mutableFolderPosition.compareAndSet(null, position)
+            val side = preferences.getString(SELECTION_PANEL_SIDE, null)
+            mutableSelectionPanelSide.compareAndSet(null, SelectionPanelSide.entries.firstOrNull { it.name == side }
+                ?: SelectionPanelSide.Right)
             mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(GALLERY, true))
             val days = preferences.getInt(CHANNEL_CACHE, ChannelCache.TwoDays.days)
             mutableChannelCache.compareAndSet(null, ChannelCache.entries.firstOrNull { it.days == days } ?: ChannelCache.TwoDays)
@@ -66,6 +78,11 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setFolderPosition(position: FolderPosition) {
         mutableFolderPosition.value = position
         scope.launch(io) { preferences.edit().putString(FOLDER_POSITION, position.key).apply() }
+    }
+
+    fun setSelectionPanelSide(side: SelectionPanelSide) {
+        mutableSelectionPanelSide.value = side
+        scope.launch(io) { preferences.edit().putString(SELECTION_PANEL_SIDE, side.name).apply() }
     }
 
     fun setSavePrivateMedia(save: Boolean) {
@@ -112,6 +129,7 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
         const val DISCLAIMER_ACCEPTED = "disclaimer_accepted"
         const val GALLERY = "save_private_media"
         const val CHANNEL_CACHE = "channel_cache_days"
+        const val SELECTION_PANEL_SIDE = "selection_panel_side"
         const val FOLDER_POSITION = "folder_position"
         const val VIDEO_NOTE_FRAME_RATE = "video_note_frame_rate"
     }

@@ -20,7 +20,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -44,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,20 +80,9 @@ internal fun RecordingContent(state: RecordingState, onCancel: () -> Unit, modif
                 .background(MaterialTheme.colorScheme.error, CircleShape)
         )
         RecordingTimer(state.startedAt)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (state.locked && !state.finishing) {
+        if (state.locked && !state.finishing) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.voice_record_cancel)) }
-            } else if (!state.finishing) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        stringResource(R.string.voice_record_slide), style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        stringResource(R.string.voice_record_lock_hint), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
     }
@@ -118,7 +107,7 @@ internal fun NoteRecordButton(
     recorder: NoteRecorder,
     video: Boolean,
     enabled: Boolean,
-    barWidthPx: Int,
+    gesture: NoteRecordGesture,
     preferences: NoteRecordingPreferences?,
     whenOnline: Boolean,
     onToggle: () -> Unit
@@ -138,7 +127,6 @@ internal fun NoteRecordButton(
     val switchDescription = stringResource(if (video) R.string.switch_to_voice else R.string.switch_to_video)
     val ready = enabled && preferences != null
     val canStart by rememberUpdatedState(ready)
-    val width by rememberUpdatedState(barWidthPx)
     val toggle by rememberUpdatedState(onToggle)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val start by rememberUpdatedState<(Boolean) -> Boolean> { locked ->
@@ -174,7 +162,7 @@ internal fun NoteRecordButton(
                         videoRecorder.press(down.uptimeMillis)
                     }
                     try {
-                        val tapped = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        val tapped = withTimeoutOrNull(200L) {
                             waitForUpOrCancellation()?.let {
                                 it.consume()
                                 true
@@ -188,34 +176,34 @@ internal fun NoteRecordButton(
                     } finally {
                         videoRecorder?.endPress()
                     }
+                    val center = coordinates?.localToScreen(Offset(size.width / 2f, size.height / 2f))
+                        ?.takeIf { it.isSpecified } ?: origin
+                    gesture.begin(center, origin, video, 1.dp.toPx())
                     var released = false
                     try {
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (change.isConsumed) break
                             val point = coordinates?.localToScreen(change.position) ?: Offset.Unspecified
-                            val delta = if (origin != Offset.Unspecified && point != Offset.Unspecified) {
-                                point - origin
-                            } else change.position - down.position
-                            change.consume()
-                            if (delta.x < -width.coerceAtLeast(size.width * 3) / 3f) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Reject)
-                                recorder.cancel()
-                                break
-                            }
-                            if (delta.y < -64.dp.toPx()) {
+                            val finger = if (point.isSpecified) point else origin + (change.position - down.position)
+                            val previous = gesture.target
+                            gesture.move(finger)
+                            if (gesture.target != null && gesture.target != previous) {
                                 haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                recorder.lock()
-                                released = true
-                                break
                             }
+                            change.consume()
                             if (!change.pressed) {
                                 released = true
-                                recorder.release()
+                                when (gesture.target) {
+                                    RecordTarget.Lock -> recorder.lock()
+                                    RecordTarget.Cancel -> recorder.cancel()
+                                    null -> recorder.release()
+                                }
                                 break
                             }
                         }
                     } finally {
+                        gesture.end()
                         if (!released) recorder.cancel()
                     }
                 }
@@ -233,7 +221,7 @@ internal fun NoteRecordButton(
             recording?.locked == true && !video -> SendOptionsButton(
                 enabled = true, whenOnline = whenOnline, onSend = recorder::sendLocked
             )
-            else -> {
+            !gesture.active -> {
                 val colors = MaterialTheme.colorScheme
                 Box(
                     Modifier.size(40.dp).background(

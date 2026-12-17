@@ -37,6 +37,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.files.ChannelMediaCache
+import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.PlaybackSpeedOptions
+import dev.tgclient.media.SpeedStep
+import dev.tgclient.media.speedLabel
+import dev.tgclient.media.speedNumber
 import dev.tgclient.notifications.BackgroundConnection
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.launch
@@ -48,6 +53,7 @@ internal fun SettingsScreen(
     connection: BackgroundConnection,
     archive: MessageArchive,
     channelMediaCache: ChannelMediaCache,
+    playback: MediaPlaybackController,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -101,6 +107,7 @@ internal fun SettingsScreen(
                 }
             )
             MediaStorageSettings(preferences, channelMediaCache)
+            PlaybackSpeedSettings(playback)
         }
     }
     if (archiveDialog) {
@@ -121,6 +128,43 @@ internal fun SettingsScreen(
                 }) { Text(stringResource(R.string.storage_archive_keep)) }
             }
         )
+    }
+}
+
+@Composable
+private fun PlaybackSpeedSettings(playback: MediaPlaybackController) {
+    val options by playback.speedOptions.collectAsStateWithLifecycle()
+    SpeedSetting(R.string.settings_speed_step, options.step, SpeedStep.entries, { speedNumber(it.value) }, playback::setSpeedStep)
+    SpeedSetting(R.string.settings_maximum_speed, options.maximum, PlaybackSpeedOptions.maximumChoices, { speedLabel(it) }, playback::setMaximumSpeed)
+}
+
+@Composable
+private fun <T> SpeedSetting(
+    title: Int,
+    current: T,
+    choices: List<T>,
+    label: @Composable (T) -> String,
+    onChange: (T) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        ListItem(
+            headlineContent = { Text(stringResource(title)) },
+            supportingContent = { Text(label(current)) },
+            trailingContent = { Icon(painterResource(R.drawable.ic_down), null) },
+            modifier = Modifier.clickable { expanded = true }
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (choice in choices) {
+                DropdownMenuItem(
+                    text = { Text(label(choice)) },
+                    onClick = {
+                        onChange(choice)
+                        expanded = false
+                    }
+                )
+            }
+        }
     }
 }
 

@@ -111,7 +111,7 @@ internal fun VideoNoteBubble(
             if (lifecycle == Lifecycle.State.RESUMED) VideoNoteSurface(playback)
             VideoNoteProgress(playback, item, queue)
             Box(Modifier.align(Alignment.TopCenter).padding(top = 20.dp)) {
-                SpeedButton(current.speed, playback::cycleSpeed)
+                SpeedButton(current.speed, playback)
             }
         }
         if (!expanded || current.phase == PlaybackPhase.Buffering) {

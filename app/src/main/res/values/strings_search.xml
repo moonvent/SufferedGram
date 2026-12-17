@@ -1,0 +1,14 @@
+<resources>
+    <string name="search_title">Search</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_recent">Recent chats</string>
+    <string name="search_local">Chats and contacts</string>
+    <string name="search_global">Global</string>
+    <string name="search_messages">Messages</string>
+    <string name="search_no_recent">No recent chats</string>
+    <string name="search_no_results">No results</string>
+    <string name="search_failed">Couldn’t load some results.</string>
+    <string name="search_open_failed">Couldn’t open this chat.</string>
+    <string name="search_unknown_chat">Unknown chat</string>
+    <string name="search_ellipsis">…</string>
+</resources>

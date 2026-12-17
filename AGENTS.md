@@ -120,6 +120,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t5): global search combines local chats and contacts, public and server chats,
+  exact usernames, and paged message results with highlighted snippets and anchored navigation.
+  TDLib stores up to ten recently opened search results per account. Settings controls playback
+  step and maximum, and a long press opens a speed picker for voice messages, video notes, and
+  videos. All 29 unit tests and the release build passed with zero Kotlin warnings in the changed
+  files. Phone checks remain for live search, paging and anchors, recent chats, and speed changes
+  and persistence across all three playback surfaces.
+
 - 2026-12-17 (Codex, t4): the archive links or copies completed private and group media into
   `filesDir/archive_media` and uses those paths for deleted rows and edit history. Turning off
   retention offers to keep or delete the saved media. Private and Saved Messages photos and videos

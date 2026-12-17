@@ -104,14 +104,14 @@ internal fun ViewerVideo(
             contentScale = ContentScale.Fit
         )
         if (!loop) {
-            ViewerVideoControls(player, playing, duration, controls.speed, playback::cycleSpeed, Modifier.align(Alignment.BottomCenter))
+            ViewerVideoControls(player, playing, duration, controls.speed, playback, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
 
 @Composable
 private fun ViewerVideoControls(
-    player: Player, playing: Boolean, duration: Long, speed: Float, onSpeed: () -> Unit, modifier: Modifier
+    player: Player, playing: Boolean, duration: Long, speed: Float, playback: MediaPlaybackController, modifier: Modifier
 ) {
     var position by remember(player) { mutableLongStateOf(0L) }
     var dragging by remember(player) { mutableFloatStateOf(Float.NaN) }
@@ -154,6 +154,6 @@ private fun ViewerVideoControls(
             enabled = duration > 0L,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = seekDescription }
         )
-        SpeedButton(speed, onSpeed)
+        SpeedButton(speed, playback)
     }
 }

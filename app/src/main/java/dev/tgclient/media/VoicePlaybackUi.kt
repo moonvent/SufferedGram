@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,7 +79,7 @@ internal fun MiniPlayer(
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge
             )
-            SpeedButton(controls.speed, playback::cycleSpeed)
+            SpeedButton(controls.speed, playback)
             IconButton(onClick = playback::stop) {
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.media_close))
             }
@@ -161,7 +160,7 @@ internal fun VoiceBubble(
                 }
                 if (current != null) {
                     Box(Modifier.weight(1f))
-                    SpeedButton(current.speed, playback::cycleSpeed)
+                    SpeedButton(current.speed, playback)
                 }
             }
         }
@@ -202,23 +201,6 @@ internal fun PlaybackIcon(
             painterResource(if (pause) R.drawable.ic_pause else R.drawable.ic_play),
             stringResource(description), tint = color
         )
-    }
-}
-
-@Composable
-internal fun SpeedButton(speed: Float, onClick: () -> Unit) {
-    val label = stringResource(when (speed) {
-        1.5f -> R.string.media_speed_normal_plus
-        2f -> R.string.media_speed_double
-        else -> R.string.media_speed_normal
-    })
-    val description = stringResource(R.string.media_speed_change, label)
-    FilledTonalButton(
-        onClick,
-        Modifier.height(30.dp).semantics { contentDescription = description },
-        contentPadding = PaddingValues(horizontal = 10.dp)
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 

@@ -66,10 +66,6 @@
     <string name="voice_downloading">Downloading voice message</string>
     <string name="voice_unlistened">Unlistened voice message</string>
     <string name="voice_seek">Seek voice message</string>
-    <string name="media_speed_normal">1x</string>
-    <string name="media_speed_normal_plus">1.5x</string>
-    <string name="media_speed_double">2x</string>
-    <string name="media_speed_change">Playback speed %1$s. Change speed.</string>
     <string name="video_unviewed">Unviewed video message</string>
     <string name="video_downloading">Downloading video message</string>
     <string name="video_seek">Seek video message</string>

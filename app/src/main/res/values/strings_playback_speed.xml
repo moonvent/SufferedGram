@@ -1,0 +1,8 @@
+<resources>
+    <string name="media_speed_value">%1$sx</string>
+    <string name="media_speed_change">Playback speed %1$s. Change speed.</string>
+    <string name="media_speed_picker">Playback speed</string>
+    <string name="media_speed_close">Close</string>
+    <string name="settings_speed_step">Speed step</string>
+    <string name="settings_maximum_speed">Maximum speed</string>
+</resources>

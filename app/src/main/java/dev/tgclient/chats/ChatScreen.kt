@@ -74,6 +74,7 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
 import dev.tgclient.messages.MessageScreen
+import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.SettingsScreen
 import java.io.File
@@ -83,6 +84,7 @@ import kotlinx.coroutines.launch
 
 private const val listRoute = "chats"
 private const val settingsRoute = "settings"
+private const val searchRoute = "search"
 private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}"
 private const val chatContentType = "chat"
 
@@ -108,6 +110,7 @@ internal fun ChatNavigation(graph: AppGraph) {
                 onRetry = graph.chats::retry,
                 onLogout = graph.auth::logout,
                 onSettings = { navigation.navigate(settingsRoute) },
+                onSearch = { navigation.navigate(searchRoute) },
                 onSelectionAction = graph.chats::applySelection,
                 onChat = { chat ->
                     navigation.navigate("chat/${chat.id}?title=${Uri.encode(chat.title)}") {
@@ -118,8 +121,19 @@ internal fun ChatNavigation(graph: AppGraph) {
         }
         composable(settingsRoute) {
             SettingsScreen(
-                graph.settings, graph.backgroundConnection, graph.archive, graph.channelMediaCache,
+                graph.settings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
                 onBack = { navigation.popBackStack() }
+            )
+        }
+        composable(searchRoute) {
+            SearchScreen(
+                graph.search, graph.files,
+                onBack = { navigation.popBackStack() },
+                onOpen = { chatId, title, anchor ->
+                    navigation.navigate("chat/$chatId?title=${Uri.encode(title)}&anchor=$anchor") {
+                        launchSingleTop = true
+                    }
+                }
             )
         }
         composable(
@@ -165,6 +179,7 @@ private fun ChatListScreen(
     onRetry: () -> Unit,
     onLogout: () -> Unit,
     onSettings: () -> Unit,
+    onSearch: () -> Unit,
     onSelectionAction: suspend (ChatListId, Set<Long>, ChatAction, Int) -> Boolean,
     onChat: (ChatRow) -> Unit
 ) {
@@ -214,6 +229,9 @@ private fun ChatListScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = onSearch, enabled = !logoutBusy) {
+                            Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_title))
+                        }
                         Box {
                             IconButton(onClick = { menuOpen = true }, enabled = !logoutBusy) {
                                 if (logoutBusy) {

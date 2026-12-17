@@ -19,11 +19,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 internal enum class PlaybackKind { Voice, VideoNote }
@@ -66,6 +66,8 @@ internal class MediaPlaybackController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableControls = MutableStateFlow(PlaybackControls())
     val controls = mutableControls.asStateFlow()
+    private val mutableSpeedOptions = MutableStateFlow(PlaybackSpeedOptions())
+    val speedOptions = mutableSpeedOptions.asStateFlow()
     private val mutableState = MutableStateFlow(PlaybackState(controls.value, 0, 0))
     val state = mutableState.asStateFlow()
 
@@ -93,14 +95,23 @@ internal class MediaPlaybackController(
     private var loading: Job? = null
     private var ticking: Job? = null
 
-    private val playbackPreferences = scope.async(Dispatchers.IO) {
-        val preferences = context.getSharedPreferences("media_playback", Context.MODE_PRIVATE)
-        val speed = preferences.getFloat("speed", 1f).takeIf { it == 1.5f || it == 2f } ?: 1f
-        preferences to speed
+    private val preferenceIo = Dispatchers.IO.limitedParallelism(1)
+    private val playbackPreferences by lazy {
+        context.getSharedPreferences("media_playback", Context.MODE_PRIVATE)
     }
     private val loadSpeed = scope.launch {
-        val (_, speed) = playbackPreferences.await()
-        if (speed != controls.value.speed) setSpeed(speed)
+        val (options, speed) = withContext(preferenceIo) {
+            val preferences = playbackPreferences
+            val storedStep = preferences.getInt("speed_step", SpeedStep.Half.hundredths)
+            val step = SpeedStep.entries.firstOrNull { it.hundredths == storedStep } ?: SpeedStep.Half
+            val max = preferences.getFloat("maximum_speed", 2f)
+                .takeIf { it in PlaybackSpeedOptions.maximumChoices } ?: 2f
+            val speed = preferences.getFloat("speed", 1f)
+                .takeIf { it in PlaybackSpeedOptions.supportedRange } ?: 1f
+            PlaybackSpeedOptions(step, max) to speed
+        }
+        mutableSpeedOptions.value = options
+        applySpeed(speed)
     }
 
     init {
@@ -120,18 +131,48 @@ internal class MediaPlaybackController(
     fun cycleSpeed() {
         scope.launch {
             loadSpeed.join()
-            val (preferences) = playbackPreferences.await()
-            val speed = when (controls.value.speed) {
-                1f -> 1.5f
-                1.5f -> 2f
-                else -> 1f
-            }
-            preferences.edit().putFloat("speed", speed).apply()
-            setSpeed(speed)
+            saveSpeed(speedOptions.value.cycle(controls.value.speed))
         }
     }
 
-    private fun setSpeed(speed: Float) {
+    fun setSpeed(speed: Float) {
+        if (speed !in PlaybackSpeedOptions.supportedRange) return
+        scope.launch {
+            loadSpeed.join()
+            saveSpeed(speed)
+        }
+    }
+
+    fun setSpeedStep(step: SpeedStep) {
+        scope.launch {
+            loadSpeed.join()
+            mutableSpeedOptions.value = speedOptions.value.copy(step = step)
+            scope.launch(preferenceIo) {
+                playbackPreferences.edit().putInt("speed_step", step.hundredths).apply()
+            }
+        }
+    }
+
+    fun setMaximumSpeed(maximum: Float) {
+        if (maximum !in PlaybackSpeedOptions.maximumChoices) return
+        scope.launch {
+            loadSpeed.join()
+            mutableSpeedOptions.value = speedOptions.value.copy(maximum = maximum)
+            scope.launch(preferenceIo) {
+                playbackPreferences.edit().putFloat("maximum_speed", maximum).apply()
+            }
+        }
+    }
+
+    private fun saveSpeed(speed: Float) {
+        applySpeed(speed)
+        scope.launch(preferenceIo) {
+            playbackPreferences.edit().putFloat("speed", speed).apply()
+        }
+    }
+
+    private fun applySpeed(speed: Float) {
+        if (speed == controls.value.speed) return
         publish(controls.value.copy(speed = speed))
         if (lazyPlayer.isInitialized()) player.setPlaybackSpeed(speed)
     }

@@ -121,6 +121,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t22): chat rows show a heart badge for unread reactions and can
+  preview a newer reaction when TDLib supplies the reactor and message. The feed jumps to
+  the oldest unread reaction, pulses its chip when viewed, and marks all reactions read on
+  a long press. Folder totals continue to use TDLib unread-chat counts. Pinned TDLib skips
+  reaction push notifications, so the app posts from live unread-reaction updates using
+  the account reaction settings. Count-only increases resolve a notification target when
+  the new message can be identified. Tapping the notification centers and highlights that
+  message. All 99 unit tests and the release build passed with zero Kotlin warnings.
+  Phone checks remain for live badges and previews, folder counts, jumps and pulses, mark-all,
+  and background notification delivery and navigation.
+
 - 2026-12-17 (Codex, t21): centered message jumps stop at the feed edges. Latest notification
   taps open at the composer, and incoming messages keep the feed pinned when it is at the
   bottom. Settings offers a Right rail. Message selection shows the deletion scopes allowed by

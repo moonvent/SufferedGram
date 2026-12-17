@@ -1,5 +1,8 @@
 package dev.tgclient.messages
 
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -67,8 +71,22 @@ internal fun MessageReactionChips(
                     onLongClick = { onWho(chip) },
                     onClick = { session.react(chip.messageId, chip.type) }
                 ).semantics { selected = chip.chosen }
+            val scale = remember(chip.pulseAt) {
+                if (chip.pulseAt != 0L && SystemClock.elapsedRealtime() - chip.pulseAt < 200L) Animatable(1f)
+                else null
+            }
+            val pulse = if (scale == null) Modifier else {
+                LaunchedEffect(scale) {
+                    scale.animateTo(1.18f, tween(130))
+                    scale.animateTo(1f, tween(230))
+                }
+                Modifier.graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }
+            }
             Row(
-                Modifier.clip(CircleShape)
+                pulse.clip(CircleShape)
                     .background(if (chip.chosen) scheme.secondaryContainer else scheme.surfaceContainerHighest)
                     .then(interactive).heightIn(min = 32.dp).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -68,7 +68,8 @@ internal data class ReactionChip(
     val type: Reaction,
     val count: Int,
     val chosen: Boolean,
-    val canListSenders: Boolean
+    val canListSenders: Boolean,
+    val pulseAt: Long = 0L
 )
 
 internal fun TdApi.MessageReactions?.chips(messageId: Long): ImmutableList<ReactionChip> {

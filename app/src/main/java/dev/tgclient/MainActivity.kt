@@ -21,7 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.auth.AuthScreen
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.chats.ChatNavigation
-import dev.tgclient.messages.MessageRef
+import dev.tgclient.notifications.NotificationOpenTarget
 import dev.tgclient.notifications.LocalOpenChatTracker
 import dev.tgclient.notifications.NotificationIntents
 import dev.tgclient.profile.LocalOpenProfile
@@ -32,13 +32,13 @@ import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.ui.TgTheme
 
 class MainActivity : ComponentActivity() {
-    private var requestedNotificationMessage by mutableStateOf<MessageRef?>(null)
+    private var requestedNotificationMessage by mutableStateOf<NotificationOpenTarget?>(null)
 
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedNotificationMessage = savedInstanceState?.getLong(NOTIFICATION_CHAT)?.takeIf { it != 0L }?.let {
-            MessageRef(it, savedInstanceState.getLong(NOTIFICATION_MESSAGE))
+            NotificationOpenTarget(it, savedInstanceState.getLong(NOTIFICATION_MESSAGE), savedInstanceState.getBoolean(NOTIFICATION_REACTION))
         }
         handleNotificationIntent(intent)
         enableEdgeToEdge()
@@ -108,7 +108,8 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         requestedNotificationMessage?.let {
             outState.putLong(NOTIFICATION_CHAT, it.chatId)
-            outState.putLong(NOTIFICATION_MESSAGE, it.id)
+            outState.putLong(NOTIFICATION_MESSAGE, it.messageId)
+            outState.putBoolean(NOTIFICATION_REACTION, it.reaction)
         }
     }
 
@@ -121,5 +122,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val NOTIFICATION_CHAT = "notification_chat"
         const val NOTIFICATION_MESSAGE = "notification_message"
+        const val NOTIFICATION_REACTION = "notification_reaction"
     }
 }

@@ -8,7 +8,6 @@ import android.net.Uri
 import androidx.core.app.RemoteInput
 import dev.tgclient.MainActivity
 import dev.tgclient.TgApplication
-import dev.tgclient.messages.MessageRef
 
 internal object NotificationIntents {
     private const val OPEN = "dev.tgclient.notifications.OPEN"
@@ -19,24 +18,25 @@ internal object NotificationIntents {
     private const val EXTRA_MESSAGES = "message_ids"
     private const val EXTRA_REPLY_TO = "reply_to"
 
-    fun open(context: Context, chatId: Long? = null, messageId: Long = 0L): PendingIntent {
+    fun open(context: Context, chatId: Long? = null, messageId: Long = 0L, reaction: Boolean = false): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (chatId != null) {
                 setClassName(context, "${context.packageName}.notifications.OpenChat")
                 action = OPEN
-                data = uri("chat", chatId.toString(), messageId.toString())
+                data = if (reaction) uri("chat", chatId.toString(), messageId.toString(), "reaction")
+                else uri("chat", chatId.toString(), messageId.toString())
             }
         }
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun openTarget(context: Context, intent: Intent?): MessageRef? {
+    fun openTarget(context: Context, intent: Intent?): NotificationOpenTarget? {
         val parts = intent?.takeIf {
             it.action == OPEN && it.component?.className == "${context.packageName}.notifications.OpenChat"
         }?.data?.takeIf { it.scheme == "tgclient" && it.host == "chat" }?.pathSegments ?: return null
         val chatId = parts.firstOrNull()?.toLongOrNull()?.takeIf { it != 0L } ?: return null
-        return MessageRef(chatId, parts.getOrNull(1)?.toLongOrNull() ?: 0L)
+        return NotificationOpenTarget(chatId, parts.getOrNull(1)?.toLongOrNull() ?: 0L, parts.getOrNull(2) == "reaction")
     }
 
     fun action(
@@ -73,6 +73,8 @@ internal object NotificationIntents {
     private fun uri(host: String, vararg parts: String): Uri =
         Uri.Builder().scheme("tgclient").authority(host).apply { parts.forEach { appendPath(it) } }.build()
 }
+
+internal data class NotificationOpenTarget(val chatId: Long, val messageId: Long, val reaction: Boolean)
 
 internal data class NotificationTarget(
     val chatId: Long,

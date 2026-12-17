@@ -143,6 +143,12 @@ internal class MessageSession(
     private var lastReadInbox = 0L
     private var inboxUpdated = false
     private var unreadCount = 0
+    private var unreadReactions: Int? = null
+    private var reactionJumpJob: Job? = null
+    private var markReactionsJob: Job? = null
+    private var visibleKeys = emptyList<Long>()
+    private val visibleMessageIds = HashSet<Long>()
+    private val reactionReadAgain = HashSet<Long>()
     private var openingUnread = false
     private var openingReadId = 0L
     private var unreadDivider: Long? = null
@@ -296,16 +302,66 @@ internal class MessageSession(
 
     fun setAtLatest(atLatest: Boolean) = scope.launch { onLatest = atLatest && !hasNewer }
 
+    fun jumpToUnreadReaction() = scope.launch {
+        if ((unreadReactions ?: 0) <= 0 || reactionJumpJob?.isActive == true || markReactionsJob?.isActive == true ||
+            requestedScroll?.highlightId != null
+        ) {
+            return@launch
+        }
+        reactionJumpJob = scope.launch {
+            try {
+                var oldest: Long? = null
+                client.forEachUnreadReactionMessage(chatId) { message ->
+                    val unread = timeline[message.id]?.unreadReactions?.isNotEmpty() ?: true
+                    if (unread && message.id !in deleted && message.id !in viewing) {
+                        oldest = minOf(oldest ?: message.id, message.id)
+                    }
+                }
+
+                val target = oldest
+                if ((unreadReactions ?: 0) > 0 && target != null &&
+                    target !in deleted && target !in viewing &&
+                    timeline[target]?.unreadReactions?.isEmpty() != true
+                ) jump(target)
+            } catch (_: TdException) {
+                mutableActionErrors.tryEmit(R.string.unread_reactions_error)
+            }
+        }
+    }
+
+    fun markReactionsRead() = scope.launch {
+        if (markReactionsJob?.isActive == true) return@launch
+        reactionJumpJob?.cancel()
+        markReactionsJob = scope.launch {
+            try {
+                client.send(TdApi.ReadAllChatReactions(chatId))
+            } catch (_: TdException) {
+                mutableActionErrors.tryEmit(R.string.unread_reactions_mark_error)
+            }
+        }
+    }
+
     fun visible(keys: List<Long>) = scope.launch {
-        if (!initialized) return@launch
+        visibleKeys = keys
+        markVisibleMessages()
+    }
+
+    private suspend fun markVisibleMessages() {
+        visibleMessageIds.clear()
+        if (!initialized) return
         val ids = ArrayList<Long>()
-        for (key in keys) {
+        for (key in visibleKeys) {
             val row = timeline.row(key) ?: continue
             for (id in row.messageIds) {
                 val item = timeline[id] ?: continue
                 if (item.archived != null || id in deleted) continue
+                visibleMessageIds.add(id)
                 requestOriginal(item.message)
-                if (id !in seen && item.message.sendingState == null && viewing.add(id)) ids += id
+                val hasUnread = item.unreadReactions.isNotEmpty()
+                if ((id !in seen || hasUnread) && item.message.sendingState == null && viewing.add(id)) {
+                    ids += id
+                    if (hasUnread && timeline.pulseUnreadReactions(id, SystemClock.elapsedRealtime())) publish()
+                }
             }
         }
         if (ids.isNotEmpty()) {
@@ -315,7 +371,14 @@ internal class MessageSession(
             } catch (_: TdException) {
                 // A later viewport change can retry the read receipt.
             } finally {
-                viewing.removeAll(ids.toSet())
+                var refresh = false
+                for (id in ids) {
+                    viewing.remove(id)
+                    if (reactionReadAgain.remove(id) && id in visibleMessageIds &&
+                        timeline[id]?.unreadReactions?.isNotEmpty() == true
+                    ) refresh = true
+                }
+                if (refresh) scope.launch { markVisibleMessages() }
             }
         }
     }
@@ -1050,6 +1113,7 @@ internal class MessageSession(
             lastReadInbox = chat.lastReadInboxMessageId
             unreadCount = chat.unreadCount
         }
+        if (unreadReactions == null) unreadReactions = chat.unreadReactionCount
         timeline.updateReadOutbox(chat.lastReadOutboxMessageId)
         openingUnread = initialAnchor == 0L && unreadCount > 0
         openingReadId = lastReadInbox
@@ -1473,6 +1537,22 @@ internal class MessageSession(
                 views = update.interactionInfo?.viewCount ?: 0
                 reactions = update.interactionInfo?.reactions.chips(update.messageId)
             }
+            is TdApi.UpdateChatUnreadReactionCount -> if (update.chatId == chatId) {
+                unreadReactions = update.unreadReactionCount
+                publish()
+            }
+            is TdApi.UpdateMessageUnreadReactions -> if (update.chatId == chatId) {
+                unreadReactions = update.unreadReactionCount
+                val reactions = update.unreadReactions.orEmpty().map(TdApi.UnreadReaction::key).toSet()
+                patch(chatId, update.messageId) { unreadReactions = reactions }
+                if (reactions.isNotEmpty() && update.messageId in visibleMessageIds) {
+                    if (update.messageId in viewing) reactionReadAgain.add(update.messageId)
+                    else scope.launch {
+                        if (update.messageId in visibleMessageIds) markVisibleMessages()
+                    }
+                }
+                publish()
+            }
             is TdApi.UpdateMessageIsPinned -> if (update.chatId == chatId) {
                 patch(chatId, update.messageId) { pinned = update.isPinned }
                 if (update.isPinned) pinnedMessages.refresh(resetCurrent = true)
@@ -1630,7 +1710,7 @@ internal class MessageSession(
             }
             mutableFeed.value = MessageFeedState(
                 title, rows, channel = kind == ChatKind.Channel, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
-                hasNewer = initialized && hasNewer, unread = unreadBadge(),
+                hasNewer = initialized && hasNewer, unread = unreadBadge(), unreadReactions = unreadReactions ?: 0,
                 scrollTarget = scroll, error = error, playbackQueue = timeline.playbackQueue
             )
             snapshotJob = null

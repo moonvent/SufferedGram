@@ -9,6 +9,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
@@ -86,7 +88,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -612,30 +616,37 @@ private fun MessageList(
 
     LaunchedEffect(session, list, foreground, endThreshold) {
         if (!foreground) return@LaunchedEffect
-        snapshotFlow {
-            val state = latestFeed
-            val layout = list.layoutInfo
-            val pendingScroll = state.scrollTarget?.let { appliedScroll != it.request } == true
-            if (pendingScroll || layout.visibleItemsInfo.isEmpty()) {
-                return@snapshotFlow null
+        try {
+            snapshotFlow {
+                val state = latestFeed
+                val layout = list.layoutInfo
+                val pendingScroll = state.scrollTarget?.let { appliedScroll != it.request } == true
+                if (pendingScroll || layout.visibleItemsInfo.isEmpty()) {
+                    return@snapshotFlow null
+                }
+                val first = layout.visibleItemsInfo.minOf { it.index }
+                val last = layout.visibleItemsInfo.maxOf { it.index }
+                Viewport(
+                    keys = layout.visibleItemsInfo.mapNotNull { it.key as? Long },
+                    atLatest = atLatest && !state.hasNewer,
+                    nearOlder = state.hasOlder && layout.totalItemsCount - 1 - last <= pagingThreshold,
+                    nearNewer = state.hasNewer && first <= pagingThreshold,
+                    newestId = state.rows.firstOrNull()?.id,
+                    oldestId = state.rows.lastOrNull()?.id
+                )
+            }.collectLatest { viewport ->
+                if (viewport == null) {
+                    session.visible(emptyList())
+                    return@collectLatest
+                }
+                session.setAtLatest(viewport.atLatest)
+                if (viewport.nearNewer || viewport.nearOlder) session.page(viewport.nearOlder, viewport.nearNewer)
+                delay(40)
+                session.visible(viewport.keys)
+                session.prefetchMedia(viewport.keys)
             }
-            val first = layout.visibleItemsInfo.minOf { it.index }
-            val last = layout.visibleItemsInfo.maxOf { it.index }
-            Viewport(
-                keys = layout.visibleItemsInfo.mapNotNull { it.key as? Long },
-                atLatest = atLatest && !state.hasNewer,
-                nearOlder = state.hasOlder && layout.totalItemsCount - 1 - last <= pagingThreshold,
-                nearNewer = state.hasNewer && first <= pagingThreshold,
-                newestId = state.rows.firstOrNull()?.id,
-                oldestId = state.rows.lastOrNull()?.id
-            )
-        }.collectLatest { viewport ->
-            if (viewport == null) return@collectLatest
-            session.setAtLatest(viewport.atLatest)
-            if (viewport.nearNewer || viewport.nearOlder) session.page(viewport.nearOlder, viewport.nearNewer)
-            delay(40)
-            session.visible(viewport.keys)
-            session.prefetchMedia(viewport.keys)
+        } finally {
+            session.visible(emptyList())
         }
     }
 
@@ -724,11 +735,20 @@ private fun MessageList(
                 translationY = size.height - channelPull.revealOffset.coerceAtMost(viewportHeight)
             }.padding(horizontal = 10.dp, vertical = 6.dp)
         )
-        if (feed.hasNewer || !atLatest) {
-            JumpToLatest(
-                feed.unread, onClick = { session.latest() },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp)
-            )
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (feed.unreadReactions > 0) {
+                JumpToUnreadReaction(
+                    feed.unreadReactions,
+                    onClick = { session.jumpToUnreadReaction() },
+                    onMarkRead = { session.markReactionsRead() }
+                )
+            }
+            if (feed.hasNewer || !atLatest) {
+                JumpToLatest(feed.unread, onClick = { session.latest() }, modifier = Modifier)
+            }
         }
     }
 }
@@ -747,6 +767,33 @@ internal fun messageCenterScrollDelta(
     val backward = firstOffset?.let { (it - viewportStart - beforePadding).coerceAtMost(0).toFloat() }
     val forward = lastEnd?.let { (it + afterPadding - viewportEnd).coerceAtLeast(0).toFloat() }
     return ideal.coerceIn(backward ?: Float.NEGATIVE_INFINITY, forward ?: Float.POSITIVE_INFINITY)
+}
+
+@Composable
+private fun JumpToUnreadReaction(count: Int, onClick: () -> Unit, onMarkRead: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val description = pluralStringResource(R.plurals.unread_reactions_jump, count, count)
+    Box(contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.padding(top = 8.dp).size(48.dp).clip(CircleShape)
+                .background(colors.errorContainer)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = onMarkRead,
+                    onLongClickLabel = stringResource(R.string.unread_reactions_mark_read)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(painterResource(R.drawable.ic_unread_reaction), description, tint = colors.onErrorContainer)
+        }
+        Text(
+            stringResource(R.string.message_count, count),
+            modifier = Modifier.clearAndSetSemantics {}
+                .background(colors.error, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+            color = colors.onError, style = MaterialTheme.typography.labelSmall
+        )
+    }
 }
 
 @Composable

@@ -1,0 +1,17 @@
+<resources>
+    <string name="unread_reaction_preview">❤ %1$s reacted to: %2$s</string>
+    <string name="unread_reactions_mark_read">Mark reactions as read</string>
+    <string name="unread_reactions_error">Could not load unread reactions</string>
+    <string name="unread_reactions_mark_error">Could not mark reactions as read</string>
+    <string name="notification_reactions">Reactions</string>
+    <string name="notification_new_reaction">New reaction</string>
+    <string name="notification_reaction_preview">%1$s reacted to: %2$s</string>
+    <plurals name="unread_reactions_badge">
+        <item quantity="one">%d message with unread reactions</item>
+        <item quantity="other">%d messages with unread reactions</item>
+    </plurals>
+    <plurals name="unread_reactions_jump">
+        <item quantity="one">Go to unread reaction, %d message</item>
+        <item quantity="other">Go to oldest unread reaction, %d messages</item>
+    </plurals>
+</resources>

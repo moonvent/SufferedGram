@@ -65,10 +65,15 @@ internal class MessageNotifications(
     private var pending = false
     private var nextBackgroundMessageLogAt = 0L
 
+    private val reactions = ReactionNotifications(context, manager, client, people, scope) { chatId ->
+        ready && chatId != suppressedChat() && manager.areNotificationsEnabled()
+    }
+
     init {
         createChannels()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
+                reactions.handle(update)
                 when (update) {
                     is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                         is TdApi.AuthorizationStateReady -> {
@@ -387,6 +392,7 @@ internal class MessageNotifications(
         ready = false
         pending = false
         people.clear()
+        reactions.clear()
         groups.values.forEach { it.render?.cancel() }
         groups.clear()
         posted.keys.toList().forEach(::cancel)

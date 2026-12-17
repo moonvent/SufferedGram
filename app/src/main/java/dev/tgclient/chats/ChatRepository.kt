@@ -3,6 +3,8 @@ package dev.tgclient.chats
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.messages.UnreadReactionKey
+import dev.tgclient.messages.key
 import dev.tgclient.notifications.withMuteFor
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
@@ -42,6 +44,16 @@ class ChatRepository(
         data object Self : Sender
     }
 
+    private class ReactionPreview(
+        val messageId: Long,
+        val observedAt: Long,
+        var reactions: Set<UnreadReactionKey>,
+        val key: UnreadReactionKey,
+        val sender: TdApi.MessageSender
+    ) {
+        var text: String? = null
+    }
+
     private class Entry(chat: TdApi.Chat) {
         val id = chat.id
         val privateUserId = (chat.type as? TdApi.ChatTypePrivate)?.userId
@@ -66,6 +78,7 @@ class ChatRepository(
         var unread = chat.unreadCount
         var mentions = chat.unreadMentionCount
         var reactions = chat.unreadReactionCount
+        var reactionPreview: ReactionPreview? = null
         var markedUnread = chat.isMarkedAsUnread
         var notifications = chat.notificationSettings
         var row: ChatRow? = null
@@ -172,9 +185,10 @@ class ChatRepository(
             }
             is TdApi.UpdateChatUnreadReactionCount -> updateChat(update.chatId) {
                 it.reactions = update.unreadReactionCount
+                if (!hasUnreadReactions(it.reactions)) it.reactionPreview = null
             }
             is TdApi.UpdateMessageUnreadReactions -> updateChat(update.chatId) {
-                it.reactions = update.unreadReactionCount
+                updateReactionPreview(it, update)
             }
             is TdApi.UpdateChatIsMarkedAsUnread -> updateChat(update.chatId) {
                 it.markedUnread = update.isMarkedAsUnread
@@ -208,9 +222,14 @@ class ChatRepository(
                 } else return
             }
             is TdApi.UpdateDeleteMessages -> if (!update.fromCache) updateChat(update.chatId) { entry ->
-                if (entry.albumParts.isEmpty()) return
+                val removedPreview = entry.reactionPreview?.messageId?.let { it in update.messageIds } == true
+                if (removedPreview) entry.reactionPreview = null
+                if (entry.albumParts.isEmpty()) {
+                    if (removedPreview) invalidate(entry)
+                    return
+                }
                 val remaining = entry.albumParts.filterNot { it.id in update.messageIds }
-                if (remaining.size == entry.albumParts.size) return
+                if (remaining.size == entry.albumParts.size && !removedPreview) return
                 entry.albumParts = remaining
                 entry.mediaPreviewDirty = true
             }
@@ -480,6 +499,9 @@ class ChatRepository(
     private fun setLastMessage(entry: Entry, message: TdApi.Message?) {
         val previousMessage = entry.message
         val previousContent = entry.content
+        if (message != null && message.id > (previousMessage?.id ?: 0L) &&
+            entry.reactionPreview?.let { message.date.toLong() >= it.observedAt / 1000L } == true
+        ) entry.reactionPreview = null
         entry.message = message
         entry.content = message?.content
         entry.mediaPreviewDirty = true
@@ -522,6 +544,53 @@ class ChatRepository(
         entry.sender = sender
         if (sender != null && sender != Sender.Self) {
             chatsBySender.getOrPut(sender) { mutableSetOf() }.add(entry)
+        }
+    }
+
+    private fun updateReactionPreview(entry: Entry, update: TdApi.UpdateMessageUnreadReactions) {
+        entry.reactions = update.unreadReactionCount
+        val current = entry.reactionPreview
+        val reactions = update.unreadReactions.orEmpty()
+        if (!hasUnreadReactions(entry.reactions) || reactions.isEmpty()) {
+            if (!hasUnreadReactions(entry.reactions) || current?.messageId == update.messageId) {
+                entry.reactionPreview = null
+            }
+            return
+        }
+        val byKey = reactions.associateBy(TdApi.UnreadReaction::key)
+        val sameMessage = current?.takeIf { it.messageId == update.messageId }
+        val latest = byKey.entries.firstOrNull { it.key !in sameMessage?.reactions.orEmpty() }
+        if (latest == null) {
+            if (sameMessage != null && sameMessage.key in byKey) sameMessage.reactions = byKey.keys
+            else entry.reactionPreview = null
+            return
+        }
+        val candidate = ReactionPreview(update.messageId, System.currentTimeMillis(), byKey.keys, latest.key, latest.value.senderId)
+        entry.reactionPreview = candidate
+        scope.launch {
+            try {
+                val name = when (val sender = candidate.sender) {
+                    is TdApi.MessageSenderUser -> userNames[sender.userId]?.takeIf(String::isNotBlank) ?: run {
+                        val user = client.send(TdApi.GetUser(sender.userId))
+                        singleLine("${user.firstName} ${user.lastName}")
+                    }
+                    is TdApi.MessageSenderChat -> chats[sender.chatId]?.title?.takeIf(String::isNotBlank)
+                        ?: singleLine(client.send(TdApi.GetChat(sender.chatId)).title)
+                    else -> return@launch
+                }
+                if (name.isBlank() || entry.reactionPreview !== candidate) return@launch
+                val message = entry.message?.takeIf { it.id == candidate.messageId }
+                    ?: client.send(TdApi.GetMessage(entry.id, candidate.messageId))
+                if (chats[entry.id] !== entry || entry.reactionPreview !== candidate) return@launch
+                val content = if (message.id == entry.message?.id) entry.content else message.content
+                val preview = content?.preview(context).orEmpty()
+                if (preview.isNotBlank()) {
+                    candidate.text = context.getString(R.string.unread_reaction_preview, name, preview)
+                    invalidate(entry)
+                }
+            } catch (_: TdException) {
+                // Keep the normal preview if the reactor or message cannot be resolved.
+            }
         }
     }
 
@@ -633,11 +702,15 @@ class ChatRepository(
                 start until (start + media.label.length)
             } else null
         } else null
+        val reaction = entry.reactionPreview
+        val reactionPreview = unreadReactionPreview(
+            entry.reactions, reaction?.observedAt, entry.message?.date ?: 0, draft != null, reaction?.text
+        )
         val unread = when {
             entry.unread > 0 && entry.mentions > 0 -> context.getString(R.string.mention_count, entry.unread)
             entry.unread > 0 -> entry.unread.toString()
             entry.mentions > 0 -> context.getString(R.string.mention_badge)
-            entry.markedUnread || entry.reactions > 0 -> context.getString(R.string.unread_badge)
+            entry.markedUnread -> context.getString(R.string.unread_badge)
             else -> null
         }
         val muted = if (entry.notifications.useDefaultMuteFor) {
@@ -652,7 +725,7 @@ class ChatRepository(
         return ChatRow(
             id = entry.id,
             title = title,
-            preview = preview,
+            preview = reactionPreview ?: preview,
             time = clock.time(draft?.date ?: entry.message?.date ?: 0),
             avatar = ChatAvatar(
                 entry.avatarFileId.takeUnless { saved }, chatInitials(context, title), Math.floorMod(entry.id.hashCode(), 8), saved
@@ -663,8 +736,9 @@ class ChatRepository(
             draft = draft != null,
             archived = ChatListId.Archive in entry.positions,
             unreadChannel = entry.notificationScope == NotificationScope.Channel && entry.unread > 0,
-            previewThumbnail = thumbnail,
-            previewAccent = accent
+            previewThumbnail = thumbnail.takeIf { reactionPreview == null },
+            previewAccent = accent.takeIf { reactionPreview == null },
+            unreadReactions = entry.reactions
         )
     }
 

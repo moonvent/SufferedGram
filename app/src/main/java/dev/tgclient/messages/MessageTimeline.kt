@@ -20,6 +20,7 @@ internal class MessagePatch {
     var editDate: Int? = null
     var views: Int? = null
     var reactions: ImmutableList<ReactionChip>? = null
+    var unreadReactions: Set<UnreadReactionKey>? = null
     var pinned: Boolean? = null
     var contentOpened = false
 }
@@ -50,6 +51,25 @@ internal class MessageItem(
         private set
     var reactions = message.interactionInfo?.reactions.chips(id)
         private set
+    var unreadReactions = message.unreadReactions.orEmpty().map(TdApi.UnreadReaction::key).toSet()
+        private set
+    private var pendingPulse = unreadReactions
+    private var pulsedTypes = emptySet<Reaction>()
+    private var pulseAt = 0L
+
+    fun reactionChips(): ImmutableList<ReactionChip> = if (pulsedTypes.isEmpty()) reactions else {
+        reactions.map { if (it.type in pulsedTypes) it.copy(pulseAt = pulseAt) else it }.toImmutableList()
+    }
+
+    fun pulseUnreadReactions(now: Long): Boolean {
+        if (pendingPulse.isEmpty()) return false
+        pulsedTypes = pendingPulse.mapNotNull(UnreadReactionKey::type).toSet()
+        pendingPulse = emptySet()
+        pulseAt = now
+        refresh = true
+        return true
+    }
+
     var pinned = message.isPinned
         private set
     var refresh = true
@@ -104,6 +124,10 @@ internal class MessageItem(
         patch.editDate?.let { editDate = it }
         patch.views?.let { views = it }
         patch.reactions?.let { reactions = it }
+        patch.unreadReactions?.let {
+            pendingPulse = (pendingPulse intersect it) + (it - unreadReactions)
+            unreadReactions = it
+        }
         patch.pinned?.let { pinned = it }
         if (patch.contentOpened) {
             contentOpened = true
@@ -231,10 +255,16 @@ internal class MessageTimeline(
             return
         }
         if (patch.content != null) invalidateReply(MessageRef(item.message.chatId, id))
-        if (patch.reactions != null && patch.content == null && patch.editDate == null &&
+        if ((patch.reactions != null || patch.unreadReactions != null) && patch.content == null && patch.editDate == null &&
             patch.pinned == null && !patch.contentOpened
         ) changedMetadata.add(id)
         else dirty = true
+    }
+
+    fun pulseUnreadReactions(id: Long, now: Long): Boolean {
+        if (items[id]?.pulseUnreadReactions(now) != true) return false
+        changedMetadata.add(id)
+        return true
     }
 
     fun mark(id: Long, flags: Int): Boolean {
@@ -392,7 +422,7 @@ internal class MessageTimeline(
             val row = rows[index]
             val members = row.messageIds.mapNotNull(items::get)
             val newest = members.firstOrNull() ?: continue
-            val reactions = members.asReversed().flatMap(MessageItem::reactions).toImmutableList()
+            val reactions = members.asReversed().flatMap(MessageItem::reactionChips).toImmutableList()
             val views = views(newest, row.channel)
             val updated = row.copy(
                 body = if (row.body.poll != null) newest.body() else row.body,
@@ -502,7 +532,7 @@ internal class MessageTimeline(
             actionable = newest.archived == null && albumItems.orEmpty().all { it.message.sendingState == null } &&
                 message.sendingState == null && base.kind != MessageKind.Service,
             actionId = albumItems?.lastOrNull { it.pinned }?.id ?: message.id,
-            reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactions)?.toImmutableList() ?: first.reactions,
+            reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactionChips)?.toImmutableList() ?: first.reactionChips(),
             playbackItem = playbackItem,
             entrance = newest.entrance
         )

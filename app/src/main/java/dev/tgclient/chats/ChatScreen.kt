@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -95,7 +96,7 @@ import dev.tgclient.R
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
-import dev.tgclient.messages.MessageRef
+import dev.tgclient.notifications.NotificationOpenTarget
 import dev.tgclient.messages.MessageScreen
 import dev.tgclient.messages.LocalMessageTagSearch
 import dev.tgclient.search.SearchScreen
@@ -119,7 +120,7 @@ private const val chatContentType = "chat"
 @Composable
 internal fun ChatNavigation(
     graph: AppGraph,
-    requestedMessage: MessageRef?,
+    requestedMessage: NotificationOpenTarget?,
     profileOpen: Boolean,
     onCloseApp: () -> Unit,
     onNotificationOpened: () -> Unit
@@ -133,7 +134,7 @@ internal fun ChatNavigation(
     val position by graph.settings.folderPosition.collectAsStateWithLifecycle()
     LaunchedEffect(requestedMessage) {
         requestedMessage?.let { target ->
-            navigation.navigate("chat/${target.chatId}?anchor=${target.id}&notification=true") {
+            navigation.navigate("chat/${target.chatId}?anchor=${target.messageId}&notification=${!target.reaction}") {
                 popUpTo(listRoute)
             }
             onNotificationOpened()
@@ -622,6 +623,20 @@ private fun ChatRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (hasUnreadReactions(row.unreadReactions)) {
+                    Box(
+                        Modifier.size(22.dp)
+                            .background(if (row.muted) colors.surfaceVariant else colors.error, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_unread_reaction),
+                            pluralStringResource(R.plurals.unread_reactions_badge, row.unreadReactions, row.unreadReactions),
+                            Modifier.size(14.dp),
+                            tint = if (row.muted) colors.onSurfaceVariant else colors.onError
+                        )
+                    }
+                }
                 if (row.unread != null) {
                     Box(
                         Modifier.widthIn(min = 22.dp).heightIn(min = 22.dp)

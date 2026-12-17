@@ -163,6 +163,7 @@ internal data class MessageFeedState(
     val hasOlder: Boolean = false,
     val hasNewer: Boolean = false,
     val unread: UnreadBadge? = null,
+    val unreadReactions: Int = 0,
     val scrollTarget: ScrollTarget? = null,
     val error: Int? = null,
     val playbackQueue: ImmutableList<PlaybackItem> = persistentListOf()

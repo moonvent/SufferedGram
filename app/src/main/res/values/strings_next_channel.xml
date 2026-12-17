@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="next_unread_channel">Next unread channel: %1$s</string>
-    <string name="no_unread_channels">No unread channels</string>
+    <string name="no_unread_channels">No more unread channels</string>
+    <string name="next_channel_loading">Looking for unread channels…</string>
+    <string name="next_channel_load_error">Couldn’t load unread channels</string>
+    <string name="next_channel_folder_changed">Chat folder changed</string>
 </resources>

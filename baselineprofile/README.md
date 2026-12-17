@@ -2,6 +2,8 @@
 
 Run these commands from the project root when the signed-in Android 16 phone is unlocked. Use the same debug keystore that signed the installed release. The chat list should be long enough to scroll, and its first two chats should have messages. The first chat should have enough history for several flings.
 
+On a fresh install, accept the first-launch disclaimer by hand before running either journey. Both journeys expect an accepted install.
+
 Generate both profiles first, then run the benchmarks. The plugin saves `baseline-prof.txt` and `startup-prof.txt` under `app/src/release/generated/baselineProfiles/`. The startup rules cover launch through the initial chat list. The baseline rules also cover scrolling and opening chats. Normal release builds reuse the saved profiles.
 
 ```sh

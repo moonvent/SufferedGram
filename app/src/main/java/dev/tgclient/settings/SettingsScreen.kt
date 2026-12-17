@@ -57,6 +57,7 @@ internal fun SettingsScreen(
     channelMediaCache: ChannelMediaCache,
     playback: MediaPlaybackController,
     videoNoteCamera: VideoNoteCamera,
+    onDisclaimer: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -112,6 +113,10 @@ internal fun SettingsScreen(
             MediaStorageSettings(preferences, channelMediaCache)
             PlaybackSpeedSettings(playback)
             VideoNoteFrameRateSetting(preferences, videoNoteCamera)
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.disclaimer_title)) },
+                modifier = Modifier.clickable(onClick = onDisclaimer)
+            )
         }
     }
     if (archiveDialog) {

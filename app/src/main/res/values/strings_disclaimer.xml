@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="disclaimer_title">Disclaimer</string>
+    <string name="disclaimer_accept">I am responsible for my own data and understand that the developer of this app is not responsible for anything (as usual)</string>
+    <string name="disclaimer_body">I take no responsibility for your experience with this app. I hate Telegram, or rather its official clients (and its server side too, it lags as well), so I decided to make this piece of shit. It is not an alternative to the official client (yet), and I don\'t care about your complaints (but you can send them anyway: if I\'m in the mood, I\'ll read them and fix the bugs, if there are any). I am NOT responsible if your account gets STOLEN, if someone READS YOUR PRIVATE MESSAGES (as if anyone cares) and all that stuff. If I ever make it to Google Play, I will try my best not to give a damn about privacy, because if you lost your account or the data you sent from some café or airport, THAT IS YOUR PROBLEM. So, as you can tell, the security of this app is top-notch. Enjoy 😁\n\nAnd yes, if you have read this far, now only you can keep using the app: first tap <annotation action="unlock">THIS</annotation>.</string>
+    <string name="disclaimer_close">I\'m a sucker</string>
+</resources>

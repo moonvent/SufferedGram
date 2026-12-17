@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import dev.tgclient.profile.LocalOpenProfile
 import dev.tgclient.profile.LocalProfileRepository
 import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileScreen
+import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.ui.TgTheme
 
 class MainActivity : ComponentActivity() {
@@ -42,30 +44,51 @@ class MainActivity : ComponentActivity() {
         setContent {
             TgTheme {
                 Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                    val auth by graph.auth.state.collectAsStateWithLifecycle()
-                    if (auth.step == AuthStep.Ready) {
-                        var profile by remember { mutableStateOf<ProfileDestination?>(null) }
-                        CompositionLocalProvider(
-                            LocalProfileRepository provides graph.profiles,
-                            LocalOpenChatTracker provides graph.notifications,
-                            LocalOpenProfile provides { destination ->
-                                profile = destination.copy(onOpenChat = { chatId ->
-                                    profile = null
-                                    destination.onOpenChat(chatId)
-                                })
-                            }
-                        ) {
-                            ChatNavigation(graph, requestedNotificationChat, profileOpen = profile != null, onNotificationOpened = {
-                                requestedNotificationChat = null
-                                profile = null
-                            })
-                            profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
-                        }
-                    } else {
-                        AuthScreen(auth, graph.auth)
+                    val accepted by graph.settings.disclaimerAccepted.collectAsStateWithLifecycle()
+                    when (accepted) {
+                        null -> Unit
+                        false -> DisclaimerScreen(
+                            onAccept = graph.settings::acceptDisclaimer,
+                            onClose = ::finishAndRemoveTask
+                        )
+                        true -> NormalFlow(graph)
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun NormalFlow(graph: AppGraph) {
+        val auth by graph.auth.state.collectAsStateWithLifecycle()
+        if (auth.step == AuthStep.Ready) {
+            var profile by remember { mutableStateOf<ProfileDestination?>(null) }
+            CompositionLocalProvider(
+                LocalProfileRepository provides graph.profiles,
+                LocalOpenChatTracker provides graph.notifications,
+                LocalOpenProfile provides { destination ->
+                    profile = destination.copy(
+                        onOpenChat = { chatId ->
+                            profile = null
+                            destination.onOpenChat(chatId)
+                        },
+                        onSearchTag = destination.onSearchTag?.let { search ->
+                            { tag ->
+                                profile = null
+                                search(tag)
+                            }
+                        }
+                    )
+                }
+            ) {
+                ChatNavigation(graph, requestedNotificationChat, profileOpen = profile != null, onNotificationOpened = {
+                    requestedNotificationChat = null
+                    profile = null
+                })
+                profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
+            }
+        } else {
+            AuthScreen(auth, graph.auth)
         }
     }
 

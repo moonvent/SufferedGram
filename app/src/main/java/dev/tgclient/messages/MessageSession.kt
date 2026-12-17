@@ -406,7 +406,7 @@ internal class MessageSession(
                     viewerClock.dateTime(archived.date), image, null,
                     if (gif) "image/gif" else if (motion) "video/mp4" else "image/jpeg", "",
                     motion, kind == MessageKind.Animation, path == null, archived.canCopy && path != null,
-                    canForward = false, archivedPath = path, isPhoto = kind == MessageKind.Photo
+                    archivedPath = path, isPhoto = kind == MessageKind.Photo
                 )
             } else viewerMedia(item.message, item.content, image)
         }
@@ -440,10 +440,6 @@ internal class MessageSession(
         }
     }
 
-    suspend fun viewerCanForward(id: Long): Boolean = onSession {
-        id !in deleted && client.send(TdApi.GetMessageProperties(chatId, id)).canBeForwarded
-    }
-
     suspend fun viewerCanSave(id: Long): Boolean = onSession {
         id !in deleted && client.send(TdApi.GetMessageProperties(chatId, id)).canBeSaved
     }
@@ -458,7 +454,7 @@ internal class MessageSession(
         val sender = signature ?: people.cachedName(senderKey) ?: title
         return ViewerMedia(
             message.id, sender, senderKey, viewerClock.dateTime(message.date), image, source.file.id, source.mime, source.name,
-            source.motion, source.loop, source.previewOnly, message.canBeSaved, message.sendingState == null,
+            source.motion, source.loop, source.previewOnly, message.canBeSaved,
             attachment = if (content is TdApi.MessageDocument) FileAttachment(
                 fileId = source.file.id,
                 name = source.name,

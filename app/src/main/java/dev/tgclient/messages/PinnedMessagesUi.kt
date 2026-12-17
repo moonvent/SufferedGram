@@ -67,7 +67,7 @@ internal fun PinnedMessageBar(session: MessageSession, onAll: () -> Unit) {
 internal fun PinnedMessageList(session: MessageSession, onBack: () -> Unit) {
     val pins by session.pins.collectAsStateWithLifecycle()
     Scaffold(topBar = { ProfileTopBar(stringResource(R.string.message_pinned_all), onBack) }) { insets ->
-        LazyColumn(Modifier.fillMaxSize().padding(insets)) {
+        LazyColumn(Modifier.fillMaxSize().padding(insets), reverseLayout = true) {
             items(pins.messages, key = PinnedMessage::id) { message ->
                 Row(
                     Modifier.fillMaxWidth().clickable { session.jump(message.id); onBack() }.padding(16.dp),

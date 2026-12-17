@@ -33,8 +33,12 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableVideoNoteFrameRate = MutableStateFlow<VideoNoteFrameRate?>(null)
     val videoNoteFrameRate = mutableVideoNoteFrameRate.asStateFlow()
 
+    private val mutableDisclaimerAccepted = MutableStateFlow<Boolean?>(null)
+    val disclaimerAccepted = mutableDisclaimerAccepted.asStateFlow()
+
     init {
         scope.launch(io) {
+            mutableDisclaimerAccepted.value = preferences.getBoolean(DISCLAIMER_ACCEPTED, false)
             val saved = preferences.getString(FOLDER_POSITION, null)
             val position = FolderPosition.entries.firstOrNull { it.key == saved } ?: FolderPosition.LeftRail
             mutableFolderPosition.compareAndSet(null, position)
@@ -67,7 +71,17 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
         scope.launch(io) { preferences.edit().putInt(VIDEO_NOTE_FRAME_RATE, rate.fps).apply() }
     }
 
+    fun acceptDisclaimer() {
+        scope.launch(io) {
+            if (mutableDisclaimerAccepted.value != true) {
+                preferences.edit().putBoolean(DISCLAIMER_ACCEPTED, true).apply()
+                mutableDisclaimerAccepted.value = true
+            }
+        }
+    }
+
     private companion object {
+        const val DISCLAIMER_ACCEPTED = "disclaimer_accepted"
         const val GALLERY = "save_private_media"
         const val CHANNEL_CACHE = "channel_cache_days"
         const val FOLDER_POSITION = "folder_position"

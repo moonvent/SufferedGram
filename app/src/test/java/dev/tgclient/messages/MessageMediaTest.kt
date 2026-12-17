@@ -85,6 +85,6 @@ class MessageMediaTest {
 
     private fun viewerItem(id: Long, sender: String = "") = ViewerMedia(
         id, sender, null, "", MediaImage(null, null, 1f, 0), 0, "image/jpeg", "",
-        motion = false, loop = false, previewOnly = false, canSave = true, canForward = true
+        motion = false, loop = false, previewOnly = false, canSave = true
     )
 }

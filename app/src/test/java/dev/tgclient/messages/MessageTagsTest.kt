@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import androidx.compose.ui.text.LinkAnnotation
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,6 +25,28 @@ class MessageTagsTest {
         )
         assertEquals(listOf("#news", "\$NOTE"), annotations(text, entities))
         assertEquals(listOf("#news", "\$NOTE", "#hidden"), annotations(text, entities, setOf(text.indexOf("#hidden"))))
+    }
+
+    @Test
+    fun profileMentionsOpenChatTargetsAndBotCommandsStayPlain() {
+        val text = "@reader and Alex /start"
+        fun entity(value: String, type: TdApi.TextEntityType) =
+            TdApi.TextEntity(text.indexOf(value), value.length, type)
+        val formatted = TdApi.FormattedText(text, arrayOf(
+            entity("@reader", TdApi.TextEntityTypeMention()),
+            entity("Alex", TdApi.TextEntityTypeMentionName(42L)),
+            entity("/start", TdApi.TextEntityTypeBotCommand())
+        ))
+        val opened = mutableListOf<MessageMention>()
+        val display = formatMessageText(formatted, '*', emptySet(), openMention = { opened += it }) { }.single().text
+        val links = display.getLinkAnnotations(0, text.length)
+        assertEquals(listOf("@reader", "Alex"), links.map { text.substring(it.start, it.end) })
+        links.forEach { link ->
+            val mention = link.item as LinkAnnotation.Clickable
+            mention.linkInteractionListener?.onClick(mention)
+        }
+        assertEquals(listOf(MessageMention.Username("reader"), MessageMention.UserId(42L)), opened)
+        assertEquals(text, display.text)
     }
 
     private fun annotations(

@@ -121,6 +121,22 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Claude): compile everything ahead of time. Install with `tools/install_release.sh` (installRelease +
+  `cmd package compile -m speed -f`). `app/src/main/baseline-prof.txt` holds wildcard rules for all app and
+  library code (~48k rules after R8), so Play installs compile everything at install. A sideloaded APK installs
+  as `verify` (checked on the phone): profileinstaller hands over the profile on first launch and ART compiles
+  it at the next background dexopt; an app cannot trigger compilation itself.
+
+- 2026-12-17 (Codex, t15): the viewer keeps Share, Copy, and Save, pins open at the newest end,
+  and the single-line composer centers its text with the controls. Profile descriptions reuse
+  message links, cache parsed group descriptions, and copy on long press. Next-channel pull
+  resolves the current folder on release and logs why a release did not open a channel.
+  The first launch displays the disclaimer before login or chats until accepted. Settings
+  offers a read-only copy. Accept the disclaimer by hand on a fresh install before generating
+  baseline profiles or running benchmarks. All 60 unit tests and the release build passed
+  with zero Kotlin warnings. Phone checks remain for viewer actions, pin paging, composer
+  alignment, profile links and copying, channel pulls, and disclaimer acceptance and settings.
+
 - 2026-12-17 step 7 done on the phone (razr 40 ultra, Android 16): baseline + startup profiles generated
   (app/src/release/generated/baselineProfiles, commit c06535d). Benchmarks, median / percentiles, None -> Baseline:
   cold start to chat list (full display) 545 -> 483 ms, initial display ~380 ms both;

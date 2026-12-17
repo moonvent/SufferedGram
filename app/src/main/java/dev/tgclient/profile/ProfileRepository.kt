@@ -1,16 +1,19 @@
 package dev.tgclient.profile
 
 import android.content.Context
+import android.util.LruCache
 import dev.tgclient.chats.ChatAvatar
 import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
+import dev.tgclient.messages.MessageMention
 import dev.tgclient.notifications.withMuteFor
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -82,6 +85,7 @@ internal class ProfileRepository(
     private val scope: CoroutineScope,
     val actions: ChatActionTracker
 ) {
+    private val descriptions = LruCache<String, TdApi.FormattedText>(64)
     private val mutableScopes = MutableStateFlow<Map<Int, Boolean>>(emptyMap())
     val notificationScopes = mutableScopes.asStateFlow()
 
@@ -100,6 +104,19 @@ internal class ProfileRepository(
             }
         }
     }
+
+    suspend fun parseDescription(text: String): TdApi.FormattedText? = withContext(Dispatchers.Default) {
+        descriptions.get(text) ?: tdResult { client.send(TdApi.GetTextEntities(text)) }?.let {
+            TdApi.FormattedText(text, it.entities).also { parsed -> descriptions.put(text, parsed) }
+        }
+    }
+
+    suspend fun mentionChat(mention: MessageMention): Long? = tdResult {
+        when (mention) {
+            is MessageMention.Username -> client.send(TdApi.SearchPublicChat(mention.value))
+            is MessageMention.UserId -> client.send(TdApi.CreatePrivateChat(mention.value, false))
+        }
+    }?.id
 
     fun session(chatId: Long) = ProfileSession(chatId, client, files, this)
 

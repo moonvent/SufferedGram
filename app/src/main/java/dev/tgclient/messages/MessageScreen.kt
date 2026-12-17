@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import android.content.ClipData
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -15,16 +16,19 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,8 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,7 +61,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -82,6 +84,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import dev.tgclient.R
+import dev.tgclient.chats.ChatListState
 import dev.tgclient.chats.ChatRow
 import dev.tgclient.export.ChatExportDialog
 import dev.tgclient.td.TdException
@@ -106,6 +109,7 @@ import dev.tgclient.profile.ProfileMuteButton
 import dev.tgclient.profile.ProfileSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
@@ -136,7 +140,7 @@ internal fun MessageScreen(
     onSwipeBack: () -> Unit,
     swipeBackEnabled: Boolean,
     onOpenMessage: (MessageRef) -> Unit,
-    nextUnreadChannel: (Long) -> ChatRow?,
+    chatLists: StateFlow<ChatListState>,
     onNextChannel: (ChatRow) -> Unit
 ) {
     val session = remember(repository, chatId, anchor) { repository.session(chatId, title, anchor) }
@@ -274,6 +278,7 @@ internal fun MessageScreen(
     BackHandler(enabled = allPinned || selection.active) {
         if (allPinned) allPinned = false else clearSelection()
     }
+    val searchTag = LocalMessageTagSearch.current
     val overlay = allPinned || forward != null || media != null
     ChatSwipeBack(
         enabled = swipeBackEnabled && !overlay && !selection.active && !scheduledOpen && !exportOpen &&
@@ -287,7 +292,7 @@ internal fun MessageScreen(
                     title = {
                         ChatHeader(profile, feed.title, files) {
                             actions.stop()
-                            openProfile(ProfileDestination(profile, feed.title) { target ->
+                            openProfile(ProfileDestination(profile, feed.title, searchTag) { target ->
                                 onOpenMessage(MessageRef(target, 0L))
                             })
                         }
@@ -374,7 +379,8 @@ internal fun MessageScreen(
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
                         feed.rows.isNotEmpty() || (feed.channel && error == null) -> MessageList(
                             session, feed, files, playback, lifecycle == Lifecycle.State.RESUMED && !overlay,
-                            selection, toggleSelection, showWho, showMedia, onOpenMessage, nextUnreadChannel, onNextChannel
+                            channelPullEnabled = swipeBackEnabled,
+                            selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel
                         )
                         error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
                         else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -391,7 +397,7 @@ internal fun MessageScreen(
         }
         if (allPinned) PinnedMessageList(session) { allPinned = false }
         media?.let { tap ->
-            ChatMediaViewer(tap, session, files, playback, onForward = { prepareForward(listOf(it)) }) {
+            ChatMediaViewer(tap, session, files, playback) {
                 media = null
             }
         }
@@ -430,12 +436,13 @@ private fun MessageList(
     files: FileRepository,
     playback: MediaPlaybackController,
     foreground: Boolean,
+    channelPullEnabled: Boolean,
     selection: MessageSelection,
     onSelect: (MessageRow) -> Unit,
     onWho: (ReactionChip) -> Unit,
     onMedia: (MediaTap) -> Unit,
     onOpenMessage: (MessageRef) -> Unit,
-    nextUnreadChannel: (Long) -> ChatRow?,
+    chatLists: StateFlow<ChatListState>,
     onNextChannel: (ChatRow) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
@@ -449,20 +456,20 @@ private fun MessageList(
         derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= endThreshold }
     }
 
-    val offerChannelPull = feed.channel && foreground && !feed.hasNewer && !selection.active
+    val offerChannelPull = feed.channel && foreground && channelPullEnabled && !feed.hasNewer && !selection.active
     val canPull by rememberUpdatedState(offerChannelPull)
-    val findChannel by rememberUpdatedState(nextUnreadChannel)
     val openChannel by rememberUpdatedState(onNextChannel)
     val pullThreshold = with(LocalDensity.current) { 192.dp.toPx() }
-    val haptics = LocalHapticFeedback.current
+    val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     val pullScope = rememberCoroutineScope()
-    val channelPull = remember(session, list, pullThreshold, haptics, pullScope) {
+    val channelPull = remember(session, list, pullThreshold, pullScope, chatLists) {
         NextChannelPull(
-            pullThreshold, pullScope,
-            canPull = { canPull && !list.canScrollBackward },
-            nextChannel = { findChannel(session.chatId) },
+            pullThreshold, pullScope, chatLists, session.chatId,
+            canPull = { canPull },
+            atEnd = { !list.canScrollBackward },
             tick = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
-            open = { openChannel(it) }
+            open = { openChannel(it) },
+            log = { Log.d("NextChannel", it) }
         )
     }
     LaunchedEffect(offerChannelPull) {
@@ -474,6 +481,7 @@ private fun MessageList(
     val flashColor = MaterialTheme.colorScheme.primary
     val target = feed.scrollTarget
     LaunchedEffect(session, target?.request) {
+        channelPull.cancel()
         highlightedMessage = null
         if (target != null && target.index in latestFeed.rows.indices) {
             list.scrollToItem(target.index)
@@ -635,6 +643,7 @@ private fun MessageComposer(
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var text by remember(session) { mutableStateOf(state.initialText) }
+    var multiline by remember(session) { mutableStateOf(false) }
     var attachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
     var submitted by remember(session) { mutableStateOf<String?>(null) }
     val context = LocalContext.current.applicationContext
@@ -646,6 +655,9 @@ private fun MessageComposer(
     )
     val recorder = if (videoMode) video else voice
     val recording = recorder.state
+    val centerControls = recording == null && (text.isEmpty() || !multiline)
+    val topPadding = if (centerControls) 4.dp else 0.dp
+    val controlPadding = Modifier.padding(top = topPadding, bottom = 4.dp)
     var barWidthPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(state.accepted) {
         if (submitted != null) {
@@ -688,45 +700,61 @@ private fun MessageComposer(
             Modifier.fillMaxWidth().onSizeChanged { barWidthPx = it.width }
                 .onGloballyPositioned { position.coordinates = it }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = if (centerControls) Alignment.CenterVertically else Alignment.Bottom
         ) {
             if (recording != null) {
                 RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
             } else {
                 if (state.attachmentsAllowed && attachments == null) {
-                    AttachmentMenu(state) { attachments = it }
+                    Box(controlPadding) {
+                        AttachmentMenu(state) { attachments = it }
+                    }
                 }
-                if (hasScheduled) ScheduledButton(openScheduled)
-                TextField(
+                if (hasScheduled) Box(controlPadding) { ScheduledButton(openScheduled) }
+                val enabled = state.allowed || text.isNotEmpty()
+                val style = MaterialTheme.typography.bodyLarge
+                BasicTextField(
                     value = text,
                     onValueChange = { value ->
                         text = value
                         session.type(value)
                         if (state.allowed) actions.edit(value)
                     },
-                    enabled = state.allowed || text.isNotEmpty(),
+                    enabled = enabled,
                     modifier = Modifier.weight(1f),
-                    placeholder = {
-                        Text(stringResource(when {
-                            state.allowed -> R.string.message_compose
-                            videoMode -> R.string.video_note
-                            else -> R.string.voice_note
-                        }))
-                    },
+                    textStyle = style.copy(color = colors.onSurface),
+                    cursorBrush = SolidColor(colors.primary),
                     maxLines = 6,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = colors.surface,
-                        unfocusedContainerColor = colors.surface,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    )
+                    onTextLayout = { multiline = it.lineCount > 1 },
+                    decorationBox = { input ->
+                        Box(
+                            Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            // The input keeps its single-line height even while the placeholder is visible.
+                            input()
+                            if (text.isEmpty()) {
+                                Text(
+                                    stringResource(when {
+                                        state.allowed -> R.string.message_compose
+                                        videoMode -> R.string.video_note
+                                        else -> R.string.voice_note
+                                    }),
+                                    Modifier.matchParentSize().wrapContentHeight(Alignment.CenterVertically),
+                                    color = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
+                                    style = style, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 )
             }
             if (recording == null && (text.isNotBlank() || attachments != null)) {
                 SendOptionsButton(
                     enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed),
                     whenOnline = state.whenOnline,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    modifier = controlPadding
                 ) { mode ->
                     actions.stop()
                     submitted = text
@@ -735,12 +763,14 @@ private fun MessageComposer(
                     else session.sendAttachments(selection.uris, selection.asMedia, text, mode)
                 }
             } else if (state.voiceAllowed || state.videoNoteAllowed || recording != null) {
-                NoteRecordButton(
-                    recorder, videoMode,
-                    (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending,
-                    barWidthPx, preferences, state.whenOnline
-                ) {
-                    if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)
+                Box(Modifier.padding(top = topPadding)) {
+                    NoteRecordButton(
+                        recorder, videoMode,
+                        (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending,
+                        barWidthPx, preferences, state.whenOnline
+                    ) {
+                        if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)
+                    }
                 }
             }
         }

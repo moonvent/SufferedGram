@@ -45,10 +45,16 @@ private fun Entity.blocksTagFallback(): Boolean = when (type) {
     else -> true
 }
 
+internal sealed interface MessageMention {
+    data class Username(val value: String) : MessageMention
+    data class UserId(val value: Long) : MessageMention
+}
+
 internal fun formatMessageText(
     formatted: TdApi.FormattedText?,
     mask: Char,
     revealed: Set<Int>,
+    openMention: ((MessageMention) -> Unit)? = null,
     reveal: (Int) -> Unit
 ): ImmutableList<TextBlock> {
     val raw = formatted?.text.orEmpty()
@@ -98,8 +104,21 @@ internal fun formatMessageText(
                     is TdApi.TextEntityTypeStrikethrough ->
                         addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), left, right)
                     is TdApi.TextEntityTypeCode -> addStyle(monospace, left, right)
-                    is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName ->
+                    is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName -> {
                         addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), left, right)
+                        if (openMention != null && activeSpoilers.none { it.start < end && it.end > start }) {
+                            val mention = if (type is TdApi.TextEntityTypeMentionName) MessageMention.UserId(type.userId)
+                                else MessageMention.Username(raw.substring(start, end).removePrefix("@"))
+                            addLink(LinkAnnotation.Clickable(raw.substring(start, end), linkStyle) { openMention(mention) },
+                                left, right)
+                        }
+                    }
+                    is TdApi.TextEntityTypeEmailAddress -> {
+                        if (activeSpoilers.none { it.start < end && it.end > start }) {
+                            val address = "mailto:" + Uri.encode(raw.substring(start, end), "@")
+                            addLink(LinkAnnotation.Url(address, linkStyle), left, right)
+                        }
+                    }
                     is TdApi.TextEntityTypeUrl, is TdApi.TextEntityTypeTextUrl -> {
                         if (activeSpoilers.none { it.start < end && it.end > start }) {
                             val url = if (type is TdApi.TextEntityTypeTextUrl) type.url else raw.substring(start, end)

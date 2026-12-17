@@ -44,7 +44,6 @@ internal data class ViewerMedia(
     val loop: Boolean,
     val previewOnly: Boolean,
     val canSave: Boolean,
-    val canForward: Boolean,
     val archivedPath: String? = null,
     val attachment: FileAttachment? = null,
     val isPhoto: Boolean = false

@@ -90,7 +90,6 @@ internal fun ChatMediaViewer(
     session: MessageSession,
     files: FileRepository,
     playback: MediaPlaybackController,
-    onForward: (Long) -> Unit,
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -123,7 +122,7 @@ internal fun ChatMediaViewer(
             ViewerThumbnail(tap.thumbnail, tap.path, Modifier.fillMaxSize())
             ViewerClose(onClose, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
         } else {
-            ViewerPager(start, tap, session, files, playback, onForward, onClose)
+            ViewerPager(start, tap, session, files, playback, onClose)
         }
     }
 }
@@ -135,7 +134,6 @@ private fun ViewerPager(
     session: MessageSession,
     files: FileRepository,
     playback: MediaPlaybackController,
-    onForward: (Long) -> Unit,
     onClose: () -> Unit
 ) {
     var items by remember(seed) { mutableStateOf(seed) }
@@ -202,7 +200,7 @@ private fun ViewerPager(
 
     val now = items.getOrNull(pager.currentPage) ?: return
     ViewerHeader(
-        now, pager.currentPage, items.size, session, files, onForward, onClose,
+        now, pager.currentPage, items.size, session, files, onClose,
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
     )
     now.attachment?.let { attachment ->
@@ -228,7 +226,6 @@ private fun ViewerHeader(
     count: Int,
     session: MessageSession,
     files: FileRepository,
-    onForward: (Long) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier
 ) {
@@ -241,13 +238,6 @@ private fun ViewerHeader(
     }
     var menu by remember(item.id) { mutableStateOf(false) }
     var exportTask by remember { mutableStateOf<Pair<ViewerExport, Int?>?>(null) }
-    val canForward by produceState(false, item.id, menu) {
-        value = menu && item.canForward && try {
-            session.viewerCanForward(item.id)
-        } catch (_: TdException) {
-            false
-        }
-    }
     val export: (ViewerExport) -> Unit = { action ->
         menu = false
         exportTask = action to item.fileId
@@ -303,7 +293,7 @@ private fun ViewerHeader(
             val task = exportTask
             if (task != null) {
                 ViewerExportProgress(if (task.first == ViewerExport.Copy) task.second else null, files)
-            } else if (item.canSave && item.attachment == null || item.canForward) IconButton(onClick = { menu = true }) {
+            } else if (item.canSave && item.attachment == null) IconButton(onClick = { menu = true }) {
                 Icon(painterResource(R.drawable.ic_media_more), stringResource(R.string.media_actions), tint = Color.White)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -315,13 +305,6 @@ private fun ViewerHeader(
                         DropdownMenuItem(text = { Text(stringResource(R.string.media_copy)) }, onClick = { export(ViewerExport.Copy) })
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.media_share)) }, onClick = { export(ViewerExport.Share) })
-                }
-                if (item.canForward) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.message_action_forward)) },
-                        enabled = canForward,
-                        onClick = { menu = false; onForward(item.id) }
-                    )
                 }
             }
         }

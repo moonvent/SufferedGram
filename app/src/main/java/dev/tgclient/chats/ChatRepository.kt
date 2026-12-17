@@ -111,8 +111,6 @@ class ChatRepository(
         }
     }
 
-    internal fun nextUnreadChannel(chatId: Long): ChatRow? = state.value.page.rows.nextUnreadChannel(chatId)
-
     private fun handle(update: TdApi.Update) {
         when (update) {
             is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {

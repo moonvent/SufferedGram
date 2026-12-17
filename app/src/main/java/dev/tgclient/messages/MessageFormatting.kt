@@ -61,7 +61,7 @@ internal class MessageFormatting(private val context: Context, private val files
         if (service != null) return MessageBody(MessageKind.Service, title = service)
 
         val formatted = content.formattedText()
-        val blocks = formatMessageText(formatted, spoilerMask, revealed, reveal)
+        val blocks = formatMessageText(formatted, spoilerMask, revealed, reveal = reveal)
         val copy = formatted?.text.orEmpty()
         return when (content) {
             is TdApi.MessageText -> MessageBody(
@@ -177,7 +177,7 @@ internal class MessageFormatting(private val context: Context, private val files
             )
         } else null
         return MessageBody(
-            kind, formatMessageText(content.text, spoilerMask, revealed, reveal), image,
+            kind, formatMessageText(content.text, spoilerMask, revealed, reveal = reveal), image,
             title = when {
                 kind == MessageKind.Sticker && content.title.isNotBlank() ->
                     context.getString(R.string.message_sticker_emoji, content.title)

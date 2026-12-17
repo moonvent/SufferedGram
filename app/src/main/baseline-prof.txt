@@ -1,0 +1,17 @@
+# Hand-written rules: compile all app and library code ahead of time, not only the measured hot paths.
+# Merged with the generated profile in src/release/generated. Play installs compile it at install time;
+# sideloaded APKs get it through profileinstaller and the next background dexopt (idle + charging).
+Ldev/tgclient/**;
+HSPLdev/tgclient/**;->**(**)**
+Lorg/drinkless/tdlib/**;
+HSPLorg/drinkless/tdlib/**;->**(**)**
+Landroidx/**;
+HSPLandroidx/**;->**(**)**
+Lkotlin/**;
+HSPLkotlin/**;->**(**)**
+Lkotlinx/**;
+HSPLkotlinx/**;->**(**)**
+Lcoil3/**;
+HSPLcoil3/**;->**(**)**
+Lokio/**;
+HSPLokio/**;->**(**)**

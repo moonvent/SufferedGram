@@ -8,6 +8,9 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,17 +31,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +54,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -54,8 +64,11 @@ import dev.tgclient.R
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
+import dev.tgclient.messages.LocalMessageTagSearch
+import dev.tgclient.messages.MessageMention
 import dev.tgclient.messages.browserUrl
 import dev.tgclient.messages.formatMessageText
+import dev.tgclient.messages.withMessageTagLinks
 import dev.tgclient.td.TdException
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -65,7 +78,12 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
-internal data class ProfileDestination(val session: ProfileSession, val title: String, val onOpenChat: (Long) -> Unit)
+internal data class ProfileDestination(
+    val session: ProfileSession,
+    val title: String,
+    val onSearchTag: ((String) -> Unit)?,
+    val onOpenChat: (Long) -> Unit
+)
 internal val LocalProfileRepository = staticCompositionLocalOf<ProfileRepository> { error("Profile repository missing") }
 internal val LocalOpenProfile = staticCompositionLocalOf<(ProfileDestination) -> Unit> { error("Profile navigation missing") }
 
@@ -89,19 +107,21 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
     ) {
         BackHandler(onBack = back)
         when (page) {
-            ProfilePage.Overview -> ProfileOverview(
-                profile = profile,
-                state = state,
-                title = title,
-                saved = saved,
-                files = files,
-                onBack = back,
-                onPhotos = { page = ProfilePage.Photos },
-                onCommonGroups = { page = ProfilePage.CommonGroups },
-                onShareContact = { page = ProfilePage.ShareContact },
-                onOpenChat = destination.onOpenChat,
-                onRetry = { retry++ }
-            )
+            ProfilePage.Overview -> CompositionLocalProvider(LocalMessageTagSearch provides destination.onSearchTag) {
+                ProfileOverview(
+                    profile = profile,
+                    state = state,
+                    title = title,
+                    saved = saved,
+                    files = files,
+                    onBack = back,
+                    onPhotos = { page = ProfilePage.Photos },
+                    onCommonGroups = { page = ProfilePage.CommonGroups },
+                    onShareContact = { page = ProfilePage.ShareContact },
+                    onOpenChat = destination.onOpenChat,
+                    onRetry = { retry++ }
+                )
+            }
             ProfilePage.Photos -> ProfilePhotos(profile, state, files, back)
             ProfilePage.CommonGroups -> state.user?.let {
                 CommonGroups(profile.repository, it.id, files, back, destination.onOpenChat)
@@ -144,6 +164,16 @@ private fun ProfileOverview(
     val canShareContact = user != null && (!user.phoneNumber.isNullOrBlank() || link != null)
     val copy: (String, String) -> Unit = { label, value ->
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, value))) }
+    }
+
+    val openMention: (MessageMention) -> Unit = remember(profile, onOpenChat, scope, context) {
+        { mention ->
+            scope.launch {
+                val chatId = profile.repository.mentionChat(mention)
+                if (chatId != null) onOpenChat(chatId)
+                else Toast.makeText(context, R.string.profile_mention_error, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     Scaffold(topBar = { ProfileTopBar(stringResource(R.string.profile_title), onBack) }) { insets ->
@@ -207,7 +237,10 @@ private fun ProfileOverview(
                 ) { Text(display, color = MaterialTheme.colorScheme.primary) }
             }
             if (!info?.bio?.text.isNullOrBlank()) {
-                ProfileRow(R.drawable.ic_profile_info, stringResource(R.string.profile_bio)) { BioText(info.bio) }
+                val label = stringResource(R.string.profile_bio)
+                ProfileRow(R.drawable.ic_profile_info, label) {
+                    ProfileDescription(info.bio, openMention) { copy(label, info.bio.text) }
+                }
             }
             info?.birthdate?.let { birthdate ->
                 ProfileRow(R.drawable.ic_profile_calendar, stringResource(R.string.profile_birthdate)) {
@@ -244,8 +277,15 @@ private fun ProfileOverview(
             }
 
             state.description?.takeIf { it.isNotBlank() }?.let { description ->
-                ProfileRow(R.drawable.ic_profile_info, stringResource(R.string.profile_description)) {
-                    Text(description)
+                val label = stringResource(R.string.profile_description)
+                val parsed by produceState<TdApi.FormattedText?>(null, profile.repository, description) {
+                    value = profile.repository.parseDescription(description)
+                }
+                val formatted = parsed?.takeIf { it.text == description } ?: remember(description) {
+                    TdApi.FormattedText(description, emptyArray())
+                }
+                ProfileRow(R.drawable.ic_profile_info, label) {
+                    ProfileDescription(formatted, openMention) { copy(label, description) }
                 }
             }
             val groupLink = state.username?.let(::profileLink) ?: state.invite
@@ -292,11 +332,40 @@ private fun PhoneRow(phone: String, copy: (String, String) -> Unit) {
 }
 
 @Composable
-private fun BioText(bio: TdApi.FormattedText?) {
-    var revealed by remember(bio) { mutableStateOf(emptySet<Int>()) }
+private fun ProfileDescription(
+    description: TdApi.FormattedText,
+    openMention: (MessageMention) -> Unit,
+    onCopy: () -> Unit
+) {
+    var revealed by remember(description) { mutableStateOf(emptySet<Int>()) }
     val mask = stringResource(R.string.message_spoiler_mask).first()
-    val blocks = remember(bio, mask, revealed) { formatMessageText(bio, mask, revealed) { revealed = revealed + it } }
-    for (block in blocks) Text(block.text)
+    val blocks = remember(description, mask, revealed, openMention) {
+        formatMessageText(description, mask, revealed, reveal = { revealed = revealed + it }, openMention = openMention)
+    }
+    val copy by rememberUpdatedState(onCopy)
+    val copyLabel = stringResource(R.string.profile_copy)
+    Column(
+        Modifier.semantics { onLongClick(copyLabel) { copy(); true } }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    // Inline links also receive short taps. A long press consumes the release before they see it.
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val finished = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        waitForUpOrCancellation(PointerEventPass.Initial)
+                        true
+                    }
+                    if (finished == null) {
+                        copy()
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+            }
+    ) {
+        for (block in blocks) Text(block.text.withMessageTagLinks())
+    }
 }
 
 @Composable

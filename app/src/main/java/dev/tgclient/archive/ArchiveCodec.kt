@@ -10,8 +10,9 @@ import org.drinkless.tdlib.TdApi.*
 internal object ArchiveCodec {
     fun encode(content: ArchiveContent): ByteArray {
         val bytes = ByteArrayOutputStream()
+        val hasPollSnapshot = content.pollOptions.isNotEmpty() || content.pollVoters != null
         DataOutputStream(bytes).use { out ->
-            out.writeByte(1)
+            out.writeByte(if (hasPollSnapshot) 2 else 1)
             out.writeInt(content.kind)
             out.writeString(content.title)
             out.writeBoolean(content.spoiler)
@@ -38,12 +39,21 @@ internal object ArchiveCodec {
                     writeString(file.sourcePath)
                 }
             }
+            if (hasPollSnapshot) with(out) {
+                writeInt(content.pollVoters ?: -1)
+                writeInt(content.pollOptions.size)
+                for (option in content.pollOptions) {
+                    writeString(option.text)
+                    writeInt(option.voters ?: -1)
+                }
+            }
         }
         return bytes.toByteArray()
     }
 
     fun decode(bytes: ByteArray): ArchiveContent = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-        require(input.readUnsignedByte() == 1)
+        val version = input.readUnsignedByte()
+        require(version in 1..2)
         val kind = input.readInt()
         val title = input.readString().orEmpty()
         val spoiler = input.readBoolean()
@@ -55,7 +65,11 @@ internal object ArchiveCodec {
                 List(readInt()) { ArchiveFile(readString().orEmpty(), readString()) }
             )
         } else null
-        ArchiveContent(kind, text, media, title, spoiler)
+        val total = if (version == 2) input.readInt().takeIf { it >= 0 } else null
+        val options = if (version == 2) List(input.readInt()) {
+            ArchivePollOption(input.readString().orEmpty(), input.readInt().takeIf { it >= 0 })
+        } else emptyList()
+        ArchiveContent(kind, text, media, title, spoiler, options, total)
     }
 
     private fun DataOutputStream.writeEntity(entity: TdApi.TextEntity) {

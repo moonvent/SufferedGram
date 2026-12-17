@@ -20,6 +20,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlinx.collections.immutable.toPersistentList
 import org.drinkless.tdlib.TdApi
 
 internal class MessageClock(
@@ -157,7 +158,10 @@ internal class MessageFormatting(
             )
             is TdApi.MessageVenue -> MessageBody(MessageKind.Location, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_profile_place)
             is TdApi.MessageContact -> MessageBody(MessageKind.Contact, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_profile_person)
-            is TdApi.MessagePoll -> MessageBody(MessageKind.Poll, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_folder_unread)
+            is TdApi.MessagePoll -> MessageBody(
+                MessageKind.Poll, copyText = content.poll.question.text,
+                poll = content.toPollState { formatMessageText(it, spoilerMask, revealed, reveal = reveal) }
+            )
             else -> MessageBody(
                 MessageKind.Other, blocks, title = content.summaryLabel(context), copyText = copy,
                 summaryIcon = summaryIcon(content.constructor)
@@ -166,6 +170,22 @@ internal class MessageFormatting(
     }
 
     fun archivedBody(content: ArchiveContent, revealed: Set<Int>, reveal: (Int) -> Unit): MessageBody {
+        if (content.kind == TdApi.MessagePoll.CONSTRUCTOR) {
+            val original = content.text
+            val prefix = context.getString(R.string.poll_preview, "")
+            val text = TdApi.FormattedText(
+                prefix + original?.text.orEmpty(), original?.entities?.map {
+                    TdApi.TextEntity(it.offset + prefix.length, it.length, it.type)
+                }?.toTypedArray() ?: emptyArray()
+            )
+            val blocks = formatMessageText(text, spoilerMask, revealed, reveal = reveal).toPersistentList().builder()
+            for (option in content.pollOptions) {
+                val label = option.voters?.let { context.getString(R.string.poll_export_option, option.text, it) }
+                    ?: option.text
+                blocks.addAll(formatMessageText(TdApi.FormattedText(label, emptyArray()), spoilerMask, revealed, reveal = reveal))
+            }
+            return MessageBody(MessageKind.Poll, blocks.build(), copyText = original?.text.orEmpty())
+        }
         val (kind, label) = when (content.kind) {
             TdApi.MessageText.CONSTRUCTOR, TdApi.MessageRichMessage.CONSTRUCTOR -> MessageKind.Text to null
             TdApi.MessagePhoto.CONSTRUCTOR, TdApi.MessageExpiredPhoto.CONSTRUCTOR -> MessageKind.Photo to R.string.photo
@@ -178,7 +198,6 @@ internal class MessageFormatting(
             TdApi.MessageDocument.CONSTRUCTOR -> MessageKind.Document to R.string.file
             TdApi.MessageAudio.CONSTRUCTOR -> MessageKind.Audio to R.string.audio
             TdApi.MessageSticker.CONSTRUCTOR -> MessageKind.Sticker to R.string.sticker
-            TdApi.MessagePoll.CONSTRUCTOR -> MessageKind.Poll to R.string.poll
             TdApi.MessageLocation.CONSTRUCTOR, TdApi.MessageLiveLocation.CONSTRUCTOR, TdApi.MessageVenue.CONSTRUCTOR ->
                 MessageKind.Location to R.string.location
             TdApi.MessageContact.CONSTRUCTOR -> MessageKind.Contact to R.string.contact
@@ -314,6 +333,12 @@ internal class MessageFormatting(
             is TdApi.MessageBasicGroupChatCreate, is TdApi.MessageSupergroupChatCreate -> R.string.chat_created
             is TdApi.MessageChatChangePhoto -> R.string.chat_photo_changed
             is TdApi.MessageChatDeletePhoto -> R.string.message_photo_removed
+            is TdApi.MessagePollOptionAdded -> return context.getString(
+                R.string.poll_option_added, singleLine(content.text.previewText(context))
+            )
+            is TdApi.MessagePollOptionDeleted -> return context.getString(
+                R.string.poll_option_deleted, singleLine(content.text.previewText(context))
+            )
             is TdApi.MessagePinMessage -> R.string.message_pinned
             is TdApi.MessageChatUpgradeFrom, is TdApi.MessageChatUpgradeTo -> R.string.message_chat_upgraded
             is TdApi.MessageChatSetBackground -> R.string.message_background_changed

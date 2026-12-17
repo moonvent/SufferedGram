@@ -152,6 +152,8 @@ private class ChatPdfPages(
             }
         }
         text(body.text.forPdf(), indent = indent)
+        for (option in body.pollOptions) text(option, indent = indent + 12)
+        body.pollVoters?.let { text(it, muted = true, indent = indent) }
     }
 }
 

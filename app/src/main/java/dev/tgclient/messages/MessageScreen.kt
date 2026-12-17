@@ -42,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -219,7 +220,13 @@ internal fun MessageScreen(
     var exportOpen by remember(session) { mutableStateOf(false) }
     var headerMenu by remember(session) { mutableStateOf(false) }
     var scheduledOpen by remember(session) { mutableStateOf(false) }
-    val canCompose = composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed ||
+    var pollComposer by remember(session) { mutableStateOf(false) }
+    var stopPoll by remember(session) { mutableStateOf<Long?>(null) }
+    var addPollOption by remember(session) { mutableStateOf<Long?>(null) }
+    var pollVotes by remember(session) { mutableStateOf<PollVotesTarget?>(null) }
+    val showPollVotes: (PollVotesTarget) -> Unit = remember(session) { { pollVotes = it } }
+    val showAddPollOption: (Long) -> Unit = remember(session) { { addPollOption = it } }
+    val canCompose = composer.pollsAllowed || composer.allowed || composer.voiceAllowed || composer.videoNoteAllowed ||
         composer.attachmentsAllowed || composer.stickersAllowed
     var stickerPanel by remember(session) { mutableStateOf(false) }
     var stickerSetRow by remember(session) { mutableStateOf<MessageRow?>(null) }
@@ -300,7 +307,8 @@ internal fun MessageScreen(
     val searchTag = LocalMessageTagSearch.current
     val overlay = allPinned || forward != null || media != null
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
-        deletePrompt != null || stickerSetRow != null
+        deletePrompt != null || stickerSetRow != null || pollComposer || stopPoll != null ||
+        addPollOption != null || pollVotes != null
     val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
     val animateStickers = autoplayStickers == true && foreground && !modalOpen && video.state == null
     ChatSwipeBack(
@@ -370,14 +378,15 @@ internal fun MessageScreen(
                                 video.cancel()
                                 session.beginEdit(edit)
                             },
-                            onDelete = { prepareDelete(rows.flatMap(MessageRow::messageIds)) }
+                            onDelete = { prepareDelete(rows.flatMap(MessageRow::messageIds)) },
+                            onStopPoll = { clearSelection(); stopPoll = it }
                         )
                     }
                     if (!selection.active && composer.ready) {
                         if (canCompose || composer.edit != null) {
                             MessageComposer(
                                 session, composer, voice, video, actions, composerPosition, scheduledAvailable,
-                                files, stickerPanelOpen, { stickerPanel = it }
+                                files, stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
@@ -403,7 +412,8 @@ internal fun MessageScreen(
                         feed.rows.isNotEmpty() || (feed.channel && error == null) -> MessageList(
                             session, feed, files, playback, foreground, animateStickers, showStickerSet,
                             channelPullEnabled = swipeBackEnabled,
-                            selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel
+                            selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
+                            showPollVotes, showAddPollOption
                         )
                         error != null -> MessageError(error, { session.retry() }, { session.dismissError() })
                         else -> Text(stringResource(R.string.message_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -448,6 +458,39 @@ internal fun MessageScreen(
         }
     }
     pinPrompt?.let { PinMessageDialog(it, session) { pinPrompt = null } }
+    if (pollComposer) PollComposerSheet(session, composer) { pollComposer = false }
+    stopPoll?.let { id ->
+        AlertDialog(
+            onDismissRequest = { stopPoll = null },
+            title = { Text(stringResource(R.string.poll_stop)) },
+            text = { Text(stringResource(R.string.poll_stop_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { session.stopPoll(id); stopPoll = null }) {
+                    Text(stringResource(R.string.poll_stop))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { stopPoll = null }) { Text(stringResource(R.string.message_actions_cancel)) }
+            }
+        )
+    }
+    addPollOption?.let { AddPollOptionDialog(it, session) { addPollOption = null } }
+    pollVotes?.let { target ->
+        val poll = feed.rows.firstOrNull { it.actionId == target.messageId }?.body?.poll
+        if (poll == null) {
+            LaunchedEffect(target) { pollVotes = null }
+        } else PollVotesSheet(target, poll, session, files, onProfile = { voter ->
+            screenScope.launch {
+                val id = if (voter.key.user) profiles.mentionChat(MessageMention.UserId(voter.key.id)) else voter.key.id
+                if (id != null && pollVotes == target) {
+                    pollVotes = null
+                    openProfile(ProfileDestination(profiles.session(id), voter.person.name, searchTag) { chat ->
+                        onOpenMessage(MessageRef(chat, 0L))
+                    })
+                }
+            }
+        }, onDismiss = { pollVotes = null })
+    }
 }
 
 private data class Viewport(
@@ -475,7 +518,9 @@ private fun MessageList(
     onMedia: (MediaTap) -> Unit,
     onOpenMessage: (MessageRef) -> Unit,
     chatLists: StateFlow<ChatListState>,
-    onNextChannel: (ChatRow) -> Unit
+    onNextChannel: (ChatRow) -> Unit,
+    onPollVotes: (PollVotesTarget) -> Unit,
+    onAddPollOption: (Long) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
     val atEntranceDestination = remember(list) {
@@ -632,7 +677,7 @@ private fun MessageList(
                 } else false
                 MessageItemRow(
                     row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
-                    onJump = jump,
+                    onJump = jump, onPollVotes = onPollVotes, onAddPollOption = onAddPollOption,
                     onHistory = showHistory, onArchivedMedia = showArchivedMedia, onMedia = onMedia,
                     animateEntrance = foreground, playSticker = playing, onStickerSet = onStickerSet,
                     atEntranceDestination = atEntranceDestination,
@@ -700,7 +745,7 @@ private fun MessageComposer(
     session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder,
     actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
     files: FileRepository, stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
-    openScheduled: () -> Unit
+    openPoll: () -> Unit, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var text by remember(session) { mutableStateOf(state.initialText) }
@@ -772,9 +817,11 @@ private fun MessageComposer(
             if (recording != null) {
                 RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
             } else {
-                if (state.attachmentsAllowed && attachments == null) {
+                if ((state.attachmentsAllowed || state.pollsAllowed) && attachments == null) {
                     Box(controlPadding) {
-                        AttachmentMenu(state) { attachments = it }
+                        AttachmentMenu(state, onPoll = { keyboard?.hide(); focus.clearFocus(); openPoll() }) {
+                            attachments = it
+                        }
                     }
                 }
                 if (hasScheduled) Box(controlPadding) { ScheduledButton(openScheduled) }

@@ -210,9 +210,28 @@ internal class MessageTimeline(
         add(message, patch, entrance)
     }
 
+    fun updatePoll(poll: TdApi.Poll): Boolean {
+        var changed = false
+        for (item in items.values) {
+            val content = item.content as? TdApi.MessagePoll ?: continue
+            if (content.poll.id != poll.id) continue
+            patch(item.id, MessagePatch().apply {
+                this.content = TdApi.MessagePoll(poll, content.description, content.media, content.canAddOption)
+            })
+            changed = true
+        }
+        return changed
+    }
+
     fun patch(id: Long, patch: MessagePatch) {
         val item = items[id] ?: return
+        val pollRefresh = item.album == 0L && item.content is TdApi.MessagePoll && patch.content is TdApi.MessagePoll
+        val oldPreview = if (pollRefresh) item.replySource() else null
         item.apply(patch)
+        if (pollRefresh && oldPreview == item.replySource()) {
+            changedMetadata.add(id)
+            return
+        }
         if (patch.content != null) invalidateReply(MessageRef(item.message.chatId, id))
         if (patch.reactions != null && patch.content == null && patch.editDate == null &&
             patch.pinned == null && !patch.contentOpened
@@ -378,6 +397,7 @@ internal class MessageTimeline(
             val reactions = members.asReversed().flatMap(MessageItem::reactions).toImmutableList()
             val views = views(newest, row.channel)
             val updated = row.copy(
+                body = if (row.body.poll != null) newest.body() else row.body,
                 reactions = reactions, views = views?.first, viewsDescription = views?.second,
                 sendMarks = members.fold(0) { flags, item -> flags or item.sendMarks }
             )

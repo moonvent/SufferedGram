@@ -92,6 +92,14 @@ internal class MessageSession(
     val scheduled = scheduledMessages.state
     val stickers = StickerLibrary(client)
     private var defaultSilent = false
+    private var markedUnread: Boolean? = null
+    private var privatePollsAllowed = false
+    private var basicPollGroupId: Long? = null
+    private var superPollGroupId: Long? = null
+    private var pollMemberStatus: TdApi.ChatMemberStatus? = null
+    private var pollGroupActive = true
+    private var pollPermission = false
+    private val pendingPollRequests = HashSet<Long>()
     private val recentMarks = LinkedHashMap<Long, Int>()
 
     suspend fun exportChat(title: String, options: ExportOptions, progress: (Int) -> Unit) =
@@ -338,6 +346,81 @@ internal class MessageSession(
         if (!active || !composer.stickersAllowed || composer.edit != null || sendJob?.isActive == true) return@launch
         val input = TdApi.InputSticker(TdApi.InputFileId(sticker.sticker.id), null, sticker.width, sticker.height)
         sendContent(TdApi.InputMessageSticker(input, sticker.emoji), mode = mode)
+    }
+
+    suspend fun loadPollLimits() = onSession {
+        try {
+            val count = (client.send(TdApi.GetOption("poll_answer_count_max")) as? TdApi.OptionValueInteger)?.value
+            val period = (client.send(TdApi.GetOption("poll_open_period_max")) as? TdApi.OptionValueInteger)?.value
+            val composer = mutableComposer.value
+            mutableComposer.value = composer.copy(
+                maxPollOptions = count?.takeIf { it in 2..Int.MAX_VALUE.toLong() }?.toInt() ?: composer.maxPollOptions,
+                maxPollPeriod = period?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt() ?: composer.maxPollPeriod
+            )
+        } catch (_: TdException) {
+            // Older option sets can use the fallback limits.
+        }
+    }
+
+    fun sendPoll(draft: PollDraft, mode: SendMode) = scope.launch {
+        val composer = mutableComposer.value
+        if (!active || !composer.pollsAllowed || composer.edit != null || sendJob?.isActive == true ||
+            !draft.isValid(composer.maxPollOptions, composer.maxPollPeriod)
+        ) return@launch
+        sendContent(draft.toInput(composer.channelPoll), mode = mode)
+    }
+
+    private fun livePoll(id: Long): TdApi.MessagePoll? = timeline[id]?.takeIf {
+        it.archived == null && it.message.sendingState == null && it.message.schedulingState == null
+    }?.content as? TdApi.MessagePoll
+
+    fun answerPoll(id: Long, positions: IntArray) = scope.launch {
+        val poll = livePoll(id)?.poll ?: return@launch
+        if (poll.isClosed || poll.voteRestrictionReason != null || poll.options.any { it.isBeingChosen }) return@launch
+        val voted = poll.options.any { it.isChosen }
+        if (positions.isEmpty()) {
+            if (!voted || poll.type is TdApi.PollTypeQuiz || !poll.allowsRevoting) return@launch
+        } else if (voted || positions.any { it !in poll.options.indices } ||
+            positions.size > 1 && !poll.allowsMultipleAnswers
+        ) return@launch
+        pollRequest(id, TdApi.SetPollAnswer(chatId, id, positions), R.string.poll_vote_failed)
+    }
+
+    fun stopPoll(id: Long) = scope.launch {
+        if (livePoll(id)?.poll?.isClosed != false || timeline[id]?.message?.isOutgoing != true) return@launch
+        pollRequest(id, TdApi.StopPoll(chatId, id, null), R.string.poll_stop_failed)
+    }
+
+    suspend fun addPollOption(id: Long, text: String): Boolean = onSession {
+        val content = livePoll(id) ?: return@onSession false
+        if (!content.canAddOption || content.poll.isClosed || !text.trim().fitsPollText(pollOptionLimit)) {
+            return@onSession false
+        }
+        try {
+            client.send(TdApi.AddPollOption(chatId, id, inputPollOption(text)))
+            true
+        } catch (_: TdException) {
+            false
+        }
+    }
+
+    private suspend fun pollRequest(id: Long, request: TdApi.Function<TdApi.Ok>, error: Int) {
+        if (!pendingPollRequests.add(id)) return
+        try {
+            client.send(request)
+        } catch (_: TdException) {
+            mutableActionErrors.tryEmit(error)
+        } finally {
+            pendingPollRequests.remove(id)
+        }
+    }
+
+    suspend fun pollVoters(id: Long, option: Int, offset: Int): PollVoterPage = onSession {
+        val result = client.send(TdApi.GetPollVoters(chatId, id, option, offset, 40))
+        val keys = result.voters.mapNotNull { it.voterId.senderKey() }.distinct()
+        val voters = coroutineScope { keys.map { key -> async { Reactor(key, people.resolve(key)) } }.awaitAll() }
+        val count = offset + result.voters.size
+        PollVoterPage(voters, count.takeIf { result.voters.isNotEmpty() && count < result.totalCount })
     }
 
     fun sendAttachments(uris: List<Uri>, asMedia: Boolean, text: String, mode: SendMode) = scope.launch {
@@ -590,6 +673,9 @@ internal class MessageSession(
 
     private fun rememberSend(message: TdApi.Message, mode: SendMode) {
         archive.recordSendMarks(message.chatId, message.id, mode.marks)
+        if (active && message.chatId == chatId && shouldClearManualUnreadAfterSend(markedUnread, message)) {
+            scope.launch { clearManualUnread() }
+        }
         if (message.chatId != chatId) return
         if (mode.marks != 0 && active) {
             recentMarks[message.id] = (recentMarks[message.id] ?: 0) or mode.marks
@@ -618,7 +704,8 @@ internal class MessageSession(
             ?.let { it.message.editTarget(it.content) }
         MessageActions(
             reactions, properties.canBeReplied, properties.canBeForwarded, pin, edit,
-            properties.canBeDeletedOnlyForSelf || properties.canBeDeletedForAllUsers
+            properties.canBeDeletedOnlyForSelf || properties.canBeDeletedForAllUsers,
+            properties.canBeEdited && timeline[id]?.message?.isOutgoing == true && livePoll(id) != null
         )
     }
 
@@ -765,6 +852,7 @@ internal class MessageSession(
         val commented = alreadyCommented.toMutableSet()
         val mode = SendMode(silent = silent)
         for (target in targets) {
+            var sentToTarget = false
             if (comment.isNotBlank() && target !in commented) {
                 try {
                     val message = client.send(TdApi.SendMessage(
@@ -773,6 +861,7 @@ internal class MessageSession(
                     if (message.sendingState is TdApi.MessageSendingStateFailed) continue
                     rememberSend(message, mode)
                     commented.add(target)
+                    sentToTarget = true
                 } catch (_: TdException) {
                     continue
                 }
@@ -786,10 +875,20 @@ internal class MessageSession(
                         if (message == null || message.sendingState is TdApi.MessageSendingStateFailed) continue
                         rememberSend(message, mode)
                         sent++
+                        sentToTarget = true
                     }
                 } catch (_: TdException) {
                     // A rejected destination must not stop forwarding to the other selected chats.
                     break
+                }
+            }
+            if (sentToTarget && target != chatId) {
+                try {
+                    if (client.send(TdApi.GetChat(target)).isMarkedAsUnread) {
+                        client.send(TdApi.ToggleChatIsMarkedAsUnread(target, false))
+                    }
+                } catch (_: TdException) {
+                    // Forwarding succeeded even if the manual unread flag could not be cleared.
                 }
             }
         }
@@ -818,14 +917,25 @@ internal class MessageSession(
     private fun plainText(text: String) = TdApi.FormattedText(text, emptyArray())
     private fun MessageRef.toInputReply() = TdApi.InputMessageReplyToMessage(id, null, 0, "")
 
+    private suspend fun clearManualUnread() {
+        if (!active || markedUnread != true) return
+        try {
+            client.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, false))
+        } catch (_: TdException) {
+            // A rejected toggle must not prevent opening the chat or sending messages.
+        }
+    }
+
     private suspend fun openChat() {
         if (chatLoaded) return
         val chat = client.send(TdApi.GetChat(chatId))
+        if (markedUnread == null) markedUnread = chat.isMarkedAsUnread
         if (!opened) {
             // Queue CloseChat even if the screen leaves before OpenChat returns.
             opened = true
             client.send(TdApi.OpenChat(chatId))
         }
+        clearManualUnread()
         title = if (chat.isSavedMessages(client.myUserId)) context.getString(R.string.saved_messages) else chat.title
         defaultSilent = chat.defaultDisableNotification
         scheduledMessages.initialize(chat.hasScheduledMessages)
@@ -836,6 +946,10 @@ internal class MessageSession(
             is TdApi.ChatTypeSupergroup -> if (type.isChannel) ChatKind.Channel else ChatKind.Group
             else -> ChatKind.Private
         }
+        privatePollsAllowed = chat.isSavedMessages(client.myUserId)
+        pollPermission = chat.permissions.canSendPolls
+        basicPollGroupId = (chat.type as? TdApi.ChatTypeBasicGroup)?.basicGroupId
+        superPollGroupId = (chat.type as? TdApi.ChatTypeSupergroup)?.supergroupId
         if (kind == ChatKind.Channel) channelId = (chat.type as TdApi.ChatTypeSupergroup).supergroupId
         latestId = maxOf(latestId, chat.lastMessage?.id ?: 0L)
         if (!inboxUpdated) {
@@ -862,16 +976,17 @@ internal class MessageSession(
             videosAllowed = channelId == null && chat.permissions.canSendVideos,
             documentsAllowed = channelId == null && chat.permissions.canSendDocuments,
             stickersAllowed = channelId == null && chat.permissions.canSendOtherMessages,
+            pollsAllowed = privatePollsAllowed && pollPermission,
+            channelPoll = channelId != null,
             initialText = draftText
         )
         updateReplyBar()
-        channelId?.let { id ->
-            scope.launch {
-                try {
-                    applyChannelRights(client.send(TdApi.GetSupergroup(id)))
-                } catch (_: TdException) {
-                    // A channel with unknown posting permissions remains read-only.
-                }
+        scope.launch {
+            try {
+                basicPollGroupId?.let { applyBasicPollRights(client.send(TdApi.GetBasicGroup(it))) }
+                superPollGroupId?.let { applySupergroupRights(client.send(TdApi.GetSupergroup(it))) }
+            } catch (_: TdException) {
+                // A chat with unknown membership or posting rights keeps poll creation disabled.
             }
         }
         chatLoaded = true
@@ -882,6 +997,11 @@ internal class MessageSession(
                 if (myId == 0L) myId = client.send(TdApi.GetMe()).id
                 if (myId != partner) {
                     val user = client.send(TdApi.GetUser(partner))
+                    if (user.type is TdApi.UserTypeBot) {
+                        privatePollsAllowed = client.send(TdApi.CanSendMessageToUser(partner, false)) is
+                            TdApi.CanSendMessageToUserResultOk
+                        refreshPollRights()
+                    }
                     partnerIsRegular = user.type is TdApi.UserTypeRegular
                     setPartnerStatus(user.status)
                 }
@@ -891,8 +1011,30 @@ internal class MessageSession(
         }
     }
 
-    private fun applyChannelRights(group: TdApi.Supergroup) {
-        if (group.id != channelId) return
+    private fun applyBasicPollRights(group: TdApi.BasicGroup) {
+        if (group.id != basicPollGroupId) return
+        pollMemberStatus = group.status
+        pollGroupActive = group.isActive
+        refreshPollRights()
+    }
+
+    private fun refreshPollRights() {
+        val allowed = when (kind) {
+            ChatKind.Private -> privatePollsAllowed && pollPermission
+            ChatKind.Group -> pollGroupActive && canSendGroupPolls(pollMemberStatus, pollPermission)
+            ChatKind.Channel -> return
+        }
+        mutableComposer.value = mutableComposer.value.copy(pollsAllowed = allowed)
+    }
+
+    private fun applySupergroupRights(group: TdApi.Supergroup) {
+        if (group.id != superPollGroupId) return
+        if (channelId == null) {
+            pollMemberStatus = group.status
+            pollGroupActive = !group.isDirectMessagesGroup
+            refreshPollRights()
+            return
+        }
         val canPost = when (val status = group.status) {
             is TdApi.ChatMemberStatusCreator -> true
             is TdApi.ChatMemberStatusAdministrator -> status.rights.canPostMessages
@@ -900,7 +1042,8 @@ internal class MessageSession(
         }
         mutableComposer.value = mutableComposer.value.copy(
             allowed = canPost, voiceAllowed = canPost, videoNoteAllowed = canPost,
-            photosAllowed = canPost, videosAllowed = canPost, documentsAllowed = canPost, stickersAllowed = canPost
+            photosAllowed = canPost, videosAllowed = canPost, documentsAllowed = canPost, stickersAllowed = canPost,
+            pollsAllowed = canPost && !group.isDirectMessagesGroup
         )
     }
 
@@ -1215,6 +1358,7 @@ internal class MessageSession(
                 patch(chatId, update.messageId) { content = update.newContent }
                 pinnedMessages.contentChanged(update.messageId, update.newContent)
             }
+            is TdApi.UpdatePoll -> if (timeline.updatePoll(update.poll)) publish()
             is TdApi.UpdateMessageContentOpened -> patch(update.chatId, update.messageId) { contentOpened = true }
             is TdApi.UpdateMessageEdited -> patch(update.chatId, update.messageId) { editDate = update.editDate }
             is TdApi.UpdateMessageInteractionInfo -> patch(update.chatId, update.messageId) {
@@ -1266,10 +1410,14 @@ internal class MessageSession(
             is TdApi.UpdateUserStatus -> if (update.userId == privatePartner && myId != 0L && myId != update.userId) {
                 setPartnerStatus(update.status)
             }
+            is TdApi.UpdateChatIsMarkedAsUnread -> if (update.chatId == chatId) {
+                markedUnread = update.isMarkedAsUnread
+            }
             is TdApi.UpdateChatDefaultDisableNotification -> if (update.chatId == chatId) {
                 defaultSilent = update.defaultDisableNotification
             }
-            is TdApi.UpdateSupergroup -> applyChannelRights(update.supergroup)
+            is TdApi.UpdateSupergroup -> applySupergroupRights(update.supergroup)
+            is TdApi.UpdateBasicGroup -> applyBasicPollRights(update.basicGroup)
             is TdApi.UpdateChatPermissions -> if (update.chatId == chatId && channelId == null && chatLoaded) {
                 mutableComposer.value = mutableComposer.value.copy(
                     allowed = update.permissions.canSendBasicMessages,
@@ -1280,6 +1428,8 @@ internal class MessageSession(
                     documentsAllowed = update.permissions.canSendDocuments,
                     stickersAllowed = update.permissions.canSendOtherMessages
                 )
+                pollPermission = update.permissions.canSendPolls
+                refreshPollRights()
             }
         }
     }
@@ -1382,3 +1532,7 @@ internal class MessageSession(
     private fun replyUnavailable(target: MessageRef): Boolean =
         target.chatId == chatId && target.id in deleted || target in missingReplies
 }
+
+
+internal fun shouldClearManualUnreadAfterSend(markedUnread: Boolean?, message: TdApi.Message): Boolean =
+    markedUnread == true && message.schedulingState == null && message.sendingState !is TdApi.MessageSendingStateFailed

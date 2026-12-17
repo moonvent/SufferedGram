@@ -8,7 +8,8 @@ internal data class MessageActions(
     val canForward: Boolean,
     val pinOptions: PinOptions?,
     val edit: MessageEdit?,
-    val canDelete: Boolean
+    val canDelete: Boolean,
+    val canStopPoll: Boolean
 )
 
 internal data class Reactor(val key: SenderKey, val person: MessagePeople.Person)

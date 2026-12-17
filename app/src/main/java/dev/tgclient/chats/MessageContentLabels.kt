@@ -129,7 +129,7 @@ internal fun TdApi.MessageContent.summaryLabel(context: Context): String {
         is TdApi.MessageStakeDice -> value.takeIf { it > 0 }?.toString()
         is TdApi.MessageGame -> game.title
         is TdApi.MessageGameScore -> return context.getString(R.string.content_game_score_value, score)
-        is TdApi.MessagePoll -> poll.question.previewText(context)
+        is TdApi.MessagePoll -> return context.getString(R.string.poll_preview, singleLine(poll.question.previewText(context)))
         is TdApi.MessagePollOptionAdded -> text.previewText(context)
         is TdApi.MessagePollOptionDeleted -> text.previewText(context)
         is TdApi.MessageContact -> "${contact.firstName} ${contact.lastName}"

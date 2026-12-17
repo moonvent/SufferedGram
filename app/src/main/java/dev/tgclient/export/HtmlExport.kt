@@ -68,6 +68,12 @@ private fun Appendable.body(body: ExportBody, embedPhoto: (ExportPhoto) -> Strin
         rich(body.text)
         append("</p>")
     }
+    if (body.pollOptions.isNotEmpty()) {
+        append("<ol>")
+        for (option in body.pollOptions) append("<li>").escaped(option).append("</li>")
+        append("</ol>")
+    }
+    body.pollVoters?.let { append("<p class=\"muted\">").escaped(it).append("</p>") }
 }
 
 private fun Appendable.rich(content: ExportText) {

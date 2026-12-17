@@ -121,6 +121,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-17 (Codex, t18): opening a chat or sending immediately clears its manual unread mark.
+  Folder badges follow TDLib unread counts. Notification replies and mark-read actions also clear
+  the flag, while notification groups still follow actual unread messages. Polls render live
+  question and option text, votes, quiz feedback, closing timers, and paged public voter lists.
+  The attachment menu creates polls in eligible chats with the existing silent and scheduled send
+  options. Polls that permit new options expose Add option, and option changes show service rows.
+  Previews use the poll question, and retained poll options and known counts appear in HTML/PDF
+  exports. All 78 unit tests and the release build passed with zero Kotlin warnings in changed
+  files. Phone checks remain for unread marks and notifications, poll display and voting, voter
+  paging and profiles, creation permissions and send modes, and retained poll exports.
+
 - 2026-12-17 (Codex, t17): rich messages render cached blocks for formatted text, quotes, lists,
   dividers, photos, videos, animations, audio, voice notes, covers, collages, slideshows, embedded
   posts, maps, details and related articles. Thumbnails start loading when visible. Visual media

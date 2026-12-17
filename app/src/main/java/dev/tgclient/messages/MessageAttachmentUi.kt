@@ -45,7 +45,7 @@ internal data class StagedAttachments(
 }
 
 @Composable
-internal fun AttachmentMenu(state: ComposerState, onPick: (StagedAttachments) -> Unit) {
+internal fun AttachmentMenu(state: ComposerState, onPoll: () -> Unit, onPick: (StagedAttachments) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) {
         if (it.isNotEmpty()) onPick(StagedAttachments(it, fromMediaPicker = true))
@@ -67,6 +67,12 @@ internal fun AttachmentMenu(state: ComposerState, onPick: (StagedAttachments) ->
                         else -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
                     }
                     media.launch(PickVisualMediaRequest(type))
+                })
+            }
+            if (state.pollsAllowed) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.poll)) }, onClick = {
+                    open = false
+                    onPoll()
                 })
             }
             if (state.documentsAllowed) {

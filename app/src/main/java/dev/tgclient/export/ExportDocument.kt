@@ -21,7 +21,9 @@ internal data class ExportBody(
     val text: ExportText = ExportText(),
     val media: String? = null,
     val photo: ExportPhoto? = null,
-    val spoiler: Boolean = false
+    val spoiler: Boolean = false,
+    val pollOptions: List<String> = emptyList(),
+    val pollVoters: String? = null
 ) : Serializable
 
 internal data class ExportMessage(

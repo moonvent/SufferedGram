@@ -36,6 +36,8 @@ internal fun browserUrl(value: String): String? {
     }
 }
 
+internal const val CUSTOM_EMOJI_ENTITY = "custom_emoji"
+
 private data class Entity(val start: Int, val end: Int, val type: TdApi.TextEntityType)
 
 private fun Entity.blocksTagFallback(): Boolean = when (type) {
@@ -104,6 +106,11 @@ internal fun formatMessageText(
                     is TdApi.TextEntityTypeStrikethrough ->
                         addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), left, right)
                     is TdApi.TextEntityTypeCode -> addStyle(monospace, left, right)
+                    is TdApi.TextEntityTypeCustomEmoji -> {
+                        if (start >= from && end <= to && activeSpoilers.none { it.start < end && it.end > start }) {
+                            addStringAnnotation(CUSTOM_EMOJI_ENTITY, type.customEmojiId.toString(), left, right)
+                        }
+                    }
                     is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName -> {
                         addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), left, right)
                         if (openMention != null && activeSpoilers.none { it.start < end && it.end > start }) {

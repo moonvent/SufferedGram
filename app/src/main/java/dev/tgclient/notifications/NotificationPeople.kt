@@ -10,6 +10,7 @@ import android.util.LruCache
 import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
 import dev.tgclient.R
+import dev.tgclient.chats.singleLine
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.chats.preview
 import dev.tgclient.chats.previewText
@@ -124,6 +125,8 @@ internal fun TdApi.NotificationType.preview(context: Context): String {
         }
         is TdApi.NotificationTypeNewPushMessage -> when (val push = content) {
             is TdApi.PushMessageContentText -> push.text
+            is TdApi.PushMessageContentPoll -> context.getString(R.string.poll_preview, singleLine(push.question))
+            is TdApi.PushMessageContentPollOptionAdded -> context.getString(R.string.poll_option_added, singleLine(push.text))
             is TdApi.PushMessageContentSticker ->
                 stickerLabel(context, push.emoji.ifBlank { push.sticker?.emoji.orEmpty() })
             is TdApi.PushMessageContentPhoto -> withCaption(context, context.getString(R.string.photo), push.caption)

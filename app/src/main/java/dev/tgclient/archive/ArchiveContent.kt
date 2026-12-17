@@ -9,8 +9,12 @@ internal data class ArchiveContent(
     val text: TdApi.FormattedText? = null,
     val media: ArchiveMedia? = null,
     val title: String = "",
-    val spoiler: Boolean = false
+    val spoiler: Boolean = false,
+    val pollOptions: List<ArchivePollOption> = emptyList(),
+    val pollVoters: Int? = null
 )
+
+internal data class ArchivePollOption(val text: String, val voters: Int?)
 
 internal data class ArchiveMedia(
     val width: Int,
@@ -93,9 +97,15 @@ internal fun TdApi.MessageContent.archiveContent(): ArchiveContent {
         is TdApi.MessageAnimatedEmoji -> title = emoji
         is TdApi.MessageDice -> title = emoji
         is TdApi.MessagePoll -> text = poll.question
+        is TdApi.MessagePollOptionAdded -> text = this.text
+        is TdApi.MessagePollOptionDeleted -> text = this.text
         is TdApi.MessageChecklist -> text = list.title
     }
-    return ArchiveContent(constructor, text, media, title, spoiler)
+    val poll = (this as? TdApi.MessagePoll)?.poll
+    val options = poll?.options?.map {
+        ArchivePollOption(it.text.text, it.voterCount.takeIf { poll.canSeeResults })
+    }.orEmpty()
+    return ArchiveContent(constructor, text, media, title, spoiler, options, poll?.totalVoterCount)
 }
 
 private fun TdApi.File.archiveMedia(
@@ -162,6 +172,15 @@ internal fun TdApi.Message.archivedMessage(): ArchivedMessage {
 }
 
 internal fun shouldArchiveDeletion(permanent: Boolean, fromCache: Boolean): Boolean = permanent && !fromCache
+
+internal fun ArchiveContent.withKnownPollCounts(previous: ArchiveContent): ArchiveContent {
+    if (pollOptions.none { it.voters == null } || pollOptions.map { it.text } != previous.pollOptions.map { it.text }) {
+        return this
+    }
+    return copy(pollOptions = pollOptions.mapIndexed { index, option ->
+        option.copy(voters = option.voters ?: previous.pollOptions[index].voters)
+    })
+}
 
 internal fun ArchiveContent.sameAs(other: ArchiveContent): Boolean {
     fun ArchiveContent.withoutCache() = copy(

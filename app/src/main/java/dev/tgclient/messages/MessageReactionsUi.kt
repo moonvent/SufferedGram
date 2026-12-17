@@ -86,7 +86,10 @@ internal fun MessageReactionChips(
 }
 
 @Composable
-internal fun ReactionSymbol(type: Reaction, session: MessageSession, files: FileRepository, large: Boolean = false) {
+internal fun ReactionSymbol(
+    type: Reaction, session: MessageSession, files: FileRepository, large: Boolean = false,
+    fallbackEmoji: String? = null
+) {
     val style = MaterialTheme.typography.bodyLarge.let { if (large) it.copy(fontSize = 32.sp, lineHeight = 38.sp) else it }
     when (type) {
         is Reaction.Emoji -> Text(type.value, style = style)
@@ -99,13 +102,13 @@ internal fun ReactionSymbol(type: Reaction, session: MessageSession, files: File
                 if (local == null) LaunchedEffect(files, id) { files.loadVisible(id) }
                 local
             }
-            val description = stringResource(R.string.message_reaction_custom)
+            val description = fallbackEmoji ?: stringResource(R.string.message_reaction_custom)
             var decoded by remember(path) { mutableStateOf(false) }
             Box(
                 Modifier.size(if (large) 32.dp else 20.dp).semantics { contentDescription = description },
                 contentAlignment = Alignment.Center
             ) {
-                if (!decoded) Text(stringResource(R.string.message_reaction_placeholder), style = style)
+                if (!decoded) Text(fallbackEmoji ?: stringResource(R.string.message_reaction_placeholder), style = style)
                 if (path != null && id != null) {
                     val model = remember(path) { File(path) }
                     AsyncImage(

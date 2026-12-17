@@ -81,6 +81,8 @@ internal fun MessageItemRow(
     playSticker: Boolean,
     onStickerSet: (MessageRow) -> Unit,
     atEntranceDestination: () -> Boolean,
+    onPollVotes: (PollVotesTarget) -> Unit,
+    onAddPollOption: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val entrance = messageEntranceModifier(message.entrance, animateEntrance && !selection.active, atEntranceDestination)
@@ -110,7 +112,7 @@ internal fun MessageItemRow(
                     if (selecting) (availableWidth - 28.dp).coerceAtLeast(0.dp) else availableWidth,
                     menu, quick.takeUnless { selecting },
                     onWho, onJump, onHistory, onArchivedMedia, onMedia,
-                    entrance, playSticker, viewSet,
+                    entrance, playSticker, viewSet, onPollVotes, onAddPollOption,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier
                 )
                 if (selecting) {
@@ -192,6 +194,8 @@ private fun MessageBubble(
     entrance: Modifier,
     playSticker: Boolean,
     viewStickerSet: Boolean,
+    onPollVotes: (PollVotesTarget) -> Unit,
+    onAddPollOption: (Long) -> Unit,
     modifier: Modifier
 ) {
     val outgoing = message.outgoing
@@ -304,6 +308,10 @@ private fun MessageBubble(
                     videoNote != null && playbackItem != null -> VideoNoteBubble(
                         playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
                         onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance
+                    )
+                    message.body.poll != null -> PollBubble(
+                        message, message.body.poll, session, files, widthInside, foreground, onMenu,
+                        onPollVotes, onAddPollOption
                     )
                     message.album.isNotEmpty() -> {
                         AlbumGrid(message.album, widthInside, files, openMedia, onMenu)

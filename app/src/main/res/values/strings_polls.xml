@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poll_preview">📊 %1$s</string>
+    <string name="poll_create">Create poll</string>
+    <string name="poll_question">Question</string>
+    <string name="poll_option">Answer option</string>
+    <string name="poll_anonymous">Anonymous poll</string>
+    <string name="poll_public">Public poll</string>
+    <string name="poll_type_line">%1$s · %2$s</string>
+    <string name="poll_anonymous_setting">Anonymous</string>
+    <string name="poll_multiple">Multiple answers</string>
+    <string name="poll_quiz">Quiz</string>
+    <string name="poll_closed">Closed</string>
+    <string name="poll_closing">Closing</string>
+    <string name="poll_countdown">%1$d:%2$02d</string>
+    <string name="poll_countdown_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="poll_vote">Vote</string>
+    <string name="poll_retract">Retract vote</string>
+    <string name="poll_stop">Stop poll</string>
+    <string name="poll_stop_confirm">Once the poll is stopped, voting is closed for everyone.</string>
+    <string name="poll_vote_failed">Could not update your vote.</string>
+    <string name="poll_stop_failed">Could not stop the poll.</string>
+    <string name="poll_correct">Correct answer</string>
+    <string name="poll_incorrect">Incorrect answer</string>
+    <string name="poll_your_vote">Your vote</string>
+    <string name="poll_explanation">Explanation (optional)</string>
+    <string name="poll_explanation_lines">Use at most three lines.</string>
+    <string name="poll_view_votes">View votes</string>
+    <string name="poll_votes_unavailable">The voter list is unavailable.</string>
+    <string name="poll_voters_failed">Could not load voters.</string>
+    <string name="poll_load_more">Load more voters</string>
+    <string name="poll_no_votes">No voters yet</string>
+    <string name="poll_add_option">Add option</string>
+    <string name="poll_remove_option">Remove option</string>
+    <string name="poll_move_up">Move option up</string>
+    <string name="poll_move_down">Move option down</string>
+    <string name="poll_add_failed">Could not add the option.</string>
+    <string name="poll_allow_adding">Let voters add options</string>
+    <string name="poll_option_added">Poll option added: %1$s</string>
+    <string name="poll_option_deleted">Poll option removed: %1$s</string>
+    <string name="poll_close_timer">Close timer</string>
+    <string name="poll_no_timer">Off</string>
+    <string name="poll_one_minute">1 minute</string>
+    <string name="poll_five_minutes">5 minutes</string>
+    <string name="poll_one_hour">1 hour</string>
+    <string name="poll_one_day">1 day</string>
+    <string name="poll_character_count">%1$d / %2$d</string>
+    <string name="poll_result">%1$d%% (%2$d)</string>
+    <string name="poll_export_option">%1$s (%2$d)</string>
+    <plurals name="poll_voters">
+        <item quantity="one">%d voter</item>
+        <item quantity="other">%d voters</item>
+    </plurals>
+</resources>

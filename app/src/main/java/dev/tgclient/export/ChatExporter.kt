@@ -237,6 +237,20 @@ internal class ChatExporter(
         content: ArchiveContent, temp: File, label: String? = archiveLabel(content), retained: Boolean = false,
         permitPhoto: Boolean
     ): ExportBody {
+        if (content.kind == TdApi.MessagePoll.CONSTRUCTOR) {
+            val question = content.text.toExportText()
+            val prefix = context.getString(R.string.poll_preview, "")
+            val total = content.pollVoters?.let { context.resources.getQuantityString(R.plurals.poll_voters, it, it) }
+            return ExportBody(
+                text = ExportText(prefix + question.text, question.spans.map {
+                    it.copy(start = it.start + prefix.length, end = it.end + prefix.length)
+                }),
+                pollOptions = content.pollOptions.map { option ->
+                    option.voters?.let { context.getString(R.string.poll_export_option, option.text, it) } ?: option.text
+                },
+                pollVoters = total
+            )
+        }
         val duration = content.media?.duration?.takeIf { it > 0 }?.let {
             if (it >= 3600) context.getString(R.string.message_duration_hours, it / 3600, it / 60 % 60, it % 60)
             else context.getString(R.string.message_duration, it / 60, it % 60)

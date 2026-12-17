@@ -351,7 +351,10 @@ internal class MessageArchive(
                 if (previous != null && previous.deletedAt == 0) {
                     trackArchiveMedia(update.chatId, update.messageId, update.newContent, media)
                     val content = update.newContent.archiveContent()
-                    if (!previous.content.sameAs(content)) {
+                    if (update.newContent is TdApi.MessagePoll && previous.content.kind == content.kind) {
+                        val snapshot = content.withKnownPollCounts(previous.content)
+                        if (!previous.content.sameAs(snapshot)) database.save(previous.copy(content = snapshot))
+                    } else if (!previous.content.sameAs(content)) {
                         database.saveVersion(update.chatId, update.messageId)
                         database.save(previous.copy(contentAt = work.time, content = content))
                     } else if (content.media?.sourcePath != null) {
@@ -410,6 +413,11 @@ internal class MessageArchive(
         database.saveExportMetadata(message.chatId, message.id, message.exportMetadata())
         if (old == null) {
             database.save(snapshot)
+        } else if (old.content.kind == TdApi.MessagePoll.CONSTRUCTOR && message.content is TdApi.MessagePoll &&
+            snapshot.editDate == old.editDate
+        ) {
+            val content = snapshot.content.withKnownPollCounts(old.content)
+            if (!old.content.sameAs(content)) database.save(old.copy(content = content))
         } else if (old.content.sameAs(snapshot.content)) {
             if (snapshot.editDate > old.editDate ||
                 (snapshot.content.media?.sourcePath != null && snapshot.content.media.sourcePath != old.content.media?.sourcePath)

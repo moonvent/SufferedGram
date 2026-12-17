@@ -83,7 +83,8 @@ internal data class MessageBody(
     val attachment: FileAttachment? = null,
     val summaryIcon: Int? = null,
     val sticker: StickerContent? = null,
-    val richPage: RichPage? = null
+    val richPage: RichPage? = null,
+    val poll: PollState? = null
 )
 
 @Immutable
@@ -163,6 +164,10 @@ internal data class ComposerState(
     val videosAllowed: Boolean = false,
     val documentsAllowed: Boolean = false,
     val stickersAllowed: Boolean = false,
+    val pollsAllowed: Boolean = false,
+    val channelPoll: Boolean = false,
+    val maxPollOptions: Int = defaultPollOptionCount,
+    val maxPollPeriod: Int = 730 * 3600,
     val initialText: String = "",
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,

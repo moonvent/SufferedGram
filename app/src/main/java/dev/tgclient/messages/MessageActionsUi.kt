@@ -92,7 +92,8 @@ internal fun MessageSelectionPanel(
     onForward: () -> Unit,
     onPin: (PinPrompt) -> Unit,
     onEdit: (MessageEdit) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onStopPoll: (Long) -> Unit
 ) {
     val row = rows.singleOrNull()
     val actionId = row?.actionId?.takeIf { row.actionable }
@@ -171,6 +172,16 @@ internal fun MessageSelectionPanel(
                     actions?.pinOptions?.let { options ->
                         val label = if (row?.pinned == true) R.string.message_action_unpin else R.string.message_action_pin
                         if (row != null) SelectionAction(label) { onPin(PinPrompt(row.actionId, row.pinned, options)) }
+                    }
+                    if (row != null && actionId != null) {
+                        val poll = row.body.poll
+                        if (poll?.canRetract == true) SelectionAction(R.string.poll_retract) {
+                            session.answerPoll(actionId, intArrayOf())
+                            onClear()
+                        }
+                        if (poll?.closed == false && actions?.canStopPoll == true) {
+                            SelectionAction(R.string.poll_stop) { onStopPoll(actionId) }
+                        }
                     }
                     actions?.edit?.let { edit -> SelectionAction(R.string.message_edit) { onEdit(edit) } }
                     if (actions?.canDelete == true || rows.size > 1 && rows.all(MessageRow::actionable)) {

@@ -10,6 +10,27 @@ import org.junit.Test
 
 class ArchiveCodecTest {
     @Test
+    fun roundTripsPollCountsAndPreservesKnownCountsWhenResultsAreHidden() {
+        val question = TdApi.FormattedText("Question?", emptyArray())
+        val original = ArchiveContent(
+            TdApi.MessagePoll.CONSTRUCTOR, question,
+            pollOptions = listOf(ArchivePollOption("First", 2), ArchivePollOption("Second", null)),
+            pollVoters = 2
+        )
+        val decoded = ArchiveCodec.decode(ArchiveCodec.encode(original))
+        assertEquals(question.text, decoded.text?.text)
+        assertEquals(original.pollOptions, decoded.pollOptions)
+        assertEquals(original.pollVoters, decoded.pollVoters)
+        val hidden = decoded.copy(pollOptions = decoded.pollOptions.map { it.copy(voters = null) })
+        assertEquals(decoded.pollOptions, hidden.withKnownPollCounts(decoded).pollOptions)
+
+        val legacy = ArchiveCodec.decode(ArchiveCodec.encode(ArchiveContent(TdApi.MessagePoll.CONSTRUCTOR, question)))
+        assertEquals(question.text, legacy.text?.text)
+        assertTrue(legacy.pollOptions.isEmpty())
+        assertNull(legacy.pollVoters)
+    }
+
+    @Test
     fun roundTripsTextEntitiesAndMedia() {
         val text = "🎬 café https://example.com"
         val entities = arrayOf(

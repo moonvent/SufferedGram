@@ -396,6 +396,9 @@ internal class MessageNotifications(
                                     TdApi.ViewMessages(target.chatId, target.messageIds, TdApi.MessageSourceNotification(), true)
                                 )
                             }
+                            if (lookup { client.send(TdApi.GetChat(target.chatId)) }?.isMarkedAsUnread == true) {
+                                lookup { client.send(TdApi.ToggleChatIsMarkedAsUnread(target.chatId, false)) }
+                            }
                         }
                     }
                 }

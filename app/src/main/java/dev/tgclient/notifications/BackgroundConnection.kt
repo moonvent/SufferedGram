@@ -16,6 +16,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
@@ -23,6 +24,8 @@ import android.provider.Settings
 import android.util.Log
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.tgclient.MainActivity
 import dev.tgclient.R
@@ -84,7 +87,7 @@ internal class BackgroundConnection(
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-        if (activity !is MainActivity) return
+        if (activity !is MainActivity || !requiresNotificationPermission(Build.VERSION.SDK_INT)) return
         permissionLauncher = activity.activityResultRegistry.register(
             "notificationPermission", activity, ActivityResultContracts.RequestPermission()
         ) {
@@ -125,7 +128,7 @@ internal class BackgroundConnection(
     private fun askForPermissions() {
         val activity = resumedActivity ?: return
         if (!loggedIn || activity.isFinishing || batteryDialog != null || notificationPromptInFlight) return
-        if (!prefs.getBoolean(KEY_NOTIFICATION_ASKED, false)) {
+        if (requiresNotificationPermission(Build.VERSION.SDK_INT) && !prefs.getBoolean(KEY_NOTIFICATION_ASKED, false)) {
             prefs.edit().putBoolean(KEY_NOTIFICATION_ASKED, true).apply()
             if (!canPostNotifications()) {
                 val launcher = permissionLauncher ?: return
@@ -161,8 +164,9 @@ internal class BackgroundConnection(
     }
 
     private fun canPostNotifications() =
-        ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
+        !requiresNotificationPermission(Build.VERSION.SDK_INT) ||
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
 
     companion object {
         private const val KEY_ENABLED = "background_enabled"
@@ -243,7 +247,12 @@ class BackgroundConnectionService : Service() {
             .setOngoing(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
-        startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0 // Android 12 and 13 allow an untyped foreground service.
+        }
+        ServiceCompat.startForeground(this, ID, notification, type)
         if (BackgroundConnection.shouldRun(this)) return START_STICKY
         stopSelf(startId)
         return START_NOT_STICKY
@@ -254,3 +263,6 @@ class BackgroundConnectionService : Service() {
         const val ID = 1
     }
 }
+
+@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+internal fun requiresNotificationPermission(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU

@@ -5,12 +5,12 @@ It holds the decisions, the plan and the current state. Update it after every no
 
 ## Goal
 
-A fast personal client for one phone (Android 16, arm64):
+A fast personal client for Android 12 through 16 (arm64), optimized for the user's Android 16 phone:
 - chats, groups, channels: reading and sending;
 - voice messages and video messages (round "circles"): recording and playback at 1x / 1.5x / 2x;
 - the main requirement: everything must be fast (instant opening, smooth scrolling).
 
-Out of scope: calls, secret chats, older Android versions and other ABIs.
+Out of scope: calls, secret chats, Android versions below 12 and other ABIs.
 Unsupported message types show a placeholder such as "[Sticker]".
 
 ## Language
@@ -32,7 +32,7 @@ locale assumptions): use neutral placeholders such as `+<country code> <number>`
 | DI | no framework, a manual graph in the Application |
 | Images | Coil 3 (files on disk, downloaded by TDLib) |
 | Media | Media3 ExoPlayer (playback, speed), MediaRecorder OGG/Opus (voice), CameraX + Media3 Transformer (video messages) |
-| minSdk / targetSdk | 36 / 36 (Android 16) |
+| minSdk / targetSdk | 31 (Android 12) / 36 (Android 16) |
 | ABI | arm64-v8a only |
 | Build | Gradle Kotlin DSL, version catalog, release with R8, Baseline Profile later |
 | applicationId | `dev.tgclient` (never use the name "Telegram" or its logo: Telegram API terms) |
@@ -88,6 +88,7 @@ Rules for all agents:
 - Work only in the files of your task. Do not touch someone else's uncommitted changes.
 - Do not commit unless asked. When committing: only your own paths, never `git add -A` / `git add .` / `git commit -a`.
 - Build from the terminal: `./gradlew :app:assembleDebug` / `:app:assembleRelease`.
+- New Android APIs above 31 need an SDK guard or an AndroidX compat call.
 - Before saying "done": the project builds, and you say what was checked and what was not.
 
 ## Plan
@@ -119,6 +120,16 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-17 (Codex, t14): app, tdlib and baselineprofile use minSdk 31, and the TDLib JNI build
+  targets API 31. `notifications/BackgroundConnection.kt` treats the runtime notification permission
+  as granted on 31-32 and uses an untyped foreground service on 31-33, with `specialUse` from 34.
+  `TgApplication.kt` registers the clock receiver through AndroidX. All 54 unit tests and both app
+  release and baseline-profile builds passed with zero Kotlin warnings. The app APK contains the
+  API 31 JNI library with 16 KB alignment.
+  Release lint passed with no `NewApi`, `InlinedApi` or `ObsoleteSdkInt` findings. Its baseline tracks
+  19 existing errors. Phone checks remain for startup, background notifications and reboot, bars and
+  keyboard, picker and file actions, recording, and playback.
 
 - 2026-12-17 (Codex): staged photo and video batches default to As media and can switch to
   original-quality files. Media videos move trailing MP4 metadata ahead of media data without

@@ -7,7 +7,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 36
+        minSdk = 31
         consumerProguardFiles("consumer-rules.pro")
     }
 

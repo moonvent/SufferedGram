@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.util.Log
 import androidx.camera.camera2.Camera2Config
 import androidx.camera.core.CameraXConfig
+import androidx.core.content.ContextCompat
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.chats.ChatRepository
@@ -41,7 +42,8 @@ class TgApplication : Application(), CameraXConfig.Provider {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
-        registerReceiver(
+        ContextCompat.registerReceiver(
+            this,
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
                     graph.chats.onClockChanged()
@@ -54,7 +56,7 @@ class TgApplication : Application(), CameraXConfig.Provider {
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
             },
-            Context.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
     }
 }

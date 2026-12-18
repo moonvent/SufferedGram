@@ -106,6 +106,19 @@ class AccountRegistryTest {
     }
 
     @Test
+    fun keyLossRecoveryKeepsOtherAccountsAndOpensFreshSignIn() {
+        val registry = AccountRegistry(listOf(production.copy(status = AccountStatus.Resetting), test), 0)
+        val restored = AccountRegistry.read(registry.encode())!!
+        assertEquals(registry, restored)
+        val reset = restored.remove(0, signInAgain = true)
+        assertNull(reset.entry(0))
+        assertEquals(test, reset.entry(1))
+        assertEquals(2, reset.activeId)
+        assertEquals(AccountStatus.Login, reset.entry(reset.activeId)?.status)
+        assertEquals(test.slot.id, reset.returnId)
+    }
+
+    @Test
     fun demoUsesOneIsolatedSlotAndRemovalReturnsToTheOtherAccount() {
         val initial = AccountRegistry(listOf(production, test), test.slot.id)
         val login = initial.addLogin()

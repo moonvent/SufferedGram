@@ -6,7 +6,11 @@ import dev.tgclient.td.normalizePhoneNumber
 
 internal const val ACCOUNT_LIMIT = 8
 
-internal enum class AccountStatus { Legacy, Login, Ready, Removing }
+internal enum class AccountStatus {
+    Legacy, Login, Ready, Removing, Resetting;
+
+    val cleaningUp get() = this == Removing || this == Resetting
+}
 
 internal data class AccountEntry(
     val slot: AccountSlot,
@@ -57,7 +61,7 @@ internal data class AccountRegistry(
         val remaining = if (keepLogin) update(login.copy(status = AccountStatus.Login)).entries
             else entries.filterNot { it.slot.id == loginId }
         if (existing != null) {
-            if (existing.status == AccountStatus.Removing) return this
+            if (existing.status.cleaningUp) return this
             return copy(entries = remaining, activeId = existing.slot.id, returnId = null)
         }
         val slot = AccountSlot(nextId, TdEnvironment.Demo)
@@ -68,17 +72,17 @@ internal data class AccountRegistry(
         )
     }
 
-    fun remove(id: Int): AccountRegistry {
+    fun remove(id: Int, signInAgain: Boolean = false): AccountRegistry {
         val remaining = entries.filter { it.slot.id != id }
         val fallback = remaining.firstOrNull { it.slot.id == returnId && it.status == AccountStatus.Ready }
             ?: remaining.firstOrNull { it.status == AccountStatus.Ready }
-            ?: remaining.firstOrNull { it.status != AccountStatus.Removing }
+            ?: remaining.firstOrNull { !it.status.cleaningUp }
         val result = copy(
             entries = remaining,
             activeId = if (activeId == id) fallback?.slot?.id ?: -1 else activeId,
             returnId = returnId.takeUnless { id == activeId || it == id }
         )
-        return if (result.activeId == -1) result.addLogin() else result
+        return if (result.activeId == -1 || signInAgain && activeId == id) result.addLogin() else result
     }
 
     fun encode(): Map<String, String> = buildMap {

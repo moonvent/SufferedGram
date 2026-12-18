@@ -210,7 +210,7 @@ internal fun ChatNavigation(
             composable(listRoute) {}
             composable(settingsRoute) {
                 SettingsScreen(
-                    graph.settings, graph.storageSettings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
+                    graph.settings, graph.storageSettings, graph.auth, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
                     graph.videoNoteCamera, graph.accounts,
                     onDisclaimer = { navigation.navigate(disclaimerRoute) },
                     onDeleteAccount = {

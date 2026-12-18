@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_database_encrypted">Local database: encrypted</string>
+    <string name="local_database_migrating">Local database: migrating…</string>
+    <string name="local_database_restart">Local database: restart to finish migration</string>
+    <string name="local_database_archive_deferred">Local database: archive encryption will retry on restart</string>
+    <string name="local_database_td_deferred">Local database: session encryption will retry on restart</string>
+    <string name="local_database_archive_unavailable">Local database: archive could not be opened</string>
+    <string name="local_database_demo">Local database: not encrypted for demo data</string>
+    <string name="local_database_open_error">Could not open the local database. Restart the app to retry.</string>
+    <string name="local_database_key_lost_title">Local database key unavailable</string>
+    <string name="local_database_key_lost_body">This device can no longer unlock this account’s local database. You can sign in again to restore your synced chats.</string>
+    <string name="local_database_sign_in_again">Sign in again</string>
+    <string name="local_database_reset_body">This removes the local session and archive for this account, including saved deletions and earlier edits. Other accounts are kept.</string>
+</resources>

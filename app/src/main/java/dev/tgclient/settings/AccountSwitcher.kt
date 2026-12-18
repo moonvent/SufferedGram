@@ -62,7 +62,7 @@ internal fun AccountSwitcher(accounts: AccountManager, readyOnly: Boolean = fals
         style = MaterialTheme.typography.titleSmall
     )
     for (entry in state.entries) {
-        if (entry.status == AccountStatus.Removing || readyOnly && entry.status != AccountStatus.Ready &&
+        if (entry.status.cleaningUp || readyOnly && entry.status != AccountStatus.Ready &&
             entry.status != AccountStatus.Legacy
         ) continue
         val id = entry.slot.id

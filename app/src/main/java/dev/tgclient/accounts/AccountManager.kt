@@ -139,7 +139,7 @@ internal class AccountManager(
                 }
             }
         }
-        auth.start(entry.status == AccountStatus.Removing)
+        auth.start(entry.status == AccountStatus.Removing, entry.status == AccountStatus.Resetting)
         auth
     }
 
@@ -208,7 +208,7 @@ internal class AccountManager(
 
     suspend fun authorized(slot: AccountSlot, submittedPhone: String?) {
         mutate { registry ->
-            val entry = registry.entry(slot.id)?.takeUnless { it.status == AccountStatus.Removing } ?: return@mutate registry
+            val entry = registry.entry(slot.id)?.takeUnless { it.status.cleaningUp } ?: return@mutate registry
             registry.update(entry.copy(status = AccountStatus.Ready, phone = submittedPhone ?: entry.phone))
                 .let { if (it.activeId == slot.id && slot.environment != TdEnvironment.Demo) it.copy(returnId = null) else it }
         }
@@ -216,7 +216,7 @@ internal class AccountManager(
 
     suspend fun updateProfile(slot: AccountSlot, title: String, phone: String, avatarId: Int, firstName: String) {
         mutate { registry ->
-            val entry = registry.entry(slot.id)?.takeIf { it.slot == slot && it.status != AccountStatus.Removing } ?: return@mutate registry
+            val entry = registry.entry(slot.id)?.takeIf { it.slot == slot && !it.status.cleaningUp } ?: return@mutate registry
             registry.update(entry.copy(
                 title = title, phone = phone.ifBlank { entry.phone }, avatarId = avatarId, firstName = firstName
             ))
@@ -289,7 +289,7 @@ internal class AccountManager(
     private suspend fun select(id: Int, notification: Boolean): Boolean {
         val state = mutableRegistry.value ?: return false
         val target = state.entry(id) ?: return false
-        if (target.status == AccountStatus.Removing || notification && target.status == AccountStatus.Login) return false
+        if (target.status.cleaningUp || notification && target.status == AccountStatus.Login) return false
         if (id == state.activeId) return true
         val previous = sessions[state.activeId]
         val authState = previous?.state?.value
@@ -332,13 +332,13 @@ internal class AccountManager(
         mutableMessage.value = null
     }
 
-    suspend fun markRemoving(id: Int) = mutate { registry ->
+    suspend fun markRemoving(id: Int, reset: Boolean = false) = mutate { registry ->
         val entry = registry.entry(id) ?: return@mutate registry
-        registry.update(entry.copy(status = AccountStatus.Removing))
+        registry.update(entry.copy(status = if (reset) AccountStatus.Resetting else AccountStatus.Removing))
     }
 
-    suspend fun remove(slot: AccountSlot): Boolean {
-        if (!markRemoving(slot.id)) return false
+    suspend fun remove(slot: AccountSlot, signInAgain: Boolean = false): Boolean {
+        if (!markRemoving(slot.id, reset = signInAgain)) return false
         try {
             retireGraph(slot)
             withContext(Dispatchers.IO) {
@@ -352,7 +352,7 @@ internal class AccountManager(
             Log.w("AccountManager", "Could not finish account cleanup", failure)
             return false
         }
-        if (!mutate { it.remove(slot.id) }) return false
+        if (!mutate { it.remove(slot.id, signInAgain) }) return false
         forgetSession(slot.id)
         return true
     }

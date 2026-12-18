@@ -49,7 +49,7 @@ internal class PrivateGallery(
             // Wait for the saved preference before processing any startup downloads.
             settings.savePrivateMedia.filterNotNull().first()
             for (work in pending) {
-                if (settings.savePrivateMedia.value != true) continue
+                if (settings.savePrivateMedia.value != true || !database.available()) continue
                 try {
                     when (work) {
                         is Work.Observe -> remember(work)

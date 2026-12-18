@@ -46,6 +46,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
 import dev.tgclient.accounts.AccountManager
 import dev.tgclient.archive.MessageArchive
+import dev.tgclient.auth.AuthRepository
+import dev.tgclient.crypto.DatabaseEncryption
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackSpeedOptions
@@ -63,6 +65,7 @@ import kotlinx.coroutines.launch
 internal fun SettingsScreen(
     preferences: SettingsPreferences,
     storagePreferences: AccountStoragePreferences,
+    auth: AuthRepository,
     connection: BackgroundConnection,
     archive: MessageArchive,
     channelMediaCache: ChannelMediaCache,
@@ -151,6 +154,7 @@ internal fun SettingsScreen(
                     size?.let { Text(stringResource(R.string.archive_media_size, Formatter.formatFileSize(context, it.media))) }
                 }
             )
+            LocalDatabaseStatus(auth, archive)
             MediaStorageSettings(storagePreferences, channelMediaCache, demo = onDemoLogout != null)
             PlaybackSpeedSettings(playback)
             val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
@@ -249,6 +253,22 @@ internal fun <T> ChoiceSetting(
             }
         }
     }
+}
+
+@Composable
+private fun LocalDatabaseStatus(auth: AuthRepository, archive: MessageArchive) {
+    val td by auth.databaseEncryption.collectAsStateWithLifecycle()
+    val local by archive.databaseEncryption.collectAsStateWithLifecycle()
+    val label = when {
+        td == DatabaseEncryption.Demo -> R.string.local_database_demo
+        local == DatabaseEncryption.Unavailable -> R.string.local_database_archive_unavailable
+        local == DatabaseEncryption.MigrationFailed -> R.string.local_database_archive_deferred
+        td == DatabaseEncryption.MigrationFailed -> R.string.local_database_td_deferred
+        local == DatabaseEncryption.Opening || td == DatabaseEncryption.Opening -> R.string.local_database_migrating
+        td == DatabaseEncryption.RestartRequired -> R.string.local_database_restart
+        else -> R.string.local_database_encrypted
+    }
+    ListItem(headlineContent = { Text(stringResource(label)) })
 }
 
 @Composable

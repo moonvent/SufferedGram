@@ -42,7 +42,8 @@ internal class MessageArchive(
     private val databaseName = if (client.environment == dev.tgclient.td.TdEnvironment.Demo) {
         java.io.File(slot.demoDirectory(context.filesDir), "archive.db").absolutePath
     } else "${slot.localName("archive")}.db"
-    private val database = ArchiveDatabase(context, databaseName)
+    private val database = ArchiveDatabase(context, databaseName, slot)
+    val databaseEncryption = database.encryption
     private val marks = SendMarks(database)
     private val dbFile by lazy { context.getDatabasePath(databaseName) }
     private val mediaStore = ArchiveMediaStore(context, database, files, settings, slot)
@@ -130,7 +131,10 @@ internal class MessageArchive(
         scope.launch {
             settings.channelCache.filterNotNull().collect { pending.trySend(Work.PruneChannels()) }
         }
-        scope.launch(Dispatchers.IO) { writeBatches(keepOnStartup) }
+        scope.launch(Dispatchers.IO) {
+            database.available()
+            writeBatches(keepOnStartup)
+        }
     }
 
     fun setEnabled(keep: Boolean, deleteMedia: Boolean = false) {
@@ -168,7 +172,7 @@ internal class MessageArchive(
     }
 
     suspend fun sendMarks(chatId: Long, ids: Collection<Long>): Map<Long, Int> =
-        withContext(Dispatchers.IO) { database.sendMarks(chatId, ids) }
+        readArchive(emptyMap()) { database.sendMarks(chatId, ids) }
 
     fun observeChat(chat: TdApi.Chat) {
         pending.trySend(Work.Chat(chat))
@@ -176,12 +180,12 @@ internal class MessageArchive(
 
     suspend fun deleted(
         chatId: Long, first: Long, last: Long, threadId: Long? = null, rootIds: Set<Long> = emptySet()
-    ): List<ArchivedMessage> = withContext(Dispatchers.IO) {
+    ): List<ArchivedMessage> = readArchive(emptyList()) {
         database.messages(chatId, first, last, threadId, rootIds).map(mediaStore::resolve)
     }
 
     suspend fun versions(chatId: Long, id: Long): List<ArchivedMessage> =
-        withContext(Dispatchers.IO) { database.versions(chatId, id).map(mediaStore::resolve) }
+        readArchive(emptyList()) { database.versions(chatId, id).map(mediaStore::resolve) }
 
     suspend fun awaitPendingWrites() {
         val done = CompletableDeferred<Unit>()
@@ -201,8 +205,12 @@ internal class MessageArchive(
         withContext(Dispatchers.IO) { database.exportMetadata(chatId, ids) }
 
     fun activity(userId: Long) = activityRevision.map {
-        withContext(Dispatchers.IO) { database.activity(userId) }
+        readArchive(emptyList()) { database.activity(userId) }
     }.distinctUntilChanged()
+
+    private suspend fun <T> readArchive(default: T, read: () -> T): T = withContext(Dispatchers.IO) {
+        if (database.available()) read() else default
+    }
 
     suspend fun clearChannelMedia() {
         val done = CompletableDeferred<Unit>()
@@ -329,7 +337,7 @@ internal class MessageArchive(
                     is Work.PruneChannels -> work.clear?.completeExceptionally(failure)
                     else -> Unit
                 }
-                Log.e("MessageArchive", "Archive transaction failed", failure)
+                if (failure !is ArchiveUnavailable) Log.e("MessageArchive", "Archive transaction failed", failure)
                 continue
             }
             if (activityChanged) activityRevision.value++

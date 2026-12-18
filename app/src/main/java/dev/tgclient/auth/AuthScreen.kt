@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +69,26 @@ internal fun AuthScreen(state: AuthState, auth: AuthRepository, onCancel: (() ->
                         AuthHeading(stringResource(R.string.auth_connecting))
                         if (state.error == null) CircularProgressIndicator(Modifier.size(24.dp))
                         else AuthError(state.error)
+                    }
+                    AuthStep.LocalKeyUnavailable -> {
+                        var confirm by rememberSaveable { mutableStateOf(false) }
+                        AuthHeading(stringResource(R.string.local_database_key_lost_title))
+                        AuthDescription(stringResource(R.string.local_database_key_lost_body))
+                        Button(onClick = { confirm = true }) { Text(stringResource(R.string.local_database_sign_in_again)) }
+                        if (confirm) AlertDialog(
+                            onDismissRequest = { confirm = false },
+                            title = { Text(stringResource(R.string.local_database_sign_in_again)) },
+                            text = { Text(stringResource(R.string.local_database_reset_body)) },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    confirm = false
+                                    auth.signInAfterKeyLoss()
+                                }) { Text(stringResource(R.string.local_database_sign_in_again)) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.account_delete_cancel)) }
+                            }
+                        )
                     }
                     AuthStep.SigningOut -> {
                         AuthHeading(stringResource(R.string.auth_signing_out))

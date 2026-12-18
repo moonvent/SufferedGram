@@ -76,6 +76,8 @@ dependencies {
     baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.profileinstaller)
     implementation(project(":tdlib"))
+    implementation(libs.sqlcipher.android)
+    implementation(libs.androidx.sqlite)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

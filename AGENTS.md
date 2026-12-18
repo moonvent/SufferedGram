@@ -64,6 +64,25 @@ Without the file the project still builds and the app says the API keys are miss
 Never write the key values into code, notes, logs or commit messages.
 The keys are the same as in the user's other client, vimgram (`~/.config/vimgram/config.toml`).
 
+## Local database encryption
+
+- Each real account and environment has independent random 256-bit TDLib and archive
+  keys. AES-GCM wraps them under a per-slot Android Keystore key using StrongBox when
+  available. The envelopes and TDLib migration phase live in the app's no-backup directory.
+  The Keystore key requires no device authentication, so background connections can reopen.
+- Existing sessions open with the empty TDLib key first. At authorization, the app records
+  the wrapped replacement before asking TDLib to rekey the binlog, which holds TDLib's
+  own SQLite cache key. The next launch opens with the new key. An interrupted rekey
+  can reopen with the prepared key.
+- The archive migrates on IO with SQLCipher. It checkpoints the old WAL, copies the archive,
+  verifies schema version and row counts, then atomically replaces the plain file. If
+  the copy fails, the plain archive can keep recording and the app retries on restart.
+  Normal archive writes use WAL. Settings shows the active account's encryption status.
+- If TDLib's key cannot be recovered, Sign in again confirms removal of that slot's local
+  files and key and opens a fresh sign-in. Synced chats return after sign-in. Local-only
+  deletions and edits are lost on reset. Demo databases, downloaded media, and standalone
+  exports are outside database encryption.
+
 ## Layout
 
 ```
@@ -120,6 +139,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
+
+- 2026-12-18 (Codex, local encryption t32): Real slots use Keystore-wrapped TDLib and
+  SQLCipher archive keys. Settings reports migration, restart, and archive failures. The
+  archive verifies schema version and row counts before replacement, and key loss offers a
+  confirmed slot reset. All 173 unit tests, the host SQLCipher export smoke test, and the
+  release build passed with zero Kotlin warnings. Phone checks remain for existing session
+  and archive retention, restart and locked-screen notifications, recovery on a disposable
+  account, and demo isolation and startup timings.
 
 - 2026-12-18 (Codex, t34): Channel posts and discussion-group messages open comment and
   reply threads in the existing message screen. The footer uses cached commenter avatars and

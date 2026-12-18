@@ -2,6 +2,8 @@ package dev.tgclient.auth
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import dev.tgclient.archive.deleteArchiveFiles
+import dev.tgclient.crypto.deleteDatabaseKeys
 import dev.tgclient.media.recordingDirectory
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdEnvironment
@@ -62,4 +64,8 @@ internal fun Context.wipeAccountData(slot: AccountSlot) {
         .remove(slot.localName("channel_cache_days"))
         .commit()
     if (!pathsCleared || !preferencesCleared || !storageCleared) throw IOException("Could not remove local account data")
+    if (slot.environment != TdEnvironment.Demo) {
+        deleteArchiveFiles(File(archive.path + ".encrypting"))
+        deleteDatabaseKeys(slot)
+    }
 }

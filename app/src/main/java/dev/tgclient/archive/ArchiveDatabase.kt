@@ -3,15 +3,91 @@ package dev.tgclient.archive
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
+import dev.tgclient.crypto.DatabaseEncryption
+import dev.tgclient.crypto.databaseKeys
+import dev.tgclient.td.AccountSlot
+import dev.tgclient.td.TdEnvironment
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 
 private const val snapshotColumns =
     "chat_id, message_id, sender_id, sender_is_user, date, edit_date, content_at, outgoing, channel, can_copy, signature, content, deleted_at, thread_id"
 
 private const val activityLimit = 5
 
-internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelper(context, name, null, 6) {
+internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot) {
+    private val context = context
+    private val slot = slot
+    private val file by lazy { context.getDatabasePath(name) }
+    private val demo = slot.environment == TdEnvironment.Demo
+    private val mutableEncryption = MutableStateFlow(if (demo) DatabaseEncryption.Demo else DatabaseEncryption.Opening)
+    val encryption = mutableEncryption.asStateFlow()
+
+    private var opened: Result<SQLiteDatabase>? = null
+    private var closed = false
+    val writableDatabase: SQLiteDatabase get() = database().getOrThrow()
+    private val readableDatabase get() = writableDatabase
+
+    fun available(): Boolean = database().isSuccess
+
+    // The writer, gallery and readers reach this on IO. Serialize the first open and
+    // export, and prevent a retired graph from reopening files during account cleanup.
+    @Synchronized
+    private fun database(): Result<SQLiteDatabase> {
+        if (closed) return Result.failure(ArchiveUnavailable())
+        return opened ?: open().also { opened = it }
+    }
+
+    @Synchronized
+    fun close() {
+        closed = true
+        opened?.getOrNull()?.close()
+        opened = null
+    }
+
+    private fun open(): Result<SQLiteDatabase> = try {
+        System.loadLibrary("sqlcipher")
+        var state = DatabaseEncryption.Demo
+        val password = if (demo) null else try {
+            ArchiveEncryption(file, context.databaseKeys(slot, "archive"), slot.id).password().also {
+                state = DatabaseEncryption.Encrypted
+            }
+        } catch (failure: Exception) {
+            // A plain source can continue recording and retry export on the next launch.
+            if (!file.hasPlainHeader()) throw failure
+            state = DatabaseEncryption.MigrationFailed
+            Log.w("ArchiveCrypto", "Slot ${slot.id}: archive migration deferred. Keeping plain archive")
+            null
+        }
+        val helper = object : SQLiteOpenHelper(context, file.path, password, null, 6, 0, preserveArchive, null, false) {
+            override fun onCreate(db: SQLiteDatabase) = this@ArchiveDatabase.createSchema(db)
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
+                this@ArchiveDatabase.upgradeSchema(db, oldVersion, newVersion)
+        }
+        try {
+            helper.setWriteAheadLoggingEnabled(true)
+            val db = helper.writableDatabase
+            mutableEncryption.value = state
+            Result.success(db)
+        } catch (failure: Exception) {
+            helper.close()
+            throw failure
+        }
+    } catch (failure: Exception) {
+        archiveUnavailable(failure)
+    } catch (failure: LinkageError) {
+        archiveUnavailable(failure)
+    }
+
+    private fun archiveUnavailable(failure: Throwable): Result<SQLiteDatabase> {
+        mutableEncryption.value = DatabaseEncryption.Unavailable
+        Log.e("ArchiveCrypto", "Slot ${slot.id}: archive unavailable (${failure.javaClass.simpleName})")
+        return Result.failure(ArchiveUnavailable(failure))
+    }
+
     private val snapshotSchema = """
         chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, sender_id INTEGER NOT NULL,
         sender_is_user INTEGER NOT NULL, date INTEGER NOT NULL, edit_date INTEGER NOT NULL,
@@ -20,11 +96,7 @@ internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelpe
         deleted_at INTEGER NOT NULL, thread_id INTEGER
     """.trimIndent()
 
-    init {
-        setWriteAheadLoggingEnabled(true)
-    }
-
-    override fun onCreate(db: SQLiteDatabase) {
+    private fun createSchema(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE messages ($snapshotSchema, PRIMARY KEY (chat_id, message_id)) WITHOUT ROWID")
         db.execSQL("CREATE INDEX deleted_messages ON messages(chat_id, message_id) WHERE deleted_at > 0")
         db.execSQL("CREATE TABLE versions (sequence INTEGER PRIMARY KEY, $snapshotSchema)")
@@ -39,7 +111,7 @@ internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelpe
         createExportAndMarkTables(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    private fun upgradeSchema(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         check(oldVersion in 1..5 && newVersion == 6) { "Missing archive migration from $oldVersion to $newVersion" }
         if (oldVersion < 3) db.execSQL("""
             DELETE FROM activity WHERE (user_id, time, kind) IN (

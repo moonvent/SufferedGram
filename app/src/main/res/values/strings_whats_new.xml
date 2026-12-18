@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="whats_new_label">Updated</string>
+    <string name="whats_new_title">What\'s new</string>
+    <string name="whats_new_done">Continue</string>
+    <string name="whats_new_timecode_title">Reply at a moment</string>
+    <string name="whats_new_timecode_body">Start typing while a voice message, round video or video plays and playback pauses. The clock button next to Send replies at that moment; Send replies without it. Tap a timecode in a message to jump there.</string>
+    <string name="whats_new_seek_title">One second back or forward</string>
+    <string name="whats_new_seek_body">The −1 s and +1 s buttons in the player and the video viewer move by a second. Hold one to keep going.</string>
+    <string name="whats_new_settings_title">Settings on one page</string>
+    <string name="whats_new_settings_body">Every setting is now on one page, in sections with clear dividers. Search finds any of them by name.</string>
+    <string name="whats_new_files_title">Your own files open at once</string>
+    <string name="whats_new_files_body">A file you sent from this phone opens from the original, with no second download. It downloads only if the original is gone.</string>
+</resources>

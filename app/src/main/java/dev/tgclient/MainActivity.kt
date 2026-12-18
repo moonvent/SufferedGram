@@ -41,6 +41,7 @@ import dev.tgclient.profile.LocalProfileRepository
 import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileScreen
 import dev.tgclient.settings.DisclaimerScreen
+import dev.tgclient.settings.WhatsNewScreen
 import dev.tgclient.settings.AccessibilityOptions
 import dev.tgclient.sharing.IncomingShareNotice
 import dev.tgclient.sharing.IncomingSharePicker
@@ -146,6 +147,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun AccountFlow(graph: AccountGraph, share: ShareRequest?) {
+        val app = (application as TgApplication).graph
         val target = requestedNotificationMessage
         var profile by remember { mutableStateOf<ProfileDestination?>(null) }
         LaunchedEffect(share?.id, share?.destination) {
@@ -189,8 +191,11 @@ class MainActivity : ComponentActivity() {
             }
         ) {
             val choosing = share != null && share.destination == null
+            val whatsNew by app.whatsNew.pending.collectAsStateWithLifecycle()
+            // Never in the way of a share or a chat opened from a notification: it waits for a plain launch.
+            val showWhatsNew = whatsNew.isNotEmpty() && share == null && target == null
             Box(Modifier.fillMaxSize()) {
-                Box(if (choosing) Modifier.clearAndSetSemantics {} else Modifier) {
+                Box(if (choosing || showWhatsNew) Modifier.clearAndSetSemantics {} else Modifier) {
                     ChatNavigation(
                         graph, target?.takeIf { it.slotId == graph.slot.id && it.chatId != 0L }, profileOpen = profile != null,
                         onCloseApp = ::finishAndRemoveTask,
@@ -200,7 +205,7 @@ class MainActivity : ComponentActivity() {
                         },
                         share = share,
                         onShareClosed = ::finishShare,
-                        onFirstChatListDraw = (application as TgApplication).graph::finishStartup
+                        onFirstChatListDraw = app::finishStartup
                     )
                     profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
                 }
@@ -209,6 +214,7 @@ class MainActivity : ComponentActivity() {
                         IncomingSharePicker(graph, share, shares) { finishShare(share) }
                     }
                 }
+                if (showWhatsNew) WhatsNewScreen(whatsNew, app.whatsNew::dismiss)
             }
         }
     }

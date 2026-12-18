@@ -42,11 +42,16 @@ internal fun MacrobenchmarkScope.returnToFirstRow() {
     awaitTag(FIRST_CHAT)
 }
 
-private fun MacrobenchmarkScope.awaitTag(tag: String): UiObject2 =
-    checkNotNull(device.wait(Until.findObject(By.res(tag)), TIMEOUT_MS)) {
+private const val WHATS_NEW_DONE = "whats_new_done"
+
+// The first launch after installing an update may show What's new over the chat list.
+private fun MacrobenchmarkScope.awaitTag(tag: String): UiObject2 {
+    device.findObject(By.res(WHATS_NEW_DONE))?.click()
+    return checkNotNull(device.wait(Until.findObject(By.res(tag)), TIMEOUT_MS)) {
         if ("isKeyguardShowing=true" in device.executeShellCommand("dumpsys window")) {
             "Timed out waiting for $tag: the phone is locked. Unlock it (tools/run_benchmarks.sh keeps the screen on)."
         } else {
             "Timed out waiting for $tag. Use an unlocked, signed-in device with at least two chats and a nonempty feed."
         }
     }
+}

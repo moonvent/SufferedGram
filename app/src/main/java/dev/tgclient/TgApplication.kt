@@ -30,6 +30,7 @@ import dev.tgclient.profile.ProfileRepository
 import dev.tgclient.search.SearchRepository
 import dev.tgclient.settings.AccountStoragePreferences
 import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.settings.WhatsNewStore
 import dev.tgclient.sharing.ShareShortcuts
 import dev.tgclient.ui.ClockFormat
 import dev.tgclient.demo.createDemoBackend
@@ -77,6 +78,7 @@ class AppGraph(private val context: Context) {
         context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope, initialDisplay
     )
     internal val shareShortcuts = ShareShortcuts(context.applicationContext, accounts, settings, tdScope)
+    internal val whatsNew = WhatsNewStore(context.applicationContext, tdScope, initialDisplay)
 
     internal fun finishStartup() {
         initialDisplay.complete(Unit)

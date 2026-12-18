@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun SettingsScreen(
     preferences: SettingsPreferences,
+    storagePreferences: AccountStoragePreferences,
     connection: BackgroundConnection,
     archive: MessageArchive,
     channelMediaCache: ChannelMediaCache,
@@ -129,7 +130,7 @@ internal fun SettingsScreen(
                     size?.let { Text(stringResource(R.string.archive_media_size, Formatter.formatFileSize(context, it.media))) }
                 }
             )
-            MediaStorageSettings(preferences, channelMediaCache)
+            MediaStorageSettings(storagePreferences, channelMediaCache)
             PlaybackSpeedSettings(playback)
             val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
             SettingsSwitch(R.string.stickers_autoplay, autoplay != false, onChange = preferences::setAutoplayStickers)
@@ -218,7 +219,7 @@ internal fun <T> ChoiceSetting(
 }
 
 @Composable
-private fun MediaStorageSettings(preferences: SettingsPreferences, cache: ChannelMediaCache) {
+private fun MediaStorageSettings(preferences: AccountStoragePreferences, cache: ChannelMediaCache) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val gallery by preferences.savePrivateMedia.collectAsStateWithLifecycle()

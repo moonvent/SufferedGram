@@ -10,9 +10,10 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.files.downloadedPath
 import dev.tgclient.messages.createGalleryEntry
 import dev.tgclient.messages.publishGalleryEntry
-import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.settings.AccountStoragePreferences
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
+import dev.tgclient.td.TdEnvironment
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +30,7 @@ internal class PrivateGallery(
     private val client: TdClient,
     private val database: ArchiveDatabase,
     private val files: FileRepository,
-    private val settings: SettingsPreferences,
+    private val settings: AccountStoragePreferences,
     scope: CoroutineScope
 ) {
     private sealed interface Work {
@@ -119,7 +120,7 @@ internal class PrivateGallery(
             val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
             val base = File(path).nameWithoutExtension
             val name = if (extension == null) File(path).name else "$base.$extension"
-            createGalleryEntry(context, name, mime).also {
+            createGalleryEntry(context, name, mime, testServer = client.environment == TdEnvironment.Test).also {
                 database.rememberGalleryEntry(mediaId, it.toString(), published = false)
             }
         }

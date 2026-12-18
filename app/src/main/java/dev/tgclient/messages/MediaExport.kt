@@ -42,12 +42,13 @@ internal suspend fun saveMediaFile(context: Context, path: String, name: String,
         }
     }
 
-internal fun createGalleryEntry(context: Context, name: String, mime: String): Uri {
+internal fun createGalleryEntry(context: Context, name: String, mime: String, testServer: Boolean = false): Uri {
     val video = mime.startsWith("video/")
     val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
     val table = if (video) MediaStore.Video.Media.getContentUri(volume) else MediaStore.Images.Media.getContentUri(volume)
     val directory = if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
-    return createMediaEntry(context, table, "$directory/TG Client/", name, mime)
+    val folder = if (testServer) "TG Client Test" else "TG Client"
+    return createMediaEntry(context, table, "$directory/$folder/", name, mime)
 }
 
 private val mediaNames = Any()

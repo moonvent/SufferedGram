@@ -2,7 +2,6 @@ package dev.tgclient.notifications
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -54,10 +53,12 @@ internal class MessageNotifications(
     }
 
     private val manager = context.getSystemService(NotificationManager::class.java)
+    private val messageTag = client.environment.localName("tdlib_messages")
+    private val androidGroup = client.environment.localName("incoming_messages")
     private val people = NotificationPeople(context, client, files)
     private val groups = mutableMapOf<Int, Group>()
     private val posted = manager.activeNotifications
-        .filter { it.tag == MESSAGE_TAG && it.id != SUMMARY_ID }
+        .filter { it.tag == messageTag && it.id != SUMMARY_ID }
         .associate { it.id to it.notification.channelId }.toMutableMap()
     private var foreground = false
     private val openChats = ArrayList<Long>()
@@ -288,21 +289,24 @@ internal class MessageNotifications(
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setWhen(latest.date * 1000L)
-            .setContentIntent(NotificationIntents.open(context, chat.id, latest.type.messageId() ?: messageIds.lastOrNull() ?: 0L))
-            .setGroup(ANDROID_GROUP)
+            .setContentIntent(NotificationIntents.open(
+                context, chat.id, latest.type.messageId() ?: messageIds.lastOrNull() ?: 0L, environment = client.environment
+            ))
+            .setGroup(androidGroup)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setNumber(group.total)
             .setStyle(style)
             .setAllowSystemGeneratedContextualActions(false)
-            .setDeleteIntent(NotificationIntents.action(context, NotificationIntents.DISMISS, chat.id, groupId, latest.id))
+            .setDeleteIntent(NotificationIntents.action(context, client.environment, NotificationIntents.DISMISS, chat.id, groupId, latest.id))
         if (saved) builder.setLargeIcon(people.savedAvatar)
         if (messageIds.isNotEmpty()) {
             if (channel != CHANNEL_CHANNEL && chat.permissions.canSendBasicMessages) {
                 val label = context.getString(R.string.notification_reply)
                 val replyIntent = NotificationIntents.action(
-                    context, NotificationIntents.REPLY, chat.id, groupId, latest.id, messageIds, latest.type.messageId() ?: 0L
+                    context, client.environment, NotificationIntents.REPLY, chat.id, groupId, latest.id,
+                    messageIds, latest.type.messageId() ?: 0L
                 )
                 builder.addAction(
                     NotificationCompat.Action.Builder(0, label, replyIntent)
@@ -313,7 +317,7 @@ internal class MessageNotifications(
                 )
             }
             val readIntent = NotificationIntents.action(
-                context, NotificationIntents.READ, chat.id, groupId, latest.id, messageIds
+                context, client.environment, NotificationIntents.READ, chat.id, groupId, latest.id, messageIds
             )
             builder.addAction(
                 NotificationCompat.Action.Builder(0, context.getString(R.string.notification_mark_read), readIntent)
@@ -330,7 +334,7 @@ internal class MessageNotifications(
             cancel(groupId)
             return
         }
-        manager.notify(MESSAGE_TAG, groupId, builder.build())
+        manager.notify(messageTag, groupId, builder.build())
         group.audible.clear()
         posted[groupId] = channel
         updateSummary()
@@ -364,22 +368,22 @@ internal class MessageNotifications(
 
     private fun cancel(groupId: Int) {
         if (posted.remove(groupId) != null) {
-            manager.cancel(MESSAGE_TAG, groupId)
+            manager.cancel(messageTag, groupId)
             updateSummary()
         }
     }
 
     private fun updateSummary() {
         if (posted.isEmpty()) {
-            manager.cancel(MESSAGE_TAG, SUMMARY_ID)
+            manager.cancel(messageTag, SUMMARY_ID)
         } else if (manager.areNotificationsEnabled()) {
             manager.notify(
-                MESSAGE_TAG, SUMMARY_ID,
+                messageTag, SUMMARY_ID,
                 NotificationCompat.Builder(context, posted.values.first())
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(context.getString(R.string.notification_new_messages))
                     .setContentIntent(NotificationIntents.open(context))
-                    .setGroup(ANDROID_GROUP)
+                    .setGroup(androidGroup)
                     .setGroupSummary(true)
                     .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                     .setSilent(true)
@@ -396,55 +400,49 @@ internal class MessageNotifications(
         groups.values.forEach { it.render?.cancel() }
         groups.clear()
         posted.keys.toList().forEach(::cancel)
-        manager.cancel(MESSAGE_TAG, SUMMARY_ID)
+        manager.cancel(messageTag, SUMMARY_ID)
     }
 
-    fun runAction(action: String, target: NotificationTarget, reply: String?, result: BroadcastReceiver.PendingResult) {
-        scope.launch {
-            var sendingReply = action == NotificationIntents.REPLY
-            try {
-                withTimeout(8_000L) {
-                    val state = auth.state.first { it.step != AuthStep.Starting }
-                    if (state.step != AuthStep.Ready) return@withTimeout
-                    when (action) {
-                        NotificationIntents.DISMISS ->
-                            client.send(TdApi.RemoveNotificationGroup(target.groupId, target.lastNotificationId))
-                        NotificationIntents.REPLY, NotificationIntents.READ -> {
-                            if (reply != null) {
-                                val original = lookup { client.send(TdApi.GetMessage(target.chatId, target.replyTo)) }
-                                val content = TdApi.InputMessageText(TdApi.FormattedText(reply, emptyArray()), null, true)
-                                client.send(TdApi.SendMessage(target.chatId, original?.topicId, null, null, null, content))
-                                sendingReply = false
-                            }
-                            if (target.messageIds.isNotEmpty()) {
-                                client.send(
-                                    TdApi.ViewMessages(target.chatId, target.messageIds, TdApi.MessageSourceNotification(), true)
-                                )
-                            }
-                            if (lookup { client.send(TdApi.GetChat(target.chatId)) }?.isMarkedAsUnread == true) {
-                                lookup { client.send(TdApi.ToggleChatIsMarkedAsUnread(target.chatId, false)) }
-                            }
+    suspend fun runAction(action: String, target: NotificationTarget, reply: String?) {
+        var sendingReply = action == NotificationIntents.REPLY
+        try {
+            withTimeout(8_000L) {
+                val state = auth.state.first { it.step != AuthStep.Starting }
+                if (state.step != AuthStep.Ready || state.environment != client.environment) return@withTimeout
+                when (action) {
+                    NotificationIntents.DISMISS ->
+                        client.send(TdApi.RemoveNotificationGroup(target.groupId, target.lastNotificationId))
+                    NotificationIntents.REPLY, NotificationIntents.READ -> {
+                        if (reply != null) {
+                            val original = lookup { client.send(TdApi.GetMessage(target.chatId, target.replyTo)) }
+                            val content = TdApi.InputMessageText(TdApi.FormattedText(reply, emptyArray()), null, true)
+                            client.send(TdApi.SendMessage(target.chatId, original?.topicId, null, null, null, content))
+                            sendingReply = false
+                        }
+                        if (target.messageIds.isNotEmpty()) {
+                            client.send(
+                                TdApi.ViewMessages(target.chatId, target.messageIds, TdApi.MessageSourceNotification(), true)
+                            )
+                        }
+                        if (lookup { client.send(TdApi.GetChat(target.chatId)) }?.isMarkedAsUnread == true) {
+                            lookup { client.send(TdApi.ToggleChatIsMarkedAsUnread(target.chatId, false)) }
                         }
                     }
                 }
-            } catch (error: Exception) {
-                if (error is CancellationException && error !is TimeoutCancellationException) throw error
-                if (error !is TdException && error !is TimeoutCancellationException) throw error
-                Log.w(NOTIFICATION_LOG, "Notification action failed")
-                if (action != NotificationIntents.DISMISS) {
-                    val message = if (sendingReply) R.string.notification_reply_failed else R.string.notification_mark_read_failed
-                    withContext(Dispatchers.Main) { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
-                    refresh(target.groupId)
-                }
-            } finally {
-                result.finish()
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException && error !is TimeoutCancellationException) throw error
+            if (error !is TdException && error !is TimeoutCancellationException) throw error
+            Log.w(NOTIFICATION_LOG, "Notification action failed")
+            if (action != NotificationIntents.DISMISS) {
+                val message = if (sendingReply) R.string.notification_reply_failed else R.string.notification_mark_read_failed
+                withContext(Dispatchers.Main) { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+                refresh(target.groupId)
             }
         }
     }
 
     private companion object {
-        const val MESSAGE_TAG = "tdlib_messages"
-        const val ANDROID_GROUP = "incoming_messages"
         const val SUMMARY_ID = 0
         const val PRIVATE_CHANNEL = "private_chats"
         const val GROUP_CHANNEL = "groups"

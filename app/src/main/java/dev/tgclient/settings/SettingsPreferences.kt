@@ -3,6 +3,7 @@ package dev.tgclient.settings
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.media.VideoNoteFrameRate
+import dev.tgclient.td.TdEnvironment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,10 +47,6 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableSelectionPanelSide = MutableStateFlow<SelectionPanelSide?>(null)
     val selectionPanelSide = mutableSelectionPanelSide.asStateFlow()
 
-    private val mutableSavePrivateMedia = MutableStateFlow<Boolean?>(null)
-    val savePrivateMedia = mutableSavePrivateMedia.asStateFlow()
-    private val mutableChannelCache = MutableStateFlow<ChannelCache?>(null)
-    val channelCache = mutableChannelCache.asStateFlow()
     private val mutableVideoNoteFrameRate = MutableStateFlow<VideoNoteFrameRate?>(null)
     val videoNoteFrameRate = mutableVideoNoteFrameRate.asStateFlow()
 
@@ -82,9 +79,6 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             val side = preferences.getString(SELECTION_PANEL_SIDE, null)
             mutableSelectionPanelSide.compareAndSet(null, SelectionPanelSide.entries.firstOrNull { it.name == side }
                 ?: SelectionPanelSide.Right)
-            mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(GALLERY, true))
-            val days = preferences.getInt(CHANNEL_CACHE, ChannelCache.TwoDays.days)
-            mutableChannelCache.compareAndSet(null, ChannelCache.entries.firstOrNull { it.days == days } ?: ChannelCache.TwoDays)
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
             val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth
             mutableVideoNoteFrameRate.compareAndSet(null, frameRate)
@@ -113,16 +107,6 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setSelectionPanelSide(side: SelectionPanelSide) {
         mutableSelectionPanelSide.value = side
         scope.launch(io) { preferences.edit().putString(SELECTION_PANEL_SIDE, side.name).apply() }
-    }
-
-    fun setSavePrivateMedia(save: Boolean) {
-        mutableSavePrivateMedia.value = save
-        scope.launch(io) { preferences.edit().putBoolean(GALLERY, save).apply() }
-    }
-
-    fun setChannelCache(cache: ChannelCache) {
-        mutableChannelCache.value = cache
-        scope.launch(io) { preferences.edit().putInt(CHANNEL_CACHE, cache.days).apply() }
     }
 
     fun setVideoNoteFrameRate(rate: VideoNoteFrameRate) {
@@ -157,10 +141,37 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private companion object {
         const val AUTOPLAY_STICKERS = "autoplay_stickers"
         const val DISCLAIMER_ACCEPTED = "disclaimer_accepted"
-        const val GALLERY = "save_private_media"
-        const val CHANNEL_CACHE = "channel_cache_days"
         const val SELECTION_PANEL_SIDE = "selection_panel_side"
         const val FOLDER_POSITION = "folder_position"
         const val VIDEO_NOTE_FRAME_RATE = "video_note_frame_rate"
+    }
+}
+
+internal class AccountStoragePreferences(context: Context, environment: TdEnvironment, private val scope: CoroutineScope) {
+    private val io = Dispatchers.IO.limitedParallelism(1)
+    private val preferences by lazy { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    private val galleryKey = environment.localName("save_private_media")
+    private val channelCacheKey = environment.localName("channel_cache_days")
+    private val mutableSavePrivateMedia = MutableStateFlow<Boolean?>(null)
+    val savePrivateMedia = mutableSavePrivateMedia.asStateFlow()
+    private val mutableChannelCache = MutableStateFlow<ChannelCache?>(null)
+    val channelCache = mutableChannelCache.asStateFlow()
+
+    init {
+        scope.launch(io) {
+            mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(galleryKey, true))
+            val days = preferences.getInt(channelCacheKey, ChannelCache.TwoDays.days)
+            mutableChannelCache.compareAndSet(null, ChannelCache.entries.firstOrNull { it.days == days } ?: ChannelCache.TwoDays)
+        }
+    }
+
+    fun setSavePrivateMedia(save: Boolean) {
+        mutableSavePrivateMedia.value = save
+        scope.launch(io) { preferences.edit().putBoolean(galleryKey, save).apply() }
+    }
+
+    fun setChannelCache(cache: ChannelCache) {
+        mutableChannelCache.value = cache
+        scope.launch(io) { preferences.edit().putInt(channelCacheKey, cache.days).apply() }
     }
 }

@@ -10,7 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
 import dev.tgclient.archive.ActivityKind
 import dev.tgclient.archive.ObservedEvent
-import dev.tgclient.archive.messageArchive
+import dev.tgclient.archive.LocalMessageArchive
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -24,7 +24,7 @@ internal fun TdApi.UserStatus?.isHiddenStatus() = this is TdApi.UserStatusRecent
 
 @Composable
 internal fun observedEvents(userId: Long): List<ObservedEvent> {
-    val archive = LocalContext.current.messageArchive()
+    val archive = LocalMessageArchive.current
     val events by remember(archive, userId) { archive.activity(userId) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     return events

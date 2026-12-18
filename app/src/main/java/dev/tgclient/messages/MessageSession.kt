@@ -10,7 +10,7 @@ import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.archive.ArchivedMessage
 import dev.tgclient.archive.archiveContent
 import dev.tgclient.archive.archivedMessage
-import dev.tgclient.archive.messageArchive
+import dev.tgclient.archive.MessageArchive
 import dev.tgclient.archive.shouldArchiveDeletion
 import dev.tgclient.archive.sameAs
 import dev.tgclient.export.ChatExporter
@@ -60,6 +60,7 @@ internal class MessageSession(
     private val context: Context,
     private val client: TdClient,
     private val files: FileRepository,
+    private val archive: MessageArchive,
     private val recordedFiles: RecordedFiles,
     private val appScope: CoroutineScope,
     val chatId: Long,
@@ -76,7 +77,7 @@ internal class MessageSession(
     }
 
     private val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
-    private val archive = context.messageArchive()
+    val environment get() = client.environment
     private val viewerClock by lazy(LazyThreadSafetyMode.NONE) { MessageClock(context) }
     private val formatting by lazy(LazyThreadSafetyMode.NONE) {
         MessageFormatting(context, files) { action -> scope.launch { action() } }
@@ -108,7 +109,7 @@ internal class MessageSession(
     private val recentMarks = LinkedHashMap<Long, Int>()
 
     suspend fun exportChat(title: String, options: ExportOptions, progress: (Int) -> Unit) =
-        ChatExporter(context, client, chatId, title, options).export(progress)
+        ChatExporter(context, client, archive, chatId, title, options).export(progress)
 
     fun refreshScheduled() = scheduledMessages.refresh()
     fun sendScheduledNow(id: Long) = scheduledMessages.sendNow(id)

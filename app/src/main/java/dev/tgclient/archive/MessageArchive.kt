@@ -3,9 +3,9 @@ package dev.tgclient.archive
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import dev.tgclient.TgApplication
+import androidx.compose.runtime.staticCompositionLocalOf
 import dev.tgclient.files.FileRepository
-import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.settings.AccountStoragePreferences
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import java.io.File
@@ -29,21 +29,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
-internal fun Context.messageArchive(): MessageArchive = (applicationContext as TgApplication).graph.archive
+internal val LocalMessageArchive = staticCompositionLocalOf<MessageArchive> { error("Message archive unavailable") }
 
 internal class MessageArchive(
     context: Context,
     private val client: TdClient,
     private val files: FileRepository,
-    private val settings: SettingsPreferences,
+    private val settings: AccountStoragePreferences,
     private val scope: CoroutineScope
 ) {
-    private val database = ArchiveDatabase(context)
+    private val environment = client.environment
+    private val databaseName = "${environment.localName("archive")}.db"
+    private val database = ArchiveDatabase(context, databaseName)
     private val marks = SendMarks(database)
-    private val dbFile by lazy { context.getDatabasePath("archive.db") }
-    private val mediaStore = ArchiveMediaStore(context, database, files, settings)
+    private val dbFile by lazy { context.getDatabasePath(databaseName) }
+    private val mediaStore = ArchiveMediaStore(context, database, files, settings, environment)
     private val gallery = PrivateGallery(context, client, database, files, settings, scope)
-    private val preferences by lazy { context.getSharedPreferences("message_archive", Context.MODE_PRIVATE) }
+    private val preferences by lazy {
+        context.getSharedPreferences(environment.localName("message_archive"), Context.MODE_PRIVATE)
+    }
     private val recording = MutableStateFlow(true)
     val enabled = recording.asStateFlow()
 

@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -18,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.tgclient.archive.LocalMessageArchive
 import dev.tgclient.auth.AuthScreen
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.chats.ChatNavigation
@@ -30,6 +33,7 @@ import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileScreen
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.AccessibilityOptions
+import dev.tgclient.td.TdEnvironment
 import dev.tgclient.ui.TgTheme
 
 private val DefaultAccessibility = AccessibilityOptions()
@@ -41,7 +45,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedNotificationMessage = savedInstanceState?.getLong(NOTIFICATION_CHAT)?.takeIf { it != 0L }?.let {
-            NotificationOpenTarget(it, savedInstanceState.getLong(NOTIFICATION_MESSAGE), savedInstanceState.getBoolean(NOTIFICATION_REACTION))
+            NotificationOpenTarget(
+                it, savedInstanceState.getLong(NOTIFICATION_MESSAGE), savedInstanceState.getBoolean(NOTIFICATION_REACTION),
+                TdEnvironment.fromKey(savedInstanceState.getString(NOTIFICATION_ENVIRONMENT))
+            )
         }
         handleNotificationIntent(intent)
         enableEdgeToEdge()
@@ -69,37 +76,47 @@ class MainActivity : ComponentActivity() {
     private fun NormalFlow(graph: AppGraph) {
         val auth by graph.auth.state.collectAsStateWithLifecycle()
         if (auth.step == AuthStep.Ready) {
-            var profile by remember { mutableStateOf<ProfileDestination?>(null) }
-            CompositionLocalProvider(
-                LocalProfileRepository provides graph.profiles,
-                LocalOpenChatTracker provides graph.notifications,
-                LocalOpenProfile provides { destination ->
-                    profile = destination.copy(
-                        onOpenChat = { chatId ->
-                            profile = null
-                            destination.onOpenChat(chatId)
-                        },
-                        onSearchTag = destination.onSearchTag?.let { search ->
-                            { tag ->
-                                profile = null
-                                search(tag)
-                            }
-                        }
-                    )
-                }
-            ) {
-                ChatNavigation(
-                    graph, requestedNotificationMessage, profileOpen = profile != null,
-                    onCloseApp = ::finishAndRemoveTask,
-                    onNotificationOpened = {
-                        requestedNotificationMessage = null
-                        profile = null
-                    }
-                )
-                profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
-            }
+            key(auth.environment) { AccountFlow(graph.account(auth.environment), auth.environment) }
         } else {
             AuthScreen(auth, graph.auth)
+        }
+    }
+
+    @Composable
+    private fun AccountFlow(graph: AccountGraph, environment: TdEnvironment) {
+        val target = requestedNotificationMessage
+        LaunchedEffect(target, environment) {
+            if (target != null && target.environment != environment) requestedNotificationMessage = null
+        }
+        var profile by remember { mutableStateOf<ProfileDestination?>(null) }
+        CompositionLocalProvider(
+            LocalMessageArchive provides graph.archive,
+            LocalProfileRepository provides graph.profiles,
+            LocalOpenChatTracker provides graph.notifications,
+            LocalOpenProfile provides { destination ->
+                profile = destination.copy(
+                    onOpenChat = { chatId ->
+                        profile = null
+                        destination.onOpenChat(chatId)
+                    },
+                    onSearchTag = destination.onSearchTag?.let { search ->
+                        { tag ->
+                            profile = null
+                            search(tag)
+                        }
+                    }
+                )
+            }
+        ) {
+            ChatNavigation(
+                graph, target?.takeIf { it.environment == environment }, profileOpen = profile != null,
+                onCloseApp = ::finishAndRemoveTask,
+                onNotificationOpened = {
+                    requestedNotificationMessage = null
+                    profile = null
+                }
+            )
+            profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
         }
     }
 
@@ -114,6 +131,7 @@ class MainActivity : ComponentActivity() {
             outState.putLong(NOTIFICATION_CHAT, it.chatId)
             outState.putLong(NOTIFICATION_MESSAGE, it.messageId)
             outState.putBoolean(NOTIFICATION_REACTION, it.reaction)
+            outState.putString(NOTIFICATION_ENVIRONMENT, it.environment.key)
         }
     }
 
@@ -127,5 +145,6 @@ class MainActivity : ComponentActivity() {
         const val NOTIFICATION_CHAT = "notification_chat"
         const val NOTIFICATION_MESSAGE = "notification_message"
         const val NOTIFICATION_REACTION = "notification_reaction"
+        const val NOTIFICATION_ENVIRONMENT = "notification_environment"
     }
 }

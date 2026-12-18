@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import android.content.Context
+import dev.tgclient.archive.MessageArchive
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.td.TdClient
@@ -12,6 +13,7 @@ class MessageRepository internal constructor(
     private val context: Context,
     private val client: TdClient,
     private val files: FileRepository,
+    private val archive: MessageArchive,
     private val scope: CoroutineScope
 ) {
     private val recordedFiles = RecordedFiles(context, client, scope)
@@ -19,7 +21,7 @@ class MessageRepository internal constructor(
     private val closing = mutableMapOf<Long, Job>()
 
     internal fun session(id: Long, title: String, anchor: Long, fromNotification: Boolean) =
-        MessageSession(context, client, files, recordedFiles, scope, id, title, anchor, fromNotification)
+        MessageSession(context, client, files, archive, recordedFiles, scope, id, title, anchor, fromNotification)
 
     internal fun open(session: MessageSession) {
         scope.launch {

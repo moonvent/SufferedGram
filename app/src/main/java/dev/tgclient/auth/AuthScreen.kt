@@ -26,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,9 +41,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.normalizePhoneNumber
 
 @Composable
-fun AuthScreen(state: AuthState, auth: AuthRepository) {
+internal fun AuthScreen(state: AuthState, auth: AuthRepository) {
+    var phone by rememberSaveable { mutableStateOf("") }
     Box(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center
@@ -69,17 +73,16 @@ fun AuthScreen(state: AuthState, auth: AuthRepository) {
                         CircularProgressIndicator(Modifier.size(24.dp))
                     }
                     AuthStep.Phone -> {
-                        var phone by rememberSaveable { mutableStateOf("") }
                         AuthHeading(stringResource(R.string.auth_sign_in_title))
                         AuthDescription(stringResource(R.string.auth_phone_instruction))
                         AuthField(
                             label = stringResource(R.string.auth_phone),
                             value = phone,
-                            onValueChange = { phone = it.filter { char -> char in '0'..'9' } },
+                            onValueChange = { phone = it },
                             keyboard = KeyboardType.Phone,
                             placeholder = stringResource(R.string.phone_placeholder),
                             buttonText = stringResource(R.string.auth_get_code),
-                            valid = phone.isNotEmpty(),
+                            valid = normalizePhoneNumber(phone).isNotEmpty(),
                             state = state,
                             onSubmit = { auth.submitPhone(phone) }
                         )
@@ -89,7 +92,9 @@ fun AuthScreen(state: AuthState, auth: AuthRepository) {
                         AuthHeading(stringResource(R.string.auth_code_title))
                         val phone = step.phone
                         AuthDescription(
-                            if (phone.isBlank()) step.destination else stringResource(
+                            if (state.environment == TdEnvironment.Test || phone.isBlank()) {
+                                step.destination
+                            } else stringResource(
                                 R.string.phone_with_destination, step.destination, phone.trimStart('+')
                             )
                         )
@@ -127,14 +132,61 @@ fun AuthScreen(state: AuthState, auth: AuthRepository) {
                             onSubmit = { auth.submitPassword(password) }
                         )
                     }
+                    is AuthStep.Registration -> AuthRegistration(step, state, auth::register)
                     is AuthStep.Unsupported -> {
                         AuthHeading(stringResource(R.string.auth_verification_required))
                         AuthDescription(step.message)
+                        state.error?.let { AuthError(it) }
                     }
                     AuthStep.Ready -> Unit
                 }
             }
+            if (state.canUseRegularServers) {
+                AuthDescription(stringResource(R.string.auth_test_servers))
+                TextButton(onClick = {
+                    phone = ""
+                    auth.useRegularServers()
+                }, enabled = !state.busy) {
+                    Text(stringResource(R.string.auth_use_regular_servers))
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun AuthRegistration(
+    step: AuthStep.Registration,
+    state: AuthState,
+    onRegister: (String, String) -> Unit
+) {
+    var firstName by rememberSaveable { mutableStateOf("") }
+    var lastName by rememberSaveable { mutableStateOf("") }
+    AuthHeading(stringResource(R.string.auth_sign_up))
+    OutlinedTextField(
+        value = firstName,
+        onValueChange = { firstName = it },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !state.busy,
+        singleLine = true,
+        label = { Text(stringResource(R.string.auth_first_name)) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+    )
+    OutlinedTextField(
+        value = lastName,
+        onValueChange = { lastName = it },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !state.busy,
+        singleLine = true,
+        label = { Text(stringResource(R.string.auth_last_name_optional)) }
+    )
+    if (step.terms.isNotBlank()) {
+        Text(stringResource(R.string.auth_terms_of_service), style = MaterialTheme.typography.titleSmall)
+        AuthDescription(step.terms)
+    }
+    if (step.minAge > 0) AuthDescription(stringResource(R.string.auth_minimum_age, step.minAge))
+    AuthSubmit(state, firstName.isNotBlank(), stringResource(R.string.auth_sign_up)) {
+        onRegister(firstName, lastName)
     }
 }
 
@@ -180,8 +232,13 @@ private fun AuthField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { if (canSubmit) onSubmit() })
     )
+    AuthSubmit(state, valid, buttonText, onSubmit)
+}
+
+@Composable
+private fun AuthSubmit(state: AuthState, valid: Boolean, buttonText: String, onSubmit: () -> Unit) {
     state.error?.let { AuthError(it) }
-    Button(onClick = onSubmit, enabled = canSubmit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    Button(onClick = onSubmit, enabled = valid && !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         if (state.busy) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),

@@ -3,8 +3,9 @@ package dev.tgclient.files
 import android.util.Log
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
+import dev.tgclient.auth.AuthState
 import dev.tgclient.auth.AuthStep
-import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.settings.AccountStoragePreferences
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +27,7 @@ import org.drinkless.tdlib.TdApi
 internal class ChannelMediaCache(
     private val client: TdClient,
     private val auth: AuthRepository,
-    private val settings: SettingsPreferences,
+    private val settings: AccountStoragePreferences,
     private val archive: MessageArchive,
     scope: CoroutineScope
 ) {
@@ -36,7 +37,7 @@ internal class ChannelMediaCache(
 
     init {
         scope.launch(Dispatchers.IO) {
-            auth.state.map { it.step == AuthStep.Ready }.distinctUntilChanged().collectLatest { ready ->
+            auth.state.map(::isReady).distinctUntilChanged().collectLatest { ready ->
                 if (!ready) return@collectLatest
                 while (true) {
                     try {
@@ -52,7 +53,7 @@ internal class ChannelMediaCache(
     }
 
     suspend fun storageUsed(): Long? = withContext(Dispatchers.IO) {
-        if (auth.state.value.step != AuthStep.Ready) return@withContext null
+        if (!isReady(auth.state.value)) return@withContext null
         try {
             val stats = client.send(TdApi.GetStorageStatisticsFast())
             stats.filesSize + stats.databaseSize + stats.languagePackDatabaseSize + stats.logSize
@@ -63,10 +64,13 @@ internal class ChannelMediaCache(
 
     suspend fun clearNow() = withContext(Dispatchers.IO) {
         cleanup.withLock {
+            if (!isReady(auth.state.value)) return@withLock
             optimize(ttl = 0)
             archive.clearChannelMedia()
         }
     }
+
+    private fun isReady(state: AuthState) = state.step == AuthStep.Ready && state.environment == client.environment
 
     private suspend fun optimize(ttl: Int) {
         // The per-chat statistics also include cached media from channels outside the chat lists.

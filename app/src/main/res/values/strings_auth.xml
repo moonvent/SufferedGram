@@ -1,0 +1,11 @@
+<resources>
+    <string name="auth_test_servers">Telegram test servers</string>
+    <string name="auth_use_regular_servers">Use regular servers</string>
+    <string name="auth_code_test">Enter the test login code. No SMS is sent.</string>
+    <string name="auth_server_save_error">Could not save the server selection. Try again.</string>
+    <string name="auth_sign_up">Sign up</string>
+    <string name="auth_first_name">First name</string>
+    <string name="auth_last_name_optional">Last name (optional)</string>
+    <string name="auth_terms_of_service">Terms of service</string>
+    <string name="auth_minimum_age">You must be at least %1$d years old to sign up.</string>
+</resources>

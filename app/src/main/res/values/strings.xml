@@ -27,7 +27,6 @@
     <string name="auth_password_hint">Hint: %1$s</string>
     <string name="auth_tdlib_load_error">Could not load TDLib.</string>
     <string name="auth_device_verification">Device verification is required to send an SMS. Continue in the official Telegram app.</string>
-    <string name="auth_registration">Register this phone number in the official Telegram app.</string>
     <string name="auth_email_address">An email address is required. Continue in the official Telegram app.</string>
     <string name="auth_email_code">An email code is required. Continue in the official Telegram app.</string>
     <string name="auth_other_device">Confirmation on another device is required. Continue in the official Telegram app.</string>

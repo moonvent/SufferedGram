@@ -121,6 +121,15 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t27): Unauthenticated login routes the test-number prefix to TDLib's
+  test servers after the existing client closes. The selected environment persists, and
+  leaving test login or logging out of a test account returns to production. Each environment
+  has its own TDLib directories, archive database, media cache and account preferences.
+  Registration shows the server's terms and minimum age and accepts an optional last name.
+  All 121 unit tests and the release build passed with zero Kotlin warnings. Phone checks remain
+  for reviewer login, restart and return to production, existing production sessions, registration,
+  and background notification delivery and actions.
+
 - 2026-12-18 (Codex, t26): The composer shows Send beside the recorder for a blank reply
   when text sending is allowed. Blank replies send a period with the existing silent and
   scheduled options. Staged attachments use their regular Send action. All 117 unit tests

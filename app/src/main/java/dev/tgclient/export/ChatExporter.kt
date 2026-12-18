@@ -14,7 +14,7 @@ import dev.tgclient.archive.archiveReactions
 import dev.tgclient.archive.SCHEDULED_MARK
 import dev.tgclient.archive.SILENT_MARK
 import dev.tgclient.archive.archiveContent
-import dev.tgclient.archive.messageArchive
+import dev.tgclient.archive.MessageArchive
 import dev.tgclient.chats.messageContentLabel
 import dev.tgclient.chats.preview
 import dev.tgclient.files.downloadedPath
@@ -55,11 +55,11 @@ internal data class ExportResult(val uri: Uri, val mime: String, val folder: Str
 internal class ChatExporter(
     private val context: Context,
     private val client: TdClient,
+    private val archive: MessageArchive,
     private val chatId: Long,
     private val title: String,
     private val options: ExportOptions
 ) {
-    private val archive = context.messageArchive()
     private val zone = ZoneId.systemDefault()
     private val clock = MessageClock(context)
     private val start = options.start?.atStartOfDay(zone)?.toEpochSecond() ?: 0L

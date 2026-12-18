@@ -107,7 +107,9 @@ class ChatRepository(
 
     private var connectionStatus: Int? = null
     private var ready = false
-    private val preferences by lazy { context.getSharedPreferences("chat_folders", Context.MODE_PRIVATE) }
+    private val preferences by lazy {
+        context.getSharedPreferences(client.environment.localName("chat_folders"), Context.MODE_PRIVATE)
+    }
     private var preferredList: ChatListId? = null
     private var selected = ChatListId.Main
     private var visibleFolders = emptySet<ChatListId>()

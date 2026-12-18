@@ -11,7 +11,7 @@ private const val snapshotColumns =
 
 private const val activityLimit = 5
 
-internal class ArchiveDatabase(context: Context) : SQLiteOpenHelper(context, "archive.db", null, 5) {
+internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelper(context, name, null, 5) {
     private val snapshotSchema = """
         chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, sender_id INTEGER NOT NULL,
         sender_is_user INTEGER NOT NULL, date INTEGER NOT NULL, edit_date INTEGER NOT NULL,

@@ -28,8 +28,9 @@ internal class ReactionNotifications(
     private val counts = mutableMapOf<Long, Int>()
     private val lookups = mutableMapOf<Long, Job>()
     private val pending = mutableMapOf<MessageRef, Job>()
+    private val tagPrefix = client.environment.localName("tdlib_reaction") + "/"
     private val posted = manager.activeNotifications.mapNotNull { it.tag }
-        .filter { it.startsWith(TAG_PREFIX) }.toMutableSet()
+        .filter { it.startsWith(tagPrefix) }.toMutableSet()
     private var settings: TdApi.ReactionNotificationSettings? = null
 
     init {
@@ -151,7 +152,9 @@ internal class ReactionNotifications(
                 .setSmallIcon(R.drawable.ic_unread_reaction)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setContentIntent(NotificationIntents.open(context, target.chatId, target.id, reaction = true))
+                .setContentIntent(NotificationIntents.open(
+                    context, target.chatId, target.id, reaction = true, environment = client.environment
+                ))
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_SOCIAL)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -172,7 +175,7 @@ internal class ReactionNotifications(
         lookups.remove(chatId)?.cancel()
         unread.keys.removeAll { it.chatId == chatId }
         pending.keys.filter { it.chatId == chatId }.forEach { pending.remove(it)?.cancel() }
-        val prefix = "$TAG_PREFIX$chatId/"
+        val prefix = "$tagPrefix$chatId/"
         posted.filter { it.startsWith(prefix) }.forEach(::cancelPosted)
     }
 
@@ -197,11 +200,10 @@ internal class ReactionNotifications(
         posted.toList().forEach(::cancelPosted)
     }
 
-    private fun tag(target: MessageRef) = "$TAG_PREFIX${target.chatId}/${target.id}"
+    private fun tag(target: MessageRef) = "$tagPrefix${target.chatId}/${target.id}"
 
     private companion object {
         const val CHANNEL = "reactions"
-        const val TAG_PREFIX = "tdlib_reaction/"
         const val ID = 0
     }
 }

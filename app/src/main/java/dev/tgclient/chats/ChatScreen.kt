@@ -102,7 +102,7 @@ import androidx.navigation.navArgument
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Scale
-import dev.tgclient.AppGraph
+import dev.tgclient.AccountGraph
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
@@ -130,7 +130,7 @@ private const val chatContentType = "chat"
 
 @Composable
 internal fun ChatNavigation(
-    graph: AppGraph,
+    graph: AccountGraph,
     requestedMessage: NotificationOpenTarget?,
     profileOpen: Boolean,
     onCloseApp: () -> Unit,
@@ -183,7 +183,7 @@ internal fun ChatNavigation(
             composable(listRoute) {}
             composable(settingsRoute) {
                 SettingsScreen(
-                    graph.settings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
+                    graph.settings, graph.storageSettings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
                     graph.videoNoteCamera,
                     onDisclaimer = { navigation.navigate(disclaimerRoute) },
                     onBack = { navigation.popBackStack() }

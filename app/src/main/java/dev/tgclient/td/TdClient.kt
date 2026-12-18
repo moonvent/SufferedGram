@@ -14,7 +14,7 @@ import org.drinkless.tdlib.TdApi
 
 class TdException(val code: Int, override val message: String) : Exception(message)
 
-class TdClient {
+class TdClient internal constructor(internal val environment: TdEnvironment = TdEnvironment.Production) {
     // TDLib updates are ordered deltas. Retain them until subscribers catch up, without
     // suspending the native callback thread or dropping events during a burst.
     private val mutableUpdates = MutableSharedFlow<TdApi.Update>(extraBufferCapacity = Int.MAX_VALUE)
@@ -47,7 +47,11 @@ class TdClient {
                 accountId.value = (update.value as? TdApi.OptionValueInteger)?.value ?: 0L
             }
             is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
-                is TdApi.AuthorizationStateLoggingOut, is TdApi.AuthorizationStateClosed -> accountId.value = 0L
+                is TdApi.AuthorizationStateLoggingOut -> accountId.value = 0L
+                is TdApi.AuthorizationStateClosed -> {
+                    nativeClient = null
+                    accountId.value = 0L
+                }
             }
         }
         check(mutableUpdates.tryEmit(update)) { "TDLib update buffer exhausted" }
@@ -55,7 +59,11 @@ class TdClient {
 
     suspend fun <R : TdApi.Object> send(fn: TdApi.Function<R>): R =
         suspendCancellableCoroutine { continuation ->
-            val client = checkNotNull(nativeClient) { "TDLib has not started" }
+            val client = nativeClient
+            if (client == null) {
+                continuation.resumeWithException(TdException(500, "TDLib client is closed"))
+                return@suspendCancellableCoroutine
+            }
             client.send(fn) { result ->
                 if (result is TdApi.Error) {
                     continuation.resumeWithException(TdException(result.code, result.message))

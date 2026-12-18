@@ -108,6 +108,7 @@ import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
 import dev.tgclient.notifications.NotificationOpenTarget
 import dev.tgclient.messages.MessageScreen
+import dev.tgclient.messages.MessageThread
 import dev.tgclient.messages.LocalMessageTagSearch
 import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.DeleteAccountScreen
@@ -130,6 +131,7 @@ private const val disclaimerRoute = "disclaimer"
 private const val deleteAccountRoute = "deleteAccount"
 private const val searchRoute = "search"
 private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}&notification={notification}"
+private const val threadRoute = "thread/{id}/{message}?title={title}"
 private const val shareRoute = "share/{id}?title={title}&anchor={anchor}&notification={notification}&request={request}"
 private const val chatContentType = "chat"
 
@@ -255,7 +257,7 @@ internal fun ChatNavigation(
                     }
                 )
             }
-            for (route in listOf(detailRoute, shareRoute)) composable(
+            for (route in listOf(detailRoute, shareRoute, threadRoute)) composable(
                 route = route,
                 arguments = listOf(
                     navArgument("id") { type = NavType.LongType },
@@ -271,10 +273,39 @@ internal fun ChatNavigation(
                         type = NavType.BoolType
                         defaultValue = false
                     }
-                ) + if (route == shareRoute) listOf(navArgument("request") { type = NavType.StringType }) else emptyList()
+                ) + when (route) {
+                    shareRoute -> listOf(navArgument("request") { type = NavType.StringType })
+                    threadRoute -> listOf(navArgument("message") { type = NavType.LongType })
+                    else -> emptyList()
+                }
             ) { entry ->
                 val arguments = entry.arguments ?: return@composable
-                val chatId = arguments.getLong("id")
+                val sourceChatId = arguments.getLong("id")
+                val sourceTitle = arguments.getString("title").orEmpty()
+                val thread = if (route == threadRoute) {
+                    val messageId = arguments.getLong("message")
+                    var result by remember(entry) { mutableStateOf<MessageThread?>(null) }
+                    var failed by remember(entry) { mutableStateOf(false) }
+                    var attempt by remember(entry) { mutableStateOf(0) }
+                    LaunchedEffect(graph, entry, attempt) {
+                        failed = false
+                        result = graph.messages.thread(sourceChatId, messageId, sourceTitle)
+                        failed = result == null
+                    }
+                    val resolved = result
+                    if (resolved == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.comments_unavailable))
+                                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
+                                TextButton(onClick = { navigation.popBackStack() }) { Text(stringResource(R.string.back)) }
+                            } else CircularProgressIndicator()
+                        }
+                        return@composable
+                    }
+                    resolved
+                } else null
+                val chatId = thread?.key?.chatId ?: sourceChatId
                 val shareRequest = if (route == shareRoute) currentShare?.takeIf { it.id == arguments.getString("request") }
                     else null
                 val closeShare: () -> Unit = {
@@ -297,7 +328,7 @@ internal fun ChatNavigation(
                     MessageScreen(
                         repository = graph.messages,
                         chatId = chatId,
-                        title = arguments.getString("title").orEmpty(),
+                        title = thread?.subtitle ?: sourceTitle,
                         anchor = arguments.getLong("anchor"),
                         fromNotification = arguments.getBoolean("notification"),
                         files = graph.files,
@@ -306,6 +337,7 @@ internal fun ChatNavigation(
                         settings = graph.settings,
                         onSwipeBack = {
                             when {
+                                thread != null -> navigation.popBackStack()
                                 shareRequest != null -> closeShare()
                                 currentShare?.destination != null -> navigation.popBackStack()
                                 else -> navigation.popBackStack(listRoute, inclusive = false)
@@ -319,7 +351,11 @@ internal fun ChatNavigation(
                             }
                         },
                         onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") },
-                        shareDraft = shareRequest?.draft
+                        onOpenThread = { messageId, chatTitle ->
+                            navigation.navigate("thread/$chatId/$messageId?title=${Uri.encode(chatTitle)}")
+                        },
+                        shareDraft = shareRequest?.draft,
+                        thread = thread
                     )
                 }
             }
@@ -759,7 +795,7 @@ private val avatarInitialsSmall = TextAutoSize.StepBased(minFontSize = 4.sp, max
 private val avatarInitialsLarge = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = 16.sp)
 
 @Composable
-internal fun Avatar(avatar: ChatAvatar, files: FileRepository, diameter: Dp = 52.dp) {
+internal fun Avatar(avatar: ChatAvatar, files: FileRepository, diameter: Dp = 52.dp, downloadPhoto: Boolean = true) {
     val highContrast = LocalHighContrast.current
     val colors = MaterialTheme.colorScheme
     val tint = if (highContrast) colors.onPrimary else Color.White
@@ -785,7 +821,7 @@ internal fun Avatar(avatar: ChatAvatar, files: FileRepository, diameter: Dp = 52
         if (id != null) {
             val pathFlow = remember(files, id) { files.localPath(id) }
             val path by pathFlow.collectAsStateWithLifecycle()
-            if (path == null) {
+            if (path == null && downloadPhoto) {
                 LaunchedEffect(files, id) { files.requestDownload(id) }
             }
             path?.let { AvatarImage(it, diameter) }

@@ -5,9 +5,13 @@ import dev.tgclient.archive.MessageArchive
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.td.TdClient
+import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.drinkless.tdlib.TdApi
 
 class MessageRepository internal constructor(
     private val context: Context,
@@ -20,8 +24,37 @@ class MessageRepository internal constructor(
     private val active = mutableMapOf<Long, MessageSession>()
     private val closing = mutableMapOf<Long, Job>()
 
-    internal fun session(id: Long, title: String, anchor: Long, fromNotification: Boolean) =
-        MessageSession(context, client, files, archive, recordedFiles, scope, id, title, anchor, fromNotification)
+    private val commenterAvatars = CommenterAvatars(context, files)
+
+    init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { client.updates.collect(commenterAvatars::handle) }
+    }
+
+    internal fun session(id: Long, title: String, anchor: Long, fromNotification: Boolean, thread: MessageThread? = null) =
+        MessageSession(context, client, files, archive, recordedFiles, scope, id, title, anchor, fromNotification, thread, commenterAvatars)
+
+    internal suspend fun thread(chatId: Long, messageId: Long, title: String): MessageThread? =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            try {
+                if (!client.send(TdApi.GetMessageProperties(chatId, messageId)).canGetMessageThread) return@withContext null
+                val info = client.send(TdApi.GetMessageThread(chatId, messageId))
+                if (info.messageThreadId == 0L || info.messages.none { it.chatId == info.chatId }) return@withContext null
+                MessageThread(info, threadSubtitle(info, chatId, title))
+            } catch (_: TdException) {
+                null
+            }
+        }
+
+    private fun threadSubtitle(info: TdApi.MessageThreadInfo, sourceChatId: Long, title: String): String {
+        if (info.chatId == sourceChatId) {
+            val forward = info.messages.lastOrNull()?.forwardInfo
+            val channel = forward?.origin as? TdApi.MessageOriginChannel
+            if (channel != null && forward.source?.chatId == channel.chatId) {
+                commenterAvatars.chatTitle(channel.chatId)?.takeIf(String::isNotBlank)?.let { return it }
+            }
+        }
+        return title
+    }
 
     internal fun open(session: MessageSession) {
         scope.launch {

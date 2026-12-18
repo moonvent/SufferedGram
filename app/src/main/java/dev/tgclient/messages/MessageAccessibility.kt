@@ -112,7 +112,7 @@ internal fun spokenMessageModifier(
     }
     val plainText = (row.kind == MessageKind.Text || row.kind == MessageKind.Service) &&
         row.body.web == null && row.body.richPage == null && row.reply == null &&
-        row.editedIds.isEmpty() && row.reactions.isEmpty() &&
+        row.editedIds.isEmpty() && row.reactions.isEmpty() && row.threadFooter == null &&
         row.body.blocks.none { block ->
             block.text.hasLinkAnnotations(0, block.text.length) ||
                 block.text.hasStringAnnotations(MESSAGE_TAG, 0, block.text.length)

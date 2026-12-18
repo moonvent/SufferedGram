@@ -158,7 +158,8 @@ internal data class ArchivedMessage(
     val canCopy: Boolean,
     val signature: String,
     val content: ArchiveContent,
-    val deletedAt: Int = 0
+    val deletedAt: Int = 0,
+    val threadId: Long? = null
 ) {
     val versionTime get() = maxOf(date, editDate, contentAt)
 }
@@ -168,7 +169,8 @@ internal fun TdApi.Message.archivedMessage(): ArchivedMessage {
     return ArchivedMessage(
         chatId, id, user?.userId ?: (senderId as? TdApi.MessageSenderChat)?.chatId ?: 0L,
         user != null, date, editDate, 0, isOutgoing, isChannelPost, canBeSaved,
-        authorSignature.orEmpty(), content.archiveContent()
+        authorSignature.orEmpty(), content.archiveContent(),
+        threadId = (topicId as? TdApi.MessageTopicThread)?.messageThreadId
     )
 }
 

@@ -121,6 +121,15 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t34): Channel posts and discussion-group messages open comment and
+  reply threads in the existing message screen. The footer uses cached commenter avatars and
+  live reply counts. The thread scope applies to history, drafts, sends, read receipts, pins,
+  and media paging. The archive stores thread IDs for observed messages and retains older
+  deletions in the discussion chat archive. All 160 unit tests, the SQLite archive migration
+  and filtering checks, and the release build passed with zero Kotlin warnings. Phone checks
+  remain for footer updates and unread state, paging and isolation, sending and recording,
+  message actions, and archive retention.
+
 - 2026-12-18 (Codex, t33): Android shares enter MainActivity and open the searchable chat picker
   for the active account. The picker puts Saved Messages first and allows account switching.
   Incoming files are copied on IO under the temporary read grant, and the composer uses its normal

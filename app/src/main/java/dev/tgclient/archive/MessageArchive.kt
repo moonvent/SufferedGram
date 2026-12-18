@@ -174,8 +174,11 @@ internal class MessageArchive(
         pending.trySend(Work.Chat(chat))
     }
 
-    suspend fun deleted(chatId: Long, first: Long, last: Long): List<ArchivedMessage> =
-        withContext(Dispatchers.IO) { database.messages(chatId, first, last).map(mediaStore::resolve) }
+    suspend fun deleted(
+        chatId: Long, first: Long, last: Long, threadId: Long? = null, rootIds: Set<Long> = emptySet()
+    ): List<ArchivedMessage> = withContext(Dispatchers.IO) {
+        database.messages(chatId, first, last, threadId, rootIds).map(mediaStore::resolve)
+    }
 
     suspend fun versions(chatId: Long, id: Long): List<ArchivedMessage> =
         withContext(Dispatchers.IO) { database.versions(chatId, id).map(mediaStore::resolve) }
@@ -261,7 +264,7 @@ internal class MessageArchive(
                                 } else if (snapshot.editDate >= previous.editDate && !previous.content.sameAs(snapshot.content)) {
                                     database.saveVersion(message.chatId, message.id)
                                     snapshot.copy(contentAt = maxOf(snapshot.editDate, previous.contentAt))
-                                } else previous
+                                } else previous.copy(threadId = previous.threadId ?: snapshot.threadId)
                                 markDeleted(latest, now(), media)
                             }
                         }
@@ -489,11 +492,13 @@ internal class MessageArchive(
             snapshot.editDate == old.editDate
         ) {
             val content = snapshot.content.withKnownPollCounts(old.content)
-            if (!old.content.sameAs(content)) database.save(old.copy(content = content))
+            if (!old.content.sameAs(content) || snapshot.threadId != old.threadId) {
+                database.save(old.copy(content = content, threadId = snapshot.threadId))
+            }
         } else if (old.content.sameAs(snapshot.content)) {
             val media = snapshot.content.media
             val previousMedia = old.content.media
-            if (snapshot.editDate > old.editDate ||
+            if (snapshot.editDate > old.editDate || snapshot.threadId != old.threadId ||
                 (media?.sourcePath != null && media.sourcePath != previousMedia?.sourcePath) ||
                 (media?.waveform != null && previousMedia?.waveform == null)
             ) database.save(snapshot.copy(contentAt = old.contentAt))

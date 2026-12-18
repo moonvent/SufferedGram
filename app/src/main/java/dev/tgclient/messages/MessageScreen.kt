@@ -172,26 +172,28 @@ internal fun MessageScreen(
     onOpenMessage: (MessageRef) -> Unit,
     chatLists: StateFlow<ChatListState>,
     onNextChannel: (ChatRow) -> Unit,
-    shareDraft: ShareDraft? = null
+    onOpenThread: (Long, String) -> Unit,
+    shareDraft: ShareDraft? = null,
+    thread: MessageThread? = null
 ) {
-    val session = remember(repository, chatId, anchor, fromNotification) {
-        repository.session(chatId, title, anchor, fromNotification)
+    val session = remember(repository, chatId, anchor, fromNotification, thread) {
+        repository.session(chatId, title, anchor, fromNotification, thread)
     }
     DisposableEffect(session) {
         repository.open(session)
         onDispose { repository.close(session) }
     }
     val openChats = LocalOpenChatTracker.current
-    DisposableEffect(openChats, chatId) {
+    if (thread == null) DisposableEffect(openChats, chatId) {
         openChats?.enterChat(chatId)
         onDispose { openChats?.leaveChat(chatId) }
     }
     val profiles = LocalProfileRepository.current
     val openProfile = LocalOpenProfile.current
     val profile = remember(profiles, chatId) { profiles.session(chatId) }
-    LaunchedEffect(profile) { profile.watch() }
+    LaunchedEffect(profile, thread) { if (thread == null) profile.watch() }
     val senderScope = rememberCoroutineScope()
-    val actions = remember(profile) { OutgoingChatActions(profiles.actions, chatId, senderScope) }
+    val actions = remember(session, profile) { OutgoingChatActions(profiles.actions, chatId, senderScope, session.threadTopic) }
     val context = LocalContext.current.applicationContext
     val composerPosition = remember(session) { ComposerPosition() }
     val voice = remember(session, playback, context) {
@@ -406,15 +408,28 @@ internal fun MessageScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        ChatHeader(profile, feed.title, files) {
-                            actions.stop()
-                            openProfile(ProfileDestination(profile, feed.title, searchTag) { target ->
-                                onOpenMessage(MessageRef(target, 0L))
-                            })
+                        if (thread == null) {
+                            ChatHeader(profile, feed.title, files) {
+                                actions.stop()
+                                openProfile(ProfileDestination(profile, feed.title, searchTag) { target ->
+                                    onOpenMessage(MessageRef(target, 0L))
+                                })
+                            }
+                        } else Column {
+                            Text(stringResource(R.string.comments_title))
+                            if (feed.title.isNotBlank()) Text(
+                                feed.title, style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        if (thread != null) IconButton(onClick = onSwipeBack) {
+                            Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                         }
                     },
                     actions = {
-                        Box {
+                        if (thread == null) Box {
                             IconButton(onClick = { headerMenu = true }) {
                                 Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.export_chat_menu))
                             }
@@ -485,7 +500,7 @@ internal fun MessageScreen(
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
-                            ChannelMuteBar(profile)
+                            if (thread == null) ChannelMuteBar(profile)
                         }
                     }
                 }
@@ -504,7 +519,7 @@ internal fun MessageScreen(
                             session, feed, files, playback, foreground, animateStickers, showStickerSet,
                             channelPullEnabled = swipeBackEnabled,
                             selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
-                            showPollVotes, showAddPollOption, showAlbumActions, spokenActions
+                            showPollVotes, showAddPollOption, showAlbumActions, spokenActions, onOpenThread
                         )
                         else -> MessageError(error, { session.retry() }, { session.dismissError() })
                     }
@@ -646,7 +661,8 @@ private fun MessageList(
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
     onAlbumActions: (MessageRow) -> Unit,
-    spokenActions: SpokenMessageActions?
+    spokenActions: SpokenMessageActions?,
+    onOpenThread: (Long, String) -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
     val motionReduced by rememberUpdatedState(reduceMotion)
@@ -655,6 +671,8 @@ private fun MessageList(
         { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
     }
     val latestFeed by rememberUpdatedState(feed)
+    val openThread by rememberUpdatedState(onOpenThread)
+    val openThreadMessage: (Long) -> Unit = remember(session) { { id -> openThread(id, latestFeed.title) } }
     var appliedScroll by remember(session) { mutableIntStateOf(-1) }
     val endThreshold = with(LocalDensity.current) { 24.dp.roundToPx() }
     val atLatest by remember(list, endThreshold) {
@@ -821,6 +839,7 @@ private fun MessageList(
             LazyColumn(
                 state = list,
                 reverseLayout = true,
+                verticalArrangement = if (session.threadTopic == null) Arrangement.Bottom else Arrangement.Top,
                 modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
@@ -840,6 +859,7 @@ private fun MessageList(
                         spokenActions = spokenActions,
                         incomingRead = spokenActions != null && row.messageIds.first() <= feed.lastReadInbox,
                         atEntranceDestination = atEntranceDestination,
+                        onOpenThread = openThreadMessage,
                         modifier = Modifier.drawBehind {
                             if (highlightedMessage in row.messageIds) {
                                 drawRect(flashColor.copy(alpha = 0.25f * highlight.value))

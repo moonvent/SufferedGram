@@ -7,17 +7,17 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 private const val snapshotColumns =
-    "chat_id, message_id, sender_id, sender_is_user, date, edit_date, content_at, outgoing, channel, can_copy, signature, content, deleted_at"
+    "chat_id, message_id, sender_id, sender_is_user, date, edit_date, content_at, outgoing, channel, can_copy, signature, content, deleted_at, thread_id"
 
 private const val activityLimit = 5
 
-internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelper(context, name, null, 5) {
+internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelper(context, name, null, 6) {
     private val snapshotSchema = """
         chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, sender_id INTEGER NOT NULL,
         sender_is_user INTEGER NOT NULL, date INTEGER NOT NULL, edit_date INTEGER NOT NULL,
         content_at INTEGER NOT NULL, outgoing INTEGER NOT NULL, channel INTEGER NOT NULL,
         can_copy INTEGER NOT NULL, signature TEXT NOT NULL, content BLOB NOT NULL,
-        deleted_at INTEGER NOT NULL
+        deleted_at INTEGER NOT NULL, thread_id INTEGER
     """.trimIndent()
 
     init {
@@ -40,7 +40,7 @@ internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelpe
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..4 && newVersion == 5) { "Missing archive migration from $oldVersion to $newVersion" }
+        check(oldVersion in 1..5 && newVersion == 6) { "Missing archive migration from $oldVersion to $newVersion" }
         if (oldVersion < 3) db.execSQL("""
             DELETE FROM activity WHERE (user_id, time, kind) IN (
                 SELECT user_id, time, kind FROM (
@@ -54,7 +54,9 @@ internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelpe
             db.execSQL("DROP TABLE IF EXISTS downloaded_files")
             createMediaTables(db)
         }
-        createExportAndMarkTables(db)
+        if (oldVersion < 5) createExportAndMarkTables(db)
+        db.execSQL("ALTER TABLE messages ADD COLUMN thread_id INTEGER")
+        db.execSQL("ALTER TABLE versions ADD COLUMN thread_id INTEGER")
     }
 
     private fun createExportAndMarkTables(db: SQLiteDatabase) {
@@ -232,10 +234,23 @@ internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelpe
         writableDatabase.delete("gallery_candidates", "media_id = ?", arrayOf(mediaId))
     }
 
-    fun messages(chatId: Long, first: Long, last: Long): List<ArchivedMessage> = readableDatabase.rawQuery(
-        "SELECT $snapshotColumns FROM messages WHERE chat_id = ? AND message_id BETWEEN ? AND ? AND deleted_at > 0 ORDER BY message_id",
-        arrayOf(chatId.toString(), first.toString(), last.toString())
-    ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.snapshot()) } }
+    fun messages(
+        chatId: Long, first: Long, last: Long, threadId: Long? = null, rootIds: Set<Long> = emptySet()
+    ): List<ArchivedMessage> {
+        val args = mutableListOf(chatId.toString(), first.toString(), last.toString())
+        val scope = if (threadId == null) "" else {
+            args += threadId.toString()
+            if (rootIds.isEmpty()) " AND thread_id = ?" else {
+                args += rootIds.map(Long::toString)
+                " AND (thread_id = ? OR message_id IN (${rootIds.joinToString(",") { "?" }}))"
+            }
+        }
+        return readableDatabase.rawQuery(
+            "SELECT $snapshotColumns FROM messages WHERE chat_id = ? AND message_id BETWEEN ? AND ? " +
+                "AND deleted_at > 0$scope ORDER BY message_id",
+            args.toTypedArray()
+        ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.snapshot()) } }
+    }
 
     fun saveExportMetadata(chatId: Long, id: Long, metadata: ArchiveExportMetadata) {
         if (metadata.reply == null && metadata.forward == null && metadata.reactions.isEmpty()) return
@@ -345,6 +360,7 @@ internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelpe
             put("signature", message.signature)
             put("content", ArchiveCodec.encode(message.content))
             put("deleted_at", message.deletedAt)
+            put("thread_id", message.threadId)
         })
     }
 
@@ -408,7 +424,7 @@ internal class ArchiveDatabase(context: Context, name: String) : SQLiteOpenHelpe
     private fun Cursor.snapshot() = ArchivedMessage(
         getLong(0), getLong(1), getLong(2), getInt(3) != 0, getInt(4), getInt(5), getInt(6),
         getInt(7) != 0, getInt(8) != 0, getInt(9) != 0, getString(10), ArchiveCodec.decode(getBlob(11)),
-        getInt(12)
+        getInt(12), if (isNull(13)) null else getLong(13)
     )
 }
 

@@ -90,6 +90,7 @@ internal fun MessageItemRow(
     onAddPollOption: (Long) -> Unit,
     spokenActions: SpokenMessageActions?,
     incomingRead: Boolean,
+    onOpenThread: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val entrance = messageEntranceModifier(message.entrance, animateEntrance && !selection.active, atEntranceDestination)
@@ -137,7 +138,8 @@ internal fun MessageItemRow(
                     bubbleSelect, stickerSet ?: albumActions ?: bubbleSelect, quick,
                     onWho, onJump, onHistory, onMedia,
                     entrance, playSticker, stickerSet, onPollVotes, onAddPollOption,
-                    if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier
+                    if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier,
+                    onOpenThread.takeUnless { selecting }
                 )
             }
             if (selecting) {
@@ -220,7 +222,8 @@ private fun MessageBubble(
     onStickerSet: (() -> Unit)?,
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    onOpenThread: ((Long) -> Unit)?
 ) {
     val outgoing = message.outgoing
     val channel = message.channel
@@ -377,6 +380,9 @@ private fun MessageBubble(
             }
 
             MessageReactionChips(message.reactions, session, files, onWho)
+            if (onOpenThread != null) message.threadFooter?.let { footer ->
+                MessageThreadFooter(footer, files) { onOpenThread(footer.messageId) }
+            }
         }
     }
 }

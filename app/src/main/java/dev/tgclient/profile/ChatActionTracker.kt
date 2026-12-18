@@ -71,17 +71,17 @@ internal class ChatActionTracker(
 
     fun text(chatId: Long): StateFlow<String?> = chats.computeIfAbsent(chatId) { ChatActivity() }.state
 
-    fun send(chatId: Long, action: TdApi.ChatAction) {
+    fun send(chatId: Long, action: TdApi.ChatAction, topic: TdApi.MessageTopicThread? = null) {
         scope.launch {
             if (chatId == myId.value) return@launch
-            if (action is TdApi.ChatActionTyping) {
+            if (action is TdApi.ChatActionTyping && topic == null) {
                 val chat = chats.computeIfAbsent(chatId) { ChatActivity() }
                 val now = SystemClock.elapsedRealtime()
                 if (now - chat.lastTyping < refreshInterval) return@launch
                 chat.lastTyping = now
             }
             try {
-                client.send(TdApi.SendChatAction(chatId, null, "", action))
+                client.send(TdApi.SendChatAction(chatId, topic, "", action))
             } catch (_: TdException) {
                 // Activity indicators are transient.
             }
@@ -187,8 +187,10 @@ internal fun TdApi.User.displayName(): String = listOf(firstName, lastName).filt
 internal class OutgoingChatActions(
     private val tracker: ChatActionTracker,
     private val chatId: Long,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val topic: TdApi.MessageTopicThread? = null
 ) {
+    private var lastTyping = -refreshInterval
     private var typing = false
     private var timer: Job? = null
     private var recording: TdApi.ChatAction? = null
@@ -199,7 +201,11 @@ internal class OutgoingChatActions(
             stop()
             return
         }
-        tracker.send(chatId, TdApi.ChatActionTyping())
+        val now = SystemClock.elapsedRealtime()
+        if (topic == null || now - lastTyping >= refreshInterval) {
+            tracker.send(chatId, TdApi.ChatActionTyping(), topic)
+            lastTyping = now
+        }
         typing = true
         timer?.cancel()
         timer = scope.launch {
@@ -215,7 +221,7 @@ internal class OutgoingChatActions(
         recording = action
         timer = scope.launch {
             while (true) {
-                tracker.send(chatId, action)
+                tracker.send(chatId, action, topic)
                 delay(refreshInterval)
             }
         }
@@ -224,7 +230,7 @@ internal class OutgoingChatActions(
     fun stop() {
         timer?.cancel()
         timer = null
-        if (typing || recording != null) tracker.send(chatId, TdApi.ChatActionCancel())
+        if (typing || recording != null) tracker.send(chatId, TdApi.ChatActionCancel(), topic)
         typing = false
         recording = null
     }

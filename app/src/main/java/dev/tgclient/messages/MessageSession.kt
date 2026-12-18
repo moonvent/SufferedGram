@@ -65,7 +65,9 @@ internal class MessageSession(
     val chatId: Long,
     initialTitle: String,
     private val initialAnchor: Long,
-    private val fromNotification: Boolean
+    private val fromNotification: Boolean,
+    private val thread: MessageThread?,
+    commenterAvatars: CommenterAvatars
 ) {
     private sealed interface Load {
         data object Initial : Load
@@ -77,11 +79,14 @@ internal class MessageSession(
 
     private val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
     val slot get() = client.slot
+    val threadTopic = thread?.topic
     private val viewerClock by lazy(LazyThreadSafetyMode.NONE) { MessageClock(context) }
     private val formatting by lazy(LazyThreadSafetyMode.NONE) {
         MessageFormatting(context, files) { action -> scope.launch { action() } }
     }
-    private val timeline by lazy(LazyThreadSafetyMode.NONE) { MessageTimeline(context, formatting, ::reveal) }
+    private val timeline by lazy(LazyThreadSafetyMode.NONE) {
+        MessageTimeline(context, formatting, ::reveal, commenterAvatars.takeIf { thread == null }, thread?.rootIds.orEmpty())
+    }
     private val people by lazy(LazyThreadSafetyMode.NONE) {
         MessagePeople(context, client, files, scope) {
             timeline.invalidateLabels()
@@ -89,9 +94,9 @@ internal class MessageSession(
             publish()
         }
     }
-    private val pinnedMessages = PinnedMessages(chatId, client, scope) { formatting.preview(it) }
+    private val pinnedMessages = PinnedMessages(chatId, client, scope, threadTopic) { formatting.preview(it) }
     val pins = pinnedMessages.state
-    private val scheduledMessages = ScheduledMessages(chatId, client, archive, scope) {
+    private val scheduledMessages = ScheduledMessages(chatId, client, archive, scope, thread?.key) {
         mutableActionErrors.tryEmit(R.string.scheduled_action_error)
     }
     val scheduled = scheduledMessages.state
@@ -139,10 +144,10 @@ internal class MessageSession(
     private var hasOlder = true
     private var hasNewer = false
     private var exhaustedNewerFrom: Long? = null
-    private var latestId = 0L
-    private var lastReadInbox = 0L
+    private var latestId = thread?.info?.replyInfo?.lastMessageId ?: 0L
+    private var lastReadInbox = thread?.info?.replyInfo?.lastReadInboxMessageId ?: 0L
     private var inboxUpdated = false
-    private var unreadCount = 0
+    private var unreadCount = thread?.info?.unreadMessageCount?.coerceAtLeast(0) ?: 0
     private var unreadReactions: Int? = null
     private var reactionJumpJob: Job? = null
     private var markReactionsJob: Job? = null
@@ -170,6 +175,7 @@ internal class MessageSession(
     private val deleted = HashSet<Long>()
     private val replacements = HashMap<Long, Long>()
     private val pendingPatches = HashMap<Long, MessagePatch>()
+    private val deletedDuringLoad = HashSet<Long>()
     private val liveTail = TreeMap<Long, TdApi.Message>()
     private val seen = HashSet<Long>()
     private val viewing = HashSet<Long>()
@@ -201,7 +207,8 @@ internal class MessageSession(
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 archive.deletedMessages.collect { messages ->
                     val visible = messages.filter {
-                        it.chatId == chatId && (timeline.contains(it.id) || it.id in (archiveRange ?: LongRange.EMPTY))
+                        it.chatId == chatId && inThread(it) &&
+                            (timeline.contains(it.id) || it.id in (archiveRange ?: LongRange.EMPTY))
                     }
                     if (visible.isNotEmpty()) {
                         visible.forEach(::addArchived)
@@ -242,7 +249,7 @@ internal class MessageSession(
                     draftReply?.toInputReply(), Instant.now().epochSecond.toInt(),
                     TdApi.DraftMessageContentText(formatted, original?.linkPreviewOptions), 0, null
                 )
-                client.send(TdApi.SetChatDraftMessage(chatId, null, draft))
+                client.send(TdApi.SetChatDraftMessage(chatId, threadTopic, draft))
             }
         } catch (_: TdException) {
             // Closing the chat must still run if TDLib rejects the draft.
@@ -355,8 +362,9 @@ internal class MessageSession(
             for (id in row.messageIds) {
                 val item = timeline[id] ?: continue
                 if (item.archived != null || id in deleted) continue
-                visibleMessageIds.add(id)
                 requestOriginal(item.message)
+                if (thread != null && id in thread.rootIds) continue
+                visibleMessageIds.add(id)
                 val hasUnread = item.unreadReactions.isNotEmpty()
                 if ((id !in seen || hasUnread) && item.message.sendingState == null && viewing.add(id)) {
                     ids += id
@@ -366,8 +374,10 @@ internal class MessageSession(
         }
         if (ids.isNotEmpty()) {
             try {
-                client.send(TdApi.ViewMessages(chatId, ids.toLongArray(), TdApi.MessageSourceChatHistory(), false))
+                val source = if (thread == null) TdApi.MessageSourceChatHistory() else TdApi.MessageSourceMessageThreadHistory()
+                client.send(TdApi.ViewMessages(chatId, ids.toLongArray(), source, thread != null))
                 seen.addAll(ids)
+                if (thread != null) readThreadTo(ids.max())
             } catch (_: TdException) {
                 // A later viewport change can retry the read receipt.
             } finally {
@@ -518,7 +528,7 @@ internal class MessageSession(
         if (selection.shareCache?.acquire() == false) return@launch
         val asMedia = selection.asMedia
         val reply = draftReply
-        val topic = draftTopic
+        val topic = threadTopic ?: draftTopic
         val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
         mutableComposer.value = permissions.copy(sending = true, sendError = null)
         sendJob = appScope.launch {
@@ -629,7 +639,7 @@ internal class MessageSession(
 
     suspend fun viewerPage(from: Long, newer: Boolean): ViewerPage = onSession {
         val result = client.send(TdApi.SearchChatMessages(
-            chatId, null, "", null, from, if (newer) -viewerPageSize else 0,
+            chatId, threadTopic, "", null, from, if (newer) -viewerPageSize else 0,
             viewerPageSize + 1, TdApi.SearchMessagesFilterPhotoAndVideo()
         ))
         val messages = result.messages.filter { if (newer) it.id > from else it.id <= from }
@@ -715,7 +725,7 @@ internal class MessageSession(
         val id = replacements[selected.id] ?: selected.id
         val item = timeline[id]
         val archived = item?.archived ?: if (selected.archived || id in deleted) {
-            archive.deleted(chatId, id, id).firstOrNull()
+            archivedMessages(id, id).firstOrNull()
         } else null
         if (archived != null) return@onSession archived.selectedMediaFile()
         if (selected.archived || id in deleted) return@onSession null
@@ -802,7 +812,7 @@ internal class MessageSession(
         entrance: MessageEntranceOrigin? = null
     ) {
         val reply = draftReply
-        val topic = draftTopic
+        val topic = threadTopic ?: draftTopic
         val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
         val animation = entrance?.takeIf { mode.schedule == null }?.let {
             PendingMessageEntrance(nextSendingId.incrementAndGet(), it)
@@ -1205,7 +1215,7 @@ internal class MessageSession(
     private fun MessageRef.toInputReply() = TdApi.InputMessageReplyToMessage(id, null, 0, "")
 
     private suspend fun clearManualUnread() {
-        if (!active || markedUnread != true) return
+        if (thread != null || !active || markedUnread != true) return
         try {
             client.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, false))
         } catch (_: TdException) {
@@ -1224,7 +1234,7 @@ internal class MessageSession(
         }
         clearManualUnread()
         savedMessages = chat.isSavedMessages(client.myUserId)
-        title = if (savedMessages) context.getString(R.string.saved_messages) else chat.title
+        if (thread == null) title = if (savedMessages) context.getString(R.string.saved_messages) else chat.title
         defaultSilent = chat.defaultDisableNotification
         scheduledMessages.initialize(chat.hasScheduledMessages)
         privatePartner = (chat.type as? TdApi.ChatTypePrivate)?.userId
@@ -1239,17 +1249,22 @@ internal class MessageSession(
         basicPollGroupId = (chat.type as? TdApi.ChatTypeBasicGroup)?.basicGroupId
         superPollGroupId = (chat.type as? TdApi.ChatTypeSupergroup)?.supergroupId
         if (kind == ChatKind.Channel) channelId = (chat.type as TdApi.ChatTypeSupergroup).supergroupId
-        latestId = maxOf(latestId, chat.lastMessage?.id ?: 0L)
-        if (!inboxUpdated) {
-            lastReadInbox = chat.lastReadInboxMessageId
-            unreadCount = chat.unreadCount
+        if (thread == null) {
+            latestId = maxOf(latestId, chat.lastMessage?.id ?: 0L)
+            if (!inboxUpdated) {
+                lastReadInbox = chat.lastReadInboxMessageId
+                unreadCount = chat.unreadCount
+            }
+            if (unreadReactions == null) unreadReactions = chat.unreadReactionCount
+            timeline.updateReadOutbox(chat.lastReadOutboxMessageId)
+        } else {
+            archive.seen(thread.roots.toTypedArray())
+            thread.info.replyInfo?.let { timeline.updateReadOutbox(it.lastReadOutboxMessageId) }
         }
-        if (unreadReactions == null) unreadReactions = chat.unreadReactionCount
-        timeline.updateReadOutbox(chat.lastReadOutboxMessageId)
         openingUnread = initialAnchor == 0L && unreadCount > 0
         openingReadId = lastReadInbox
 
-        originalDraft = chat.draftMessage
+        originalDraft = if (thread == null) chat.draftMessage else thread.info.draftMessage
         draftText = (originalDraft?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
         (originalDraft?.replyTo as? TdApi.InputMessageReplyToMessage)?.let {
             val target = MessageRef(chatId, it.messageId)
@@ -1373,6 +1388,11 @@ internal class MessageSession(
                         else if (!loadAround(request.id) && queuedLoad == null) missingJump.trySend(Unit)
                     }
                 }
+                thread?.roots?.forEach { root ->
+                    if (root.id !in deleted && root.id !in deletedDuringLoad) {
+                        timeline.add(root, pendingPatches.remove(root.id))
+                    }
+                }
                 mergeArchived()
                 initialized = true
                 if (!hasNewer) mergeTail()
@@ -1381,6 +1401,7 @@ internal class MessageSession(
                 retryLoad = request
             } finally {
                 pendingPatches.keys.retainAll(liveTail.keys)
+                deletedDuringLoad.clear()
                 historyJob = null
                 publish()
                 val next = queuedLoad
@@ -1391,11 +1412,20 @@ internal class MessageSession(
         publish()
     }
 
-    private suspend fun history(from: Long, offset: Int, limit: Int): Array<TdApi.Message> =
-        client.send(TdApi.GetChatHistory(chatId, from, offset, limit, false)).messages.also(archive::seen)
+    private suspend fun history(from: Long, offset: Int, limit: Int): Array<TdApi.Message> {
+        val messages = if (thread == null) {
+            client.send(TdApi.GetChatHistory(chatId, from, offset, limit, false)).messages
+        } else {
+            client.send(TdApi.GetMessageThreadHistory(chatId, thread.key.id, from, offset, limit)).messages
+                .filter { thread.key.contains(it) && it.id !in thread.rootIds }.toTypedArray()
+        }
+        archive.seen(messages)
+        return messages
+    }
 
     private suspend fun loadLatest(notificationId: Long? = null) {
         val page = history(0L, 0, pageSize)
+        if (thread != null) latestId = maxOf(page.firstOrNull()?.id ?: 0L, liveTail.lastEntry()?.key ?: 0L)
         clearTimeline()
         hasNewer = false
         exhaustedNewerFrom = null
@@ -1416,7 +1446,10 @@ internal class MessageSession(
         var cursor = from
         var fetched = 0
         while (fetched < count) {
-            val page = history(cursor, 0, count - fetched)
+            val limit = count - fetched
+            val page = if (thread == null) history(cursor, 0, limit) else {
+                history(cursor, 0, limit + 1).filter { cursor == 0L || it.id < cursor }.toTypedArray()
+            }
             if (page.isEmpty()) return false
             addPage(page)
             val oldest = page.last().id
@@ -1428,7 +1461,7 @@ internal class MessageSession(
     }
 
     private suspend fun loadUnread(): Boolean {
-        val from = openingReadId.takeIf { it > 0 } ?: beforeFirstMessage
+        val from = openingReadId.takeIf { it > 0 } ?: thread?.key?.id ?: beforeFirstMessage
         val page = history(from, -20, pageSize)
         if (page.isEmpty()) return false
         addPage(page)
@@ -1449,16 +1482,16 @@ internal class MessageSession(
 
     private suspend fun loadAround(id: Long): Boolean {
         val target = if (id in deleted) null else try {
-            client.send(TdApi.GetMessage(chatId, id))
+            client.send(TdApi.GetMessage(chatId, id)).takeIf { thread == null || thread.key.contains(it) || id in thread.rootIds }
         } catch (failure: TdException) {
             if (failure.code != 404 && (failure.code != 400 || failure.message != "Message not found")) throw failure
             null
         }
-        var archived = if (target == null || id in deleted) archive.deleted(chatId, id, id).firstOrNull() else null
+        var archived = if (target == null || id in deleted) archivedMessages(id, id).firstOrNull() else null
         if (target == null && archived == null) return false
         val page = history(id, aroundOffset, pageSize)
-        if (id in deleted && archived == null) {
-            archived = archive.deleted(chatId, id, id).firstOrNull() ?: return false
+        if ((id in deleted || id in deletedDuringLoad) && archived == null) {
+            archived = archivedMessages(id, id).firstOrNull() ?: return false
         }
         clearTimeline()
         if (archived != null || page.isEmpty() || page.last().id <= id && page.first().id >= id) addPage(page)
@@ -1490,7 +1523,7 @@ internal class MessageSession(
         addPage(page.filter { it.id > from }.toTypedArray())
         val advanced = loadedLast > from
         exhaustedNewerFrom = if (advanced) null else from
-        hasNewer = loadedLast < latestId
+        hasNewer = loadedLast < latestId && (thread == null || advanced)
         if (!hasNewer) mergeTail()
         return advanced
     }
@@ -1499,7 +1532,7 @@ internal class MessageSession(
         val flags = archive.sendMarks(chatId, page.map { it.id })
         for (message in page) {
             extendLoadedRange(message.id)
-            if (message.id !in deleted) {
+            if (message.id !in deleted && message.id !in deletedDuringLoad) {
                 timeline.add(message, pendingPatches.remove(message.id))
                 timeline.mark(message.id, (flags[message.id] ?: 0) or (recentMarks[message.id] ?: 0))
             }
@@ -1518,17 +1551,23 @@ internal class MessageSession(
         archiveRange = null
     }
 
+    private fun inThread(message: ArchivedMessage): Boolean =
+        thread == null || thread.key.contains(message.chatId, message.threadId) || message.id in thread.rootIds
+
+    private suspend fun archivedMessages(first: Long, last: Long): List<ArchivedMessage> =
+        archive.deleted(chatId, first, last, thread?.key?.id, thread?.rootIds.orEmpty())
+
     private suspend fun mergeArchived() {
-        val first = if (hasOlder) loadedFirst else 1L
+        val first = if (hasOlder) loadedFirst else thread?.key?.id ?: 1L
         val last = if (hasNewer) loadedLast else Long.MAX_VALUE
         if (first > last) return
         val previous = archiveRange
         archiveRange = first..last
         if (previous == null || last < previous.first || first > previous.last) {
-            addArchivedPage(archive.deleted(chatId, first, last))
+            addArchivedPage(archivedMessages(first, last))
         } else {
-            if (first < previous.first) addArchivedPage(archive.deleted(chatId, first, previous.first - 1))
-            if (last > previous.last) addArchivedPage(archive.deleted(chatId, previous.last + 1, last))
+            if (first < previous.first) addArchivedPage(archivedMessages(first, previous.first - 1))
+            if (last > previous.last) addArchivedPage(archivedMessages(previous.last + 1, last))
         }
     }
 
@@ -1571,7 +1610,9 @@ internal class MessageSession(
     }
 
     private fun insertLive(message: TdApi.Message, replacementEntrance: MessageEntrance? = null) {
-        if (message.schedulingState != null || message.id in deleted) return
+        if (message.schedulingState != null || message.id in deleted || message.id in deletedDuringLoad ||
+            thread != null && (!thread.key.contains(message) || message.id in thread.rootIds)
+        ) return
         val entrance = replacementEntrance ?: pendingEntrance?.match(message, SystemClock.uptimeMillis())?.also {
             pendingEntrance = null
         }
@@ -1655,7 +1696,9 @@ internal class MessageSession(
         when (update) {
             is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) {
                 insertLive(update.message)
-                if (update.message.content is TdApi.MessagePinMessage) pinnedMessages.refresh(resetCurrent = true)
+                if (update.message.content is TdApi.MessagePinMessage && thread?.key?.contains(update.message) != false) {
+                    pinnedMessages.refresh(resetCurrent = true)
+                }
             }
             is TdApi.UpdateMessageContent -> if (update.chatId == chatId) {
                 patch(chatId, update.messageId) { content = update.newContent }
@@ -1664,16 +1707,30 @@ internal class MessageSession(
             is TdApi.UpdatePoll -> if (timeline.updatePoll(update.poll)) publish()
             is TdApi.UpdateMessageContentOpened -> patch(update.chatId, update.messageId) { contentOpened = true }
             is TdApi.UpdateMessageEdited -> patch(update.chatId, update.messageId) { editDate = update.editDate }
-            is TdApi.UpdateMessageInteractionInfo -> patch(update.chatId, update.messageId) {
-                views = update.interactionInfo?.viewCount ?: 0
-                reactions = update.interactionInfo?.reactions.chips(update.messageId)
+            is TdApi.UpdateMessageInteractionInfo -> {
+                val replyInfo = update.interactionInfo?.replyInfo
+                patch(update.chatId, update.messageId) {
+                    views = update.interactionInfo?.viewCount ?: 0
+                    reactions = update.interactionInfo?.reactions.chips(update.messageId)
+                    this.replyInfo = replyInfo
+                    interactionChanged = true
+                }
+                if (thread != null && update.chatId == chatId && update.messageId == thread.key.id && replyInfo != null) {
+                    latestId = maxOf(replyInfo.lastMessageId, loadedLast, liveTail.lastEntry()?.key ?: 0L)
+                    timeline.updateReadOutbox(replyInfo.lastReadOutboxMessageId)
+                    readThreadTo(replyInfo.lastReadInboxMessageId)
+                    publish()
+                }
             }
-            is TdApi.UpdateChatUnreadReactionCount -> if (update.chatId == chatId) {
+            is TdApi.UpdateChatUnreadReactionCount -> if (thread == null && update.chatId == chatId) {
                 unreadReactions = update.unreadReactionCount
                 publish()
             }
             is TdApi.UpdateMessageUnreadReactions -> if (update.chatId == chatId) {
-                unreadReactions = update.unreadReactionCount
+                if (thread != null && !thread.containsUpdate(chatId, update.messageId, ::knowsThreadMessage) &&
+                    historyJob?.isActive != true
+                ) return
+                if (thread == null) unreadReactions = update.unreadReactionCount
                 val reactions = update.unreadReactions.orEmpty().map(TdApi.UnreadReaction::key).toSet()
                 patch(chatId, update.messageId) { unreadReactions = reactions }
                 if (reactions.isNotEmpty() && update.messageId in visibleMessageIds) {
@@ -1686,35 +1743,44 @@ internal class MessageSession(
             }
             is TdApi.UpdateMessageIsPinned -> if (update.chatId == chatId) {
                 patch(chatId, update.messageId) { pinned = update.isPinned }
-                if (update.isPinned) pinnedMessages.refresh(resetCurrent = true)
-                else pinnedMessages.remove(longArrayOf(update.messageId), refreshIfUnknown = true)
+                val inScope = thread == null || thread.containsUpdate(chatId, update.messageId, ::knowsThreadMessage)
+                if (update.isPinned) {
+                    if (inScope) pinnedMessages.refresh(resetCurrent = true)
+                } else pinnedMessages.remove(longArrayOf(update.messageId), refreshIfUnknown = inScope)
             }
             is TdApi.UpdateDefaultReactionType -> defaultReactionType = update.reactionType.toReaction()
             is TdApi.UpdateMessageSendSucceeded -> replace(update.message, update.oldMessageId)
             is TdApi.UpdateMessageSendFailed -> replace(update.message, update.oldMessageId)
             is TdApi.UpdateDeleteMessages -> if (update.chatId == chatId && !update.fromCache) {
                 val retain = archive.enabled.value && shouldArchiveDeletion(update.isPermanent, update.fromCache)
-                remove(update.messageIds, retain)
-                pinnedMessages.remove(update.messageIds)
+                if (thread == null) {
+                    remove(update.messageIds, retain)
+                    pinnedMessages.remove(update.messageIds)
+                } else {
+                    val ids = update.messageIds.filter { id -> thread.containsUpdate(chatId, id, ::knowsThreadMessage) }
+                    if (historyJob?.isActive == true) deletedDuringLoad.addAll(update.messageIds.toList())
+                    if (ids.isNotEmpty()) remove(ids.toLongArray(), retain)
+                    pinnedMessages.remove(update.messageIds)
+                }
             }
-            is TdApi.UpdateChatLastMessage -> if (update.chatId == chatId) {
+            is TdApi.UpdateChatLastMessage -> if (thread == null && update.chatId == chatId) {
                 latestId = update.lastMessage?.id ?: 0L
             }
-            is TdApi.UpdateChatReadInbox -> if (update.chatId == chatId) {
+            is TdApi.UpdateChatReadInbox -> if (thread == null && update.chatId == chatId) {
                 inboxUpdated = true
                 lastReadInbox = update.lastReadInboxMessageId
                 unreadCount = update.unreadCount
                 unseenLive.removeAll { it <= lastReadInbox }
                 publish()
             }
-            is TdApi.UpdateChatReadOutbox -> if (update.chatId == chatId) {
+            is TdApi.UpdateChatReadOutbox -> if (thread == null && update.chatId == chatId) {
                 timeline.updateReadOutbox(update.lastReadOutboxMessageId)
                 publish()
             }
             is TdApi.UpdateChatTitle -> {
                 people.updateTitle(update.chatId, update.title)
                 if (update.chatId == chatId) {
-                    if (privatePartner != client.myUserId) title = update.title
+                    if (thread == null && privatePartner != client.myUserId) title = update.title
                     publish()
                 }
             }
@@ -1753,6 +1819,18 @@ internal class MessageSession(
         }
     }
 
+    private fun knowsThreadMessage(id: Long): Boolean = timeline.contains(id) || id in liveTail
+
+    private fun readThreadTo(id: Long) {
+        if (id <= lastReadInbox) return
+        unreadCount = if (id >= latestId) 0 else {
+            (unreadCount - timeline.incomingCount(lastReadInbox, id, thread?.rootIds.orEmpty())).coerceAtLeast(0)
+        }
+        lastReadInbox = id
+        unseenLive.removeAll { it <= id }
+        publish()
+    }
+
     private fun setPartnerStatus(status: TdApi.UserStatus) {
         val available = partnerIsRegular && (status is TdApi.UserStatusOnline || status is TdApi.UserStatusOffline)
         if (mutableComposer.value.whenOnline != available) {
@@ -1761,18 +1839,18 @@ internal class MessageSession(
     }
 
     private inline fun patch(id: Long, messageId: Long, apply: MessagePatch.() -> Unit) {
-        if (id != chatId || messageId in deleted) return
+        if (id != chatId || messageId in deleted || messageId in deletedDuringLoad) return
         if (timeline.contains(messageId)) {
             timeline.patch(messageId, MessagePatch().apply(apply))
             if (draftReply?.id == messageId) updateReplyBar()
             publish()
-        } else if (historyJob?.isActive == true || messageId in liveTail) {
+        } else if (historyJob?.isActive == true || messageId in liveTail || thread?.rootIds?.contains(messageId) == true) {
             pendingPatches.getOrPut(messageId, ::MessagePatch).apply(apply)
         }
     }
 
     private fun replace(message: TdApi.Message, oldId: Long) {
-        if (message.chatId != chatId) return
+        if (message.chatId != chatId || thread != null && !thread.key.contains(message)) return
         if (oldId != message.id) {
             replacements[oldId] = message.id
             deleted += oldId

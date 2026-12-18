@@ -29,6 +29,7 @@ internal class PinnedMessages(
     private val chatId: Long,
     private val client: TdClient,
     private val scope: CoroutineScope,
+    private val threadTopic: TdApi.MessageTopicThread?,
     private val preview: (TdApi.MessageContent) -> String
 ) {
     private val mutableState = MutableStateFlow(PinnedState())
@@ -54,6 +55,14 @@ internal class PinnedMessages(
             delay(40)
             refreshFailed = false
             try {
+                if (threadTopic != null) {
+                    val page = search(0L)
+                    val messages = mergePinned(emptyList(), page.messages.map { it.toPreview() })
+                    next = page.nextFromMessageId
+                    val shown = messages.firstOrNull { it.id == current } ?: messages.firstOrNull()
+                    mutableState.value = PinnedState(messages, shown, hasMore = next != 0L)
+                    return@launch
+                }
                 val newest = try {
                     client.send(TdApi.GetChatPinnedMessage(chatId)).takeIf { it.isPinned }?.toPreview()
                 } catch (error: TdException) {
@@ -164,7 +173,7 @@ internal class PinnedMessages(
     }
 
     private suspend fun search(cursor: Long): TdApi.FoundChatMessages =
-        client.send(TdApi.SearchChatMessages(chatId, null, "", null, cursor, 0, 40, TdApi.SearchMessagesFilterPinned()))
+        client.send(TdApi.SearchChatMessages(chatId, threadTopic, "", null, cursor, 0, 40, TdApi.SearchMessagesFilterPinned()))
 
     private fun TdApi.Message.toPreview() = PinnedMessage(id, preview(content))
 }

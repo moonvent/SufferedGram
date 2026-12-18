@@ -19,6 +19,8 @@ internal class MessagePatch {
     var content: TdApi.MessageContent? = null
     var editDate: Int? = null
     var views: Int? = null
+    var replyInfo: TdApi.MessageReplyInfo? = null
+    var interactionChanged = false
     var reactions: ImmutableList<ReactionChip>? = null
     var unreadReactions: Set<UnreadReactionKey>? = null
     var pinned: Boolean? = null
@@ -48,6 +50,8 @@ internal class MessageItem(
     var editDate = message.editDate
         private set
     var views = message.interactionInfo?.viewCount ?: 0
+        private set
+    var replyInfo: TdApi.MessageReplyInfo? = message.interactionInfo?.replyInfo
         private set
     var reactions = message.interactionInfo?.reactions.chips(id)
         private set
@@ -123,6 +127,7 @@ internal class MessageItem(
         }
         patch.editDate?.let { editDate = it }
         patch.views?.let { views = it }
+        if (patch.interactionChanged) replyInfo = patch.replyInfo
         patch.reactions?.let { reactions = it }
         patch.unreadReactions?.let {
             pendingPulse = (pendingPulse intersect it) + (it - unreadReactions)
@@ -150,7 +155,9 @@ private fun TdApi.MessageReplyToMessage.target(): MessageRef? =
 internal class MessageTimeline(
     private val context: Context,
     private val formatting: MessageFormatting,
-    private val reveal: (Long, Int) -> Unit
+    private val reveal: (Long, Int) -> Unit,
+    private val commenterAvatars: CommenterAvatars?,
+    private val threadRoots: Set<Long>
 ) {
     private val items = TreeMap<Long, MessageItem>()
     private val albumKeys = mutableMapOf<Long, Long>()
@@ -183,6 +190,11 @@ internal class MessageTimeline(
 
     fun firstIncomingAfter(id: Long): Long? =
         items.tailMap(id, false).values.firstOrNull { !it.message.isOutgoing && it.archived == null }?.id
+
+    fun incomingCount(after: Long, through: Long, exclude: Set<Long>): Int =
+        items.subMap(after, false, through, true).values.count {
+            !it.message.isOutgoing && it.archived == null && it.id !in exclude
+        }
 
     fun add(message: TdApi.Message, patch: MessagePatch?, entrance: MessageEntrance? = null) {
         val existing = items[message.id]
@@ -306,10 +318,15 @@ internal class MessageTimeline(
     }
 
     fun clear() {
+        val roots = threadRoots.mapNotNull(items::get)
         items.clear()
         changedMetadata.clear()
         albumKeys.clear()
         repliesByTarget.clear()
+        for (root in roots) {
+            items[root.id] = root
+            root.replyTarget?.let { repliesByTarget.getOrPut(it, ::mutableSetOf).add(root.id) }
+        }
         days.clear()
         times.clear()
         dirty = true
@@ -427,6 +444,7 @@ internal class MessageTimeline(
             val updated = row.copy(
                 body = if (row.body.poll != null) newest.body() else row.body,
                 reactions = reactions, views = views?.first, viewsDescription = views?.second,
+                threadFooter = threadFooter(row.channel, members.asReversed()),
                 sendMarks = members.fold(0) { flags, item -> flags or item.sendMarks }
             )
             if (updated != row) {
@@ -448,6 +466,7 @@ internal class MessageTimeline(
 
     private fun joins(older: MessageItem?, newer: MessageItem?): Boolean {
         if (older == null || newer == null || older.archived != null || newer.archived != null || older.sender == null || older.sender != newer.sender ||
+            (older.id in threadRoots) != (newer.id in threadRoots) ||
             older.message.isOutgoing != newer.message.isOutgoing ||
             older.message.isChannelPost != newer.message.isChannelPost
         ) return false
@@ -535,8 +554,24 @@ internal class MessageTimeline(
             reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactionChips)?.toImmutableList() ?: first.reactionChips(),
             playbackItem = playbackItem,
             entrance = newest.entrance,
-            mediaAlbumId = first.album
+            mediaAlbumId = first.album,
+            threadFooter = if (commenterAvatars == null || albumItems == null && first.replyInfo == null) null
+                else threadFooter(channel, albumItems?.asReversed() ?: listOf(first))
         )
+    }
+
+    private fun threadFooter(channel: Boolean, members: Iterable<MessageItem>): ThreadFooter? {
+        val avatars = commenterAvatars ?: return null
+        for (item in members) {
+            val info = item.replyInfo ?: continue
+            if (item.message.sendingState != null || item.archived != null) continue
+            val label = threadFooterLabel(channel, info.replyCount) ?: continue
+            return ThreadFooter(
+                item.id, label, info.replyCount, info.hasUnreadReplies(),
+                info.recentReplierIds.orEmpty().take(3).mapNotNull(avatars::avatar).toImmutableList()
+            )
+        }
+        return null
     }
 
     private fun reply(

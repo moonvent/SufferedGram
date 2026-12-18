@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comments_title">Comments</string>
+    <string name="comments_leave">Leave a comment</string>
+    <string name="comments_unread">Unread</string>
+    <string name="comments_unavailable">Could not open this thread.</string>
+    <plurals name="comments_count">
+        <item quantity="one">%d comment</item>
+        <item quantity="other">%d comments</item>
+    </plurals>
+    <plurals name="comments_replies_count">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+</resources>

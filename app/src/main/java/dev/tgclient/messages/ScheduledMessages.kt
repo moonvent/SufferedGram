@@ -23,6 +23,7 @@ internal class ScheduledMessages(
     private val client: TdClient,
     private val archive: MessageArchive,
     private val scope: CoroutineScope,
+    private val thread: MessageThreadKey?,
     private val onError: () -> Unit
 ) {
     private val mutable = MutableStateFlow(ScheduledState())
@@ -38,7 +39,7 @@ internal class ScheduledMessages(
     private fun setAvailable(available: Boolean) {
         known = available
         if (available) {
-            mutable.value = mutable.value.copy(available = true)
+            if (thread == null) mutable.value = mutable.value.copy(available = true)
             refresh()
         } else {
             job?.cancel()
@@ -61,7 +62,8 @@ internal class ScheduledMessages(
                 try {
                     val messages = client.send(TdApi.GetChatScheduledMessages(chatId)).messages
                     archive.observeScheduled(messages)
-                    mutable.value = ScheduledState(messages.isNotEmpty(), messages.toList())
+                    val scoped = if (thread == null) messages.toList() else messages.filter(thread::contains)
+                    mutable.value = ScheduledState(scoped.isNotEmpty(), scoped)
                 } catch (_: TdException) {
                     mutable.value = mutable.value.copy(loading = false, failed = true)
                 }
@@ -72,14 +74,14 @@ internal class ScheduledMessages(
     fun handle(update: TdApi.Update) {
         when (update) {
             is TdApi.UpdateChatHasScheduledMessages -> if (update.chatId == chatId) setAvailable(update.hasScheduledMessages)
-            is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId && update.message.schedulingState != null) {
+            is TdApi.UpdateNewMessage -> if (inScope(update.message) && update.message.schedulingState != null) {
                 setAvailable(true)
             }
             is TdApi.UpdateMessageSendSucceeded -> if (
-                update.message.chatId == chatId && update.message.schedulingState != null
+                inScope(update.message) && update.message.schedulingState != null
             ) refresh()
             is TdApi.UpdateMessageSendFailed -> if (
-                update.message.chatId == chatId && update.message.schedulingState != null
+                inScope(update.message) && update.message.schedulingState != null
             ) refresh()
             is TdApi.UpdateMessageContent -> if (update.chatId == chatId && contains(update.messageId)) refresh()
             is TdApi.UpdateMessageEdited -> if (update.chatId == chatId && contains(update.messageId)) refresh()
@@ -96,6 +98,8 @@ internal class ScheduledMessages(
     }
 
     fun delete(id: Long) = action { client.send(TdApi.DeleteMessages(chatId, longArrayOf(id), true)) }
+
+    private fun inScope(message: TdApi.Message) = message.chatId == chatId && (thread?.contains(message) != false)
 
     private fun contains(id: Long) = mutable.value.messages.any { it.id == id }
 

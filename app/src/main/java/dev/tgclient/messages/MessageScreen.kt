@@ -305,6 +305,13 @@ internal fun MessageScreen(
         }
     }
     val snackbar = remember(session) { SnackbarHostState() }
+    val mediaSave = remember(session) { SelectedMediaSave() }
+    var albumActions by remember(session) { mutableStateOf<MessageRow?>(null) }
+    val showAlbumActions: (MessageRow) -> Unit = remember(session) { { albumActions = it } }
+    DisposableEffect(mediaSave) {
+        onDispose { mediaSave.cancel() }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { mediaSave.cancel() }
     val messageNotFound = stringResource(R.string.message_not_found)
     LaunchedEffect(session, snackbar, messageNotFound) {
         session.missingJumps.collectLatest {
@@ -322,13 +329,16 @@ internal fun MessageScreen(
         ) session.undoDeletion(pending)
     }
     LaunchedEffect(session, swipeBackEnabled) {
-        if (!swipeBackEnabled) session.flushDeletion()
+        if (!swipeBackEnabled) {
+            session.flushDeletion()
+            mediaSave.cancel()
+        }
     }
     val searchTag = LocalMessageTagSearch.current
     val overlay = allPinned || forward != null || media != null
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
         stickerSetRow != null || pollComposer || stopPoll != null ||
-        addPollOption != null || pollVotes != null
+        addPollOption != null || pollVotes != null || albumActions != null
     val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
     val animateStickers = autoplayStickers == true && foreground && !modalOpen && video.state == null
     val recordGesture = remember(session) { NoteRecordGesture() }
@@ -338,7 +348,12 @@ internal fun MessageScreen(
         onBack = onSwipeBack
     ) {
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
+            snackbarHost = {
+                Column {
+                    SnackbarHost(snackbar)
+                    mediaSave.ProgressSnackbar()
+                }
+            },
             topBar = {
                 TopAppBar(
                     title = {
@@ -375,7 +390,9 @@ internal fun MessageScreen(
                     ) {
                         val rows = selection.rows(feed.rows)
                         MessageSelectionPanel(
-                            settings, rows, session, files, canCompose, actionPreparation != null, clearSelection,
+                            settings, rows, session, files, canCompose, actionPreparation != null,
+                            savingMedia = mediaSave.busy,
+                            onClear = clearSelection,
                             onCopy = {
                                 val copyable = rows.filter(MessageRow::canCopy)
                                 val text = if (rows.size == 1) copyable.firstOrNull()?.body?.copyText.orEmpty() else {
@@ -389,6 +406,10 @@ internal fun MessageScreen(
                                 }
                                 screenScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, text))) }
                                 clearSelection()
+                            },
+                            onSaveMedia = {
+                                clearSelection()
+                                mediaSave.start(screenScope, context, session, files, snackbar, rows)
                             },
                             onForward = { prepareForward(rows.flatMap(MessageRow::messageIds)) },
                             onPin = { clearSelection(); pinPrompt = it },
@@ -434,7 +455,7 @@ internal fun MessageScreen(
                             session, feed, files, playback, foreground, animateStickers, showStickerSet,
                             channelPullEnabled = swipeBackEnabled,
                             selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
-                            showPollVotes, showAddPollOption
+                            showPollVotes, showAddPollOption, showAlbumActions
                         )
                         else -> MessageError(error, { session.retry() }, { session.dismissError() })
                     }
@@ -464,6 +485,18 @@ internal fun MessageScreen(
         }
     }
 
+    albumActions?.let { row ->
+        AlbumActionsSheet(
+            savingMedia = mediaSave.busy,
+            onSave = {
+                albumActions = null
+                val current = feed.rows.firstOrNull { it.id == row.id } ?: row
+                mediaSave.start(screenScope, context, session, files, snackbar, listOf(current))
+            },
+            onSelect = { albumActions = null; toggleSelection(row) },
+            onDismiss = { albumActions = null }
+        )
+    }
     stickerSetRow?.let { row ->
         val setId = row.body.sticker?.setId ?: 0L
         if (setId != 0L) StickerSetSheet(session.stickers, files, setId, onDismiss = { stickerSetRow = null }) {
@@ -535,7 +568,8 @@ private fun MessageList(
     chatLists: StateFlow<ChatListState>,
     onNextChannel: (ChatRow) -> Unit,
     onPollVotes: (PollVotesTarget) -> Unit,
-    onAddPollOption: (Long) -> Unit
+    onAddPollOption: (Long) -> Unit,
+    onAlbumActions: (MessageRow) -> Unit
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
     val atEntranceDestination = remember(list) {
@@ -721,6 +755,7 @@ private fun MessageList(
                     onJump = jump, onPollVotes = onPollVotes, onAddPollOption = onAddPollOption,
                     onHistory = showHistory, onMedia = onMedia,
                     animateEntrance = foreground, playSticker = playing, onStickerSet = onStickerSet,
+                    onAlbumActions = onAlbumActions,
                     atEntranceDestination = atEntranceDestination,
                     modifier = Modifier.drawBehind {
                         if (highlightedMessage in row.messageIds) {

@@ -10,14 +10,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
@@ -36,6 +41,8 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         var receivedFile = false
         var download: Deferred<String?>? = null
         var priority = 0
+        var exportLock: Mutex? = null
+        var exportFile: MutableStateFlow<TdApi.File?>? = null
     }
 
     private val entries = ConcurrentHashMap<Int, Entry>()
@@ -104,6 +111,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
             entry.path.value?.let { return@withContext it }
             suspend fun fullDownloadPath(): String? =
                 entry.path.value ?: entry.download?.takeIf { it.isActive }?.await()
+                    ?: entry.exportFile?.let { startDownload(fileId, entry, 32).await() }
             fullDownloadPath()?.let { return@withContext it }
             try {
                 val file = client.send(TdApi.GetFile(fileId))
@@ -191,6 +199,51 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
 
     internal suspend fun prefetchMedia(fileId: Int) = loadVisible(fileId, 8)
 
+    internal suspend fun loadForExport(fileId: Int): String? =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val entry = entries.computeIfAbsent(fileId) { Entry() }
+            val lock = entry.exportLock ?: Mutex().also { entry.exportLock = it }
+            lock.withLock {
+                if (entries[fileId] !== entry) return@withLock null
+                entry.download?.takeIf { it.isActive }?.join()
+                entry.path.value?.takeIf { File(it).isFile }?.let { return@withLock it }
+
+                val initial = client.send(TdApi.GetFile(fileId))
+                initial.downloadedPath()?.takeIf { File(it).isFile }?.let { return@withLock it }
+                entry.download?.takeIf { it.isActive }?.join()
+                entry.path.value?.takeIf { File(it).isFile }?.let { return@withLock it }
+                if (entries[fileId] !== entry) return@withLock null
+
+                val state = MutableStateFlow<TdApi.File?>(initial)
+                entry.exportFile = state
+                var ownsDownload = false
+                try {
+                    val revision = entry.revision
+                    // Finish the asynchronous request before a cancellation can send CancelDownloadFile.
+                    withContext(NonCancellable) {
+                        val file = client.send(TdApi.DownloadFile(fileId, 1, 0, 0, false))
+                        ownsDownload = !initial.local.isDownloadingActive && file.local.isDownloadingActive
+                        if (entry.revision == revision && entries[fileId] === entry) entry.applyFile(file)
+                    }
+                    coroutineContext.ensureActive()
+                    state.first { file ->
+                        file == null || !file.local.isDownloadingActive || file.downloadedPath() != null
+                    }?.downloadedPath()
+                } finally {
+                    entry.exportFile = null
+                    if (ownsDownload && state.value?.local?.isDownloadingActive == true &&
+                        entries[fileId] === entry && entry.download?.isActive != true
+                    ) withContext(NonCancellable) {
+                        try {
+                            client.send(TdApi.CancelDownloadFile(fileId, false))
+                        } catch (_: TdException) {
+                            // TDLib may already have canceled the request.
+                        }
+                    }
+                }
+            }
+        }
+
     private suspend fun loadVisible(fileId: Int, priority: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
         val entry = entries.computeIfAbsent(fileId) { Entry() }
         if (entry.path.value != null || entry.download?.isActive == true) return@withContext
@@ -237,6 +290,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     private fun Entry.applyFile(file: TdApi.File) {
         receivedFile = true
         revision++
+        exportFile?.value = file
         val local = file.local
         val completedPath = file.downloadedPath()
         completedFile = file.takeIf { completedPath != null }
@@ -261,6 +315,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     private fun clear() {
         for (entry in entries.values) {
             entry.download?.cancel()
+            entry.exportFile?.value = null
             entry.path.value = null
             entry.progress.value = null
             entry.upload.value = null

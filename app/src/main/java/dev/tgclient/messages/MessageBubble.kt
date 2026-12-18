@@ -81,6 +81,7 @@ internal fun MessageItemRow(
     animateEntrance: Boolean,
     playSticker: Boolean,
     onStickerSet: (MessageRow) -> Unit,
+    onAlbumActions: (MessageRow) -> Unit,
     atEntranceDestination: () -> Boolean,
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
@@ -118,10 +119,13 @@ internal fun MessageItemRow(
                     { onStickerSet(message) }
                 } else null
                 val bubbleSelect = select.takeUnless { selecting }
+                val albumActions = if (!selecting && message.mediaAlbumId != 0L) {
+                    { onAlbumActions(message) }
+                } else null
                 MessageBubble(
                     message, session, files, playback, playbackQueue,
                     if (selecting) (availableWidth - 28.dp).coerceAtLeast(0.dp) else availableWidth,
-                    bubbleSelect, stickerSet ?: bubbleSelect, quick,
+                    bubbleSelect, stickerSet ?: albumActions ?: bubbleSelect, quick,
                     onWho, onJump, onHistory, onMedia,
                     entrance, playSticker, stickerSet, onPollVotes, onAddPollOption,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier
@@ -221,7 +225,11 @@ private fun MessageBubble(
     val menuAction by rememberUpdatedState(onMenu)
     val quickAction by rememberUpdatedState(onQuickReaction)
     val selectLabel = stringResource(R.string.message_select)
-    val menuLabel = if (onStickerSet != null) stringResource(R.string.stickers_view_set) else selectLabel
+    val menuLabel = when {
+        onStickerSet != null -> stringResource(R.string.stickers_view_set)
+        message.mediaAlbumId != 0L -> stringResource(R.string.album_actions)
+        else -> selectLabel
+    }
     val gestures = if (onSelect == null && onMenu == null && onQuickReaction == null) Modifier else Modifier
         .pointerInput(message.id, onSelect != null, onMenu != null, onQuickReaction != null) {
             detectTapGestures(

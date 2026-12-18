@@ -121,6 +121,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t24): Save media in the selection panel and album action sheet saves
+  full-size photos, videos, animations and video notes to the viewer's gallery folders. Voice,
+  audio and documents go to Downloads/TG Client. Up to three workers download missing files
+  at low priority. The snackbar shows progress, cancellation and totals for saved, failed and
+  protected files. Exports keep known names and add suffixes for duplicates. All 108 unit
+  tests and the release build passed with zero Kotlin warnings. Phone checks remain for album
+  membership, gallery and Downloads output, mixed results and cancellation.
+
 - 2026-12-18 (Codex, t23): voice and video capture start on finger-down. The timer uses the
   down timestamp, and the controls appear at 120 ms for a drag or 150 ms for a stationary
   hold. A short tap discards the capture and switches mode. Voice preparation runs on IO

@@ -145,7 +145,8 @@ internal data class MessageRow(
     val actionId: Long,
     val reactions: ImmutableList<ReactionChip>,
     val playbackItem: PlaybackItem?,
-    val entrance: MessageEntrance? = null
+    val entrance: MessageEntrance? = null,
+    val mediaAlbumId: Long = 0L
 )
 
 @Immutable

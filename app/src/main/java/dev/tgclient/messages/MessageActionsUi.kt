@@ -21,10 +21,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
@@ -94,8 +96,10 @@ internal fun MessageSelectionPanel(
     files: FileRepository,
     canCompose: Boolean,
     preparing: Boolean,
+    savingMedia: Boolean,
     onClear: () -> Unit,
     onCopy: () -> Unit,
+    onSaveMedia: () -> Unit,
     onForward: () -> Unit,
     onPin: (PinPrompt) -> Unit,
     onEdit: (MessageEdit) -> Unit,
@@ -202,6 +206,9 @@ internal fun MessageSelectionPanel(
                         SelectionAction(R.string.message_reply) { session.reply(row.actionId); onClear() }
                     }
                     if (rows.any(MessageRow::canCopy)) SelectionAction(R.string.message_copy, onClick = onCopy)
+                    if (rows.any(MessageRow::hasMediaToSave)) {
+                        SelectionAction(R.string.save_selected_media, enabled = !savingMedia, onClick = onSaveMedia)
+                    }
                     if (actions?.canForward == true || rows.size > 1 && rows.all(MessageRow::actionable)) {
                         SelectionAction(R.string.message_action_forward, enabled = !preparing, onClick = onForward)
                     }
@@ -237,6 +244,19 @@ internal fun MessageSelectionPanel(
 @Composable
 private fun SelectionAction(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = enabled) { Text(stringResource(label)) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AlbumActionsSheet(savingMedia: Boolean, onSave: () -> Unit, onSelect: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        TextButton(onClick = onSave, enabled = !savingMedia, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.save_selected_media))
+        }
+        TextButton(onClick = onSelect, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.album_select))
+        }
+    }
 }
 
 @Composable

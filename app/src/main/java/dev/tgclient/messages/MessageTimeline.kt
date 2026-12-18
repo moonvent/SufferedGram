@@ -534,7 +534,8 @@ internal class MessageTimeline(
             actionId = albumItems?.lastOrNull { it.pinned }?.id ?: message.id,
             reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactionChips)?.toImmutableList() ?: first.reactionChips(),
             playbackItem = playbackItem,
-            entrance = newest.entrance
+            entrance = newest.entrance,
+            mediaAlbumId = first.album
         )
     }
 

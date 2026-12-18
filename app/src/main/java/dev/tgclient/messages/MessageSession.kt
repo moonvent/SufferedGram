@@ -656,6 +656,77 @@ internal class MessageSession(
         id !in deleted && client.send(TdApi.GetMessageProperties(chatId, id)).canBeSaved
     }
 
+    suspend fun selectedMediaMessages(rows: List<MessageRow>): List<SelectedMediaMessage> = onSession {
+        val selected = LinkedHashMap<Long, SelectedMediaMessage>()
+        val albumIds = rows.mapNotNull { it.mediaAlbumId.takeUnless { id -> id == 0L } }.toSet()
+        val visibleParts = if (albumIds.isEmpty()) emptyList() else {
+            mutableFeed.value.rows.filter { it.mediaAlbumId in albumIds }
+        }
+        val albums = (rows + visibleParts).filter { it.mediaAlbumId != 0L }.groupBy(MessageRow::mediaAlbumId)
+        for (row in rows) {
+            for (original in row.messageIds) {
+                val id = replacements[original] ?: original
+                selected[id] = SelectedMediaMessage(id, row.deleted)
+            }
+        }
+        for ((albumId, parts) in albums) {
+            val ids = parts.flatMap(MessageRow::messageIds).map { replacements[it] ?: it }.distinct().sorted()
+            for (id in ids) selected.putIfAbsent(id, SelectedMediaMessage(id, false))
+            val loaded = ids.all(timeline::contains) &&
+                (!hasOlder || ids.first() > loadedFirst) && (!hasNewer || ids.last() < loadedLast)
+            if (ids.size >= 10 || loaded) continue
+            val anchor = ids[ids.size / 2]
+            val members = ids.toHashSet()
+            suspend fun loadMembers(from: Long, offset: Int, limit: Int): Array<TdApi.Message> {
+                val page = try {
+                    client.send(TdApi.GetChatHistory(chatId, from, offset, limit, false)).messages
+                } catch (_: TdException) {
+                    // Items present in the feed are still available to save.
+                    return emptyArray()
+                }
+                for (message in page) {
+                    if (message.mediaAlbumId == albumId && message.id !in deleted) {
+                        members.add(message.id)
+                        selected[message.id] = SelectedMediaMessage(message.id, false, message)
+                    }
+                }
+                return page
+            }
+            val page = loadMembers(anchor, -10, 20)
+            // TDLib can return a short cached page at a history boundary.
+            val newest = page.firstOrNull()
+            if (members.size < 10 && newest?.mediaAlbumId == albumId && newest.id < latestId) {
+                loadMembers(newest.id, -10, 10)
+            }
+            var oldest = page.lastOrNull()
+            while (members.size < 10 && oldest?.mediaAlbumId == albumId) {
+                val next = loadMembers(oldest.id, 0, 10).lastOrNull()
+                if (next == null || next.id >= oldest.id) break
+                oldest = next
+            }
+        }
+        selected.values.toList()
+    }
+
+    suspend fun selectedMediaFile(selected: SelectedMediaMessage): SelectedMediaFile? = onSession {
+        val id = replacements[selected.id] ?: selected.id
+        val item = timeline[id]
+        val archived = item?.archived ?: if (selected.archived || id in deleted) {
+            archive.deleted(chatId, id, id).firstOrNull()
+        } else null
+        if (archived != null) return@onSession archived.selectedMediaFile()
+        if (selected.archived || id in deleted) return@onSession null
+
+        val message = item?.message ?: selected.message ?: client.send(TdApi.GetMessage(chatId, id))
+        val canSave = message.selfDestructType == null &&
+            client.send(TdApi.GetMessageProperties(chatId, id)).canBeSaved
+        if (!canSave) return@onSession SelectedMediaFile.Protected
+        if (id in deleted) return@onSession null
+        (timeline[id]?.content ?: item?.content ?: message.content).selectedMediaFile()?.also {
+            files.track(it.file)
+        }
+    }
+
     private fun viewerMedia(message: TdApi.Message, content: TdApi.MessageContent, image: MediaImage?): ViewerMedia? {
         if (image == null || message.selfDestructType != null) return null
         val source = content.viewerSource() ?: return null

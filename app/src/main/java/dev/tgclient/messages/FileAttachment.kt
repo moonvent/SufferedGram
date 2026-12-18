@@ -2,12 +2,9 @@ package dev.tgclient.messages
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Environment
-import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
@@ -15,8 +12,6 @@ import dev.tgclient.R
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 @Immutable
@@ -66,41 +61,10 @@ internal data class FileAttachment(
         context.startActivity(Intent.createChooser(intent, null))
     }
 
-    suspend fun saveToDownloads(context: Context, path: String) = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/TG Client/"
-        val name = exportName(File(path))
-        downloadNames.withLock {
-            var number = 0
-            var candidate: String
-            do {
-                candidate = numberedFileName(name, number++)
-                val taken = resolver.query(
-                    collection, arrayOf(MediaStore.MediaColumns._ID),
-                    "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
-                    arrayOf(relativePath, candidate), null
-                )?.use { it.moveToFirst() } == true
-            } while (taken)
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, candidate)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val entry = resolver.insert(collection, values) ?: throw IOException("Download entry could not be created")
-            var published = false
-            try {
-                publishGalleryEntry(context, entry, path)
-                published = true
-            } finally {
-                if (!published) resolver.delete(entry, null, null)
-            }
-        }
-    }
+    suspend fun saveToDownloads(context: Context, path: String) =
+        withContext(Dispatchers.IO) { saveMediaFile(context, path, exportName(File(path)), mimeType, gallery = false) }
 }
 
-private val downloadNames = Mutex()
 private val archiveTypes = setOf(
     "application/zip", "application/gzip", "application/x-gzip", "application/x-tar",
     "application/x-7z-compressed", "application/vnd.rar", "application/x-rar-compressed"

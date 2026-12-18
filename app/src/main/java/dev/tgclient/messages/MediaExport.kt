@@ -1,8 +1,11 @@
 package dev.tgclient.messages
 
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -10,44 +13,87 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private fun ViewerMedia.exportName(): String {
-    val name = fileName.substringAfterLast('/').substringAfterLast('\\').replace("\u0000", "")
-    if (name.isNotBlank() && name != "." && name != "..") return name
+    safeFileName(fileName)?.let { return it }
     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
     return if (extension == null) "media-$id" else "media-$id.$extension"
 }
 
-internal suspend fun ViewerMedia.saveToGallery(context: Context, path: String) = withContext(Dispatchers.IO) {
-    val uri = createGalleryEntry(context, exportName(), mime)
-    var saved = false
-    try {
-        publishGalleryEntry(context, uri, path)
-        saved = true
-    } finally {
-        if (!saved) context.contentResolver.delete(uri, null, null)
+internal suspend fun ViewerMedia.saveToGallery(context: Context, path: String) =
+    withContext(Dispatchers.IO) { saveMediaFile(context, path, exportName(), mime, gallery = true) }
+
+internal suspend fun saveMediaFile(context: Context, path: String, name: String, mime: String, gallery: Boolean) =
+    withContext(Dispatchers.IO) {
+        val uri = if (gallery) createGalleryEntry(context, name, mime) else {
+            createMediaEntry(
+                context, MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                "${Environment.DIRECTORY_DOWNLOADS}/TG Client/", name, mime
+            )
+        }
+        var saved = false
+        try {
+            publishGalleryEntry(context, uri, path) { ensureActive() }
+            saved = true
+        } finally {
+            if (!saved) context.contentResolver.delete(uri, null, null)
+        }
     }
-}
 
 internal fun createGalleryEntry(context: Context, name: String, mime: String): Uri {
     val video = mime.startsWith("video/")
     val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
     val table = if (video) MediaStore.Video.Media.getContentUri(volume) else MediaStore.Images.Media.getContentUri(volume)
-    val info = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-        put(MediaStore.MediaColumns.MIME_TYPE, mime)
-        put(MediaStore.MediaColumns.RELATIVE_PATH, if (video) "Movies/TG Client" else "Pictures/TG Client")
-        put(MediaStore.MediaColumns.IS_PENDING, 1)
-    }
-    return context.contentResolver.insert(table, info) ?: throw IOException("Gallery entry could not be created")
+    val directory = if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
+    return createMediaEntry(context, table, "$directory/TG Client/", name, mime)
 }
 
-internal fun publishGalleryEntry(context: Context, uri: Uri, path: String) {
+private val mediaNames = Any()
+
+private fun createMediaEntry(context: Context, table: Uri, directory: String, name: String, mime: String): Uri =
+    synchronized(mediaNames) {
+        val resolver = context.contentResolver
+        var number = 0
+        var candidate: String
+        do {
+            candidate = numberedFileName(name, number++)
+            val taken = resolver.query(
+                table, arrayOf(MediaStore.MediaColumns._ID),
+                Bundle().apply {
+                    putString(
+                        ContentResolver.QUERY_ARG_SQL_SELECTION,
+                        "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+                    )
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(directory, candidate))
+                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+                }, null
+            )?.use { it.moveToFirst() } == true
+        } while (taken)
+        val info = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, candidate)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, directory)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        resolver.insert(table, info) ?: throw IOException("Media entry could not be created")
+    }
+
+internal fun publishGalleryEntry(context: Context, uri: Uri, path: String, checkActive: () -> Unit = {}) {
     val resolver = context.contentResolver
     resolver.openOutputStream(uri, "wt")?.use { output ->
-        File(path).inputStream().use { it.copyTo(output) }
+        File(path).inputStream().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                checkActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+            }
+        }
     } ?: throw IOException("Gallery entry could not be written")
+    checkActive()
     val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
     if (resolver.update(uri, published, null, null) <= 0) throw IOException("Gallery entry could not be published")
 }

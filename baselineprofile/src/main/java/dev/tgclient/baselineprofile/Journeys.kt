@@ -44,5 +44,9 @@ internal fun MacrobenchmarkScope.returnToFirstRow() {
 
 private fun MacrobenchmarkScope.awaitTag(tag: String): UiObject2 =
     checkNotNull(device.wait(Until.findObject(By.res(tag)), TIMEOUT_MS)) {
-        "Timed out waiting for $tag. Use an unlocked, signed-in device with at least two chats and a nonempty feed."
+        if ("isKeyguardShowing=true" in device.executeShellCommand("dumpsys window")) {
+            "Timed out waiting for $tag: the phone is locked. Unlock it (tools/run_benchmarks.sh keeps the screen on)."
+        } else {
+            "Timed out waiting for $tag. Use an unlocked, signed-in device with at least two chats and a nonempty feed."
+        }
     }

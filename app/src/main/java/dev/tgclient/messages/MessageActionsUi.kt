@@ -67,6 +67,7 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.profile.ProfileRepository
 import dev.tgclient.profile.SearchableProfileChatPicker
 import dev.tgclient.td.TdException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Stable
@@ -89,7 +90,7 @@ internal class MessageSelection {
     fun clear() { selected = emptyMap() }
 }
 
-internal data class PinPrompt(val id: Long, val pinned: Boolean, val options: PinOptions)
+private const val selectionLoadDelayMs = 150L
 
 @Composable
 internal fun MessageSelectionPanel(
@@ -111,15 +112,27 @@ internal fun MessageSelectionPanel(
 ) {
     val row = rows.singleOrNull()
     val actionId = row?.actionId?.takeIf { row.actionable }
-    var actions by remember(session, actionId) { mutableStateOf<MessageActions?>(null) }
-    var expanded by remember(session, actionId) { mutableStateOf(false) }
-    var failed by remember(session, actionId) { mutableStateOf(false) }
-    var retry by remember(session, actionId) { mutableIntStateOf(0) }
-    LaunchedEffect(session, actionId, retry) {
-        if (actionId == null) return@LaunchedEffect
+    val multiple = rows.size > 1
+    val actionIds = remember(rows) {
+        rows.asSequence().filter(MessageRow::actionable).map(MessageRow::actionId)
+            .distinct().take(maxSelectionActionIds + 1).toList()
+    }
+    val loadActions = actionIds.size in 1..maxSelectionActionIds
+    var actions by remember(session, actionIds, multiple) { mutableStateOf<MessageActions?>(null) }
+    var selectionActions by remember(session, actionIds, multiple) { mutableStateOf<SelectionMessageActions?>(null) }
+    var expanded by remember(session, actionIds, multiple) { mutableStateOf(false) }
+    var failed by remember(session, actionIds, multiple) { mutableStateOf(false) }
+    var retry by remember(session) { mutableIntStateOf(0) }
+    LaunchedEffect(session, actionIds, multiple, retry) {
+        if (!loadActions || actions != null || selectionActions != null) return@LaunchedEffect
         failed = false
         try {
-            actions = session.messageActions(actionId)
+            if (actionId != null) {
+                actions = session.messageActions(actionId)
+            } else {
+                delay(selectionLoadDelayMs)
+                selectionActions = session.selectionActions(actionIds)
+            }
         } catch (_: TdException) {
             failed = true
         }
@@ -130,19 +143,26 @@ internal fun MessageSelectionPanel(
             rows.flatMap(MessageRow::messageIds)
         } else emptyList()
     }
-    var batchDeletion by remember(session, deletionIds) { mutableStateOf<MessageDeletionOptions?>(null) }
-    var batchDeletionFailed by remember(session, deletionIds) { mutableStateOf(false) }
-    LaunchedEffect(session, deletionIds, retry) {
-        if (deletionIds.isEmpty() || deletionIds.singleOrNull() == actionId) return@LaunchedEffect
+    val useSingleDeletion = actionId != null && deletionIds.singleOrNull() == actionId
+    val loadBatchDeletion = deletionIds.isNotEmpty() && !useSingleDeletion
+    var batchDeletion by remember(session, deletionIds, loadBatchDeletion) { mutableStateOf<MessageDeletionOptions?>(null) }
+    var batchDeletionFailed by remember(session, deletionIds, loadBatchDeletion) { mutableStateOf(false) }
+    var batchDeletionLoaded by remember(session, deletionIds, loadBatchDeletion) { mutableStateOf(false) }
+    LaunchedEffect(session, deletionIds, loadBatchDeletion, multiple, retry) {
+        if (!loadBatchDeletion || batchDeletionLoaded) return@LaunchedEffect
         batchDeletionFailed = false
         try {
+            if (multiple) delay(selectionLoadDelayMs)
             batchDeletion = session.deletionOptions(deletionIds)
+            batchDeletionLoaded = true
         } catch (_: TdException) {
             batchDeletionFailed = true
         }
     }
-    val deletion = if (deletionIds.isNotEmpty() && deletionIds.singleOrNull() == actionId) actions?.deletion
-        else batchDeletion
+    val deletion = if (useSingleDeletion) actions?.deletion else batchDeletion
+    val loading = (loadActions && actions == null && selectionActions == null && !failed) ||
+        (loadBatchDeletion && !batchDeletionLoaded && !batchDeletionFailed)
+    val pinOptions = actions?.pinOptions ?: selectionActions?.pinOptions?.takeIf { rows.all(MessageRow::actionable) }
 
     val side by settings.selectionPanelSide.collectAsStateWithLifecycle()
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -164,21 +184,25 @@ internal fun MessageSelectionPanel(
                     pluralStringResource(R.plurals.message_selection_count, rows.size, rows.size),
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium
                 )
-                if (preparing) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(20.dp))
+                if (preparing || loading) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(20.dp))
             }
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 192.dp).verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
-                val available = actions?.reactions.orEmpty()
-                if (row != null && available.isNotEmpty()) {
+                val available = actions?.reactions ?: selectionActions?.reactions.orEmpty()
+                if (available.isNotEmpty()) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp, alignment)) {
                         for (choice in if (expanded) available else available.take(7)) key(choice.type) {
-                            val chosen = row.reactions.any {
-                                it.messageId == row.actionId && it.type == choice.type && it.chosen
-                            }
+                            val chosen = row?.reactions?.any {
+                                it.messageId == actionId && it.type == choice.type && it.chosen
+                            } == true
                             IconButton(
-                                onClick = { session.react(row.actionId, choice.type); onClear() },
+                                onClick = {
+                                    if (actionId != null) session.react(actionId, choice.type)
+                                    else session.react(actionIds, choice.type)
+                                    onClear()
+                                },
                                 enabled = chosen || !choice.needsPremium,
                                 modifier = Modifier.size(42.dp)
                             ) {
@@ -197,16 +221,15 @@ internal fun MessageSelectionPanel(
                     }
                     AccessibleDivider()
                 }
-                if (actionId != null && actions == null) {
-                    if (failed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
-                    else CircularProgressIndicator(Modifier.padding(10.dp).size(22.dp))
-                }
-                if (batchDeletionFailed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
+                if (failed || batchDeletionFailed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, alignment)) {
-                    if (canCompose && row != null && !row.deleted && row.kind != MessageKind.Service &&
+                    val canReply = canCompose && row != null && !row.deleted && row.kind != MessageKind.Service &&
                         (actions?.canReply == true || !row.actionable)
-                    ) {
-                        SelectionAction(R.string.message_reply) { session.reply(row.actionId); onClear() }
+                    SelectionAction(R.string.message_reply, enabled = canReply) {
+                        if (row != null) {
+                            session.reply(row.actionId)
+                            onClear()
+                        }
                     }
                     if (rows.any(MessageRow::canCopy)) SelectionAction(R.string.message_copy, onClick = onCopy)
                     if (rows.any(MessageRow::hasMediaToSave)) {
@@ -215,9 +238,11 @@ internal fun MessageSelectionPanel(
                     if (actions?.canForward == true || rows.size > 1 && rows.all(MessageRow::actionable)) {
                         SelectionAction(R.string.message_action_forward, enabled = !preparing, onClick = onForward)
                     }
-                    actions?.pinOptions?.let { options ->
-                        val label = if (row?.pinned == true) R.string.message_action_unpin else R.string.message_action_pin
-                        if (row != null) SelectionAction(label) { onPin(PinPrompt(row.actionId, row.pinned, options)) }
+                    if (pinOptions != null) {
+                        val label = if (rows.all(MessageRow::pinned)) R.string.message_action_unpin else R.string.message_action_pin
+                        SelectionAction(label) {
+                            onPin(PinPrompt(rows.map { PinTarget(it.actionId, it.pinned) }, pinOptions))
+                        }
                     }
                     if (row != null && actionId != null) {
                         val poll = row.body.poll
@@ -229,7 +254,8 @@ internal fun MessageSelectionPanel(
                             SelectionAction(R.string.poll_stop) { onStopPoll(actionId) }
                         }
                     }
-                    actions?.edit?.let { edit -> SelectionAction(R.string.message_edit) { onEdit(edit) } }
+                    val edit = actions?.edit
+                    SelectionAction(R.string.message_edit, enabled = edit != null) { edit?.let(onEdit) }
                     if (deletion?.forSelf == true) {
                         val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_self
                         SelectionAction(label, enabled = !preparing, destructive = true) { onDelete(deletionIds, false) }
@@ -276,15 +302,17 @@ internal fun PinMessageDialog(prompt: PinPrompt, session: MessageSession, onDism
     var notify by remember(prompt) { mutableStateOf(false) }
     var saving by remember(prompt) { mutableStateOf(false) }
     var failed by remember(prompt) { mutableStateOf(false) }
+    var confirmedOnlyMe by remember(prompt) { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
     val both = !prompt.pinned && prompt.options == PinOptions.Private
     val change: (Boolean) -> Unit = { onlyMe ->
         if (!saving) {
             saving = true
             failed = false
+            if (both && prompt.targets.size > 1) confirmedOnlyMe = onlyMe
             scope.launch {
                 try {
-                    session.setPinned(prompt.id, !prompt.pinned, notify, onlyMe)
+                    session.setPinned(prompt, notify, onlyMe)
                     onDismiss()
                 } catch (_: TdException) {
                     failed = true
@@ -316,10 +344,10 @@ internal fun PinMessageDialog(prompt: PinPrompt, session: MessageSession, onDism
         } else null,
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                if (both) TextButton(onClick = { change(true) }, enabled = !saving) {
+                if (both) TextButton(onClick = { change(true) }, enabled = !saving && confirmedOnlyMe != false) {
                     Text(stringResource(R.string.message_pin_for_me))
                 }
-                TextButton(onClick = { change(false) }, enabled = !saving) {
+                TextButton(onClick = { change(false) }, enabled = !saving && confirmedOnlyMe != true) {
                     Text(stringResource(if (both) R.string.message_pin_for_both else label))
                 }
             }

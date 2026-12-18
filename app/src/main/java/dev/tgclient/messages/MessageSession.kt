@@ -857,19 +857,8 @@ internal class MessageSession(
 
     suspend fun messageActions(id: Long): MessageActions = onSession {
         val properties = client.send(TdApi.GetMessageProperties(chatId, id))
-        val reactions = try {
-            client.send(TdApi.GetMessageAvailableReactions(chatId, id, 7)).choices()
-        } catch (_: TdException) {
-            emptyList()
-        }
-        val pin = if (properties.canBePinned) when (kind) {
-            ChatKind.Private -> {
-                if (myId == 0L) myId = client.send(TdApi.GetMe()).id
-                if (myId == privatePartner) PinOptions.Silent else PinOptions.Private
-            }
-            ChatKind.Group -> PinOptions.Group
-            ChatKind.Channel -> PinOptions.Silent
-        } else null
+        val reactions = messageReactionChoices(id)
+        val pin = if (properties.canBePinned) pinOptions() else null
         val edit = timeline[id]?.takeIf { properties.canBeEdited && it.archived == null }
             ?.let { it.message.editTarget(it.content) }
         MessageActions(
@@ -879,6 +868,34 @@ internal class MessageSession(
             ),
             properties.canBeEdited && timeline[id]?.message?.isOutgoing == true && livePoll(id) != null
         )
+    }
+
+    suspend fun selectionActions(ids: List<Long>): SelectionMessageActions? = onSession {
+        if (ids.size !in 1..maxSelectionActionIds) return@onSession null
+        coroutineScope {
+            val reactions = ids.map { id -> async { messageReactionChoices(id) } }
+            val pinPermissions = ids.map { id ->
+                async { client.send(TdApi.GetMessageProperties(chatId, id)).canBePinned }
+            }
+            // Every target shares the chat's pin options when all targets grant pin permission.
+            val pin = if (pinPermissions.awaitAll().all { it }) pinOptions() else null
+            SelectionMessageActions(commonSelectionReactions(reactions.awaitAll()), pin)
+        }
+    }
+
+    private suspend fun messageReactionChoices(id: Long): List<ReactionChoice> = try {
+        client.send(TdApi.GetMessageAvailableReactions(chatId, id, 7)).choices()
+    } catch (_: TdException) {
+        emptyList()
+    }
+
+    private suspend fun pinOptions(): PinOptions = when (kind) {
+        ChatKind.Private -> {
+            if (myId == 0L) myId = client.send(TdApi.GetMe()).id
+            if (myId == privatePartner) PinOptions.Silent else PinOptions.Private
+        }
+        ChatKind.Group -> PinOptions.Group
+        ChatKind.Channel -> PinOptions.Silent
     }
 
     fun beginEdit(edit: MessageEdit) = scope.launch {
@@ -1019,16 +1036,52 @@ internal class MessageSession(
                 quickReaction(default, available.choices(), alreadyChosen || allowCustom)
             } ?: return@launch
             if (reaction == Reaction.Paid || id in deleted) return@launch
-            val chosen = timeline[id]?.reactions?.any { it.type == reaction && it.chosen }
-                ?: client.send(TdApi.GetMessage(chatId, id)).interactionInfo?.reactions
-                    .chips(id).any { it.type == reaction && it.chosen }
-            if (chosen) client.send(TdApi.RemoveMessageReaction(chatId, id, reaction.toTd()))
-            else client.send(TdApi.AddMessageReaction(chatId, id, reaction.toTd(), false, true))
+            setReaction(id, reaction, add = !isReactionChosen(id, reaction))
         } catch (_: TdException) {
             mutableActionErrors.tryEmit(R.string.message_reaction_error)
         } finally {
             reacting.remove(id)
         }
+    }
+
+    fun react(ids: List<Long>, reaction: Reaction) = scope.launch {
+        if (ids.size !in 1..maxSelectionActionIds || reaction == Reaction.Paid ||
+            ids.any { it in deleted || it in reacting }
+        ) return@launch
+        reacting.addAll(ids)
+        try {
+            val chosen = coroutineScope {
+                ids.map { id -> async { id to isReactionChosen(id, reaction) } }.awaitAll().toMap()
+            }
+            val failed = coroutineScope {
+                selectionReactionChanges(chosen).map { (id, add) ->
+                    async {
+                        if (id in deleted) return@async false
+                        try {
+                            setReaction(id, reaction, add)
+                            true
+                        } catch (_: TdException) {
+                            false
+                        }
+                    }
+                }.awaitAll().any { !it }
+            }
+            if (failed) mutableActionErrors.tryEmit(R.string.message_reaction_error)
+        } catch (_: TdException) {
+            mutableActionErrors.tryEmit(R.string.message_reaction_error)
+        } finally {
+            reacting.removeAll(ids.toSet())
+        }
+    }
+
+    private suspend fun isReactionChosen(id: Long, reaction: Reaction): Boolean =
+        timeline[id]?.reactions?.any { it.type == reaction && it.chosen }
+            ?: client.send(TdApi.GetMessage(chatId, id)).interactionInfo?.reactions
+                .chips(id).any { it.type == reaction && it.chosen }
+
+    private suspend fun setReaction(id: Long, reaction: Reaction, add: Boolean) {
+        if (add) client.send(TdApi.AddMessageReaction(chatId, id, reaction.toTd(), false, true))
+        else client.send(TdApi.RemoveMessageReaction(chatId, id, reaction.toTd()))
     }
 
     suspend fun emojiThumbnail(id: Long): Int? = onSession {
@@ -1124,11 +1177,15 @@ internal class MessageSession(
         ForwardResult(sent, request.ids.size * targets.size, commented)
     }
 
-    suspend fun setPinned(id: Long, pin: Boolean, notify: Boolean = false, onlyMe: Boolean = false) =
+    suspend fun setPinned(prompt: PinPrompt, notify: Boolean, onlyMe: Boolean) =
         onSession {
-            if (pin) client.send(TdApi.PinChatMessage(chatId, id, !notify, onlyMe))
-            else client.send(TdApi.UnpinChatMessage(chatId, id))
-            pinnedMessages.refresh(resetCurrent = pin)
+            for ((id, pin, notifyForMessage) in selectionPinChanges(prompt, notify)) {
+                val pinned = timeline[id]?.pinned ?: client.send(TdApi.GetMessage(chatId, id)).isPinned
+                if (pinned == pin) continue
+                if (pin) client.send(TdApi.PinChatMessage(chatId, id, !notifyForMessage, onlyMe))
+                else client.send(TdApi.UnpinChatMessage(chatId, id))
+            }
+            pinnedMessages.refresh(resetCurrent = !prompt.pinned)
         }
 
     fun openPin(id: Long) = scope.launch {

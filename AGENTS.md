@@ -121,6 +121,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t32): Single and multi-row selections share the action order. Reply and
+  Edit stay visible and disable for multiple rows. Batch reactions use the common choices,
+  and batch pins use one dialog, pin oldest first, and notify at most once. Permission loads
+  debounce and run concurrently for up to 100 actionable IDs. Batch deletion checks all its
+  message IDs, including album members. All 147 unit tests and the release build passed with zero
+  Kotlin warnings. Phone checks remain for layout, reactions and expansion, pin order and
+  notifications, rapid selection changes, and existing batch actions.
+
 - 2026-12-18 (Codex, t31): Try demo on sign-in and Add account opens one offline slot.
   The local backend drives the existing chats, folders, composer, search and media screens
   with bundled data. It saves reviewer changes to a slot-local JSON snapshot and posts

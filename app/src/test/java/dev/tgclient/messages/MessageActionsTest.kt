@@ -41,6 +41,63 @@ class MessageActionsTest {
     }
 
     @Test
+    fun selectionReactionsKeepFirstMessageOrderAndRequireAvailabilityOnAll() {
+        val heart = ReactionChoice(Reaction.Emoji("❤️"), false)
+        val like = ReactionChoice(Reaction.Emoji("👍"), false)
+        val fire = ReactionChoice(Reaction.Emoji("🔥"), false)
+        val custom = ReactionChoice(Reaction.Custom(42), false)
+        val lists = listOf(
+            listOf(custom, heart, fire, like),
+            listOf(like, heart, custom, fire),
+            listOf(like, custom, heart)
+        )
+        assertEquals(listOf(custom, heart, like), commonSelectionReactions(lists))
+        assertTrue(commonSelectionReactions(lists + listOf(emptyList())).isEmpty())
+        assertTrue(commonSelectionReactions(emptyList()).isEmpty())
+        assertEquals(
+            listOf(heart, like),
+            commonSelectionReactions(lists + listOf(listOf(heart, like, custom.copy(needsPremium = true))))
+        )
+        assertEquals(listOf(heart), commonSelectionReactions(listOf(listOf(custom.copy(needsPremium = true), heart))))
+    }
+
+    @Test
+    fun mixedSelectionOnlyAddsReactionToMessagesMissingIt() {
+        val chosen = linkedMapOf(10L to true, 20L to false, 30L to false)
+        assertEquals(listOf(ReactionChange(20, true), ReactionChange(30, true)), selectionReactionChanges(chosen))
+    }
+
+    @Test
+    fun selectionWithReactionOnEveryMessageRemovesItFromAll() {
+        val chosen = linkedMapOf(10L to true, 20L to true)
+        assertEquals(listOf(ReactionChange(10, false), ReactionChange(20, false)), selectionReactionChanges(chosen))
+    }
+
+    @Test
+    fun selectionPinsOnlyUnpinnedMessagesOldestFirstAndNotifiesOnce() {
+        val targets = listOf(PinTarget(40, true), PinTarget(30, false), PinTarget(10, false), PinTarget(20, true))
+        val prompt = PinPrompt(targets, PinOptions.Group)
+        assertFalse(prompt.pinned)
+        assertEquals(listOf(PinChange(10, true, false), PinChange(30, true, true)), selectionPinChanges(prompt, true))
+    }
+
+    @Test
+    fun selectionPinRespectsSilentChoiceAndChatOptions() {
+        val targets = listOf(PinTarget(20, false), PinTarget(10, false))
+        val silent = listOf(PinChange(10, true, false), PinChange(20, true, false))
+        assertEquals(silent, selectionPinChanges(PinPrompt(targets, PinOptions.Group), false))
+        assertEquals(silent, selectionPinChanges(PinPrompt(targets, PinOptions.Private), true))
+        assertEquals(silent, selectionPinChanges(PinPrompt(targets, PinOptions.Silent), true))
+    }
+
+    @Test
+    fun allPinnedSelectionUnpinsEveryMessageSilently() {
+        val prompt = PinPrompt(listOf(PinTarget(20, true), PinTarget(10, true)), PinOptions.Group)
+        assertTrue(prompt.pinned)
+        assertEquals(listOf(PinChange(10, false, false), PinChange(20, false, false)), selectionPinChanges(prompt, true))
+    }
+
+    @Test
     fun interactionInfoKeepsPaidCountsAndGoneReactionsClearTheRow() {
         val reactions = TdApi.MessageReactions(
             arrayOf(

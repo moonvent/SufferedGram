@@ -111,6 +111,7 @@ import dev.tgclient.notifications.NotificationOpenTarget
 import dev.tgclient.messages.MessageScreen
 import dev.tgclient.messages.LocalMessageTagSearch
 import dev.tgclient.search.SearchScreen
+import dev.tgclient.settings.DeleteAccountScreen
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.SettingsScreen
@@ -124,6 +125,7 @@ import kotlinx.coroutines.launch
 private const val listRoute = "chats"
 private const val settingsRoute = "settings"
 private const val disclaimerRoute = "disclaimer"
+private const val deleteAccountRoute = "deleteAccount"
 private const val searchRoute = "search"
 private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}&notification={notification}"
 private const val chatContentType = "chat"
@@ -186,8 +188,12 @@ internal fun ChatNavigation(
                     graph.settings, graph.storageSettings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
                     graph.videoNoteCamera,
                     onDisclaimer = { navigation.navigate(disclaimerRoute) },
+                    onDeleteAccount = { navigation.navigate(deleteAccountRoute) { launchSingleTop = true } },
                     onBack = { navigation.popBackStack() }
                 )
+            }
+            composable(deleteAccountRoute) {
+                DeleteAccountScreen(graph.auth, onBack = { navigation.popBackStack() })
             }
             composable(disclaimerRoute) {
                 DisclaimerScreen(

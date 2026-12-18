@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_delete_title">Delete account</string>
+    <string name="account_delete_consequences">Your Telegram account and all messages, contacts and chats associated with it will be permanently deleted from Telegram’s servers across every app and device. You can’t undo this.</string>
+    <string name="account_delete_groups">Groups and channels you created will stay without their creator. Other people may still have copies of messages you sent them.</string>
+    <string name="account_delete_web">Delete on the web instead</string>
+    <string name="account_delete_web_url" translatable="false">https://my.telegram.org/deactivate</string>
+    <string name="account_delete_web_error">Couldn’t open the account deletion page in a browser.</string>
+    <string name="account_delete_reason">Reason (optional)</string>
+    <string name="account_delete_type_confirmation">Type %1$s to confirm</string>
+    <string name="account_delete_password">2-step verification password</string>
+    <string name="account_delete_working">Requesting account deletion…</string>
+    <string name="account_delete_confirm_title">Delete account permanently?</string>
+    <string name="account_delete_cancel">Cancel</string>
+    <string name="account_delete_password_required">Enter your Telegram 2-step verification password to continue.</string>
+    <string name="account_delete_password_retry">Telegram couldn’t verify that password. Enter your current 2-step verification password and try again.</string>
+    <string name="account_delete_scheduled">Telegram has scheduled deletion after a security wait of up to seven days. Follow the message from Telegram if you want to cancel it. Server response (%1$s).</string>
+    <string name="account_delete_too_recent">Telegram blocked deletion because this session or password change was too recent. Try again after the server’s waiting period (%1$s).</string>
+    <string name="account_delete_server_error">Telegram couldn’t delete the account. Server response (%1$s).</string>
+    <string name="account_delete_cleanup_title">Account deleted</string>
+    <string name="account_delete_cleanup_error">Some account data couldn’t be removed from this device. Retry to finish clearing it.</string>
+</resources>

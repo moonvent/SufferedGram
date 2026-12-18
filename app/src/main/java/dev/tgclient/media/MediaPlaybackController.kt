@@ -69,9 +69,10 @@ internal data class PlaybackState(
 internal class MediaPlaybackController(
     private val context: Context,
     private val files: FileRepository,
-    private val client: TdClient
+    private val client: TdClient,
+    parent: Job
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob(parent) + Dispatchers.Main.immediate)
     private val mutableControls = MutableStateFlow(PlaybackControls())
     val controls = mutableControls.asStateFlow()
     private val mutableSpeedOptions = MutableStateFlow(PlaybackSpeedOptions())
@@ -273,6 +274,11 @@ internal class MediaPlaybackController(
         resetPlayer()
         queue = emptyList()
         publish(PlaybackControls(speed = controls.value.speed), 0, 0)
+    }
+
+    fun release() {
+        prepared = false
+        if (lazyPlayer.isInitialized()) player.release()
     }
 
     private fun pause() {

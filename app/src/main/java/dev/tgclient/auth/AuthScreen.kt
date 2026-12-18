@@ -72,6 +72,11 @@ internal fun AuthScreen(state: AuthState, auth: AuthRepository) {
                         AuthHeading(stringResource(R.string.auth_signing_out))
                         CircularProgressIndicator(Modifier.size(24.dp))
                     }
+                    AuthStep.CleanupFailed -> {
+                        AuthHeading(stringResource(R.string.account_delete_cleanup_title))
+                        AuthError(stringResource(R.string.account_delete_cleanup_error))
+                        Button(onClick = auth::retryAccountCleanup) { Text(stringResource(R.string.retry)) }
+                    }
                     AuthStep.Phone -> {
                         AuthHeading(stringResource(R.string.auth_sign_in_title))
                         AuthDescription(stringResource(R.string.auth_phone_instruction))

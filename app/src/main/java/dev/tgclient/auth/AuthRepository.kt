@@ -3,13 +3,16 @@ package dev.tgclient.auth
 import dev.tgclient.R
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import dev.tgclient.BuildConfig
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.td.TdException
 import dev.tgclient.td.normalizePhoneNumber
+import java.io.IOException
 import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +40,7 @@ sealed interface AuthStep {
     data class Registration(val terms: String, val minAge: Int) : AuthStep
     data object Ready : AuthStep
     data object SigningOut : AuthStep
+    data object CleanupFailed : AuthStep
     data class Unsupported(val message: String) : AuthStep
 }
 
@@ -51,13 +55,16 @@ internal data class AuthState(
 class AuthRepository internal constructor(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val prepareClient: suspend (TdEnvironment) -> TdClient
+    private val prepareClient: suspend (TdEnvironment) -> TdClient,
+    private val wipeAccount: suspend (TdEnvironment) -> Unit
 ) {
     private val hasCredentials = BuildConfig.TG_API_ID > 0 && BuildConfig.TG_API_HASH.isNotBlank()
     private val mutableState = MutableStateFlow(
         AuthState(if (hasCredentials) AuthStep.Starting else AuthStep.MissingCredentials)
     )
     internal val state = mutableState.asStateFlow()
+    private val mutableDeletion = MutableStateFlow(AccountDeletionState())
+    internal val deletion = mutableDeletion.asStateFlow()
 
     private data class ServerSwitch(val environment: TdEnvironment, val phone: String? = null)
 
@@ -65,21 +72,27 @@ class AuthRepository internal constructor(
     private lateinit var client: TdClient
     private var clientStarted = false
     private var updates: Job? = null
+    private var deletionResult: CompletableDeferred<Boolean>? = null
     private var switchAfterClose: ServerSwitch? = null
     private var phoneAfterOpen: String? = null
     private var startupError: String? = null
 
     internal fun start() {
         if (hasCredentials) scope.launch {
-            val environment = withContext(Dispatchers.IO) {
-                TdEnvironment.fromKey(preferences.getString("tdEnvironment", null))
+            val (environment, wipePending) = withContext(Dispatchers.IO) {
+                val selected = TdEnvironment.fromKey(preferences.getString("tdEnvironment", null))
+                selected to preferences.getBoolean(wipeKey(selected), false)
             }
-            openClient(environment)
+            if (wipePending) {
+                mutableState.value = AuthState(AuthStep.SigningOut, environment = environment)
+                finishClose(environment, testLogoutDestination(environment), deleted = true)
+            } else openClient(environment)
         }
     }
 
     private suspend fun openClient(environment: TdEnvironment) {
         mutableState.value = AuthState(AuthStep.Starting, environment = environment)
+        mutableDeletion.value = AccountDeletionState()
         clientStarted = false
         try {
             updates?.cancel()
@@ -146,7 +159,7 @@ class AuthRepository internal constructor(
             is TdApi.AuthorizationStateWaitPassword -> publish(AuthStep.Password(state.passwordHint))
             is TdApi.AuthorizationStateReady -> publish(AuthStep.Ready)
             is TdApi.AuthorizationStateLoggingOut -> {
-                if (client.environment == TdEnvironment.Test) switchAfterClose = ServerSwitch(TdEnvironment.Production)
+                testLogoutDestination(client.environment)?.let { switchAfterClose = it }
                 publish(AuthStep.SigningOut)
             }
             is TdApi.AuthorizationStateClosing ->
@@ -157,8 +170,10 @@ class AuthRepository internal constructor(
                 clientStarted = false
                 val previous = client.environment
                 val next = switchAfterClose
+                val deletion = deletionResult
                 switchAfterClose = null
-                scope.launch { reopen(previous, next) }
+                deletionResult = null
+                scope.launch { finishClose(previous, next, deleted = deletion?.await() == true) }
             }
             is TdApi.AuthorizationStateWaitRegistration -> {
                 val terms = state.termsOfService
@@ -178,6 +193,29 @@ class AuthRepository internal constructor(
     }
 
     private fun unsupported(message: String) = publish(AuthStep.Unsupported(message))
+
+    private fun testLogoutDestination(environment: TdEnvironment): ServerSwitch? =
+        if (environment == TdEnvironment.Test) ServerSwitch(TdEnvironment.Production) else null
+
+    private fun wipeKey(environment: TdEnvironment) = environment.localName("deleted_account_cleanup")
+
+    private suspend fun finishClose(previous: TdEnvironment, next: ServerSwitch?, deleted: Boolean) {
+        if (deleted) {
+            try {
+                wipeAccount(previous)
+                withContext(Dispatchers.IO) {
+                    if (!preferences.edit().remove(wipeKey(previous)).commit()) {
+                        throw IOException("Could not clear pending account cleanup")
+                    }
+                }
+            } catch (failure: IOException) {
+                Log.w("AuthRepository", "Could not finish account cleanup", failure)
+                mutableState.value = AuthState(AuthStep.CleanupFailed, environment = previous)
+                return
+            }
+        }
+        reopen(previous, next)
+    }
 
     private suspend fun reopen(previous: TdEnvironment, next: ServerSwitch?) {
         if (next == null) {
@@ -292,6 +330,55 @@ class AuthRepository internal constructor(
     }
 
     fun logout() = request<AuthStep.Ready>(TdApi.LogOut())
+
+    internal fun retryAccountCleanup() {
+        scope.launch {
+            val current = mutableState.value
+            if (current.step != AuthStep.CleanupFailed) return@launch
+            publish(AuthStep.SigningOut)
+            finishClose(current.environment, testLogoutDestination(current.environment), deleted = true)
+        }
+    }
+
+    internal fun deleteAccount(confirmation: String, reason: String, password: String) {
+        if (!isAccountDeletionConfirmed(confirmation)) return
+        val requestedIn = mutableState.value
+        scope.launch {
+            val current = mutableState.value
+            if (current !== requestedIn || current.step != AuthStep.Ready || current.busy) return@launch
+            val form = mutableDeletion.value
+            if (form.passwordRequired && password.isEmpty()) return@launch
+            val pending = current.copy(busy = true, error = null)
+            val result = CompletableDeferred<Boolean>()
+            deletionResult = result
+            mutableState.value = pending
+            mutableDeletion.value = form.copy(error = null)
+            var deleted = false
+            try {
+                // A passwordless request can start deletion even on a 2-step protected account.
+                if (password.isEmpty() && client.send(TdApi.GetPasswordState()).hasPassword) {
+                    mutableDeletion.value = AccountDeletionState(passwordRequired = true)
+                } else {
+                    client.send(TdApi.DeleteAccount(reason, password))
+                    deleted = true
+                    val saved = withContext(Dispatchers.IO) {
+                        preferences.edit().putBoolean(wipeKey(current.environment), true).commit()
+                    }
+                    if (!saved) Log.w("AuthRepository", "Could not persist pending account cleanup")
+                }
+            } catch (error: TdException) {
+                val failure = accountDeletionFailure(error.message)
+                mutableDeletion.value = AccountDeletionState(
+                    passwordRequired = form.passwordRequired || failure == AccountDeletionFailure.Password,
+                    error = AccountDeletionError(failure, error.code, error.message.takeUnless(String::isBlank), password.isNotEmpty())
+                )
+            } finally {
+                result.complete(deleted)
+                if (!deleted && deletionResult === result) deletionResult = null
+                if (!deleted && mutableState.value === pending) mutableState.value = current
+            }
+        }
+    }
 
     private inline fun <reified Step : AuthStep> request(function: TdApi.Function<TdApi.Ok>) {
         scope.launch { requestNow<Step>(function) }

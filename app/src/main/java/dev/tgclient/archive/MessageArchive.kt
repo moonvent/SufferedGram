@@ -212,6 +212,12 @@ internal class MessageArchive(
         StorageSize(dbFile.length() + File(dbFile.path + "-wal").length() + media, media)
     }
 
+    fun close() {
+        pending.cancel()
+        prefetches.cancel()
+        database.close()
+    }
+
     private suspend fun writeBatches(keepOnStartup: Boolean) {
         var keepRecording = keepOnStartup
         var expiryJob: Job? = null

@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.auth.AuthStep
+import dev.tgclient.auth.wipeAccountData
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.files.FileRepository
@@ -33,7 +34,10 @@ import dev.tgclient.td.TdEnvironment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class TgApplication : Application(), CameraXConfig.Provider {
     lateinit var graph: AppGraph
@@ -72,17 +76,22 @@ class TgApplication : Application(), CameraXConfig.Provider {
     }
 }
 
-class AppGraph(context: Context) {
+class AppGraph(private val context: Context) {
     private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
-    val auth = AuthRepository(context, tdScope) { account(it).prepareClient() }
+    val auth = AuthRepository(context, tdScope, { account(it).prepareClient() }, ::wipeAccount)
     internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, auth, tdScope)
-    private val production by lazy { AccountGraph(context, this, TdEnvironment.Production, tdScope) }
-    private val test by lazy { AccountGraph(context, this, TdEnvironment.Test, tdScope) }
+    private val accounts = mutableMapOf<TdEnvironment, AccountGraph>()
 
-    internal fun account(environment: TdEnvironment): AccountGraph = when (environment) {
-        TdEnvironment.Production -> production
-        TdEnvironment.Test -> test
+    internal fun account(environment: TdEnvironment): AccountGraph = synchronized(accounts) {
+        accounts.getOrPut(environment) { AccountGraph(context, this, environment, tdScope) }
+    }
+
+    private suspend fun wipeAccount(environment: TdEnvironment) {
+        val retired = synchronized(accounts) { accounts[environment] }
+        retired?.close()
+        withContext(Dispatchers.IO) { context.wipeAccountData(environment) }
+        synchronized(accounts) { accounts.remove(environment) }
     }
 
     internal fun runNotificationAction(
@@ -91,7 +100,7 @@ class AppGraph(context: Context) {
         tdScope.launch {
             try {
                 val state = auth.state.value
-                if (state.step == AuthStep.Starting || state.environment == target.environment) {
+                if (state.step == AuthStep.Starting || state.step == AuthStep.Ready && state.environment == target.environment) {
                     account(target.environment).notifications.runAction(action, target, reply)
                 }
             } finally {
@@ -109,8 +118,10 @@ internal class AccountGraph(
     context: Context,
     graph: AppGraph,
     environment: TdEnvironment,
-    tdScope: CoroutineScope
+    parentScope: CoroutineScope
 ) {
+    private val accountJob = SupervisorJob(parentScope.coroutineContext.job)
+    private val tdScope = CoroutineScope(parentScope.coroutineContext + accountJob)
     val auth = graph.auth
     val settings = graph.settings
     val backgroundConnection = graph.backgroundConnection
@@ -125,11 +136,12 @@ internal class AccountGraph(
     val messages = MessageRepository(context, tdClient, files, archive, tdScope)
     private val chatActions = ChatActionTracker(context, tdClient, tdScope)
     val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
-    val playback = MediaPlaybackController(context.applicationContext, files, tdClient)
+    val playback = MediaPlaybackController(context.applicationContext, files, tdClient, accountJob)
     val notifications =
         MessageNotifications(context.applicationContext, tdClient, auth, files, backgroundConnection, archive, tdScope)
 
     private var prepared = false
+    private var closed = false
 
     suspend fun prepareClient(): TdClient {
         if (!prepared) {
@@ -137,5 +149,13 @@ internal class AccountGraph(
             prepared = true
         }
         return tdClient
+    }
+
+    suspend fun close() {
+        if (closed) return
+        accountJob.cancelAndJoin()
+        withContext(Dispatchers.Main) { playback.release() }
+        withContext(Dispatchers.IO) { archive.close() }
+        closed = true
     }
 }

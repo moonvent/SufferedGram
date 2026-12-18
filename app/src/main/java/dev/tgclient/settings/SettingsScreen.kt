@@ -65,6 +65,7 @@ internal fun SettingsScreen(
     playback: MediaPlaybackController,
     videoNoteCamera: VideoNoteCamera,
     onDisclaimer: () -> Unit,
+    onDeleteAccount: () -> Unit,
     onBack: () -> Unit
 ) {
     var accessibilityOpen by rememberSaveable { mutableStateOf(false) }
@@ -138,6 +139,12 @@ internal fun SettingsScreen(
             ListItem(
                 headlineContent = { Text(stringResource(R.string.disclaimer_title)) },
                 modifier = Modifier.clickable(onClick = onDisclaimer)
+            )
+            ListItem(
+                headlineContent = {
+                    Text(stringResource(R.string.account_delete_title), color = MaterialTheme.colorScheme.error)
+                },
+                modifier = Modifier.clickable(onClick = onDeleteAccount)
             )
         }
     }

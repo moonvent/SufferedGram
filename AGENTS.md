@@ -121,6 +121,15 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t28): Settings opens a full-screen account deletion page with Telegram's
+  web link, an optional reason, typed confirmation, and a final dialog. Auth checks for 2-step
+  verification before requesting deletion, handles password retries, and shows server waits.
+  Successful deletion follows the existing logout flow and clears the active environment's TDLib
+  data, archive, recordings, camera preview, and account preferences. All 125 unit tests and the
+  release build passed with zero Kotlin warnings. Phone checks remain for the confirmation and web
+  link, password retries and server errors, and login and data isolation after deletion. Use only
+  a test account.
+
 - 2026-12-18 (Codex, t27): Unauthenticated login routes the test-number prefix to TDLib's
   test servers after the existing client closes. The selected environment persists, and
   leaving test login or logging out of a test account returns to production. Each environment

@@ -28,11 +28,14 @@ import dev.tgclient.messages.SendMode
 import dev.tgclient.messages.unclippedBoundsInRoot
 import dev.tgclient.settings.SettingsPreferences
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -40,7 +43,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private const val TAP_LINGER_MS = 250L
 private const val RECORDING_LINGER_MS = 5_000L
 
 @OptIn(ExperimentalPersistentRecording::class, ExperimentalCamera2Interop::class)
@@ -53,12 +55,23 @@ internal class VideoNoteRecorder(
     private val playback: MediaPlaybackController,
     private val onSend: (RecordedVideoNote, SendMode, Rect?) -> Unit
 ) : NoteRecorder {
-    private class Capture {
+    private class Capture(val pressedAt: Long) {
         var starting = false
+        var started = false
+        var firstPreviewFrameReported = false
+        var firstRecordedFrameReported = false
+        var finishing = false
+        var silent = false
+        var ownsPlayback = true
         var send = false
         var sendMode = SendMode()
         var sendOrigin: Rect? = null
         var recording: Recording? = null
+    }
+
+    private class OutputFiles(private val directory: File, private val prefix: UUID) {
+        private var next = 0
+        fun nextFile() = File(directory, "video-$prefix-${next++}.mp4")
     }
 
     private class PreparedCamera(
@@ -81,26 +94,21 @@ internal class VideoNoteRecorder(
     private var capture: Capture? = null
     private var preparation: Job? = null
     private var prepared: PreparedCamera? = null
+    private var outputFiles: Deferred<OutputFiles>? = null
     private var view: PreviewView? = null
     var previewPosition: LayoutCoordinates? = null
     private var binding: Binding? = null
     private val rejectedSmooth = mutableSetOf<VideoNoteCamera.Lens>()
     private var linger: Job? = null
-    private var pressed = false
-    private var pressedAt: Long? = null
-    private var boundAt: Long? = null
     private val streamObserver = Observer<PreviewView.StreamState> { stream ->
         streaming = stream == PreviewView.StreamState.STREAMING
-        if (streaming) logFirstFrame()
+        if (streaming) logFirstPreviewFrame()
     }
 
     override var state by mutableStateOf<RecordingState?>(null)
         private set
     override var failed by mutableStateOf(false)
         private set
-    var previewRequest by mutableStateOf<Any?>(null)
-        private set
-    private val previewRequested get() = previewRequest != null
     var streaming by mutableStateOf(false)
         private set
     var canFlip by mutableStateOf(false)
@@ -108,6 +116,7 @@ internal class VideoNoteRecorder(
     val lastFrame = camera.lastFrame
 
     fun warmUp() {
+        prepareOutputFiles()
         if (prepared != null || preparation != null) return
         camera.loadLastFrame()
         preparation = scope.launch {
@@ -124,7 +133,7 @@ internal class VideoNoteRecorder(
                 bindIfReady()
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                if (previewRequested && (pressed || capture != null)) cameraFailed(failure)
+                if (capture?.finishing == false) cameraFailed(failure)
                 else Log.d(CAMERA_TAG, "Camera warm-up failed", failure)
             } finally {
                 preparation = null
@@ -132,56 +141,39 @@ internal class VideoNoteRecorder(
         }
     }
 
-    fun press(at: Long = SystemClock.uptimeMillis()) {
-        if (capture != null || owner.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    private fun prepareOutputFiles(): Deferred<OutputFiles> = outputFiles ?: scope.async(Dispatchers.IO) {
+        OutputFiles(context.recordingDirectory().apply { mkdirs() }, UUID.randomUUID())
+    }.also { outputFiles = it }
+
+    var cancelledChip by mutableStateOf<RecordingState?>(null)
+        private set
+
+    override fun start(pressedAt: Long): Boolean {
+        if (capture != null || owner.lifecycle.currentState != Lifecycle.State.RESUMED || !playback.beginRecording()) {
+            return false
+        }
         linger?.cancel()
-        pressed = true
-        pressedAt = at
-        Log.d(CAMERA_TAG, "Record pressed")
-        if (!previewRequested) previewRequest = Any()
+        val current = Capture(pressedAt)
+        capture = current
+        failed = false
+        cancelledChip = null
         val active = binding
         if (active != null) {
             if (active.rate != desiredRate(active.lens)) {
                 unbind()
                 bindIfReady(active.lens)
             } else {
-                logBound(reused = true)
-                if (streaming) logFirstFrame()
+                current.firstPreviewFrameReported = streaming
+                startRecordingIfReady()
             }
+        } else {
+            warmUp()
+            bindIfReady()
         }
-        warmUp()
-        bindIfReady()
-    }
-
-    fun endPress() {
-        if (!pressed) return
-        pressed = false
-        if (capture == null && previewRequested) lingerFor(TAP_LINGER_MS)
-    }
-
-    var cancelledChip by mutableStateOf<RecordingState?>(null)
-        private set
-
-    override fun start(locked: Boolean): Boolean {
-        if (capture != null || owner.lifecycle.currentState != Lifecycle.State.RESUMED) return false
-        val directStart = !pressed
-        if (directStart) press()
-        try {
-            if (!previewRequested || !playback.beginRecording()) return false
-            linger?.cancel()
-            failed = false
-            capture = Capture()
-            cancelledChip = null
-            state = RecordingState(locked = locked)
-            startRecordingIfReady()
-            return capture != null
-        } finally {
-            if (directStart) endPress()
-        }
+        return true
     }
 
     fun attach(preview: PreviewView) {
-        if (!previewRequested) return
         view = preview
         preview.previewStreamState.observe(owner, streamObserver)
         preview.doOnLayout {
@@ -190,7 +182,11 @@ internal class VideoNoteRecorder(
     }
 
     fun detach(preview: PreviewView) {
-        if (view === preview) closeCamera()
+        if (view !== preview) return
+        closeCamera()
+        preview.previewStreamState.removeObserver(streamObserver)
+        previewPosition = null
+        view = null
     }
 
     private fun desiredRate(lens: VideoNoteCamera.Lens): VideoNoteFrameRate =
@@ -199,7 +195,7 @@ internal class VideoNoteRecorder(
         ) VideoNoteFrameRate.Smooth else VideoNoteFrameRate.Standard
 
     private fun bindIfReady(requestedLens: VideoNoteCamera.Lens? = null) {
-        if (!previewRequested || binding != null || (!pressed && capture == null)) return
+        if (binding != null || capture?.finishing != false) return
         if (owner.lifecycle.currentState != Lifecycle.State.RESUMED) return
         val warmed = prepared ?: return
         val preview = view ?: return
@@ -246,27 +242,31 @@ internal class VideoNoteRecorder(
             throw failure
         }
         binding = Binding(lens, useCases, session, rate)
-        logBound(reused = false, rate = rate)
+        capture?.let {
+            Log.d(CAMERA_TAG, "Press to bind complete: ${SystemClock.uptimeMillis() - it.pressedAt} ms (${rate.fps} fps requested)")
+        }
     }
 
     @SuppressLint("MissingPermission")
     private fun startRecordingIfReady() {
         val current = capture ?: return
         val active = binding ?: return
-        if (current.starting) return
+        if (current.starting || current.finishing) return
         current.starting = true
         scope.launch {
             var raw: File? = null
             try {
-                val file = withContext(Dispatchers.IO) { context.newRecordingFile("video-", ".mp4") }
+                val files = prepareOutputFiles().await()
+                if (capture !== current || current.finishing || binding !== active) return@launch
+                val file = files.nextFile()
                 raw = file
-                if (capture !== current || binding !== active) return@launch
                 val output = FileOutputOptions.Builder(file).setDurationLimitMillis(VIDEO_NOTE_LIMIT_MS).build()
                 current.recording = active.useCases.video.output.prepareRecording(context, output).withAudioEnabled()
                     .asPersistentRecording().start(context.mainExecutor) { event -> handle(current, file, event) }
                 raw = null
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
+                if (current.recording == null) outputFiles = null
                 if (capture === current) cameraFailed(failure)
             } finally {
                 raw?.let { withContext(Dispatchers.IO) { it.delete() } }
@@ -274,12 +274,25 @@ internal class VideoNoteRecorder(
         }
     }
 
+    override fun reveal() {
+        val current = capture ?: return
+        if (state != null || current.finishing) return
+        playback.pauseForRecording()
+        state = RecordingState(current.pressedAt)
+    }
+
     override fun lock() {
+        reveal()
         state = state?.copy(locked = true)
     }
 
     override fun release() {
-        if (state?.locked == false) finish(send = true)
+        if (state?.locked != true) finish(send = true)
+    }
+
+    override fun discard() {
+        finish(send = false, silent = true)
+        failed = false
     }
 
     override fun cancel() = finish(send = false)
@@ -287,7 +300,7 @@ internal class VideoNoteRecorder(
     override fun sendLocked(mode: SendMode) = finish(send = true, mode = mode)
 
     fun flip() {
-        if (!canFlip || state?.locked != true || state?.finishing == true || state?.startedAt == null) return
+        if (!canFlip || state?.locked != true || capture?.finishing != false || capture?.started != true) return
         val current = binding ?: return
         val warmed = checkNotNull(prepared)
         val other = warmed.cameras.lenses.first { it !== current.lens }
@@ -306,43 +319,60 @@ internal class VideoNoteRecorder(
 
     fun closeCamera() {
         exports.coroutineContext.cancelChildren()
-        pressed = false
-        finish(send = false)
-        dropPreview()
+        finish(send = false, silent = true)
+        stopPreview()
     }
 
-    private fun finish(send: Boolean, mode: SendMode = SendMode()) {
+    private fun finish(send: Boolean, mode: SendMode = SendMode(), silent: Boolean = false) {
         val current = capture ?: return
-        if (state?.finishing == true) {
-            if (!send) current.send = false
-            return
+        if (silent) {
+            current.silent = true
+            state = null
+            cancelledChip = null
         }
-        current.send = send
-        current.sendMode = mode
-        if (send) current.sendOrigin = previewBounds()
-        savePreviewFrame()
-        state = state?.copy(finishing = true, cancelled = !send)
-        if (!send) cancelledChip = state
-        val recording = current.recording
-        if (recording == null) {
-            resetCapture()
-            if (previewRequested) lingerFor(TAP_LINGER_MS)
-        } else recording.stop()
+        if (current.finishing) {
+            if (!send) current.send = false
+        } else {
+            current.finishing = true
+            current.send = send
+            current.sendMode = mode
+            if (send) current.sendOrigin = previewBounds()
+            if (!silent) savePreviewFrame()
+            state = state?.copy(finishing = true, cancelled = !send)
+            if (!send && !silent) cancelledChip = state
+            val recording = current.recording
+            if (recording == null) {
+                resetCapture(current)
+                if (!silent) lingerFor()
+            } else recording.stop()
+        }
+        if (silent) {
+            stopPreview()
+            releasePlayback(current)
+        }
     }
 
     private fun handle(current: Capture, raw: File, event: VideoRecordEvent) {
         when (event) {
-            is VideoRecordEvent.Start -> if (capture === current && state?.finishing == false) {
-                state = state?.copy(startedAt = SystemClock.elapsedRealtime())
+            is VideoRecordEvent.Start -> {
+                current.started = true
+                Log.d(RECORD_START_TAG, "Video down to recorder start: ${SystemClock.uptimeMillis() - current.pressedAt} ms")
+            }
+            is VideoRecordEvent.Status -> {
+                // CameraX emits a status after writing each video sample, starting at the first keyframe.
+                if (!current.firstRecordedFrameReported && event.recordingStats.numBytesRecorded > 0) {
+                    current.firstRecordedFrameReported = true
+                    Log.d(RECORD_START_TAG, "Video down to first recorded frame: ${SystemClock.uptimeMillis() - current.pressedAt} ms")
+                }
             }
             is VideoRecordEvent.Finalize -> {
                 check(capture === current)
-                val interrupted = state?.finishing == false
+                val interrupted = !current.finishing
                 val atLimit = event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED
                 val shouldSend = current.send || (atLimit && interrupted)
                 if (interrupted) savePreviewFrame()
-                resetCapture()
-                if (previewRequested) lingerFor(RECORDING_LINGER_MS)
+                resetCapture(current)
+                if (!current.silent && binding != null) lingerFor()
                 if (shouldSend && (!event.hasError() || atLimit)) {
                     export(raw, current.sendMode, if (interrupted) previewBounds() else current.sendOrigin)
                 } else {
@@ -359,7 +389,7 @@ internal class VideoNoteRecorder(
     }
 
     private fun savePreviewFrame() {
-        if (state?.startedAt == null || !streaming) return
+        if (capture?.started != true || !streaming) return
         try {
             // PreviewView requires the UI thread for this single surface snapshot.
             view?.bitmap?.let(camera::saveLastFrame)
@@ -406,20 +436,26 @@ internal class VideoNoteRecorder(
         Log.w(CAMERA_TAG, "Could not start video note camera", failure)
         failed = true
         finish(send = false)
-        dropPreview()
+        stopPreview()
     }
 
-    private fun resetCapture() {
+    private fun resetCapture(current: Capture) {
         capture = null
         state = null
+        releasePlayback(current)
+    }
+
+    private fun releasePlayback(current: Capture) {
+        if (!current.ownsPlayback) return
+        current.ownsPlayback = false
         playback.endRecording()
     }
 
-    private fun lingerFor(duration: Long) {
+    private fun lingerFor() {
         linger?.cancel()
         linger = scope.launch {
-            delay(duration)
-            if (capture == null && !pressed) dropPreview()
+            delay(RECORDING_LINGER_MS)
+            if (capture == null) stopPreview()
         }
     }
 
@@ -431,33 +467,16 @@ internal class VideoNoteRecorder(
         streaming = false
     }
 
-    private fun dropPreview() {
+    private fun stopPreview() {
         linger?.cancel()
-        pressed = false
-        pressedAt = null
-        boundAt = null
-        view?.previewStreamState?.removeObserver(streamObserver)
-        view = null
-        previewPosition = null
         unbind()
         canFlip = false
-        previewRequest = null
     }
 
-    private fun logBound(reused: Boolean, rate: VideoNoteFrameRate? = null) {
-        val press = pressedAt ?: return
-        val bound = SystemClock.uptimeMillis()
-        boundAt = bound
-        val mode = if (reused) "reused" else "${rate?.fps} fps requested"
-        Log.d(CAMERA_TAG, "Press to bind complete: ${bound - press} ms ($mode)")
-    }
-
-    private fun logFirstFrame() {
-        val press = pressedAt ?: return
-        val bound = boundAt ?: return
-        val firstFrame = SystemClock.uptimeMillis()
-        Log.d(CAMERA_TAG, "Press to first frame: ${firstFrame - press} ms (bind to frame: ${firstFrame - bound} ms)")
-        pressedAt = null
-        boundAt = null
+    private fun logFirstPreviewFrame() {
+        val current = capture ?: return
+        if (current.finishing || current.firstPreviewFrameReported) return
+        current.firstPreviewFrameReported = true
+        Log.d(RECORD_START_TAG, "Video down to first preview frame: ${SystemClock.uptimeMillis() - current.pressedAt} ms")
     }
 }

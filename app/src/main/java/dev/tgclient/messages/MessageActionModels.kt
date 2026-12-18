@@ -24,12 +24,10 @@ internal data class MessageDeletionOptions(
     val plainLabel: Boolean
 ) {
     companion object {
-        fun forChat(self: Boolean, everyone: Boolean, kind: ChatKind, savedMessages: Boolean) =
-            MessageDeletionOptions(
-                forSelf = self && kind != ChatKind.Channel,
-                forEveryone = everyone && !(savedMessages && self),
-                plainLabel = savedMessages || kind == ChatKind.Channel
-            )
+        fun forChat(self: Boolean, everyone: Boolean, savedMessages: Boolean): MessageDeletionOptions {
+            val forEveryone = everyone && !(savedMessages && self)
+            return MessageDeletionOptions(self, forEveryone, plainLabel = !self || !forEveryone)
+        }
     }
 }
 

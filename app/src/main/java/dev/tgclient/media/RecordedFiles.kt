@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import org.drinkless.tdlib.TdApi
 
-private fun Context.recordingDirectory() = File(cacheDir, "recordings")
+internal fun Context.recordingDirectory() = File(cacheDir, "recordings")
 
 internal fun Context.newRecordingFile(prefix: String, extension: String): File =
     File.createTempFile(prefix, extension, recordingDirectory().apply { mkdirs() })

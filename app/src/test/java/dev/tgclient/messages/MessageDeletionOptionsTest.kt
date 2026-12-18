@@ -5,14 +5,18 @@ import org.junit.Test
 
 class MessageDeletionOptionsTest {
     @Test
-    fun privateChatShowsEachPermittedScope() {
+    fun showsEachPermittedScopeAndUsesOneLabelForASingleScope() {
         assertEquals(
             MessageDeletionOptions(forSelf = true, forEveryone = true, plainLabel = false),
-            MessageDeletionOptions.forChat(self = true, everyone = true, kind = ChatKind.Private, savedMessages = false)
+            MessageDeletionOptions.forChat(self = true, everyone = true, savedMessages = false)
         )
         assertEquals(
-            MessageDeletionOptions(forSelf = true, forEveryone = false, plainLabel = false),
-            MessageDeletionOptions.forChat(self = true, everyone = false, kind = ChatKind.Private, savedMessages = false)
+            MessageDeletionOptions(forSelf = true, forEveryone = false, plainLabel = true),
+            MessageDeletionOptions.forChat(self = true, everyone = false, savedMessages = false)
+        )
+        assertEquals(
+            MessageDeletionOptions(forSelf = false, forEveryone = true, plainLabel = true),
+            MessageDeletionOptions.forChat(self = false, everyone = true, savedMessages = false)
         )
     }
 
@@ -20,23 +24,19 @@ class MessageDeletionOptionsTest {
     fun savedMessagesShowsOneAction() {
         assertEquals(
             MessageDeletionOptions(forSelf = true, forEveryone = false, plainLabel = true),
-            MessageDeletionOptions.forChat(self = true, everyone = true, kind = ChatKind.Private, savedMessages = true)
+            MessageDeletionOptions.forChat(self = true, everyone = true, savedMessages = true)
         )
         assertEquals(
             MessageDeletionOptions(forSelf = false, forEveryone = true, plainLabel = true),
-            MessageDeletionOptions.forChat(self = false, everyone = true, kind = ChatKind.Private, savedMessages = true)
+            MessageDeletionOptions.forChat(self = false, everyone = true, savedMessages = true)
         )
     }
 
     @Test
-    fun channelsUseChannelWideDeletionWhenPermitted() {
-        assertEquals(
-            MessageDeletionOptions(forSelf = false, forEveryone = true, plainLabel = true),
-            MessageDeletionOptions.forChat(self = false, everyone = true, kind = ChatKind.Channel, savedMessages = false)
-        )
+    fun noCommonScopeOffersNoAction() {
         assertEquals(
             MessageDeletionOptions(forSelf = false, forEveryone = false, plainLabel = true),
-            MessageDeletionOptions.forChat(self = false, everyone = false, kind = ChatKind.Channel, savedMessages = false)
+            MessageDeletionOptions.forChat(self = false, everyone = false, savedMessages = false)
         )
     }
 }

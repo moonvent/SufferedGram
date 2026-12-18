@@ -208,6 +208,7 @@ internal fun MessageScreen(
         session.flushDeletion()
         actions.stop()
         voice.cancel()
+        voice.clearWarmUp()
         video.closeCamera()
     }
     val feed by session.feed.collectAsStateWithLifecycle()
@@ -221,8 +222,8 @@ internal fun MessageScreen(
         if (!composer.voiceAllowed) voice.cancel()
         if (composer.videoNoteAllowed) video.warmUp() else video.closeCamera()
     }
-    val voiceRecording = voice.state?.let { it.startedAt != null && !it.finishing } == true
-    val videoRecording = video.state?.let { it.startedAt != null && !it.finishing } == true
+    val voiceRecording = voice.state?.finishing == false
+    val videoRecording = video.state?.finishing == false
     LaunchedEffect(actions, voiceRecording, videoRecording) {
         actions.record(when {
             voiceRecording -> TdApi.ChatActionRecordingVoiceNote()
@@ -333,7 +334,7 @@ internal fun MessageScreen(
     val recordGesture = remember(session) { NoteRecordGesture() }
     ChatSwipeBack(
         enabled = swipeBackEnabled && !overlay && !selection.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
-            voice.state == null && video.state == null,
+            voice.state == null && video.state == null && !recordGesture.tracking,
         onBack = onSwipeBack
     ) {
         Scaffold(
@@ -409,7 +410,8 @@ internal fun MessageScreen(
                         if (canCompose || composer.edit != null) {
                             MessageComposer(
                                 session, composer, voice, video, actions, composerPosition, scheduledAvailable,
-                                files, recordGesture, stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }
+                                files, recordGesture, lifecycle == Lifecycle.State.RESUMED,
+                                stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
@@ -439,7 +441,7 @@ internal fun MessageScreen(
                 }
             }
         }
-        VideoRecordingOverlay(video, composer.whenOnline)
+        if (composer.videoNoteAllowed) VideoRecordingOverlay(video, composer.whenOnline)
         NoteRecordGestureOverlay(recordGesture)
         if (scheduledOpen) ScheduledMessagesSheet(session) {
             scheduledOpen = false
@@ -837,7 +839,8 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 private fun MessageComposer(
     session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder,
     actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
-    files: FileRepository, recordGesture: NoteRecordGesture, stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
+    files: FileRepository, recordGesture: NoteRecordGesture, resumed: Boolean,
+    stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
     openPoll: () -> Unit, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
@@ -854,6 +857,12 @@ private fun MessageComposer(
     )
     val recorder = if (videoMode) video else voice
     val recording = recorder.state
+    val warmVoice = resumed && preferences != null && !videoMode && recording == null &&
+        state.voiceAllowed && state.edit == null
+    DisposableEffect(voice, warmVoice) {
+        if (warmVoice) voice.warmUp()
+        onDispose { if (warmVoice) voice.clearWarmUp() }
+    }
     val stickerButton = state.stickersAllowed && recording == null && text.isEmpty() && attachments == null
     LaunchedEffect(stickerButton) {
         if (!stickerButton) setStickerPanel(false)
@@ -894,7 +903,7 @@ private fun MessageComposer(
         state.sendError?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error)
         }
-        if (recorder.failed) {
+        if (recorder.failed && (!recordGesture.tracking || recordGesture.visible)) {
             Text(
                 stringResource(if (videoMode) R.string.video_record_error else R.string.voice_record_error),
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error

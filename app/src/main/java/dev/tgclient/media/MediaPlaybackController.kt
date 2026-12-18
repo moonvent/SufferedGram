@@ -260,9 +260,10 @@ internal class MediaPlaybackController(
     fun beginRecording(): Boolean {
         if (recording) return false
         recording = true
-        pause()
         return true
     }
+
+    fun pauseForRecording() = pause()
 
     fun endRecording() {
         recording = false

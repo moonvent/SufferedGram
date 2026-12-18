@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -88,52 +90,62 @@ internal fun MessageItemRow(
     Column(modifier.fillMaxWidth().then(if (entrance != Modifier) Modifier.zIndex(1f) else Modifier)) {
         message.date?.let { FeedPill(it) }
         if (message.unread) FeedPill(stringResource(R.string.message_unread_divider), accent = true)
-        if (message.kind == MessageKind.Service) {
-            FeedPill(message.body.title)
-        } else {
-            val selecting = selection.active
-            val selected by remember(selection, message.id) { derivedStateOf { selection.contains(message) } }
-            val selectable = message.actionable || message.canCopy || !message.deleted
-            val select: (() -> Unit)? = if (selectable || selected) { { onSelect(message) } } else null
-            val quick: (() -> Unit)? = if (message.actionable) {
-                val id = message.messageIds.last()
-                remember(session, id) { { session.react(id) } }
-            } else null
-            val viewSet = !selecting && (message.body.sticker?.setId ?: 0L) != 0L
-            val menu: (() -> Unit)? = when {
-                viewSet -> { { onStickerSet(message) } }
-                selecting -> null
-                else -> select
-            }
-            Box(Modifier.fillMaxWidth()) {
+        val selecting = selection.active
+        val selected by remember(selection, message.id) { derivedStateOf { selection.contains(message) } }
+        val selectable = message.actionable || message.canCopy || !message.deleted
+        val select: (() -> Unit)? = if (selectable || selected) { { onSelect(message) } } else null
+        val selectAction by rememberUpdatedState(select)
+        val selectLabel = stringResource(R.string.message_select)
+        val service = message.kind == MessageKind.Service
+        // Child controls see the event first. This catches taps in the row outside the bubble.
+        val rowTap = if (!selecting && select != null) Modifier.pointerInput(message.id) {
+            detectTapGestures(onTap = { selectAction?.invoke() })
+        } else Modifier
+        Box(Modifier.fillMaxWidth().then(rowTap)) {
+            if (service) {
+                FeedPill(
+                    message.body.title,
+                    modifier = if (selecting) Modifier.clearAndSetSemantics {} else Modifier.semantics {
+                        if (select != null) onClick(label = selectLabel) { select(); true }
+                    }
+                )
+            } else {
+                val quick: (() -> Unit)? = if (!selecting && message.actionable) {
+                    val id = message.messageIds.last()
+                    remember(session, id) { { session.react(id) } }
+                } else null
+                val stickerSet: (() -> Unit)? = if (!selecting && (message.body.sticker?.setId ?: 0L) != 0L) {
+                    { onStickerSet(message) }
+                } else null
+                val bubbleSelect = select.takeUnless { selecting }
                 MessageBubble(
                     message, session, files, playback, playbackQueue,
                     if (selecting) (availableWidth - 28.dp).coerceAtLeast(0.dp) else availableWidth,
-                    menu, quick.takeUnless { selecting },
+                    bubbleSelect, stickerSet ?: bubbleSelect, quick,
                     onWho, onJump, onHistory, onMedia,
-                    entrance, playSticker, viewSet, onPollVotes, onAddPollOption,
+                    entrance, playSticker, stickerSet, onPollVotes, onAddPollOption,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier
                 )
-                if (selecting) {
-                    val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                    val description = message.body.copyText.ifBlank {
-                        message.body.sticker?.emoji ?: message.body.title.ifBlank { message.time }
-                    }
-                    Box(
-                        Modifier.matchParentSize()
-                            .then(if (selected) Modifier.background(tint) else Modifier)
-                            .toggleable(selected, enabled = select != null, role = Role.Checkbox) { select?.invoke() }
-                            .semantics { contentDescription = description },
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (selected) {
-                            val colors = MaterialTheme.colorScheme
-                            Icon(
-                                painterResource(R.drawable.ic_tick), null,
-                                Modifier.size(22.dp).background(colors.primary, CircleShape).padding(4.dp),
-                                tint = colors.onPrimary
-                            )
-                        }
+            }
+            if (selecting) {
+                val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                val description = message.body.copyText.ifBlank {
+                    message.body.sticker?.emoji ?: message.body.title.ifBlank { message.time }
+                }
+                Box(
+                    Modifier.matchParentSize()
+                        .then(if (selected) Modifier.background(tint) else Modifier)
+                        .toggleable(selected, enabled = select != null, role = Role.Checkbox) { select?.invoke() }
+                        .semantics { contentDescription = description },
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (selected) {
+                        val colors = MaterialTheme.colorScheme
+                        Icon(
+                            painterResource(R.drawable.ic_tick), null,
+                            Modifier.size(22.dp).background(colors.primary, CircleShape).padding(4.dp),
+                            tint = colors.onPrimary
+                        )
                     }
                 }
             }
@@ -142,10 +154,10 @@ internal fun MessageItemRow(
 }
 
 @Composable
-private fun FeedPill(label: String, accent: Boolean = false) {
+private fun FeedPill(label: String, accent: Boolean = false, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        modifier.fillMaxWidth().padding(vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -183,6 +195,7 @@ private fun MessageBubble(
     playback: MediaPlaybackController,
     playbackQueue: () -> List<PlaybackItem>,
     availableWidth: Dp,
+    onSelect: (() -> Unit)?,
     onMenu: (() -> Unit)?,
     onQuickReaction: (() -> Unit)?,
     onWho: (ReactionChip) -> Unit,
@@ -191,7 +204,7 @@ private fun MessageBubble(
     onMedia: (MediaTap) -> Unit,
     entrance: Modifier,
     playSticker: Boolean,
-    viewStickerSet: Boolean,
+    onStickerSet: (() -> Unit)?,
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
     modifier: Modifier
@@ -204,16 +217,20 @@ private fun MessageBubble(
     val shape = remember(message.connectedAbove, message.connectedBelow, outgoing, channel) {
         bubbleShapes.getValue(BubbleCorners(message.connectedAbove, message.connectedBelow, outgoing, channel))
     }
+    val selectAction by rememberUpdatedState(onSelect)
     val menuAction by rememberUpdatedState(onMenu)
     val quickAction by rememberUpdatedState(onQuickReaction)
-    val menuLabel = stringResource(if (viewStickerSet) R.string.stickers_view_set else R.string.message_select)
-    val gestures = if (onMenu == null && onQuickReaction == null) Modifier else Modifier
-        .pointerInput(message.id, onMenu != null, onQuickReaction != null) {
+    val selectLabel = stringResource(R.string.message_select)
+    val menuLabel = if (onStickerSet != null) stringResource(R.string.stickers_view_set) else selectLabel
+    val gestures = if (onSelect == null && onMenu == null && onQuickReaction == null) Modifier else Modifier
+        .pointerInput(message.id, onSelect != null, onMenu != null, onQuickReaction != null) {
             detectTapGestures(
+                onTap = if (onSelect == null) null else { { selectAction?.invoke() } },
                 onLongPress = if (onMenu == null) null else { { menuAction?.invoke() } },
                 onDoubleTap = if (onQuickReaction == null) null else { { quickAction?.invoke() } }
             )
         }.semantics {
+            if (onSelect != null) onClick(label = selectLabel) { selectAction?.invoke(); true }
             if (onMenu != null) onLongClick(label = menuLabel) {
                 menuAction?.invoke()
                 true
@@ -293,6 +310,10 @@ private fun MessageBubble(
                     ) {
                         StickerArt(
                             sticker, files, minOf(widthInside, if (sticker.animatedEmoji) 96.dp else 180.dp),
+                            modifier = if (onStickerSet == null) Modifier else Modifier.combinedClickable(
+                                interactionSource = null, indication = null, onClickLabel = menuLabel,
+                                onClick = onStickerSet, onLongClick = onMenu, onDoubleClick = onQuickReaction
+                            ),
                             play = playSticker
                         )
                         MessageMeta(

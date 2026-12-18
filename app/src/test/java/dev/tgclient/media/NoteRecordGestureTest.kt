@@ -2,6 +2,7 @@ package dev.tgclient.media
 
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,6 +11,27 @@ class NoteRecordGestureTest {
     private val center = Offset(300f, 600f)
     private val gesture = NoteRecordGesture().also {
         it.begin(center, center, video = false, density = 2f)
+    }
+
+    @Test
+    fun hiddenGestureTracksTargetsAndCanRevealAfterTheTapWindow() {
+        assertTrue(gesture.tracking)
+        assertFalse(gesture.visible)
+        move(0f, -180f)
+        assertEquals(RecordTarget.Lock, gesture.target)
+        gesture.reveal()
+        assertTrue(gesture.visible)
+        gesture.end()
+        assertFalse(gesture.visible)
+        assertFalse(gesture.tracking)
+    }
+
+    @Test
+    fun shortStationaryPressTogglesButDraggingCommitsEarlier() {
+        assertEquals(120L, recordRevealMillis(dragged = true))
+        assertTrue(isRecordModeTap(149L, dragged = false))
+        assertFalse(isRecordModeTap(149L, dragged = true))
+        assertFalse(isRecordModeTap(recordRevealMillis(dragged = false), dragged = false))
     }
 
     @Test

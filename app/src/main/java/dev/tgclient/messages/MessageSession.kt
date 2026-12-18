@@ -802,7 +802,7 @@ internal class MessageSession(
         MessageActions(
             reactions, properties.canBeReplied, properties.canBeForwarded, pin, edit,
             MessageDeletionOptions.forChat(
-                properties.canBeDeletedOnlyForSelf, properties.canBeDeletedForAllUsers, kind, savedMessages
+                properties.canBeDeletedOnlyForSelf, properties.canBeDeletedForAllUsers, savedMessages
             ),
             properties.canBeEdited && timeline[id]?.message?.isOutgoing == true && livePoll(id) != null
         )
@@ -859,7 +859,7 @@ internal class MessageSession(
             everyone = everyone && properties.canBeDeletedForAllUsers
             if (!self && !everyone) break
         }
-        MessageDeletionOptions.forChat(self, everyone, kind, savedMessages)
+        MessageDeletionOptions.forChat(self, everyone, savedMessages)
     }
 
     fun queueDeletion(ids: List<Long>, revoke: Boolean) = scope.launch {

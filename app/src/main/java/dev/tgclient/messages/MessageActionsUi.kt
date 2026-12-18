@@ -119,7 +119,9 @@ internal fun MessageSelectionPanel(
     }
 
     val deletionIds = remember(rows) {
-        if (rows.all(MessageRow::actionable)) rows.flatMap(MessageRow::messageIds) else emptyList()
+        if (rows.all { it.actionable || (it.kind == MessageKind.Service && !it.deleted) }) {
+            rows.flatMap(MessageRow::messageIds)
+        } else emptyList()
     }
     var batchDeletion by remember(session, deletionIds) { mutableStateOf<MessageDeletionOptions?>(null) }
     var batchDeletionFailed by remember(session, deletionIds) { mutableStateOf(false) }
@@ -194,7 +196,9 @@ internal fun MessageSelectionPanel(
                 }
                 if (batchDeletionFailed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, alignment)) {
-                    if (canCompose && row != null && !row.deleted && (actions?.canReply == true || !row.actionable)) {
+                    if (canCompose && row != null && !row.deleted && row.kind != MessageKind.Service &&
+                        (actions?.canReply == true || !row.actionable)
+                    ) {
                         SelectionAction(R.string.message_reply) { session.reply(row.actionId); onClear() }
                     }
                     if (rows.any(MessageRow::canCopy)) SelectionAction(R.string.message_copy, onClick = onCopy)

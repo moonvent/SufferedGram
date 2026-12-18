@@ -50,9 +50,18 @@ internal enum class RecordTarget(val offsetDp: Offset) {
 
 private const val recordTargetSize = 72
 private const val recordCancelAnimationMillis = 180
+private const val recordUiMillis = 120L
+private const val recordTapMillis = 150L
+
+internal fun recordRevealMillis(dragged: Boolean) = if (dragged) recordUiMillis else recordTapMillis
+
+internal fun isRecordModeTap(elapsedMillis: Long, dragged: Boolean) =
+    !dragged && elapsedMillis < recordTapMillis
 
 internal class NoteRecordGesture {
-    var active by mutableStateOf(false)
+    var tracking by mutableStateOf(false)
+        private set
+    var visible by mutableStateOf(false)
         private set
     var center by mutableStateOf(Offset.Zero)
         private set
@@ -71,12 +80,16 @@ internal class NoteRecordGesture {
         this.center = center
         this.video = video
         target = null
-        active = true
+        tracking = true
         move(finger)
     }
 
+    fun reveal() {
+        visible = tracking
+    }
+
     fun move(finger: Offset) {
-        if (!active || !finger.isSpecified) return
+        if (!tracking || !finger.isSpecified) return
         this.finger = finger
         val current = target
         if (current != null && forwardDistance(current) >= threshold(current)) return
@@ -84,7 +97,8 @@ internal class NoteRecordGesture {
     }
 
     fun end() {
-        active = false
+        visible = false
+        tracking = false
         target = null
     }
 
@@ -108,7 +122,7 @@ internal fun NoteRecordGestureOverlay(gesture: NoteRecordGesture) {
     val density = LocalDensity.current
     var screenOrigin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { screenOrigin = it.localToScreen(Offset.Zero) }) {
-        if (gesture.active) {
+        if (gesture.visible) {
             for (target in RecordTarget.entries) {
                 val half = with(density) { (recordTargetSize / 2).dp.toPx() }
                 val displacement = with(density) { target.offsetDp * 1.dp.toPx() }

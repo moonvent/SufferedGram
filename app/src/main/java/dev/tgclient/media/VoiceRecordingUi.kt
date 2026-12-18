@@ -17,7 +17,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -89,12 +88,11 @@ internal fun RecordingContent(state: RecordingState, onCancel: () -> Unit, modif
 }
 
 @Composable
-internal fun RecordingTimer(startedAt: Long?) {
+internal fun RecordingTimer(startedAt: Long) {
     var seconds by remember(startedAt) { mutableIntStateOf(0) }
     LaunchedEffect(startedAt) {
-        val started = startedAt ?: return@LaunchedEffect
         while (true) {
-            val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0)
+            val elapsed = (SystemClock.uptimeMillis() - startedAt).coerceAtLeast(0)
             seconds = (elapsed / 1000).toInt()
             delay(1000 - elapsed % 1000)
         }
@@ -129,12 +127,11 @@ internal fun NoteRecordButton(
     val canStart by rememberUpdatedState(ready)
     val toggle by rememberUpdatedState(onToggle)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val start by rememberUpdatedState<(Boolean) -> Boolean> { locked ->
-        if (preferences == null) return@rememberUpdatedState false
-        val missing = permissions.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isEmpty()) {
-            recorder.start(locked).also { if (it) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-        } else {
+    val missingPermissions = {
+        permissions.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+    }
+    val requestPermissions by rememberUpdatedState<(List<String>) -> Unit> { missing ->
+        if (preferences != null && missing.isNotEmpty()) {
             if (activity != null && missing.any {
                     preferences.wasRequested(it) && !activity.shouldShowRequestPermissionRationale(it)
                 }
@@ -144,7 +141,6 @@ internal fun NoteRecordButton(
                 preferences.markRequested(missing)
                 launcher.launch(missing.toTypedArray())
             }
-            false
         }
     }
 
@@ -153,58 +149,73 @@ internal fun NoteRecordButton(
             .onGloballyPositioned { coordinates = it }
             .pointerInput(recorder) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown()
                     if (!canStart || recorder.state != null) return@awaitEachGesture
                     down.consume()
+                    val missing = missingPermissions()
+                    val started = missing.isEmpty() && recorder.start(down.uptimeMillis)
                     val origin = coordinates?.localToScreen(down.position) ?: Offset.Unspecified
-                    val videoRecorder = recorder as? VideoNoteRecorder
-                    if (videoRecorder != null && permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
-                        videoRecorder.press(down.uptimeMillis)
-                    }
-                    try {
-                        val tapped = withTimeoutOrNull(200L) {
-                            waitForUpOrCancellation()?.let {
-                                it.consume()
-                                true
-                            } ?: false
-                        }
-                        if (tapped != null) {
-                            if (tapped) toggle()
-                            return@awaitEachGesture
-                        }
-                        if (!canStart || !start(false)) return@awaitEachGesture
-                    } finally {
-                        videoRecorder?.endPress()
-                    }
                     val center = coordinates?.localToScreen(Offset(size.width / 2f, size.height / 2f))
                         ?.takeIf { it.isSpecified } ?: origin
-                    gesture.begin(center, origin, video, 1.dp.toPx())
+                    if (started) gesture.begin(center, origin, video, 1.dp.toPx())
+                    var dragged = false
+                    var confirmed = false
                     var released = false
                     try {
                         while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            if (change.isConsumed) break
+                            val event = if (confirmed) awaitPointerEvent() else {
+                                val remaining = down.uptimeMillis + recordRevealMillis(dragged) - SystemClock.uptimeMillis()
+                                if (remaining > 0) withTimeoutOrNull(remaining) { awaitPointerEvent() } else null
+                            }
+                            if (event == null) {
+                                confirmed = true
+                                if (started) {
+                                    recorder.reveal()
+                                    gesture.reveal()
+                                    haptics.performHapticFeedback(
+                                        if (gesture.target == null) HapticFeedbackType.TextHandleMove
+                                        else HapticFeedbackType.GestureThresholdActivate
+                                    )
+                                } else requestPermissions(missing)
+                                continue
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
                             val point = coordinates?.localToScreen(change.position) ?: Offset.Unspecified
                             val finger = if (point.isSpecified) point else origin + (change.position - down.position)
+                            val movement = if (finger.isSpecified && origin.isSpecified) finger - origin
+                                else change.position - down.position
+                            dragged = dragged || movement.getDistance() > viewConfiguration.touchSlop
                             val previous = gesture.target
-                            gesture.move(finger)
-                            if (gesture.target != null && gesture.target != previous) {
+                            if (started) gesture.move(finger)
+                            if (gesture.visible && gesture.target != null && gesture.target != previous) {
                                 haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                             }
                             change.consume()
                             if (!change.pressed) {
                                 released = true
-                                when (gesture.target) {
-                                    RecordTarget.Lock -> recorder.lock()
-                                    RecordTarget.Cancel -> recorder.cancel()
-                                    null -> recorder.release()
+                                if (isRecordModeTap(change.uptimeMillis - down.uptimeMillis, dragged)) {
+                                    if (started) recorder.discard()
+                                    toggle()
+                                } else if (started) {
+                                    when (gesture.target) {
+                                        RecordTarget.Lock -> recorder.lock()
+                                        RecordTarget.Cancel -> recorder.cancel()
+                                        null -> recorder.release()
+                                    }
+                                } else if (!confirmed) {
+                                    requestPermissions(missing)
                                 }
                                 break
                             }
                         }
                     } finally {
-                        gesture.end()
-                        if (!released) recorder.cancel()
+                        if (started) {
+                            if (!released) {
+                                if (confirmed) recorder.cancel() else recorder.discard()
+                            }
+                            gesture.end()
+                        }
                     }
                 }
             }
@@ -212,7 +223,18 @@ internal fun NoteRecordButton(
                 role = Role.Button
                 contentDescription = description
                 onClick(label = switchDescription) { toggle(); true }
-                onLongClick(label = holdDescription) { start(true) }
+                onLongClick(label = holdDescription) {
+                    val missing = missingPermissions()
+                    if (missing.isNotEmpty()) {
+                        requestPermissions(missing)
+                        true
+                    } else recorder.start(SystemClock.uptimeMillis()).also { started ->
+                        if (started) {
+                            recorder.lock()
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                }
             } else Modifier),
         contentAlignment = Alignment.Center
     ) {
@@ -221,7 +243,7 @@ internal fun NoteRecordButton(
             recording?.locked == true && !video -> SendOptionsButton(
                 enabled = true, whenOnline = whenOnline, onSend = recorder::sendLocked
             )
-            !gesture.active -> {
+            !gesture.visible -> {
                 val colors = MaterialTheme.colorScheme
                 Box(
                     Modifier.size(40.dp).background(

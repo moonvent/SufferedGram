@@ -121,6 +121,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t23): voice and video capture start on finger-down. The timer uses the
+  down timestamp, and the controls appear at 120 ms for a drag or 150 ms for a stationary
+  hold. A short tap discards the capture and switches mode. Voice preparation runs on IO
+  and the square camera preview is laid out before a press. `RecordStart` logs recorder
+  starts, the first cold preview frame, and the first recorded video frame for each capture.
+  Plain message taps enter selection and interactive controls keep their gestures. Batch
+  deletion shows the common TDLib scopes, uses one Delete label for a single scope and one
+  Undo for the batch, and retains archive copies. All 103 unit tests and the release build
+  passed with zero Kotlin warnings. Phone checks remain for startup timings, tap cleanup,
+  recording gestures and sends, selection and scrolling, and deletion, Undo, and retention.
+
 - 2026-12-17 (Codex, t22): chat rows show a heart badge for unread reactions and can
   preview a newer reaction when TDLib supplies the reactor and message. The feed jumps to
   the oldest unread reaction, pulses its chip when viewed, and marks all reactions read on

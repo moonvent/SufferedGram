@@ -31,7 +31,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +53,6 @@ import dev.tgclient.messages.SendOptionsButton
 
 @Composable
 internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Boolean) {
-    val previewRequest = recorder.previewRequest ?: return
     val state = recorder.state
     val visible = state != null
     val cancelled = recorder.cancelledChip
@@ -69,7 +67,7 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
         }
     } else Modifier
     BoxWithConstraints(
-        // Keep rendering behind the chat scaffold while the hold is pending and during the linger.
+        // Keep the square view laid out behind the scaffold so a press can bind immediately.
         Modifier.fillMaxSize().zIndex(if (visible || chipExiting) 0f else -1f).then(scrim)
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
@@ -81,20 +79,18 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
                     .then(if (!visible && chipExiting) Modifier.graphicsLayer { alpha = 0f } else Modifier),
                 contentAlignment = Alignment.Center
             ) {
-                key(previewRequest) {
-                    AndroidView(
-                        factory = { context ->
-                            PreviewView(context).apply {
-                                isEnabled = false
-                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                scaleType = PreviewView.ScaleType.FILL_CENTER
-                                recorder.attach(this)
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        onRelease = recorder::detach
-                    )
-                }
+                AndroidView(
+                    factory = { context ->
+                        PreviewView(context).apply {
+                            isEnabled = false
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                            recorder.attach(this)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    onRelease = recorder::detach
+                )
                 if (visible) VideoPreviewPlaceholder(recorder)
                 if (state?.finishing == true) {
                     CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)

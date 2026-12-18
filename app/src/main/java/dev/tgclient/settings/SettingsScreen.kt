@@ -1,5 +1,8 @@
 package dev.tgclient.settings
 
+import android.content.Intent
+import android.provider.Settings
+import dev.tgclient.notifications.BACKGROUND_CONNECTION_CHANNEL
 import androidx.compose.material3.MaterialTheme
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
@@ -124,6 +127,17 @@ internal fun SettingsScreen(
             if (onDemoLogout == null) {
                 val connected by connection.enabled.collectAsStateWithLifecycle()
                 SettingsSwitch(R.string.notification_background_connection, connected, onChange = connection::setEnabled)
+                if (connected) ListItem(
+                    headlineContent = { Text(stringResource(R.string.notification_background_hide)) },
+                    supportingContent = { Text(stringResource(R.string.notification_background_hide_hint)) },
+                    modifier = Modifier.clickable {
+                        context.startActivity(
+                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID, BACKGROUND_CONNECTION_CHANNEL)
+                        )
+                    }
+                )
             }
             SettingsSwitch(R.string.archive_keep_messages, keepDeleted) { keep ->
                 if (keep) archive.setEnabled(true) else archiveDialog = true

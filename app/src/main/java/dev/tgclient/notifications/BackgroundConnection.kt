@@ -229,12 +229,13 @@ class BackgroundConnectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.deleteNotificationChannel(OLD_CHANNEL)
-        // Created blocked: the service still runs in the foreground (Android lists it under active apps), only the
-        // notification is not drawn. The user can turn the channel on in system settings; Android keeps that choice.
+        OLD_CHANNELS.forEach(manager::deleteNotificationChannel)
+        // An app cannot hide a foreground service notification itself: Android shows an app-created NONE or MIN
+        // channel at LOW for it. Only the user can block the channel (Settings has a row that opens it); the
+        // service then keeps running and Android lists it under active apps.
         manager.createNotificationChannel(
             NotificationChannel(
-                CHANNEL, getString(R.string.notification_background_connection), NotificationManager.IMPORTANCE_NONE
+                CHANNEL, getString(R.string.notification_background_connection), NotificationManager.IMPORTANCE_MIN
             ).apply {
                 description = getString(R.string.notification_background_channel_description)
                 setSound(null, null)
@@ -263,11 +264,13 @@ class BackgroundConnectionService : Service() {
     }
 
     private companion object {
-        const val OLD_CHANNEL = "background_connection"
-        const val CHANNEL = "background_connection_hidden"
+        val OLD_CHANNELS = listOf("background_connection", "background_connection_hidden")
+        const val CHANNEL = BACKGROUND_CONNECTION_CHANNEL
         const val ID = 1
     }
 }
+
+internal const val BACKGROUND_CONNECTION_CHANNEL = "background_connection_quiet"
 
 @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
 internal fun requiresNotificationPermission(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU

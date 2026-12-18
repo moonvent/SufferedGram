@@ -1,6 +1,8 @@
 <resources>
     <string name="notification_background_connection">Background connection</string>
-    <string name="notification_background_channel_description">Keeps the connection open for incoming messages. Hidden by default; turn it on to see when the connection is running.</string>
+    <string name="notification_background_channel_description">Keeps the connection open for incoming messages. You can turn this notification off: messages keep arriving.</string>
+    <string name="notification_background_hide">Hide the connection notification</string>
+    <string name="notification_background_hide_hint">Opens system settings: turn the notification off there. Messages keep arriving.</string>
     <string name="notification_background_running">Listening for incoming messages</string>
     <string name="notification_fgs_subtype">Keeps the connection open to deliver incoming messages</string>
     <string name="notification_private_chats">Private chats</string>

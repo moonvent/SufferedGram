@@ -121,6 +121,12 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t26): The composer shows Send beside the recorder for a blank reply
+  when text sending is allowed. Blank replies send a period with the existing silent and
+  scheduled options. Staged attachments use their regular Send action. All 117 unit tests
+  and the release build passed with zero Kotlin warnings. Phone checks remain for reply
+  controls, recording, send modes, editing, and restricted chats.
+
 - 2026-12-18 (Codex, t25): Accessibility settings persist the bundled fonts, reading scale and
   spacing, reduced motion, colour palette, and haptics. Message and chat summaries expose
   TalkBack actions, playback position, and recording without a hold. The viewer shows captions

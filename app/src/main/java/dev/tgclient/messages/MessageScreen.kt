@@ -1102,7 +1102,8 @@ private fun MessageComposer(
                         )
                     }
                 }
-                if (recording == null && (text.isNotBlank() || attachments != null)) {
+                val showRegularSend = text.isNotBlank() || attachments != null
+                if (recording == null && (showRegularSend || state.canSendEmptyReply)) {
                     SendOptionsButton(
                         enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed),
                         whenOnline = state.whenOnline,
@@ -1114,7 +1115,10 @@ private fun MessageComposer(
                         if (selection == null) session.send(text, mode, position.bounds())
                         else session.sendAttachments(selection.uris, selection.asMedia, text, mode)
                     }
-                } else if (state.voiceAllowed || state.videoNoteAllowed || recording != null) {
+                }
+                if ((recording != null || !showRegularSend) &&
+                    (state.voiceAllowed || state.videoNoteAllowed || recording != null)
+                ) {
                     Box(Modifier.padding(top = topPadding)) {
                         NoteRecordButton(
                             recorder, videoMode,

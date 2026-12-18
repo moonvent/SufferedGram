@@ -195,4 +195,12 @@ internal data class ComposerState(
     val sendError: String? = null
 ) {
     val attachmentsAllowed get() = photosAllowed || videosAllowed || documentsAllowed
+    val canSendEmptyReply get() = allowed && edit == null && reply?.target != null
+
+    fun textToSend(text: String): String? = when {
+        !allowed || edit != null -> null
+        text.isNotBlank() -> text
+        canSendEmptyReply -> "."
+        else -> null
+    }
 }

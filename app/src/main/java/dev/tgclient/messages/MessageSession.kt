@@ -420,11 +420,12 @@ internal class MessageSession(
     }
 
     fun send(text: String, mode: SendMode, origin: Rect?) = scope.launch {
-        if (text.isBlank() || !mutableComposer.value.allowed || sendJob?.isActive == true) return@launch
+        if (sendJob?.isActive == true) return@launch
+        val outgoingText = mutableComposer.value.textToSend(text) ?: return@launch
         draftText = text
         draftChanged = true
         sendContent(
-            TdApi.InputMessageText(plainText(text), null, false), text = text, mode = mode,
+            TdApi.InputMessageText(plainText(outgoingText), null, false), text = text, mode = mode,
             entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Text, it) }
         )
     }

@@ -9,6 +9,7 @@ import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
 import dev.tgclient.messages.MessageMention
 import dev.tgclient.notifications.withMuteFor
+import dev.tgclient.sharing.ShareRequirements
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
@@ -146,10 +147,7 @@ internal class ProfileRepository(
             async {
                 val chat = tdResult { client.send(TdApi.GetChat(id)) } ?: return@async null
                 if (forForwarding != null && !canShareTo(chat, forForwarding)) return@async null
-                val saved = chat.isSavedMessages(client.myUserId)
-                val photo = chat.photo?.small.takeUnless { saved }
-                photo?.let(files::track)
-                ProfileChatRow(chat.id, singleLine(chat.title), photo?.id, saved)
+                shareRow(chat)
             }
         }.awaitAll().filterNotNull()
     }
@@ -176,6 +174,69 @@ internal class ProfileRepository(
             }
             chatRows(ids, forForwarding = forForwarding)
         }
+
+    suspend fun incomingShareTargets(query: String, savedTitle: String, requirements: ShareRequirements): List<ProfileChatRow> =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val saved = if (query.isBlank() || savedTitle.contains(query, ignoreCase = true)) {
+                val self = actions.myId.value.takeIf { it != 0L } ?: client.send(TdApi.GetMe()).id
+                tdResult { client.send(TdApi.CreatePrivateChat(self, false)) }
+            } else null
+            val matches = if (query.isBlank()) {
+                recentShareChats(80, 30)
+            } else {
+                val local = client.send(TdApi.SearchChats(query, null, 80)).chatIds
+                val ids = local.takeIf { it.isNotEmpty() } ?:
+                    tdResult { client.send(TdApi.SearchChatsOnServer(query, null, 80)) }?.chatIds ?: local
+                shareChats(ids)
+            }
+            (listOfNotNull(saved) + matches).distinctBy { it.id }.mapNotNull { chat ->
+                if (canReceiveShare(chat, requirements)) shareRow(chat) else null
+            }
+        }
+
+    suspend fun incomingShareTarget(id: Long, requirements: ShareRequirements): ProfileChatRow? =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val chat = tdResult { client.send(TdApi.GetChat(id)) } ?: return@withContext null
+            if (canReceiveShare(chat, requirements)) shareRow(chat) else null
+        }
+
+    suspend fun recentShareTargets(limit: Int): List<ProfileChatRow> =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            buildList {
+                for (chat in recentShareChats(32, 16)) {
+                    if (size == limit) break
+                    if (chat.lastMessage != null && canReceiveShare(chat, null)) add(shareRow(chat))
+                }
+            }
+        }
+
+    private suspend fun recentShareChats(mainLimit: Int, archiveLimit: Int): List<TdApi.Chat> = coroutineScope {
+        val main = async { client.send(TdApi.GetChats(TdApi.ChatListMain(), mainLimit)).chatIds }
+        val archive = async { client.send(TdApi.GetChats(TdApi.ChatListArchive(), archiveLimit)).chatIds }
+        shareChats((main.await() + archive.await()).distinct().toLongArray())
+            .sortedByDescending { it.lastMessage?.date ?: 0 }
+    }
+
+    private suspend fun shareChats(ids: LongArray): List<TdApi.Chat> = coroutineScope {
+        ids.map { id -> async { tdResult { client.send(TdApi.GetChat(id)) } } }.awaitAll().filterNotNull()
+    }
+
+    private fun shareRow(chat: TdApi.Chat): ProfileChatRow {
+        val saved = chat.isSavedMessages(client.myUserId)
+        val photo = chat.photo?.small.takeUnless { saved }
+        photo?.let(files::track)
+        return ProfileChatRow(chat.id, singleLine(chat.title), photo?.id, saved)
+    }
+
+    private suspend fun canReceiveShare(chat: TdApi.Chat, requirements: ShareRequirements?): Boolean {
+        val type = chat.type
+        if (type is TdApi.ChatTypeSecret) return false
+        if (type is TdApi.ChatTypeSupergroup && type.isChannel) return canShareTo(chat, forForwarding = false)
+        val rights = chat.permissions
+        return requirements?.permits(
+            rights.canSendBasicMessages, rights.canSendPhotos, rights.canSendVideos, rights.canSendDocuments
+        ) ?: (rights.canSendBasicMessages || rights.canSendPhotos || rights.canSendVideos || rights.canSendDocuments)
+    }
 
     suspend fun shareContact(user: TdApi.User, target: Long) {
         val content = if (!user.phoneNumber.isNullOrBlank()) {

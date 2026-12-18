@@ -1,0 +1,7 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="dev.tgclient.MainActivity">
+        <data android:mimeType="*/*" />
+        <data android:mimeType="text/plain" />
+        <category android:name="dev.tgclient.category.SHARE_CHAT" />
+    </share-target>
+</shortcuts>

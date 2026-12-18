@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -21,8 +23,11 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.core.os.BundleCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.archive.LocalMessageArchive
 import dev.tgclient.auth.AuthScreen
@@ -37,6 +42,12 @@ import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileScreen
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.AccessibilityOptions
+import dev.tgclient.sharing.IncomingShareNotice
+import dev.tgclient.sharing.IncomingSharePicker
+import dev.tgclient.sharing.ShareDestination
+import dev.tgclient.sharing.ShareRequest
+import dev.tgclient.sharing.ShareViewModel
+import dev.tgclient.sharing.isShareIntent
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.ui.TgTheme
 
@@ -44,6 +55,7 @@ private val DefaultAccessibility = AccessibilityOptions()
 
 class MainActivity : ComponentActivity() {
     private var requestedNotificationMessage by mutableStateOf<NotificationOpenTarget?>(null)
+    private val shares by viewModels<ShareViewModel>()
 
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,21 +67,43 @@ class MainActivity : ComponentActivity() {
             )
         }
         handleNotificationIntent(intent)
+        if (shares.request.value == null) {
+            val restoredIntent = savedInstanceState?.let { BundleCompat.getParcelable(it, SHARE_INTENT, Intent::class.java) }
+            val shareIntent = restoredIntent ?: intent
+            if (shareIntent.isShareIntent() && (savedInstanceState == null || restoredIntent != null)) {
+                val restoredChat = savedInstanceState?.getLong(SHARE_CHAT)?.takeIf { it != 0L }?.let {
+                    ShareDestination(savedInstanceState.getInt(SHARE_SLOT), it, savedInstanceState.getString(SHARE_TITLE).orEmpty())
+                }
+                setIntent(shareIntent)
+                shares.start(
+                    shareIntent, cold = savedInstanceState?.getBoolean(SHARE_COLD) ?: true,
+                    restoredId = savedInstanceState?.getString(SHARE_ID), destination = restoredChat
+                )
+            }
+        }
         enableEdgeToEdge()
         val graph = (application as TgApplication).graph
 
         setContent {
             val accessibility by graph.settings.accessibility.collectAsStateWithLifecycle()
+            val share by shares.request.collectAsStateWithLifecycle()
             TgTheme(accessibility ?: DefaultAccessibility) {
                 Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                     val accepted by graph.settings.disclaimerAccepted.collectAsStateWithLifecycle()
                     when (accepted) {
-                        null -> Unit
-                        false -> DisclaimerScreen(
-                            onAccept = graph.settings::acceptDisclaimer,
-                            onClose = { graph.settings.declineDisclaimer(::finishAndRemoveTask) }
-                        )
-                        true -> NormalFlow(graph)
+                        null -> share?.let { BackHandler { finishShare(it) } }
+                        false -> {
+                            share?.let {
+                                IncomingShareNotice(it.id, R.string.incoming_share_disclaimer)
+                                BackHandler { finishShare(it) }
+                            }
+                            DisclaimerScreen(
+                                onAccept = graph.settings::acceptDisclaimer,
+                                onClose = { graph.settings.declineDisclaimer(::finishAndRemoveTask) },
+                                onBack = share?.let { { finishShare(it) } }
+                            )
+                        }
+                        true -> NormalFlow(graph, share)
                     }
                 }
             }
@@ -77,7 +111,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NormalFlow(graph: AppGraph) {
+    private fun NormalFlow(graph: AppGraph, share: ShareRequest?) {
         val active by graph.accounts.active.collectAsStateWithLifecycle()
         val message by graph.accounts.message.collectAsStateWithLifecycle()
         val target = requestedNotificationMessage
@@ -96,20 +130,34 @@ class MainActivity : ComponentActivity() {
         key(account.slot.id) {
             val auth by account.auth.state.collectAsStateWithLifecycle()
             if (auth.step == AuthStep.Ready) {
-                graph.accounts.graph(account.slot.id)?.let { AccountFlow(it) }
+                graph.accounts.graph(account.slot.id)?.let { AccountFlow(it, share) }
             } else {
                 val canCancel = account.canCancel && !auth.busy &&
                     auth.step != AuthStep.SigningOut && auth.step != AuthStep.CleanupFailed
                 BackHandler(enabled = account.canCancel) { if (canCancel) graph.accounts.cancelLogin() }
                 AuthScreen(auth, account.auth, if (canCancel) graph.accounts::cancelLogin else null)
+                share?.let {
+                    if (auth.step != AuthStep.Starting) IncomingShareNotice(it.id, R.string.incoming_share_sign_in)
+                    BackHandler { finishShare(it) }
+                }
             }
         }
     }
 
     @Composable
-    private fun AccountFlow(graph: AccountGraph) {
+    private fun AccountFlow(graph: AccountGraph, share: ShareRequest?) {
         val target = requestedNotificationMessage
         var profile by remember { mutableStateOf<ProfileDestination?>(null) }
+        LaunchedEffect(share?.id, share?.destination) {
+            val destination = share?.destination
+            if (destination != null && destination.slotId != graph.slot.id) shares.shortcutUnavailable(share.id)
+            if (destination != null) profile = null
+        }
+        val failures = share?.draft?.failed ?: 0
+        if (share?.destination != null && share.shortcut != null && failures > 0) {
+            val warning = pluralStringResource(R.plurals.incoming_share_files_failed, failures, failures)
+            LaunchedEffect(share.id) { Toast.makeText(this@MainActivity, warning, Toast.LENGTH_SHORT).show() }
+        }
         val defaultUriHandler = LocalUriHandler.current
         val uriHandler = if (graph.slot.environment == TdEnvironment.Demo) {
             remember {
@@ -140,21 +188,40 @@ class MainActivity : ComponentActivity() {
                 )
             }
         ) {
-            ChatNavigation(
-                graph, target?.takeIf { it.slotId == graph.slot.id && it.chatId != 0L }, profileOpen = profile != null,
-                onCloseApp = ::finishAndRemoveTask,
-                onNotificationOpened = {
-                    requestedNotificationMessage = null
-                    profile = null
+            val choosing = share != null && share.destination == null
+            Box(Modifier.fillMaxSize()) {
+                Box(if (choosing) Modifier.clearAndSetSemantics {} else Modifier) {
+                    ChatNavigation(
+                        graph, target?.takeIf { it.slotId == graph.slot.id && it.chatId != 0L }, profileOpen = profile != null,
+                        onCloseApp = ::finishAndRemoveTask,
+                        onNotificationOpened = {
+                            requestedNotificationMessage = null
+                            profile = null
+                        },
+                        share = share,
+                        onShareClosed = ::finishShare
+                    )
+                    profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
                 }
-            )
-            profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
+                if (choosing) {
+                    key(share.id, graph.slot.id) {
+                        IncomingSharePicker(graph, share, shares) { finishShare(share) }
+                    }
+                }
+            }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleNotificationIntent(intent)
+        if (intent.isShareIntent()) {
+            setIntent(intent)
+            requestedNotificationMessage = null
+            shares.start(intent, cold = shares.request.value?.cold == true)
+        } else if (handleNotificationIntent(intent)) {
+            shares.clear()
+            setIntent(intent)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -165,12 +232,30 @@ class MainActivity : ComponentActivity() {
             outState.putBoolean(NOTIFICATION_REACTION, it.reaction)
             outState.putInt(NOTIFICATION_SLOT, it.slotId)
         }
+        shares.request.value?.let {
+            outState.putParcelable(SHARE_INTENT, intent)
+            outState.putString(SHARE_ID, it.id)
+            outState.putBoolean(SHARE_COLD, it.cold)
+            it.destination?.let { destination ->
+                outState.putInt(SHARE_SLOT, destination.slotId)
+                outState.putLong(SHARE_CHAT, destination.chatId)
+                outState.putString(SHARE_TITLE, destination.title)
+            }
+        }
     }
 
-    private fun handleNotificationIntent(intent: Intent?) {
-        requestedNotificationMessage = NotificationIntents.openTarget(this, intent) ?: return
+    private fun finishShare(request: ShareRequest) {
+        if (shares.request.value?.id != request.id) return
+        shares.clear()
+        if (intent.isShareIntent()) setIntent(Intent(Intent.ACTION_MAIN))
+        if (request.cold) finishAndRemoveTask()
+    }
+
+    private fun handleNotificationIntent(intent: Intent?): Boolean {
+        requestedNotificationMessage = NotificationIntents.openTarget(this, intent) ?: return false
         intent?.action = null
         intent?.data = null
+        return true
     }
 
     private companion object {
@@ -178,5 +263,11 @@ class MainActivity : ComponentActivity() {
         const val NOTIFICATION_MESSAGE = "notification_message"
         const val NOTIFICATION_REACTION = "notification_reaction"
         const val NOTIFICATION_SLOT = "notification_slot"
+        const val SHARE_INTENT = "share_intent"
+        const val SHARE_ID = "share_id"
+        const val SHARE_COLD = "share_cold"
+        const val SHARE_SLOT = "share_slot"
+        const val SHARE_CHAT = "share_chat"
+        const val SHARE_TITLE = "share_title"
     }
 }

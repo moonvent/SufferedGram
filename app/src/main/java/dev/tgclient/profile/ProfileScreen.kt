@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -411,12 +412,13 @@ private fun ProfileRow(@DrawableRes icon: Int, label: String?, modifier: Modifie
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProfileTopBar(title: String, onBack: () -> Unit) {
+internal fun ProfileTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
         title = { Text(title, Modifier.semantics { heading() }) },
         navigationIcon = {
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-        }
+        },
+        actions = actions
     )
 }
 

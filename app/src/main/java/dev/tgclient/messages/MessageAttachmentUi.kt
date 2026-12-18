@@ -1,6 +1,5 @@
 package dev.tgclient.messages
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,22 +35,32 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.sharing.ShareCache
+import dev.tgclient.sharing.ShareRequirements
 
 internal data class StagedAttachments(
-    val uris: List<Uri>, val fromMediaPicker: Boolean, val asMedia: Boolean = fromMediaPicker
+    val sources: List<AttachmentSource>,
+    val fromMediaPicker: Boolean,
+    val asMedia: Boolean = fromMediaPicker,
+    val shareCache: ShareCache? = null,
+    val shareRequirements: ShareRequirements? = null
 ) {
     fun canSend(state: ComposerState): Boolean =
-        if (asMedia) state.photosAllowed || state.videosAllowed else state.documentsAllowed
+        if (asMedia) canSendAsMedia(state) else state.documentsAllowed
+
+    fun canSendAsMedia(state: ComposerState): Boolean =
+        shareRequirements?.permits(text = false, photo = state.photosAllowed, video = state.videosAllowed, document = false)
+            ?: (state.photosAllowed || state.videosAllowed)
 }
 
 @Composable
 internal fun AttachmentMenu(state: ComposerState, onPoll: () -> Unit, onPick: (StagedAttachments) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) {
-        if (it.isNotEmpty()) onPick(StagedAttachments(it, fromMediaPicker = true))
+        if (it.isNotEmpty()) onPick(StagedAttachments(it.map(AttachmentSource::Picked), fromMediaPicker = true))
     }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        if (it.isNotEmpty()) onPick(StagedAttachments(it, fromMediaPicker = false))
+        if (it.isNotEmpty()) onPick(StagedAttachments(it.map(AttachmentSource::Picked), fromMediaPicker = false))
     }
     Box {
         IconButton(onClick = { open = true }, enabled = !state.sending) {
@@ -91,7 +100,7 @@ internal fun StagedAttachmentsRow(
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val count = selection.uris.size
+            val count = selection.sources.size
             Text(pluralStringResource(R.plurals.attachment_selected, count, count), Modifier.weight(1f))
             IconButton(onClick = onRemove, enabled = !state.sending) {
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.attachment_remove_selection))
@@ -103,7 +112,7 @@ internal fun StagedAttachmentsRow(
                     selected = selection.asMedia,
                     onClick = { onModeChange(true) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    enabled = !state.sending && (state.photosAllowed || state.videosAllowed)
+                    enabled = !state.sending && selection.canSendAsMedia(state)
                 ) {
                     Text(stringResource(R.string.attachment_as_media))
                 }

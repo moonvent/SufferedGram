@@ -24,18 +24,25 @@ internal object NotificationIntents {
         messageId: Long = 0L,
         reaction: Boolean = false,
         slotId: Int? = null
-    ): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            if (chatId != null || slotId != null) {
-                setClassName(context, "${context.packageName}.notifications.OpenChat")
-                action = OPEN
-                val host = "chat-${slotId ?: 0}"
-                data = if (reaction) uri(host, (chatId ?: 0L).toString(), messageId.toString(), "reaction")
-                else uri(host, (chatId ?: 0L).toString(), messageId.toString())
-            }
+    ): PendingIntent = PendingIntent.getActivity(
+        context, 0, navigationIntent(context, chatId, messageId, reaction, slotId), PendingIntent.FLAG_IMMUTABLE
+    )
+
+    fun navigationIntent(
+        context: Context,
+        chatId: Long?,
+        messageId: Long = 0L,
+        reaction: Boolean = false,
+        slotId: Int? = null
+    ): Intent = Intent(context, MainActivity::class.java).apply {
+        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (chatId != null || slotId != null) {
+            setClassName(context, "${context.packageName}.notifications.OpenChat")
+            action = OPEN
+            val host = "chat-${slotId ?: 0}"
+            data = if (reaction) uri(host, (chatId ?: 0L).toString(), messageId.toString(), "reaction")
+            else uri(host, (chatId ?: 0L).toString(), messageId.toString())
         }
-        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
     fun openTarget(context: Context, intent: Intent?): NotificationOpenTarget? {

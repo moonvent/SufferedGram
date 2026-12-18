@@ -5,6 +5,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.ChatAvatar
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.files.FileRepository
+import dev.tgclient.sharing.ShareRequirements
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,13 +114,13 @@ internal fun ShareContactPicker(
                 color = MaterialTheme.colorScheme.error
             )
         },
-        onTarget = { id ->
+        onTarget = { row ->
             if (!sending) {
                 sending = true
                 sendError = false
                 scope.launch {
                     try {
-                        repository.shareContact(user, id)
+                        repository.shareContact(user, row.id)
                         showShareResult(context)
                         onBack()
                     } catch (_: TdException) {
@@ -139,9 +141,12 @@ internal fun SearchableProfileChatPicker(
     files: FileRepository,
     sending: Boolean,
     onBack: () -> Unit,
-    onTarget: (Long) -> Unit,
+    onTarget: (ProfileChatRow) -> Unit,
     header: @Composable () -> Unit,
-    selected: Set<Long>? = null
+    selected: Set<Long>? = null,
+    incoming: ShareRequirements? = null,
+    topBarActions: @Composable RowScope.() -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf(emptyList<ProfileChatRow>()) }
@@ -149,12 +154,13 @@ internal fun SearchableProfileChatPicker(
     var loadError by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     val savedTitle = stringResource(R.string.saved_messages)
-    LaunchedEffect(query, retry, savedTitle) {
+    LaunchedEffect(repository, query, retry, savedTitle, incoming) {
         loading = true
         loadError = false
         if (query.isNotBlank()) delay(180)
         try {
-            rows = repository.shareTargets(query.trim(), savedTitle, forForwarding = selected != null)
+            rows = if (incoming == null) repository.shareTargets(query.trim(), savedTitle, forForwarding = selected != null)
+                else repository.incomingShareTargets(query.trim(), savedTitle, incoming)
         } catch (_: TdException) {
             loadError = true
         } finally {
@@ -162,7 +168,7 @@ internal fun SearchableProfileChatPicker(
         }
     }
 
-    Scaffold(topBar = { ProfileTopBar(title, onBack) }) { insets ->
+    Scaffold(modifier = modifier, topBar = { ProfileTopBar(title, onBack, topBarActions) }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             OutlinedTextField(
                 value = query,
@@ -179,7 +185,7 @@ internal fun SearchableProfileChatPicker(
                 else -> LazyColumn {
                     items(rows, key = { it.id }) { row ->
                         ProfileChatItem(row, files, enabled = !sending, selected = selected?.contains(row.id)) {
-                            onTarget(row.id)
+                            onTarget(row)
                         }
                     }
                 }

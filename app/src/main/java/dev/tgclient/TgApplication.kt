@@ -27,6 +27,7 @@ import dev.tgclient.profile.ProfileRepository
 import dev.tgclient.search.SearchRepository
 import dev.tgclient.settings.AccountStoragePreferences
 import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.sharing.ShareShortcuts
 import dev.tgclient.ui.ClockFormat
 import dev.tgclient.demo.createDemoBackend
 import dev.tgclient.td.TdEnvironment
@@ -81,6 +82,7 @@ class AppGraph(private val context: Context) {
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
     internal val accounts = AccountManager(context.applicationContext, this, tdScope)
     internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope)
+    internal val shareShortcuts = ShareShortcuts(context.applicationContext, accounts, settings, tdScope)
 
     internal fun runNotificationAction(
         action: String, target: NotificationTarget, reply: String?, result: BroadcastReceiver.PendingResult
@@ -153,6 +155,14 @@ internal class AccountGraph(
         }
         tdScope.launch(start = CoroutineStart.UNDISPATCHED) {
             tdClient.updates.collect { update ->
+                when (update) {
+                    is TdApi.UpdateNewChat, is TdApi.UpdateChatLastMessage, is TdApi.UpdateChatPosition,
+                    is TdApi.UpdateChatTitle, is TdApi.UpdateChatPhoto, is TdApi.UpdateChatPermissions ->
+                        graph.shareShortcuts.chatsChanged(slot.id)
+                    is TdApi.UpdateFile -> if (update.file.local.isDownloadingCompleted) {
+                        graph.shareShortcuts.avatarAvailable(slot.id, update.file.id)
+                    }
+                }
                 when (update) {
                     is TdApi.UpdateAuthorizationState -> if (update.authorizationState is TdApi.AuthorizationStateReady) {
                         tdScope.launch {

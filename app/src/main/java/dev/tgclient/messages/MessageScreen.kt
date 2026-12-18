@@ -69,6 +69,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -122,6 +123,7 @@ import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.VideoNoteRecorder
 import dev.tgclient.media.VideoRecordingOverlay
 import dev.tgclient.settings.SettingsPreferences
+import dev.tgclient.sharing.ShareDraft
 import dev.tgclient.stickers.StickerPicker
 import dev.tgclient.stickers.StickerRender
 import dev.tgclient.stickers.StickerSetSheet
@@ -169,7 +171,8 @@ internal fun MessageScreen(
     swipeBackEnabled: Boolean,
     onOpenMessage: (MessageRef) -> Unit,
     chatLists: StateFlow<ChatListState>,
-    onNextChannel: (ChatRow) -> Unit
+    onNextChannel: (ChatRow) -> Unit,
+    shareDraft: ShareDraft? = null
 ) {
     val session = remember(repository, chatId, anchor, fromNotification) {
         repository.session(chatId, title, anchor, fromNotification)
@@ -478,7 +481,7 @@ internal fun MessageScreen(
                             MessageComposer(
                                 session, composer, voice, video, actions, composerPosition, scheduledAvailable,
                                 files, recordGesture, lifecycle == Lifecycle.State.RESUMED,
-                                stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }
+                                stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }, shareDraft
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
@@ -957,12 +960,19 @@ private fun MessageComposer(
     actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
     files: FileRepository, recordGesture: NoteRecordGesture, resumed: Boolean,
     stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
-    openPoll: () -> Unit, openScheduled: () -> Unit
+    openPoll: () -> Unit, shareDraft: ShareDraft?, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
-    var text by remember(session) { mutableStateOf(state.initialText) }
+    var text by if (shareDraft == null) remember(session) { mutableStateOf(state.initialText) }
+        else rememberSaveable { mutableStateOf(shareDraft.text.ifBlank { state.initialText }) }
     var multiline by remember(session) { mutableStateOf(false) }
-    var attachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
+    var pickedAttachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
+    var includeShared by rememberSaveable { mutableStateOf(true) }
+    var sharedAsMedia by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val shared = remember(shareDraft) { shareDraft?.attachments() }?.takeIf { includeShared }
+    val attachments = pickedAttachments ?: shared?.let {
+        it.copy(asMedia = sharedAsMedia ?: (it.fromMediaPicker && (it.canSendAsMedia(state) || !state.documentsAllowed)))
+    }
     var submitted by remember(session) { mutableStateOf<String?>(null) }
     val context = LocalContext.current.applicationContext
     val preferences by produceState<NoteRecordingPreferences?>(null, context) {
@@ -991,7 +1001,8 @@ private fun MessageComposer(
     LaunchedEffect(state.accepted) {
         if (submitted != null) {
             if (text == submitted) text = ""
-            attachments = null
+            pickedAttachments = null
+            includeShared = false
         }
         submitted = null
     }
@@ -1014,7 +1025,12 @@ private fun MessageComposer(
             }
         }
         attachments?.let { selection ->
-            StagedAttachmentsRow(selection, state, { attachments = selection.copy(asMedia = it) }) { attachments = null }
+            StagedAttachmentsRow(selection, state, onModeChange = {
+                if (pickedAttachments == null) sharedAsMedia = it
+                else pickedAttachments = selection.copy(asMedia = it)
+            }) {
+                if (pickedAttachments == null) includeShared = false else pickedAttachments = null
+            }
         }
         state.sendError?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error)
@@ -1039,7 +1055,7 @@ private fun MessageComposer(
                     if ((state.attachmentsAllowed || state.pollsAllowed) && attachments == null) {
                         Box(controlPadding) {
                             AttachmentMenu(state, onPoll = { keyboard?.hide(); focus.clearFocus(); openPoll() }) {
-                                attachments = it
+                                pickedAttachments = it
                             }
                         }
                     }
@@ -1113,7 +1129,7 @@ private fun MessageComposer(
                         submitted = text
                         val selection = attachments
                         if (selection == null) session.send(text, mode, position.bounds())
-                        else session.sendAttachments(selection.uris, selection.asMedia, text, mode)
+                        else session.sendAttachments(selection, text, mode)
                     }
                 }
                 if ((recording != null || !showRegularSend) &&

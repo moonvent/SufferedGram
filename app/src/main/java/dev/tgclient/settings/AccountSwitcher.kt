@@ -43,16 +43,16 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AccountSwitcherSheet(accounts: AccountManager, onDismiss: () -> Unit) {
+internal fun AccountSwitcherSheet(accounts: AccountManager, readyOnly: Boolean = false, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            AccountSwitcher(accounts, onDismiss)
+            AccountSwitcher(accounts, readyOnly, onDismiss)
         }
     }
 }
 
 @Composable
-internal fun AccountSwitcher(accounts: AccountManager, onAction: () -> Unit = {}) {
+internal fun AccountSwitcher(accounts: AccountManager, readyOnly: Boolean = false, onAction: () -> Unit = {}) {
     val registry by accounts.registry.collectAsStateWithLifecycle()
     val unread by accounts.unread.collectAsStateWithLifecycle()
     val state = registry ?: return
@@ -62,7 +62,9 @@ internal fun AccountSwitcher(accounts: AccountManager, onAction: () -> Unit = {}
         style = MaterialTheme.typography.titleSmall
     )
     for (entry in state.entries) {
-        if (entry.status == AccountStatus.Removing) continue
+        if (entry.status == AccountStatus.Removing || readyOnly && entry.status != AccountStatus.Ready &&
+            entry.status != AccountStatus.Legacy
+        ) continue
         val id = entry.slot.id
         val active = state.activeId == id
         val title = entry.title.ifBlank {
@@ -94,6 +96,7 @@ internal fun AccountSwitcher(accounts: AccountManager, onAction: () -> Unit = {}
             )
         }
     }
+    if (readyOnly) return
     val canAdd = state.entries.size < ACCOUNT_LIMIT
     ListItem(
         headlineContent = { Text(stringResource(R.string.accounts_add)) },

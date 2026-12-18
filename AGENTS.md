@@ -121,6 +121,15 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t33): Android shares enter MainActivity and open the searchable chat picker
+  for the active account. The picker puts Saved Messages first and allows account switching.
+  Incoming files are copied on IO under the temporary read grant, and the composer uses its normal
+  attachment, caption, and send modes. Direct Share publishes up to eight recent chats once per
+  minute using cached avatars and opens a valid destination directly. Back closes a cold share
+  task and returns to app navigation for a warm share. All 155 unit tests and the release build
+  passed with zero Kotlin warnings. Phone checks remain for mixed shares, large copy and cancel,
+  returning from cold and warm shares, sign-in, disclaimer, demo, account switching, and Direct Share.
+
 - 2026-12-18 (Codex, t32): Single and multi-row selections share the action order. Reply and
   Edit stay visible and disable for multiple rows. Batch reactions use the common choices,
   and batch pins use one dialog, pin oldest first, and notify at most once. Permission loads

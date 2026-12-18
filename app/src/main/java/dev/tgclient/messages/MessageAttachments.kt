@@ -15,11 +15,22 @@ import dev.tgclient.media.exportH264
 import dev.tgclient.media.rewriteMp4FastStart
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 internal data class AttachmentThumbnail(val file: File, val width: Int, val height: Int)
+
+internal sealed interface AttachmentSource {
+    data class Picked(val uri: Uri) : AttachmentSource
+    data class Copied(val file: File, val mimeType: String) : AttachmentSource
+}
 
 internal data class Attachment(
     val file: File, val mimeType: String, val width: Int, val height: Int, val duration: Int,
@@ -48,7 +59,7 @@ internal data class Attachment(
 internal suspend fun prepareAttachments(
     context: Context,
     recordedFiles: RecordedFiles,
-    uris: List<Uri>,
+    sources: List<AttachmentSource>,
     asMedia: Boolean,
     permissions: ComposerState
 ): List<Attachment> {
@@ -56,9 +67,12 @@ internal suspend fun prepareAttachments(
     return try {
         withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
-            uris.map { uri ->
-                val mime = resolver.getType(uri) ?: MimeTypeMap.getSingleton()
-                    .getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(uri.toString()).lowercase()).orEmpty()
+            sources.map { source ->
+                currentCoroutineContext().ensureActive()
+                val mime = when (source) {
+                    is AttachmentSource.Picked -> resolver.attachmentMimeType(source.uri)
+                    is AttachmentSource.Copied -> source.mimeType
+                }
                 val video = mime.startsWith("video/")
                 val allowed = when {
                     !asMedia -> permissions.documentsAllowed
@@ -67,14 +81,26 @@ internal suspend fun prepareAttachments(
                     else -> false
                 }
                 if (!allowed) throw IOException("Unsupported attachment type")
-                val name = resolver.attachmentName(uri, mime)
+                val name = when (source) {
+                    is AttachmentSource.Picked -> resolver.attachmentName(source.uri, mime)
+                    is AttachmentSource.Copied -> source.file.name
+                }
                 val photo = asMedia && !video
                 val file = recordedFiles.newAttachmentFile(if (photo) name.substringBeforeLast('.') + ".jpg" else name)
                 copies += file
-                if (photo) copyPhoto(resolver, uri, file, mime) else {
-                    resolver.openInputStream(uri)?.use { source ->
-                        file.outputStream().use { source.copyTo(it) }
-                    } ?: throw IOException("Attachment cannot be opened")
+                if (photo) {
+                    val image = when (source) {
+                        is AttachmentSource.Picked -> ImageDecoder.createSource(resolver, source.uri)
+                        is AttachmentSource.Copied -> ImageDecoder.createSource(source.file)
+                    }
+                    copyPhoto(image, file, mime)
+                } else {
+                    when (source) {
+                        is AttachmentSource.Picked -> resolver.openInputStream(source.uri)?.use { input ->
+                            file.outputStream().use { input.copyAttachmentTo(it) }
+                        } ?: throw IOException("Attachment cannot be opened")
+                        is AttachmentSource.Copied -> linkOrCopy(source.file, file)
+                    }
                     if (asMedia) prepareVideo(context, recordedFiles, file, mime, copies)
                     else Attachment(file, mime, 0, 0, 0)
                 }
@@ -86,7 +112,15 @@ internal suspend fun prepareAttachments(
     }
 }
 
-private fun ContentResolver.attachmentName(uri: Uri, mime: String): String {
+internal fun ContentResolver.attachmentMimeType(uri: Uri): String {
+    val type = getType(uri)?.lowercase(Locale.ROOT)
+    if (type != null && '*' !in type && type != "application/octet-stream") return type
+    val mimeTypes = MimeTypeMap.getSingleton()
+    val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString()).lowercase(Locale.ROOT)
+    return mimeTypes.getMimeTypeFromExtension(extension) ?: type.orEmpty()
+}
+
+internal fun ContentResolver.attachmentName(uri: Uri, mime: String): String {
     val name = query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
         if (it.moveToFirst()) it.getString(0) else null
     }.orEmpty().substringAfterLast('/').substringAfterLast('\\').replace("\u0000", "").trim()
@@ -95,8 +129,32 @@ private fun ContentResolver.attachmentName(uri: Uri, mime: String): String {
     return if (extension == null) "attachment" else "attachment.$extension"
 }
 
-private fun copyPhoto(resolver: ContentResolver, uri: Uri, file: File, mime: String): Attachment {
-    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+internal suspend fun InputStream.copyAttachmentTo(output: OutputStream) {
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val count = read(buffer)
+        if (count < 0) return
+        output.write(buffer, 0, count)
+    }
+}
+
+private suspend fun linkOrCopy(source: File, destination: File) {
+    try {
+        Files.createLink(destination.toPath(), source.toPath())
+        return
+    } catch (_: IOException) {
+        // The upload directory can still hold an independent copy if linking fails.
+    } catch (_: UnsupportedOperationException) {
+        // Some filesystems do not support hard links.
+    }
+    source.inputStream().use { input ->
+        destination.outputStream().use { input.copyAttachmentTo(it) }
+    }
+}
+
+private fun copyPhoto(source: ImageDecoder.Source, file: File, mime: String): Attachment {
+    val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         val width = info.size.width
         val height = info.size.height

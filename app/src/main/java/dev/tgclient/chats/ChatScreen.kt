@@ -115,6 +115,7 @@ import dev.tgclient.td.TdEnvironment
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.SettingsScreen
+import dev.tgclient.sharing.ShareRequest
 import dev.tgclient.settings.SettingsPreferences
 import java.io.File
 import kotlin.math.abs
@@ -129,6 +130,7 @@ private const val disclaimerRoute = "disclaimer"
 private const val deleteAccountRoute = "deleteAccount"
 private const val searchRoute = "search"
 private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}&notification={notification}"
+private const val shareRoute = "share/{id}?title={title}&anchor={anchor}&notification={notification}&request={request}"
 private const val chatContentType = "chat"
 
 @Composable
@@ -137,16 +139,31 @@ internal fun ChatNavigation(
     requestedMessage: NotificationOpenTarget?,
     profileOpen: Boolean,
     onCloseApp: () -> Unit,
-    onNotificationOpened: () -> Unit
+    onNotificationOpened: () -> Unit,
+    share: ShareRequest?,
+    onShareClosed: (ShareRequest) -> Unit
 ) {
     val navigation = rememberNavController()
     var accountsOpen by remember { mutableStateOf(false) }
     val isProfileOpen by rememberUpdatedState(profileOpen)
+    val currentShare by rememberUpdatedState(share)
     val destination by navigation.currentBackStackEntryAsState()
     val browsing = destination?.destination?.route.let { it == null || it == listRoute }
     val state by graph.chats.state.collectAsStateWithLifecycle()
     val authState by graph.auth.state.collectAsStateWithLifecycle()
     val position by graph.settings.folderPosition.collectAsStateWithLifecycle()
+    LaunchedEffect(share?.id, share?.destination) {
+        val existing = try {
+            navigation.getBackStackEntry(shareRoute).arguments?.getString("request")
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        val target = share?.destination?.takeIf { it.slotId == graph.slot.id }
+        if (existing != null && (existing != share?.id || target == null)) navigation.popBackStack(shareRoute, inclusive = true)
+        if (share != null && target != null && existing != share.id) {
+            navigation.navigate("share/${target.chatId}?title=${Uri.encode(target.title)}&request=${share.id}")
+        }
+    }
     LaunchedEffect(requestedMessage) {
         requestedMessage?.let { target ->
             navigation.navigate("chat/${target.chatId}?anchor=${target.messageId}&notification=${!target.reaction}") {
@@ -157,7 +174,7 @@ internal fun ChatNavigation(
     }
     if (accountsOpen) AccountSwitcherSheet(graph.accounts) { accountsOpen = false }
     Box(Modifier.fillMaxSize()) {
-        Box(if (browsing) Modifier else Modifier.clearAndSetSemantics {}) {
+        if (share?.cold != true) Box(if (browsing && share == null) Modifier else Modifier.clearAndSetSemantics {}) {
             ChatListScreen(
                 settings = graph.settings,
                 state = state,
@@ -238,8 +255,8 @@ internal fun ChatNavigation(
                     }
                 )
             }
-            composable(
-                route = detailRoute,
+            for (route in listOf(detailRoute, shareRoute)) composable(
+                route = route,
                 arguments = listOf(
                     navArgument("id") { type = NavType.LongType },
                     navArgument("title") {
@@ -254,10 +271,25 @@ internal fun ChatNavigation(
                         type = NavType.BoolType
                         defaultValue = false
                     }
-                )
+                ) + if (route == shareRoute) listOf(navArgument("request") { type = NavType.StringType }) else emptyList()
             ) { entry ->
                 val arguments = entry.arguments ?: return@composable
                 val chatId = arguments.getLong("id")
+                val shareRequest = if (route == shareRoute) currentShare?.takeIf { it.id == arguments.getString("request") }
+                    else null
+                val closeShare: () -> Unit = {
+                    if (shareRequest != null) {
+                        navigation.popBackStack(shareRoute, inclusive = true)
+                        onShareClosed(shareRequest)
+                    }
+                }
+                if (route == shareRoute) {
+                    BackHandler(enabled = !isProfileOpen && shareRequest != null, onBack = closeShare)
+                    if (shareRequest?.draft == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        return@composable
+                    }
+                }
                 val searchTag: (String) -> Unit = remember(navigation, chatId) {
                     { tag -> navigation.navigate("$searchRoute?tag=${Uri.encode(tag)}&sourceChat=$chatId") }
                 }
@@ -272,15 +304,22 @@ internal fun ChatNavigation(
                         playback = graph.playback,
                         videoNoteCamera = graph.videoNoteCamera,
                         settings = graph.settings,
-                        onSwipeBack = { navigation.popBackStack(listRoute, inclusive = false) },
+                        onSwipeBack = {
+                            when {
+                                shareRequest != null -> closeShare()
+                                currentShare?.destination != null -> navigation.popBackStack()
+                                else -> navigation.popBackStack(listRoute, inclusive = false)
+                            }
+                        },
                         swipeBackEnabled = !isProfileOpen,
                         chatLists = graph.chats.state,
                         onNextChannel = { channel ->
                             navigation.navigate("chat/${channel.id}?title=${Uri.encode(channel.title)}") {
-                                popUpTo(entry.destination.id) { inclusive = true }
+                                if (shareRequest == null) popUpTo(entry.destination.id) { inclusive = true }
                             }
                         },
-                        onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") }
+                        onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") },
+                        shareDraft = shareRequest?.draft
                     )
                 }
             }

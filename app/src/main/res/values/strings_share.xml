@@ -1,0 +1,14 @@
+<resources>
+    <string name="incoming_share_title">Share to chat</string>
+    <string name="incoming_share_copying">Reading shared content…</string>
+    <string name="incoming_share_opening">Opening chat…</string>
+    <string name="incoming_share_empty">This share has no text or files.</string>
+    <string name="incoming_share_disclaimer">Accept the disclaimer to continue sharing.</string>
+    <string name="incoming_share_sign_in">Sign in to continue sharing.</string>
+    <string name="incoming_share_demo">Demo mode. You can share to demo chats.</string>
+    <string name="incoming_share_shortcut_unavailable">That chat is unavailable. Choose a chat to continue.</string>
+    <plurals name="incoming_share_files_failed">
+        <item quantity="one">%d shared file could not be opened.</item>
+        <item quantity="other">%d shared files could not be opened.</item>
+    </plurals>
+</resources>

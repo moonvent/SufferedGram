@@ -386,7 +386,7 @@ internal fun MessageForwardPicker(
         sending = sending,
         onBack = { if (!sending) onBack() },
         selected = targets,
-        onTarget = { id -> targets = if (id in targets) targets - id else targets + id },
+        onTarget = { (id) -> targets = if (id in targets) targets - id else targets + id },
         header = {
             OutlinedTextField(
                 value = comment,

@@ -1,7 +1,6 @@
 package dev.tgclient.messages
 
 import android.content.Context
-import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Rect
@@ -513,9 +512,11 @@ internal class MessageSession(
         PollVoterPage(voters, count.takeIf { result.voters.isNotEmpty() && count < result.totalCount })
     }
 
-    fun sendAttachments(uris: List<Uri>, asMedia: Boolean, text: String, mode: SendMode) = scope.launch {
+    fun sendAttachments(selection: StagedAttachments, text: String, mode: SendMode) = scope.launch {
         val permissions = mutableComposer.value
-        if (!active || uris.isEmpty() || sendJob?.isActive == true || !permissions.attachmentsAllowed) return@launch
+        if (!active || selection.sources.isEmpty() || sendJob?.isActive == true || !selection.canSend(permissions)) return@launch
+        if (selection.shareCache?.acquire() == false) return@launch
+        val asMedia = selection.asMedia
         val reply = draftReply
         val topic = draftTopic
         val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
@@ -525,7 +526,7 @@ internal class MessageSession(
             var error: String? = null
             var remaining = emptyList<Attachment>()
             try {
-                remaining = prepareAttachments(context, recordedFiles, uris, asMedia, permissions)
+                remaining = prepareAttachments(context, recordedFiles, selection.sources, asMedia, permissions)
                 for (size in attachmentBatchSizes(remaining.size, asMedia)) {
                     val batch = remaining.take(size)
                     val contents = batch.mapIndexed { index, item ->
@@ -574,7 +575,7 @@ internal class MessageSession(
                     if (accepted > 0 && mode.schedule == null) latest()
                 }
             }
-        }
+        }.also { job -> job.invokeOnCompletion { selection.shareCache?.release() } }
     }
 
     suspend fun viewerSeed(tap: MediaTap): List<ViewerMedia> = onSession {

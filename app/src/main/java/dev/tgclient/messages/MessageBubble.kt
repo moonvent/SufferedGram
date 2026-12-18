@@ -61,8 +61,10 @@ import dev.tgclient.archive.SILENT_MARK
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.avatarColors
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.AudioPlayButton
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackItem
+import dev.tgclient.media.PlaybackKind
 import dev.tgclient.media.VideoNoteBubble
 import dev.tgclient.media.SoundBubble
 import dev.tgclient.stickers.StickerArt
@@ -319,6 +321,13 @@ private fun MessageBubble(
                 val openMedia: (MediaImage, String?) -> Unit = { image, path ->
                     image.viewerMessageId?.let { onMedia(MediaTap(it, message.messageIds, image, path)) }
                 }
+                fun audioControl(body: MessageBody): (@Composable () -> Unit)? {
+                    val audio = if (message.albumBodies.isEmpty()) playbackItem
+                    else message.albumPlaybackItems.firstOrNull { it.key.messageId == body.sourceMessageId }
+                    return audio?.takeIf { it.key.kind == PlaybackKind.Audio }?.let {
+                        { AudioPlayButton(it, playback, playbackQueue) }
+                    }
+                }
                 when {
                     richPage != null -> RichMessageContent(
                         richPage, widthInside, foreground, files, playback,
@@ -359,18 +368,22 @@ private fun MessageBubble(
                         message.albumBodies.forEach { part ->
                             BodyContent(
                                 part.copy(blocks = persistentListOf()), widthInside, foreground, files,
-                                showImage = false, onMenu = onMenu, onQuickReaction = onQuickReaction
+                                showImage = false, onMenu = onMenu, onQuickReaction = onQuickReaction,
+                                playbackControl = audioControl(part)
                             )
                         }
                     }
                     message.albumBodies.isNotEmpty() -> {
                         message.albumBodies.forEach {
-                            BodyContent(it, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu, onQuickReaction = onQuickReaction)
+                            BodyContent(
+                                it, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
+                                onQuickReaction = onQuickReaction, playbackControl = audioControl(it)
+                            )
                         }
                     }
                     else -> BodyContent(
                         message.body, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
-                        onQuickReaction = onQuickReaction
+                        onQuickReaction = onQuickReaction, playbackControl = audioControl(message.body)
                     )
                 }
                 for (upload in message.uploads) {
@@ -416,7 +429,8 @@ internal fun BodyContent(
     showImage: Boolean = true,
     onOpen: ((MediaImage, String?) -> Unit)? = null,
     onMenu: (() -> Unit)? = null,
-    onQuickReaction: (() -> Unit)? = null
+    onQuickReaction: (() -> Unit)? = null,
+    playbackControl: (@Composable () -> Unit)? = null
 ) {
     if (showImage) body.image?.let { media ->
         MessageImage(
@@ -455,7 +469,9 @@ internal fun BodyContent(
         }
     }
     body.attachment?.let {
-        FileAttachmentRow(it, files, foreground, onSelect = onMenu, onQuickReaction = onQuickReaction)
+        FileAttachmentRow(
+            it, files, foreground, onSelect = onMenu, onQuickReaction = onQuickReaction, playbackControl = playbackControl
+        )
     }
     MessageTextBlocks(body.blocks, foreground)
     body.web?.let { preview ->
@@ -500,7 +516,7 @@ internal fun MessageTextBlocks(
                 color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
             )
         } else {
-            Text(block.text.withMessageTagLinks(), color = foreground, style = style)
+            Text(block.withMediaTimestampLinks().withMessageTagLinks(), color = foreground, style = style)
         }
     }
 }

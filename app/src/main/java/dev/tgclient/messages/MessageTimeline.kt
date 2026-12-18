@@ -87,7 +87,7 @@ internal class MessageItem(
         if (archived != null) {
             formatting.archivedBody(archived.content, revealed) { reveal(id, it) }
         } else {
-            formatting.body(content, album != 0L, revealed) { reveal(id, it) }.let { body ->
+            formatting.body(content, album != 0L, revealed, id) { reveal(id, it) }.let { body ->
                 if (contentOpened) body.markContentOpened() else body
             }
         }
@@ -100,6 +100,9 @@ internal class MessageItem(
         val attachment = body.attachment?.copy(canExport = message.canBeSaved && message.selfDestructType == null)
         if (image != body.image || attachment != body.attachment) body.copy(image = image, attachment = attachment) else body
     }.also { cachedBody = it }
+
+    fun playbackItem(people: MessagePeople): PlaybackItem? =
+        body().playbackItem(message.chatId, id) { message.authorSignature.ifBlank { people.name(sender) } }
 
     fun pendingUpload(): PendingUpload? {
         if (message.sendingState !is TdApi.MessageSendingStatePending) return null
@@ -425,7 +428,9 @@ internal class MessageTimeline(
         rowsByKey = byKey
         rowIndices = indices
         changedMetadata.clear()
-        playbackQueue = cachedRows.asReversed().mapNotNull(MessageRow::playbackItem).toImmutableList()
+        playbackQueue = cachedRows.asReversed().flatMap { row ->
+            row.albumPlaybackItems.ifEmpty { listOfNotNull(row.playbackItem) }
+        }.toImmutableList()
         dirty = false
         labelsDirty = false
         return cachedRows
@@ -519,8 +524,8 @@ internal class MessageTimeline(
         }
         val views = views(newest, channel)
 
-        fun mediaSender() = message.authorSignature.takeIf { channel && it.isNotBlank() } ?: people.name(first.sender)
-        val playbackItem = body.notePlaybackItem(message.chatId, message.id, ::mediaSender)
+        val playbackItem = first.playbackItem(people)
+        val albumPlaybackItems = albumItems?.asReversed()?.mapNotNull { it.playbackItem(people) }.orEmpty()
         return MessageRow(
             id = key, messageIds = ids, kind = if (albumParts.isNotEmpty()) MessageKind.Album else base.kind,
             body = body,
@@ -552,7 +557,7 @@ internal class MessageTimeline(
                 message.sendingState == null && base.kind != MessageKind.Service,
             actionId = albumItems?.lastOrNull { it.pinned }?.id ?: message.id,
             reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactionChips)?.toImmutableList() ?: first.reactionChips(),
-            playbackItem = playbackItem,
+            playbackItem = playbackItem, albumPlaybackItems = albumPlaybackItems.toImmutableList(),
             entrance = newest.entrance,
             mediaAlbumId = first.album,
             threadFooter = if (commenterAvatars == null || albumItems == null && first.replyInfo == null) null

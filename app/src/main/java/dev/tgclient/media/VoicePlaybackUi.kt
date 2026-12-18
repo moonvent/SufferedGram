@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -87,8 +88,32 @@ internal fun MiniPlayer(
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.media_close))
             }
         }
+        if (controls.started) {
+            val position = playback.state.collectAsStateWithLifecycle()
+            val spoken = if (LocalSpokenFeedback.current) spokenPlaybackPosition(item, position) else null
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                SoundProgress(null, {
+                    val current = position.value
+                    if (current.controls.item?.key == item.key && current.durationMs > 0) {
+                        (current.positionMs.toFloat() / current.durationMs).coerceIn(0f, 1f)
+                    } else 0f
+                }, spoken) { playback.seekCurrent(item, it) }
+            }
+        }
         AccessibleDivider()
     }
+}
+
+@Composable
+internal fun AudioPlayButton(item: PlaybackItem, playback: MediaPlaybackController, queue: () -> List<PlaybackItem>) {
+    val itemControls = remember(playback, item.key) {
+        playback.controls.map { it.takeIf { state -> state.item?.key == item.key } }.distinctUntilChanged()
+    }
+    val controls by itemControls.collectAsStateWithLifecycle(playback.controls.value.takeIf { it.item?.key == item.key })
+    IconButton(onClick = {
+        if (playback.controls.value.item?.key == item.key) playback.toggle()
+        else playback.play(item, queue())
+    }) { PlaybackIcon(controls) }
 }
 
 @Composable
@@ -312,3 +337,21 @@ internal fun spokenPlaybackPosition(item: PlaybackItem, position: State<Playback
 internal fun mediaTime(seconds: Int): String =
     if (seconds < 3600) stringResource(R.string.message_duration, seconds / 60, seconds % 60)
     else stringResource(R.string.message_duration_hours, seconds / 3600, seconds / 60 % 60, seconds % 60)
+
+@Composable
+internal fun spokenMediaTime(seconds: Long): String {
+    val hours = (seconds / 3600).toInt()
+    val minutes = (seconds / 60 % 60).toInt()
+    val remainder = (seconds % 60).toInt()
+    val hourText = if (hours > 0) pluralStringResource(R.plurals.timecode_hours, hours, hours) else null
+    val minuteText = if (minutes > 0) pluralStringResource(R.plurals.timecode_minutes, minutes, minutes) else null
+    val secondText = if (remainder > 0 || hours == 0 && minutes == 0) {
+        pluralStringResource(R.plurals.timecode_seconds, remainder, remainder)
+    } else null
+    val larger = if (hourText != null && minuteText != null) {
+        stringResource(R.string.timecode_reply_spoken_parts, hourText, minuteText)
+    } else hourText ?: minuteText
+    return if (larger != null && secondText != null) {
+        stringResource(R.string.timecode_reply_spoken_parts, larger, secondText)
+    } else larger ?: secondText.orEmpty()
+}

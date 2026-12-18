@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +74,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,7 +109,12 @@ internal fun ChatMediaViewer(
     playback: MediaPlaybackController,
     onClose: () -> Unit
 ) {
-    BackHandler(onBack = onClose)
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    BackHandler {
+        if (ime.getBottom(density) > 0) keyboard?.hide() else onClose()
+    }
     val window = LocalActivity.current?.window
     DisposableEffect(window) {
         val insets = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -190,6 +198,7 @@ private fun ViewerPager(
     }
 
     var zoomed by remember { mutableStateOf(false) }
+    var timestampSeek by remember { mutableStateOf<ViewerTimestampSeek?>(null) }
     val currentId by remember(pager) {
         derivedStateOf {
             val page = pager.settledPage
@@ -210,7 +219,9 @@ private fun ViewerPager(
         val active = item.id == currentId
         ViewerMediaPage(
             item, tap.path.takeIf { item.id == initial.id }, revealedAtOpen = item.id == initial.id,
-            active, files, playback,
+            active, files, playback, session,
+            startPositionMs = tap.startPositionMs.takeIf { item.id == initial.id } ?: 0L,
+            timestampSeek = timestampSeek?.takeIf { it.pageId == item.id },
             onZoom = { if (active) zoomed = it },
             onClose = onClose
         )
@@ -221,7 +232,20 @@ private fun ViewerPager(
         ViewerHeader(now, pager.currentPage, items.size, session, files, onClose, Modifier)
         val caption = now.caption
         if (caption != null && caption.text.isNotBlank()) {
-            key(now.id) { ViewerCaption(caption) }
+            val openTimestamp = LocalMediaTimestamp.current
+            val open = remember(now, openTimestamp) {
+                { id: Long, seconds: Int ->
+                    if (now.videoReply != null && now.motion && !now.silentLoop && seconds >= 0) {
+                        timestampSeek = ViewerTimestampSeek(now.id, seconds * 1000L)
+                    } else openTimestamp?.invoke(id, seconds)
+                    Unit
+                }
+            }
+            key(now.id) {
+                CompositionLocalProvider(LocalMediaTimestamp provides open) {
+                    ViewerCaption(caption, now.sourceMessageId.takeIf { now.archivedPath == null })
+                }
+            }
         }
     }
     now.attachment?.let { attachment ->
@@ -333,11 +357,11 @@ private fun ViewerHeader(
 }
 
 @Composable
-private fun ViewerCaption(caption: TdApi.FormattedText) {
+private fun ViewerCaption(caption: TdApi.FormattedText, sourceId: Long?) {
     var revealed by remember(caption) { mutableStateOf(emptySet<Int>()) }
     val mask = stringResource(R.string.message_spoiler_mask).first()
-    val blocks = remember(caption, revealed, mask) {
-        formatMessageText(caption, mask, revealed) { revealed = revealed + it }
+    val blocks = remember(caption, revealed, mask, sourceId) {
+        formatMessageText(caption, mask, revealed, timestampSourceId = sourceId) { revealed = revealed + it }
     }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 144.dp)
@@ -374,6 +398,9 @@ private fun ViewerMediaPage(
     active: Boolean,
     files: FileRepository,
     playback: MediaPlaybackController,
+    session: MessageSession,
+    startPositionMs: Long,
+    timestampSeek: ViewerTimestampSeek?,
     onZoom: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
@@ -382,6 +409,13 @@ private fun ViewerMediaPage(
     val manualAnimation = reduceMotion && item.loop
     var playingAnimation by remember(item.id, active, reduceMotion) { mutableStateOf(false) }
     val playable = active && (!manualAnimation || playingAnimation)
+    val allowed = if (active && item.videoReply != null && !item.silentLoop) {
+        session.textAllowed.collectAsStateWithLifecycle(session.composer.value.allowed).value
+    } else false
+    val replyTarget = item.videoReply?.takeIf { allowed && revealed }
+    val canReply by produceState(false, session, replyTarget) {
+        value = replyTarget != null && session.viewerCanReply(replyTarget)
+    }
     val transform = remember(item.id) { ViewerTransform() }
     val close by rememberUpdatedState(onClose)
     val zoomChanged by rememberUpdatedState(onZoom)
@@ -527,7 +561,11 @@ private fun ViewerMediaPage(
                     ViewerVideo(
                         uri, streaming, item.loop, silent = item.silentLoop,
                         showControls = !item.silentLoop || manualAnimation,
-                        playback, layer, onError = { if (streaming != null) streamFailed = true else failed = true }
+                        playback, layer, startPositionMs, timestampSeek,
+                        onReply = replyTarget?.takeIf { canReply }?.let { target ->
+                            { seconds, text -> session.sendViewerReply(target, seconds, text) }
+                        },
+                        onError = { if (streaming != null) streamFailed = true else failed = true }
                     )
                 }
             }

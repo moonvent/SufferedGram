@@ -59,10 +59,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -98,6 +100,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -112,6 +115,8 @@ import dev.tgclient.export.ChatExportDialog
 import dev.tgclient.td.TdException
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.PlaybackKind
+import dev.tgclient.media.spokenMediaTime
 import dev.tgclient.media.MiniPlayer
 import dev.tgclient.media.RecordingContent
 import dev.tgclient.media.NoteRecordButton
@@ -267,6 +272,9 @@ internal fun MessageScreen(
     var pinPrompt by remember(session) { mutableStateOf<PinPrompt?>(null) }
     var media by remember(session) { mutableStateOf<MediaTap?>(null) }
     val showMedia: (MediaTap) -> Unit = remember(session) { { media = it } }
+    val openTimestamp: (Long, Int) -> Unit = remember(session, screenScope) { { id, seconds ->
+        screenScope.launch { session.openMediaTimestamp(id, seconds, showMedia) }
+    } }
     var forward by remember(session) { mutableStateOf<ForwardRequest?>(null) }
     var actionPreparation by remember(session) { mutableStateOf<Job?>(null) }
     val cancelPreparation: () -> Unit = remember(session) {
@@ -494,7 +502,7 @@ internal fun MessageScreen(
                     if (!selection.active && composer.ready) {
                         if (canCompose || composer.edit != null) {
                             MessageComposer(
-                                session, composer, voice, video, actions, composerPosition, scheduledAvailable,
+                                session, composer, voice, video, playback, actions, composerPosition, scheduledAvailable,
                                 files, recordGesture, lifecycle == Lifecycle.State.RESUMED,
                                 stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }, shareDraft
                             ) { scheduledOpen = true }
@@ -515,12 +523,14 @@ internal fun MessageScreen(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
-                        feed.rows.isNotEmpty() || error == null -> MessageList(
-                            session, feed, files, playback, foreground, animateStickers, showStickerSet,
-                            channelPullEnabled = swipeBackEnabled,
-                            selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
-                            showPollVotes, showAddPollOption, showAlbumActions, spokenActions, onOpenThread
-                        )
+                        feed.rows.isNotEmpty() || error == null -> CompositionLocalProvider(LocalMediaTimestamp provides openTimestamp) {
+                            MessageList(
+                                session, feed, files, playback, foreground, animateStickers, showStickerSet,
+                                channelPullEnabled = swipeBackEnabled,
+                                selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
+                                showPollVotes, showAddPollOption, showAlbumActions, spokenActions, onOpenThread
+                            )
+                        }
                         else -> MessageError(error, { session.retry() }, { session.dismissError() })
                     }
                 }
@@ -536,8 +546,10 @@ internal fun MessageScreen(
         }
         if (allPinned) PinnedMessageList(session) { allPinned = false }
         media?.let { tap ->
-            ChatMediaViewer(tap, session, files, playback) {
-                media = null
+            key(tap) {
+                CompositionLocalProvider(LocalMediaTimestamp provides openTimestamp) {
+                    ChatMediaViewer(tap, session, files, playback) { media = null }
+                }
             }
         }
         forward?.let { request ->
@@ -977,7 +989,7 @@ private fun MessageError(error: Int, onRetry: () -> Unit, onDismiss: () -> Unit)
 @Composable
 private fun MessageComposer(
     session: MessageSession, state: ComposerState, voice: VoiceRecorder, video: VideoNoteRecorder,
-    actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
+    playback: MediaPlaybackController, actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
     files: FileRepository, recordGesture: NoteRecordGesture, resumed: Boolean,
     stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
     openPoll: () -> Unit, shareDraft: ShareDraft?, openScheduled: () -> Unit
@@ -1036,14 +1048,7 @@ private fun MessageComposer(
             .navigationBarsPadding().imePadding()
     ) {
         AccessibleDivider(color = colors.outlineVariant)
-        state.reply?.let { reply ->
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                ReplyHeader(reply, Modifier.weight(1f))
-                IconButton(onClick = { session.cancelReply() }) {
-                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.message_reply_cancel))
-                }
-            }
-        }
+        state.reply?.let { ComposerReplyBar(it, session) }
         attachments?.let { selection ->
             StagedAttachmentsRow(selection, state, onModeChange = {
                 if (pickedAttachments == null) sharedAsMedia = it
@@ -1085,8 +1090,9 @@ private fun MessageComposer(
                     BasicTextField(
                         value = text,
                         onValueChange = { value ->
+                            val start = if (text.isEmpty() && value.isNotEmpty()) playback.timecodeSnapshot() else null
                             text = value
-                            session.type(value)
+                            session.type(value, start)
                             if (state.allowed) actions.edit(value)
                         },
                         enabled = enabled,
@@ -1176,6 +1182,51 @@ private fun MessageComposer(
                 actions.stop()
                 session.sendSticker(sticker, mode)
             }
+        }
+    }
+}
+
+@Composable
+private fun ComposerReplyBar(reply: ReplyPreview, session: MessageSession) {
+    val timecode by session.timecode.collectAsStateWithLifecycle()
+    val attached = timecode
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (attached == null) {
+            ReplyHeader(reply, Modifier.weight(1f))
+        } else {
+            val colors = MaterialTheme.colorScheme
+            val kind = stringResource(when (attached.item.key.kind) {
+                PlaybackKind.Voice -> R.string.timecode_reply_voice
+                PlaybackKind.VideoNote -> R.string.timecode_reply_video_note
+                PlaybackKind.Audio -> R.string.timecode_reply_audio
+            })
+            val sender = attached.item.sender
+            val spoken = stringResource(
+                R.string.timecode_reply_spoken, spokenMediaTime(attached.seconds), kind.lowercase(), sender
+            )
+            Row(
+                Modifier.weight(1f).padding(vertical = 2.dp).clearAndSetSemantics { contentDescription = spoken },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(painterResource(R.drawable.ic_clock), null, Modifier.size(20.dp), tint = colors.primary)
+                Column(Modifier.padding(start = 7.dp, end = 5.dp)) {
+                    Text(
+                        stringResource(R.string.timecode_reply_title, formatTimecode(attached.seconds)),
+                        style = MaterialTheme.typography.labelLarge, color = colors.primary
+                    )
+                    Text(
+                        stringResource(R.string.timecode_reply_detail, kind, sender),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        IconButton(onClick = { if (attached == null) session.cancelReply() else session.removeTimecode() }) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                stringResource(if (attached == null) R.string.message_reply_cancel else R.string.timecode_reply_close)
+            )
         }
     }
 }

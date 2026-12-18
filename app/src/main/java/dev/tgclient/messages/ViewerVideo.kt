@@ -3,40 +3,57 @@ package dev.tgclient.messages
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -53,6 +70,9 @@ import dev.tgclient.R
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.SpeedButton
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+internal class ViewerTimestampSeek(val pageId: Long, val positionMs: Long)
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -64,6 +84,9 @@ internal fun ViewerVideo(
     showControls: Boolean,
     playback: MediaPlaybackController,
     layer: Modifier,
+    startPositionMs: Long,
+    timestampSeek: ViewerTimestampSeek?,
+    onReply: (suspend (Long, String) -> Boolean)?,
     onError: () -> Unit
 ) {
     val context = LocalContext.current
@@ -98,6 +121,7 @@ internal fun ViewerVideo(
         val item = MediaItem.fromUri(uri)
         if (stream == null) player.setMediaItem(item)
         else player.setMediaSource(ProgressiveMediaSource.Factory(stream).createMediaSource(item))
+        if (startPositionMs > 0) player.seekTo(startPositionMs)
         player.playWhenReady = true
         player.prepare()
         onDispose {
@@ -106,6 +130,12 @@ internal fun ViewerVideo(
         }
     }
     LaunchedEffect(player, controls.speed) { player.setPlaybackSpeed(controls.speed) }
+    LaunchedEffect(player, timestampSeek) {
+        if (timestampSeek != null) {
+            player.seekTo(timestampSeek.positionMs)
+            player.play()
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player.pause() }
     Box(Modifier.fillMaxSize()) {
         ContentFrame(
@@ -116,17 +146,38 @@ internal fun ViewerVideo(
         )
         if (!rendered) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         if (showControls) {
-            ViewerVideoControls(player, playing, duration, controls.speed, playback, Modifier.align(Alignment.BottomCenter))
+            ViewerVideoControls(
+                player, playing, duration, controls.speed, playback, startPositionMs, onReply,
+                Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }
 
 @Composable
 private fun ViewerVideoControls(
-    player: Player, playing: Boolean, duration: Long, speed: Float, playback: MediaPlaybackController, modifier: Modifier
+    player: Player,
+    playing: Boolean,
+    duration: Long,
+    speed: Float,
+    playback: MediaPlaybackController,
+    startPositionMs: Long,
+    onReply: (suspend (Long, String) -> Boolean)?,
+    modifier: Modifier
 ) {
-    var position by remember(player) { mutableLongStateOf(0L) }
+    var position by remember(player) { mutableLongStateOf(startPositionMs) }
     var dragging by remember(player) { mutableFloatStateOf(Float.NaN) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
+            ) {
+                position = newPosition.positionMs
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
     LaunchedEffect(player, playing) {
         position = player.currentPosition
         if (playing) {
@@ -136,36 +187,144 @@ private fun ViewerVideoControls(
             }
         }
     }
-    val seekDescription = stringResource(R.string.media_seek)
-    Row(
+    val seek = stringResource(R.string.media_seek)
+    Column(
         modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f))
-            .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .imePadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(horizontal = 8.dp)
     ) {
-        IconButton(onClick = {
-            if (playing) player.pause() else {
-                if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                player.play()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
+                if (playing) {
+                    player.pause()
+                    position = player.currentPosition
+                } else {
+                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                    player.play()
+                }
+            }) {
+                Icon(
+                    painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    stringResource(if (playing) R.string.viewer_pause else R.string.viewer_play), tint = Color.White
+                )
+            }
+            Slider(
+                value = dragging.takeUnless(Float::isNaN) ?: (position.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f),
+                onValueChange = { dragging = it },
+                onValueChangeFinished = {
+                    if (!dragging.isNaN()) {
+                        val requested = (dragging * duration).toLong()
+                        player.seekTo(requested)
+                        position = player.currentPosition
+                        dragging = Float.NaN
+                    }
+                },
+                enabled = duration > 0L,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = seek }
+            )
+            SpeedButton(speed, playback)
+        }
+        if (onReply != null) {
+            val seconds = remember(player) { derivedStateOf { position.coerceAtLeast(0L) / 1000 } }
+            ViewerTimecodeRow(
+                player, seconds = { seconds.value },
+                onFirstInput = {
+                    player.pause()
+                    position = player.currentPosition
+                },
+                onReply = onReply
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewerTimecodeRow(
+    player: Player,
+    seconds: () -> Long,
+    onFirstInput: () -> Unit,
+    onReply: suspend (Long, String) -> Boolean
+) {
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var text by remember(player) { mutableStateOf("") }
+    var attached by remember(player) { mutableStateOf(false) }
+    var sending by remember(player) { mutableStateOf(false) }
+    var status by remember(player) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(status) {
+        if (status == R.string.timecode_reply_sent) {
+            delay(1800)
+            status = null
+        }
+    }
+    val timestamp = seconds()
+    val time = formatTimecode(timestamp)
+    val style = MaterialTheme.typography.bodyMedium
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            status?.let {
+                Text(
+                    stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = Color.White, style = MaterialTheme.typography.labelSmall
+                )
+            }
+            val label = stringResource(R.string.timecode_reply_title, time)
+            if (attached && text.isNotEmpty()) {
+                Text(label, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = { value ->
+                    if (!sending) {
+                        if (!attached && value.isNotEmpty()) {
+                            attached = true
+                            onFirstInput()
+                        }
+                        text = value
+                        status = null
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+                textStyle = style.copy(color = Color.White),
+                cursorBrush = SolidColor(Color.White),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                maxLines = 4,
+                decorationBox = { input ->
+                    Box(Modifier.padding(vertical = 5.dp)) {
+                        if (text.isEmpty()) Text(
+                            if (attached) label else stringResource(R.string.timecode_reply_hint, time),
+                            color = Color.White.copy(alpha = 0.8f), style = style
+                        )
+                        input()
+                    }
+                }
+            )
+        }
+        IconButton(enabled = !sending && text.isNotBlank(), onClick = {
+            sending = true
+            status = null
+            scope.launch {
+                val sent = onReply(timestamp, text)
+                sending = false
+                if (sent) {
+                    text = ""
+                    attached = false
+                    status = R.string.timecode_reply_sent
+                    focus.clearFocus()
+                    keyboard?.hide()
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+                        player.play()
+                    }
+                } else status = R.string.timecode_reply_failed
             }
         }) {
             Icon(
-                painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
-                stringResource(if (playing) R.string.viewer_pause else R.string.viewer_play), tint = Color.White
+                painterResource(R.drawable.ic_send), stringResource(R.string.timecode_reply_send),
+                tint = Color.White.copy(alpha = if (!sending && text.isNotBlank()) 1f else 0.38f)
             )
         }
-        Slider(
-            value = dragging.takeUnless(Float::isNaN) ?: (position.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f),
-            onValueChange = { dragging = it },
-            onValueChangeFinished = {
-                if (!dragging.isNaN()) {
-                    position = (dragging * duration).toLong()
-                    player.seekTo(position)
-                    dragging = Float.NaN
-                }
-            },
-            enabled = duration > 0L,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = seekDescription }
-        )
-        SpeedButton(speed, playback)
     }
 }

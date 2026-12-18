@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timecode_reply_title">Reply at %1$s</string>
+    <string name="timecode_reply_hint">Reply at %1$s…</string>
+    <string name="timecode_reply_voice">Voice message</string>
+    <string name="timecode_reply_video_note">Video message</string>
+    <string name="timecode_reply_audio">Audio file</string>
+    <string name="timecode_reply_detail">%1$s · %2$s</string>
+    <string name="timecode_reply_close">Remove timecode reply</string>
+    <string name="timecode_reply_send">Send timecode reply</string>
+    <string name="timecode_reply_sent">Sent</string>
+    <string name="timecode_reply_failed">Could not send reply</string>
+    <string name="timecode_reply_spoken">Reply at %1$s to %2$s from %3$s</string>
+    <string name="timecode_reply_spoken_parts">%1$s %2$s</string>
+    <plurals name="timecode_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="timecode_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="timecode_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+</resources>

@@ -26,7 +26,7 @@ internal data class MessageRef(val chatId: Long, val id: Long)
 internal data class ReplyPreview(val target: MessageRef?, val sender: String?, val text: String)
 
 @Immutable
-internal data class TextBlock(val text: AnnotatedString, val isCode: Boolean)
+internal data class TextBlock(val text: AnnotatedString, val isCode: Boolean, val timestampSourceId: Long? = null)
 
 @Immutable
 internal data class MediaImage(
@@ -86,10 +86,12 @@ internal data class MessageBody(
     val summaryIcon: Int? = null,
     val sticker: StickerContent? = null,
     val richPage: RichPage? = null,
-    val poll: PollState? = null
+    val poll: PollState? = null,
+    val audioDurationMs: Long? = null,
+    val sourceMessageId: Long = 0
 )
 
-internal inline fun MessageBody.notePlaybackItem(
+internal inline fun MessageBody.playbackItem(
     chatId: Long,
     messageId: Long,
     sender: () -> String
@@ -101,6 +103,10 @@ internal inline fun MessageBody.notePlaybackItem(
     videoNote?.let {
         val key = PlaybackKey(chatId, messageId, PlaybackKind.VideoNote, archivedPath = archivedPath)
         return PlaybackItem(key, it.fileId, it.durationMs, sender(), archivedPath)
+    }
+    audioDurationMs?.let { duration ->
+        val fileId = attachment?.fileId ?: return null
+        return PlaybackItem(PlaybackKey(chatId, messageId, PlaybackKind.Audio), fileId, duration, sender())
     }
     return null
 }
@@ -147,7 +153,8 @@ internal data class MessageRow(
     val playbackItem: PlaybackItem?,
     val entrance: MessageEntrance? = null,
     val mediaAlbumId: Long = 0L,
-    val threadFooter: ThreadFooter? = null
+    val threadFooter: ThreadFooter? = null,
+    val albumPlaybackItems: ImmutableList<PlaybackItem> = persistentListOf()
 )
 
 @Immutable

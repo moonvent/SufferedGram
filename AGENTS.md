@@ -140,6 +140,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, timecode replies): Typing during shared voice, round video, or audio
+  playback pauses the item and adds a timestamp reply. The chip follows seeks and playback
+  and freezes if the player switches while the draft has text. Playback resumes once TDLib accepts the message. Unsent drafts save the
+  timestamp as plain text with the reply. Standard videos offer a reply field in the viewer.
+  Received TDLib timestamp links seek loaded media. All 182 unit tests, including the demo
+  send test, and the release build passed with zero Kotlin warnings. Phone checks remain for
+  chip and viewer behavior, live timestamp links, TalkBack, and send variants.
+
 - 2026-12-18 (Codex, local encryption t32): Real slots use Keystore-wrapped TDLib and
   SQLCipher archive keys. Settings reports migration, restart, and archive failures. The
   archive verifies schema version and row counts before replacement, and key loss offers a

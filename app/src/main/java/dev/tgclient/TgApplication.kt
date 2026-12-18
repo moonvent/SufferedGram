@@ -124,10 +124,10 @@ internal class AccountGraph(
     val channelMediaCache = ChannelMediaCache(tdClient, auth, storageSettings, archive, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)
     val search = SearchRepository(context.applicationContext, tdClient, files, tdScope)
-    val messages = MessageRepository(context, tdClient, files, archive, tdScope)
+    val playback = MediaPlaybackController(context.applicationContext, files, tdClient, accountJob)
+    val messages = MessageRepository(context, tdClient, files, archive, tdScope, playback)
     private val chatActions = ChatActionTracker(context, tdClient, tdScope)
     val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
-    val playback = MediaPlaybackController(context.applicationContext, files, tdClient, accountJob)
     val notifications =
         MessageNotifications(
             context.applicationContext, tdClient, auth, files, backgroundConnection, archive, tdScope,

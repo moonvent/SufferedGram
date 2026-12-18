@@ -1,5 +1,6 @@
 package dev.tgclient.demo
 
+import dev.tgclient.messages.timecodeText
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdEnvironment
@@ -106,6 +107,22 @@ class DemoBackendTest {
         val stored = backend.send(TdApi.GetChatHistory(DemoTrip, 0, 0, 1, false)) as TdApi.Messages
         assertEquals(confirmation.message.id, stored.messages.single().id)
         assertEquals("Demo test message", (stored.messages.single().content as TdApi.MessageText).text.text)
+    }
+
+    @Test
+    fun mediaTimecodeReplyIsSentInDemo() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val history = client.send(TdApi.GetChatHistory(DemoTrip, 0, 0, 100, true))
+        val video = history.messages.first { it.content is TdApi.MessageVideo }
+        assertTrue(client.send(TdApi.GetMessageProperties(DemoTrip, video.id)).canBeReplied)
+        val reply = TdApi.InputMessageReplyToMessage(video.id, null, 0, "")
+        val content = TdApi.InputMessageText(formatted(timecodeText("Nice point", 1L)), null, false)
+        val message = client.send(TdApi.SendMessage(DemoTrip, null, reply, null, null, content))
+        assertEquals(video.id, (message.replyTo as TdApi.MessageReplyToMessage).messageId)
+        val text = (message.content as TdApi.MessageText).text
+        assertEquals("0:01 Nice point", text.text)
+        assertTrue(text.entities.isEmpty())
     }
 
     @Test

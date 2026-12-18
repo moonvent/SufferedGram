@@ -54,7 +54,8 @@ internal data class PlaybackControls(
     val playing: Boolean = false,
     val started: Boolean = false,
     val downloadPercent: Int? = null,
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    val instance: Long = 0
 )
 
 internal data class PlaybackState(
@@ -98,6 +99,8 @@ internal class MediaPlaybackController(
     }
     private val player by lazyPlayer
     fun videoPlayer(): Player = player
+    private var playbackInstance = 0L
+    private var replyPauseOwner: Any? = null
     private var prepared = false
     private var recording = false
     private var queue = emptyList<PlaybackItem>()
@@ -191,7 +194,10 @@ internal class MediaPlaybackController(
         resetPlayer()
         this.queue = queue
         publish(
-            PlaybackControls(item, PlaybackPhase.Downloading, playRequested = true, speed = controls.value.speed),
+            PlaybackControls(
+                item, PlaybackPhase.Downloading, playRequested = true,
+                speed = controls.value.speed, instance = ++playbackInstance
+            ),
             positionMs, item.durationMs
         )
         loading = scope.launch {
@@ -238,8 +244,10 @@ internal class MediaPlaybackController(
         if (current.phase == PlaybackPhase.Failed) {
             play(item, queue, state.value.positionMs)
         } else if (current.playRequested) {
+            replyPauseOwner = null
             pause()
         } else if (prepared) {
+            replyPauseOwner = null
             player.play()
         } else {
             publish(current.copy(playRequested = true))
@@ -256,6 +264,26 @@ internal class MediaPlaybackController(
             if (prepared) player.seekTo(position)
             else publish(current, position)
         }
+    }
+
+    fun timecodeSnapshot(): PlaybackState =
+        if (prepared) state.value.copy(positionMs = player.currentPosition) else state.value
+
+    fun pauseForTimecode(instance: Long, owner: Any) {
+        if (controls.value.instance != instance || !prepared || !player.playWhenReady) return
+        replyPauseOwner = owner
+        player.pause()
+        syncPlayer(player)
+    }
+
+    fun resumeAfterTimecode(instance: Long, owner: Any) {
+        if (controls.value.instance != instance || replyPauseOwner !== owner || !prepared || recording) return
+        replyPauseOwner = null
+        player.play()
+    }
+
+    fun seekCurrent(item: PlaybackItem, fraction: Float) {
+        if (controls.value.item?.key == item.key) seek(item, queue, fraction)
     }
 
     fun beginRecording(): Boolean {
@@ -287,6 +315,7 @@ internal class MediaPlaybackController(
     }
 
     private fun resetPlayer() {
+        replyPauseOwner = null
         loading?.cancel()
         ticking?.cancel()
         ticking = null
@@ -298,6 +327,7 @@ internal class MediaPlaybackController(
     }
 
     private fun fail() {
+        replyPauseOwner = null
         prepared = false
         ticking?.cancel()
         ticking = null
@@ -313,7 +343,8 @@ internal class MediaPlaybackController(
         }
         if (source.playbackState == Player.STATE_ENDED) {
             val next = queue.firstOrNull {
-                it.key.chatId == item.key.chatId && it.key.messageId > item.key.messageId
+                it.key.chatId == item.key.chatId && it.key.messageId > item.key.messageId &&
+                    (it.key.kind == PlaybackKind.Audio) == (item.key.kind == PlaybackKind.Audio)
             }
             if (next != null && !recording) play(next, queue)
             else stop()

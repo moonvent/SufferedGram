@@ -44,7 +44,8 @@ internal data class MediaTap(
     val thumbnail: MediaImage,
     val path: String?,
     val richMediaId: Long? = null,
-    val archivedVersion: ArchivedMessage? = null
+    val archivedVersion: ArchivedMessage? = null,
+    val startPositionMs: Long = 0
 ) {
     val viewerId get() = richMediaId ?: messageId
 }
@@ -68,8 +69,11 @@ internal data class ViewerMedia(
     val sourceMessageId: Long = id,
     val streamSize: Long? = null,
     val silentLoop: Boolean = loop,
-    val caption: TdApi.FormattedText? = null
+    val caption: TdApi.FormattedText? = null,
+    val videoReply: ViewerVideoReply? = null
 )
+
+internal data class ViewerVideoReply(val messageId: Long, val topic: TdApi.MessageTopic?)
 
 internal data class ViewerPage(val items: List<ViewerMedia>, val nextOlder: Long, val edge: Long?)
 

@@ -82,7 +82,7 @@ internal fun EditHistorySheet(
                             val body = remember(version, formatting, revealed) {
                                 formatting.archivedBody(version.content, revealed) { revealed = revealed + it }
                             }
-                            val note = body.notePlaybackItem(version.chatId, version.id) { version.signature }
+                            val note = body.playbackItem(version.chatId, version.id) { version.signature }
                             if (note != null) {
                                 val queue = { listOf(note) }
                                 val voice = body.voice

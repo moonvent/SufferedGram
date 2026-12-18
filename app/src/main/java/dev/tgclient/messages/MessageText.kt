@@ -1,6 +1,9 @@
 package dev.tgclient.messages
 
 import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -13,6 +16,24 @@ import androidx.compose.ui.text.style.TextDecoration
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import org.drinkless.tdlib.TdApi
+
+private const val MEDIA_TIMESTAMP = "media-timestamp"
+internal val LocalMediaTimestamp = staticCompositionLocalOf<((Long, Int) -> Unit)?> { null }
+
+@Composable
+internal fun TextBlock.withMediaTimestampLinks(): AnnotatedString {
+    val source = timestampSourceId ?: return text
+    val open = LocalMediaTimestamp.current ?: return text
+    return remember(text, source, open) {
+        AnnotatedString.Builder(text).apply {
+            for (timestamp in text.getStringAnnotations(MEDIA_TIMESTAMP, 0, text.length)) {
+                val seconds = timestamp.item.toInt()
+                addLink(LinkAnnotation.Clickable(timestamp.item, linkStyle) { open(source, seconds) },
+                    timestamp.start, timestamp.end)
+            }
+        }.toAnnotatedString()
+    }
+}
 
 private val monospace = SpanStyle(fontFamily = FontFamily.Monospace)
 internal val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
@@ -57,6 +78,7 @@ internal fun formatMessageText(
     mask: Char,
     revealed: Set<Int>,
     openMention: ((MessageMention) -> Unit)? = null,
+    timestampSourceId: Long? = null,
     reveal: (Int) -> Unit
 ): ImmutableList<TextBlock> {
     val raw = formatted?.text.orEmpty()
@@ -120,6 +142,11 @@ internal fun formatMessageText(
                                 left, right)
                         }
                     }
+                    is TdApi.TextEntityTypeMediaTimestamp -> {
+                        if (activeSpoilers.none { it.start < end && it.end > start }) {
+                            addStringAnnotation(MEDIA_TIMESTAMP, type.mediaTimestamp.toString(), left, right)
+                        }
+                    }
                     is TdApi.TextEntityTypeEmailAddress -> {
                         if (activeSpoilers.none { it.start < end && it.end > start }) {
                             val address = "mailto:" + Uri.encode(raw.substring(start, end), "@")
@@ -146,7 +173,8 @@ internal fun formatMessageText(
                 addLink(link, maxOf(spoiler.start, from) - from, minOf(spoiler.end, to) - from)
             }
         }
-        blocks += TextBlock(styled, code)
+        val source = timestampSourceId?.takeIf { styled.hasStringAnnotations(MEDIA_TIMESTAMP, 0, styled.length) }
+        blocks += TextBlock(styled, code, source)
     }
 
     var cursor = 0

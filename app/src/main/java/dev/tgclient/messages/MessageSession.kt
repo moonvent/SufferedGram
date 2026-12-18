@@ -15,6 +15,9 @@ import dev.tgclient.archive.sameAs
 import dev.tgclient.export.ChatExporter
 import dev.tgclient.export.ExportOptions
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.PlaybackItem
+import dev.tgclient.media.PlaybackState
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.RecordedVideoNote
 import dev.tgclient.media.RecordedVoice
@@ -30,6 +33,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -42,6 +46,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -67,7 +73,8 @@ internal class MessageSession(
     private val initialAnchor: Long,
     private val fromNotification: Boolean,
     private val thread: MessageThread?,
-    commenterAvatars: CommenterAvatars
+    commenterAvatars: CommenterAvatars,
+    private val playback: MediaPlaybackController
 ) {
     private sealed interface Load {
         data object Initial : Load
@@ -134,6 +141,7 @@ internal class MessageSession(
     val feed = mutableFeed.asStateFlow()
     private val mutableComposer = MutableStateFlow(ComposerState())
     val composer = mutableComposer.asStateFlow()
+    val textAllowed = composer.map { it.allowed }.distinctUntilChanged()
 
     private var title = initialTitle
     private var opened = false
@@ -189,6 +197,9 @@ internal class MessageSession(
     private var draftReply: MessageRef? = null
     private var draftTopic: TdApi.MessageTopic? = null
     private var draftChanged = false
+    private val mutableTimecode = MutableStateFlow<TimecodeReply?>(null)
+    val timecode = mutableTimecode.asStateFlow()
+    private var timecodeTracking: Job? = null
     private var sendJob: Job? = null
     private var pendingEntrance: PendingMessageEntrance? = null
     private val liveEntrances = HashMap<Long, MessageEntrance>()
@@ -244,7 +255,8 @@ internal class MessageSession(
         try {
             if (draftChanged) {
                 val original = originalDraft?.content as? TdApi.DraftMessageContentText
-                val formatted = original?.text?.takeIf { it.text == draftText } ?: plainText(draftText)
+                val savedText = timecodeText(draftText, timecode.value?.seconds)
+                val formatted = original?.text?.takeIf { it.text == savedText } ?: plainText(savedText)
                 val draft = if (draftText.isBlank()) null else TdApi.DraftMessage(
                     draftReply?.toInputReply(), Instant.now().epochSecond.toInt(),
                     TdApi.DraftMessageContentText(formatted, original?.linkPreviewOptions), 0, null
@@ -403,11 +415,80 @@ internal class MessageSession(
         }
     }
 
-    fun type(text: String) = scope.launch {
+    fun type(text: String, start: PlaybackState?) = scope.launch {
+        val firstInput = draftText.isEmpty() && text.isNotEmpty()
         if (draftText != text) {
             draftText = text
             draftChanged = true
         }
+        if (start != null && timecode.value == null) attachTimecode(start, firstInput)
+    }
+
+    private fun attachTimecode(start: PlaybackState, firstInput: Boolean) {
+        val controls = start.controls
+        val item = controls.item ?: return
+        val ref = MessageRef(item.key.chatId, item.key.messageId)
+        if (ref.chatId != chatId || item.archivedPath != null || ref.id in deleted) return
+        val target = timeline[ref.id]?.takeIf { it.archived == null && it.content.supportsTimecode() } ?: return
+        val message = target.message
+        val inScope = thread == null || thread.key.contains(message) || message.id in thread.rootIds
+        val canReply = message.sendingState == null && message.schedulingState == null && message.selfDestructType == null
+        if (!canAttachTimecode(
+                firstInput, composer.value, ref, draftReply,
+                startedInScope = inScope && canReply && controls.started &&
+                    playback.controls.value.instance == controls.instance
+            )
+        ) return
+        val owner = Any().takeIf { controls.playRequested }
+        val attached = TimecodeReply(
+            item, controls.instance, start.positionMs.coerceAtLeast(0) / 1000, addedReply = draftReply == null,
+            pauseOwner = owner
+        )
+        mutableTimecode.value = attached
+        draftReply = ref
+        draftTopic = message.topicId
+        draftChanged = true
+        updateReplyBar()
+        if (owner != null) {
+            scope.launch(Dispatchers.Main.immediate) { playback.pauseForTimecode(attached.instance, owner) }
+        }
+        timecodeTracking = scope.launch {
+            playback.state.collect { position ->
+                val current = timecode.value ?: return@collect
+                val next = current.follow(position, draftText.isNotEmpty())
+                if (next == null) closeTimecode()
+                else {
+                    mutableTimecode.value = next
+                    if (!next.following) timecodeTracking?.cancel()
+                }
+            }
+        }
+    }
+
+    private fun clearTimecode() {
+        timecodeTracking?.cancel()
+        timecodeTracking = null
+        mutableTimecode.value = null
+    }
+
+    fun removeTimecode() = scope.launch { closeTimecode() }
+
+    private fun closeTimecode() {
+        val current = timecode.value ?: return
+        clearTimecode()
+        if (current.addedReply) {
+            draftReply = null
+            draftTopic = null
+            draftChanged = true
+            updateReplyBar()
+        }
+    }
+
+    // Resume as soon as TDLib has accepted the message: waiting for the server would restart playback
+    // minutes later when the phone is offline.
+    private fun resumeTimecode(timecode: TimecodeReply) {
+        val owner = timecode.pauseOwner ?: return
+        appScope.launch(Dispatchers.Main.immediate) { playback.resumeAfterTimecode(timecode.instance, owner) }
     }
 
     fun reply(id: Long) = scope.launch {
@@ -416,6 +497,7 @@ internal class MessageSession(
             !composer.attachmentsAllowed && !composer.stickersAllowed
         ) return@launch
         val item = timeline[replacements[id] ?: id]?.takeIf { it.archived == null } ?: return@launch
+        clearTimecode()
         draftReply = MessageRef(chatId, item.message.id)
         draftTopic = item.message.topicId
         draftChanged = true
@@ -423,19 +505,21 @@ internal class MessageSession(
     }
 
     fun cancelReply() = scope.launch {
+        clearTimecode()
         draftReply = null
         draftTopic = null
         draftChanged = true
         updateReplyBar()
     }
 
-    fun send(text: String, mode: SendMode, origin: Rect?) = scope.launch {
+    fun send(text: String, mode: SendMode, origin: Rect?, shownTimecode: TimecodeReply? = timecode.value) = scope.launch {
         if (sendJob?.isActive == true) return@launch
         val outgoingText = mutableComposer.value.textToSend(text) ?: return@launch
         draftText = text
         draftChanged = true
         sendContent(
-            TdApi.InputMessageText(plainText(outgoingText), null, false), text = text, mode = mode,
+            TdApi.InputMessageText(plainText(timecodeText(outgoingText, timecodeSecondsAtSend(shownTimecode))), null, false),
+            text = text, mode = mode,
             entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Text, it) }
         )
     }
@@ -522,12 +606,16 @@ internal class MessageSession(
         PollVoterPage(voters, count.takeIf { result.voters.isNotEmpty() && count < result.totalCount })
     }
 
-    fun sendAttachments(selection: StagedAttachments, text: String, mode: SendMode) = scope.launch {
+    fun sendAttachments(
+        selection: StagedAttachments, text: String, mode: SendMode, shownTimecode: TimecodeReply? = timecode.value
+    ) = scope.launch {
         val permissions = mutableComposer.value
         if (!active || selection.sources.isEmpty() || sendJob?.isActive == true || !selection.canSend(permissions)) return@launch
         if (selection.shareCache?.acquire() == false) return@launch
         val asMedia = selection.asMedia
         val reply = draftReply
+        val timecode = timecode.value
+        val seconds = timecodeSecondsAtSend(shownTimecode)
         val topic = threadTopic ?: draftTopic
         val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
         mutableComposer.value = permissions.copy(sending = true, sendError = null)
@@ -540,7 +628,9 @@ internal class MessageSession(
                 for (size in attachmentBatchSizes(remaining.size, asMedia)) {
                     val batch = remaining.take(size)
                     val contents = batch.mapIndexed { index, item ->
-                        val caption = text.takeIf { accepted == 0 && index == 0 && it.isNotBlank() }?.let(::plainText)
+                        val caption = if (accepted == 0 && index == 0) {
+                            timecodeText(text, seconds).takeIf(String::isNotBlank)?.let(::plainText)
+                        } else null
                         item.content(asMedia, caption)
                     }
                     val inputReply = reply?.takeIf { accepted == 0 }?.toInputReply()
@@ -553,9 +643,13 @@ internal class MessageSession(
                     }
                     remaining = remaining.drop(size)
                     if (accepted == 0) {
+                        if (timecode != null && messages.none { it.sendingState is TdApi.MessageSendingStateFailed }) {
+                            resumeTimecode(timecode)
+                        }
                         if (draftText == text || draftReply == reply && reply != null) draftChanged = true
                         if (draftText == text) draftText = ""
                         if (draftReply == reply) {
+                            clearTimecode()
                             draftReply = null
                             draftTopic = null
                         }
@@ -587,6 +681,42 @@ internal class MessageSession(
             }
         }.also { job -> job.invokeOnCompletion { selection.shareCache?.release() } }
     }
+
+    private fun timecodeSecondsAtSend(shown: TimecodeReply?): Long? {
+        val current = timecode.value ?: return null
+        return shown?.takeIf { it.instance == current.instance }?.seconds ?: current.seconds
+    }
+
+    suspend fun openMediaTimestamp(
+        sourceId: Long,
+        seconds: Int,
+        onVideo: (MediaTap) -> Unit
+    ) {
+        val target = onSession {
+            val source = timeline[replacements[sourceId] ?: sourceId] ?: return@onSession null
+            val (ref, position) = resolveMediaTimestamp(
+                MessageRef(chatId, source.id), source.content.supportsTimecode(), source.replyTarget, seconds
+            ) {
+                val item = timeline[it.id]
+                it.id !in deleted && item != null && item.archived == null &&
+                    item.message.selfDestructType == null && item.content.supportsTimecode()
+            } ?: return@onSession null
+            val item = timeline[ref.id] ?: return@onSession null
+            val index = timeline.indexOfMessage(ref.id)
+            val albumIds = feed.value.rows.getOrNull(index)?.messageIds.orEmpty()
+            val video = item.body().image?.takeIf { it.viewerMessageId != null && item.content is TdApi.MessageVideo }
+                ?.let { MediaTap(ref.id, albumIds, it, null, startPositionMs = position) }
+            val audio = if (video == null) item.playbackItem(people) else null
+            if (video == null && audio == null) return@onSession null
+            TimestampPlayback(video, audio, position, timeline.playbackQueue)
+        } ?: return
+        target.video?.let(onVideo)
+        target.audio?.let { playback.play(it, target.queue, target.positionMs) }
+    }
+
+    private data class TimestampPlayback(
+        val video: MediaTap?, val audio: PlaybackItem?, val positionMs: Long, val queue: List<PlaybackItem>
+    )
 
     suspend fun viewerSeed(tap: MediaTap): List<ViewerMedia> = onSession {
         tap.archivedVersion?.let { version ->
@@ -667,6 +797,30 @@ internal class MessageSession(
 
     suspend fun viewerCanSave(id: Long): Boolean = onSession {
         id !in deleted && client.send(TdApi.GetMessageProperties(chatId, id)).canBeSaved
+    }
+
+    suspend fun viewerCanReply(target: ViewerVideoReply): Boolean = onSession {
+        try {
+            target.messageId !in deleted && client.send(TdApi.GetMessageProperties(chatId, target.messageId)).canBeReplied
+        } catch (_: TdException) {
+            false
+        }
+    }
+
+    suspend fun sendViewerReply(target: ViewerVideoReply, seconds: Long, text: String): Boolean = onSession {
+        if (!active || !mutableComposer.value.allowed || target.messageId in deleted || text.isBlank()) {
+            return@onSession false
+        }
+        try {
+            val reply = MessageRef(chatId, target.messageId).toInputReply()
+            val content = TdApi.InputMessageText(plainText(timecodeText(text, seconds)), null, false)
+            val mode = SendMode(silent = defaultSilent)
+            val message = client.send(TdApi.SendMessage(chatId, threadTopic ?: target.topic, reply, mode.options(), null, content))
+            rememberSend(message, mode)
+            message.sendingState !is TdApi.MessageSendingStateFailed
+        } catch (_: TdException) {
+            false
+        }
     }
 
     suspend fun selectedMediaMessages(rows: List<MessageRow>): List<SelectedMediaMessage> = onSession {
@@ -758,7 +912,10 @@ internal class MessageSession(
                 size = source.file.size.takeIf { it > 0 } ?: source.file.expectedSize,
                 canExport = message.canBeSaved
             ) else null,
-            isPhoto = content is TdApi.MessagePhoto, streamSize = source.streamSize, caption = content.formattedText()
+            isPhoto = content is TdApi.MessagePhoto, streamSize = source.streamSize, caption = content.formattedText(),
+            videoReply = if (content is TdApi.MessageVideo && message.sendingState == null && message.schedulingState == null) {
+                ViewerVideoReply(message.id, message.topicId)
+            } else null
         )
     }
 
@@ -812,6 +969,7 @@ internal class MessageSession(
         entrance: MessageEntranceOrigin? = null
     ) {
         val reply = draftReply
+        val timecode = timecode.value
         val topic = threadTopic ?: draftTopic
         val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
         val animation = entrance?.takeIf { mode.schedule == null }?.let {
@@ -826,9 +984,11 @@ internal class MessageSession(
                     chatId, topic, reply?.toInputReply(), effectiveMode.options(animation?.sendingId ?: 0), null, content
                 )
                 val message = if (recordings.isEmpty()) client.send(request) else recordedFiles.send(request, recordings)
+                if (timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) resumeTimecode(timecode)
                 rememberSend(message, effectiveMode)
                 if (draftText == text) draftText = ""
                 if (draftReply == reply) {
+                    clearTimecode()
                     draftReply = null
                     draftTopic = null
                 }

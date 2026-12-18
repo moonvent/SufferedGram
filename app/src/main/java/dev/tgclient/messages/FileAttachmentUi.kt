@@ -52,7 +52,8 @@ internal fun FileAttachmentRow(
     foreground: Color,
     modifier: Modifier = Modifier,
     onSelect: (() -> Unit)? = null,
-    onQuickReaction: (() -> Unit)? = null
+    onQuickReaction: (() -> Unit)? = null,
+    playbackControl: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -157,6 +158,7 @@ internal fun FileAttachmentRow(
                 }
             }
         }
+        playbackControl?.invoke()
         if (attachment.canExport) {
             Box {
                 IconButton(onClick = { menu = true }, enabled = !busy) {

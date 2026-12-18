@@ -64,6 +64,7 @@ internal class MessageFormatting(
         content: TdApi.MessageContent,
         album: Boolean,
         revealed: Set<Int>,
+        messageId: Long? = null,
         reveal: (Int) -> Unit
     ): MessageBody {
         val service = serviceLabel(content)
@@ -75,7 +76,7 @@ internal class MessageFormatting(
             val mapper = RichBlockMapper({ RichBlockText(it, spoilerMask, dispatchRichAction) }, ::viewerImage, files::track)
             return MessageBody(MessageKind.Text, copyText = copy, richPage = mapper.map(content.message))
         }
-        val blocks = formatMessageText(formatted, spoilerMask, revealed, reveal = reveal)
+        val blocks = formatMessageText(formatted, spoilerMask, revealed, timestampSourceId = messageId, reveal = reveal)
         return when (content) {
             is TdApi.MessageText -> MessageBody(
                 MessageKind.Text, blocks, web = content.linkPreview?.let {
@@ -147,7 +148,8 @@ internal class MessageFormatting(
                 }
                 MessageBody(
                     MessageKind.Audio, blocks, copyText = copy,
-                    attachment = attachment(audio, fileName, mimeType).copy(detail = detail)
+                    attachment = attachment(audio, fileName, mimeType).copy(detail = detail),
+                    audioDurationMs = duration * 1000L, sourceMessageId = messageId ?: 0L
                 )
             }
             is TdApi.MessageLocation -> location(content.location.latitude, content.location.longitude)

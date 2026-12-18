@@ -13,6 +13,7 @@ import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
@@ -30,27 +31,51 @@ import androidx.core.content.ContextCompat
 import dev.tgclient.MainActivity
 import dev.tgclient.R
 import dev.tgclient.TgApplication
+import dev.tgclient.startupTrace
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class BackgroundConnection(
     private val app: Application,
     hasSignedInAccount: StateFlow<Boolean?>,
     private val demoReady: StateFlow<Boolean>,
-    scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val initialDisplay: Deferred<Unit>
 ) : Application.ActivityLifecycleCallbacks {
-    private val prefs = preferences(app)
-    private val enabledState = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, true))
+    private data class Preferences(
+        val store: SharedPreferences,
+        val enabled: Boolean,
+        val notificationAsked: Boolean,
+        val batteryAsked: Boolean
+    )
+
+    private val preferenceIo = Dispatchers.IO.limitedParallelism(1)
+    private val enabledState = MutableStateFlow(false)
     val enabled = enabledState.asStateFlow()
+    private val saved = scope.async(preferenceIo) {
+        startupTrace("tg:NotificationPreferences") {
+            val prefs = preferences(app)
+            Preferences(prefs, prefs.getBoolean(KEY_ENABLED, true), prefs.getBoolean(KEY_NOTIFICATION_ASKED, false),
+                prefs.getBoolean(KEY_BATTERY_ASKED, false))
+        }.also { enabledState.value = it.enabled }
+    }
+    private lateinit var preferences: Preferences
+    private var notificationAsked = false
+    private var batteryAsked = false
     private val foregroundState = MutableStateFlow(false)
     val foreground = foregroundState.asStateFlow()
-    private val permissionState = MutableStateFlow(canPostNotifications())
+    private val permissionState = MutableStateFlow(!requiresNotificationPermission(Build.VERSION.SDK_INT))
     val notificationPermission = permissionState.asStateFlow()
     private var startedActivities = 0
     private var resumedActivity: MainActivity? = null
@@ -62,14 +87,22 @@ internal class BackgroundConnection(
     init {
         app.registerActivityLifecycleCallbacks(this)
         scope.launch(Dispatchers.Main.immediate) {
+            initialDisplay.await()
+            permissionState.value = withContext(Dispatchers.IO) { canPostNotifications() }
+            preferences = saved.await()
+            notificationAsked = preferences.notificationAsked
+            batteryAsked = preferences.batteryAsked
             demoReady.collect { if (it) askForPermissions() }
         }
         scope.launch(Dispatchers.Main.immediate) {
+            initialDisplay.await()
+            val stored = saved.await()
             hasSignedInAccount.collect { signedIn ->
-                loggedIn = signedIn ?: return@collect
-                prefs.edit().putBoolean(KEY_LOGGED_IN, loggedIn).apply()
+                if (signedIn == null) return@collect
+                withContext(preferenceIo) { stored.store.edit().putBoolean(KEY_LOGGED_IN, signedIn).apply() }
+                loggedIn = signedIn
                 if (loggedIn) {
-                    startIfEnabled(app)
+                    if (enabled.value) startService(app)
                     askForPermissions()
                 } else {
                     app.stopService(Intent(app, BackgroundConnectionService::class.java))
@@ -80,10 +113,14 @@ internal class BackgroundConnection(
     }
 
     fun setEnabled(enabled: Boolean) {
-        enabledState.value = enabled
-        prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
-        if (enabled) startIfEnabled(app)
-        else app.stopService(Intent(app, BackgroundConnectionService::class.java))
+        scope.launch(Dispatchers.Main.immediate) {
+            val stored = saved.await().store
+            enabledState.value = enabled
+            withContext(preferenceIo) { stored.edit().putBoolean(KEY_ENABLED, enabled).apply() }
+            if (enabled != enabledState.value) return@launch
+            if (enabled && loggedIn) startService(app)
+            else app.stopService(Intent(app, BackgroundConnectionService::class.java))
+        }
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -105,9 +142,13 @@ internal class BackgroundConnection(
     override fun onActivityResumed(activity: Activity) {
         if (activity !is MainActivity) return
         resumedActivity = activity
-        permissionState.value = canPostNotifications()
-        if (loggedIn) startIfEnabled(app)
-        askForPermissions()
+        if (!initialDisplay.isCompleted) return
+        scope.launch(Dispatchers.Main.immediate) {
+            permissionState.value = withContext(Dispatchers.IO) { canPostNotifications() }
+            if (resumedActivity !== activity) return@launch
+            if (loggedIn && enabled.value) startService(app)
+            askForPermissions()
+        }
     }
 
     override fun onActivityPaused(activity: Activity) {
@@ -127,20 +168,25 @@ internal class BackgroundConnection(
 
     private fun askForPermissions() {
         val activity = resumedActivity ?: return
-        if ((!loggedIn && !demoReady.value) || activity.isFinishing || batteryDialog != null || notificationPromptInFlight) return
-        if (requiresNotificationPermission(Build.VERSION.SDK_INT) && !prefs.getBoolean(KEY_NOTIFICATION_ASKED, false)) {
-            prefs.edit().putBoolean(KEY_NOTIFICATION_ASKED, true).apply()
-            if (!canPostNotifications()) {
+        if (!::preferences.isInitialized || (!loggedIn && !demoReady.value) || activity.isFinishing ||
+            batteryDialog != null || notificationPromptInFlight
+        ) return
+        if (requiresNotificationPermission(Build.VERSION.SDK_INT) && !notificationAsked) {
+            if (!permissionState.value) {
                 val launcher = permissionLauncher ?: return
+                notificationAsked = true
+                write(preferences.store, KEY_NOTIFICATION_ASKED, true)
                 notificationPromptInFlight = true
                 launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 return
             }
+            notificationAsked = true
+            write(preferences.store, KEY_NOTIFICATION_ASKED, true)
         }
 
-        if (!loggedIn) return
+        if (!loggedIn || batteryAsked) return
         val power = app.getSystemService(PowerManager::class.java)
-        if (prefs.getBoolean(KEY_BATTERY_ASKED, false) || power.isIgnoringBatteryOptimizations(app.packageName)) return
+        if (power.isIgnoringBatteryOptimizations(app.packageName)) return
         batteryDialog = AlertDialog.Builder(activity)
             .setTitle(R.string.notification_battery_title)
             .setMessage(R.string.notification_battery_explanation)
@@ -159,9 +205,14 @@ internal class BackgroundConnection(
             .create().apply {
                 setOwnerActivity(activity)
                 setOnDismissListener { batteryDialog = null }
-                prefs.edit().putBoolean(KEY_BATTERY_ASKED, true).apply()
+                batteryAsked = true
+                write(preferences.store, KEY_BATTERY_ASKED, true)
                 show()
             }
+    }
+
+    private fun write(prefs: SharedPreferences, key: String, value: Boolean) {
+        scope.launch(preferenceIo) { prefs.edit().putBoolean(key, value).apply() }
     }
 
     private fun canPostNotifications() =
@@ -188,10 +239,11 @@ internal class BackgroundConnection(
             preferences(context).edit().putBoolean(KEY_LOGGED_IN, true).apply()
         }
 
-        internal fun startIfEnabled(context: Context) {
-            if (!shouldRun(context)) return
+        internal fun startService(context: Context) {
             try {
-                context.startForegroundService(Intent(context, BackgroundConnectionService::class.java))
+                startupTrace("tg:BackgroundConnection.start") {
+                    context.startForegroundService(Intent(context, BackgroundConnectionService::class.java))
+                }
             } catch (error: ForegroundServiceStartNotAllowedException) {
                 Log.w(NOTIFICATION_LOG, "Background connection start deferred", error)
             }
@@ -202,20 +254,20 @@ internal class BackgroundConnection(
 class BackgroundConnectionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        if (BackgroundConnection.hasLoginState(context)) {
-            BackgroundConnection.startIfEnabled(context)
-            return
-        }
-
-        // Upgrades from releases without a saved login flag can restore an existing TDLib session.
         val result = goAsync()
         val app = context.applicationContext as TgApplication
-        CoroutineScope(Dispatchers.Main.immediate).launch {
+        app.graph.finishStartup()
+        CoroutineScope(Dispatchers.IO).launch {
             try {
+                if (BackgroundConnection.hasLoginState(app)) {
+                    if (BackgroundConnection.shouldRun(app)) BackgroundConnection.startService(app)
+                    return@launch
+                }
+                // Upgrades without a saved login flag can restore an existing TDLib session.
                 val signedIn = withTimeoutOrNull(5_000L) { app.graph.accounts.loggedIn.first { it != null } }
                 if (signedIn == true) {
                     BackgroundConnection.recordLogin(app)
-                    BackgroundConnection.startIfEnabled(app)
+                    if (BackgroundConnection.shouldRun(app)) BackgroundConnection.startService(app)
                 }
             } finally {
                 result.finish()
@@ -225,9 +277,12 @@ class BackgroundConnectionReceiver : BroadcastReceiver() {
 }
 
 class BackgroundConnectionService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        (application as TgApplication).graph.finishStartup()
         val manager = getSystemService(NotificationManager::class.java)
         OLD_CHANNELS.forEach(manager::deleteNotificationChannel)
         // An app cannot hide a foreground service notification itself: Android shows an app-created NONE or MIN
@@ -258,9 +313,16 @@ class BackgroundConnectionService : Service() {
             0 // Android 12 and 13 allow an untyped foreground service.
         }
         ServiceCompat.startForeground(this, ID, notification, type)
-        if (BackgroundConnection.shouldRun(this)) return START_STICKY
-        stopSelf(startId)
-        return START_NOT_STICKY
+        scope.launch {
+            val enabled = withContext(Dispatchers.IO) { BackgroundConnection.shouldRun(this@BackgroundConnectionService) }
+            if (!enabled) stopSelf(startId)
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     private companion object {

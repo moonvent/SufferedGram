@@ -140,6 +140,17 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, startup speed): TDLib key preparation overlaps active graph construction
+  and JNI startup on IO. The first chat-list draw releases queued archive and notification work,
+  album previews, folder icon lookups, and secondary notification sessions. Headless and slow
+  launches have a three-second fallback. Shortcut publishing keeps its 15-second delay, and
+  channel cleanup waits 60 seconds after authorization. Chat rows use inline JPEGs and fetch
+  only visible small avatars at priority 4. Channel archive prefetch waits for the feed layout
+  and covers the visible rows plus two on each side. Perfetto sections use the `tg:` prefix.
+  All 185 unit tests, the release build, and the baseline profile build passed with zero Kotlin
+  warnings. Phone checks remain for cold startup, scrolling and folders, downloads, account
+  switching and notifications, and encrypted archive retention.
+
 - 2026-12-18 (Codex, timecode replies): Typing during shared voice, round video, or audio
   playback pauses the item and adds a timestamp reply. The chip follows seeks and playback
   and freezes if the player switches while the draft has text. Playback resumes once TDLib accepts the message. Unsent drafts save the

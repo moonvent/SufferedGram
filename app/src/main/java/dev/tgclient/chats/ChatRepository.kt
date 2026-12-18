@@ -2,6 +2,7 @@ package dev.tgclient.chats
 
 import android.content.Context
 import dev.tgclient.R
+import dev.tgclient.startupTrace
 import dev.tgclient.files.FileRepository
 import dev.tgclient.messages.UnreadReactionKey
 import dev.tgclient.messages.key
@@ -16,11 +17,14 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,7 +34,8 @@ class ChatRepository(
     private val context: Context,
     private val client: TdClient,
     private val files: FileRepository,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val initialDisplay: Deferred<Unit>
 ) {
     private enum class NotificationScope(val tdScope: TdApi.NotificationSettingsScope) {
         Private(TdApi.NotificationSettingsScopePrivateChats()),
@@ -107,6 +112,9 @@ class ChatRepository(
 
     private var connectionStatus: Int? = null
     private var ready = false
+    private var activated = false
+    private var selectionLoaded = false
+    private val preferenceIo = Dispatchers.IO.limitedParallelism(1)
     private val preferences by lazy {
         context.getSharedPreferences(client.slot.localName("chat_folders"), Context.MODE_PRIVATE)
     }
@@ -114,6 +122,8 @@ class ChatRepository(
     private var selected = ChatListId.Main
     private var visibleFolders = emptySet<ChatListId>()
     private var tabs = emptyList<ChatFolderTab>()
+    private var folderInfos = emptyArray<TdApi.ChatFolderInfo>()
+    private var enrichPreviews = false
     private var railDirty = false
     private var rail: ImmutableList<ChatFolderTab> = persistentListOf()
     private val defaultIcons = mutableMapOf<ChatListId, Int>()
@@ -131,17 +141,45 @@ class ChatRepository(
         }
     }
 
+    internal fun activate() {
+        if (activated) return
+        activated = true
+        scope.launch {
+            val stored = withContext(preferenceIo) {
+                startupTrace("tg:ChatList.selectedFolder") {
+                    ChatListId(preferences.getInt("selected_list", ChatListId.Main.value))
+                }
+            }
+            preferredList = preferredList ?: stored
+            selectionLoaded = true
+            selectList(tabs.firstOrNull { it.id == preferredList }?.id ?: ChatListId.Main)
+            loadVisibleChatLists()
+            if (ready) loadNotificationScopes()
+            scheduleSnapshot()
+            initialDisplay.await()
+            enrichPreviews = true
+            loadDefaultIcons(folderInfos)
+            for (entry in chats.values) entry.message?.let { loadAlbumPreview(entry, it) }
+        }
+    }
+
+    private fun loadVisibleChatLists() {
+        loadChats(selected)
+        for (id in visibleFolders) if (list(id).error == null) loadChats(id)
+    }
+
     private fun handle(update: TdApi.Update) {
         when (update) {
             is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                 is TdApi.AuthorizationStateReady -> if (!ready) {
                     ready = true
-                    loadNotificationScopes()
-                    loadChats(selected)
-                    for (id in visibleFolders) if (list(id).error == null) loadChats(id)
+                    if (selectionLoaded) {
+                        loadVisibleChatLists()
+                        loadNotificationScopes()
+                    }
                 }
                 is TdApi.AuthorizationStateLoggingOut -> {
-                    preferences.edit().remove("selected_list").apply()
+                    scope.launch(preferenceIo) { preferences.edit().remove("selected_list").apply() }
                     reset()
                 }
                 is TdApi.AuthorizationStateClosing,
@@ -326,7 +364,7 @@ class ChatRepository(
     private fun list(id: ChatListId) = lists.getOrPut(id, ::ChatListCache)
 
     private fun loadChats(id: ChatListId) {
-        if (!ready) return
+        if (!ready || !selectionLoaded) return
         val list = list(id)
         if (list.loaded || list.loadJob != null) return
         list.error = null
@@ -349,7 +387,7 @@ class ChatRepository(
 
     private fun rememberSelection(id: ChatListId) {
         preferredList = id
-        preferences.edit().putInt("selected_list", id.value).apply()
+        scope.launch(preferenceIo) { preferences.edit().putInt("selected_list", id.value).apply() }
     }
 
     private fun selectList(id: ChatListId) {
@@ -375,14 +413,14 @@ class ChatRepository(
             removed.ordered.forEach { it.entry.positions.remove(id) }
         }
 
-        val preferred = preferredList ?: ChatListId(preferences.getInt("selected_list", ChatListId.Main.value))
-            .also { preferredList = it }
+        val preferred = preferredList ?: ChatListId.Main
         val next = if (newTabs.any { it.id == preferred }) preferred else ChatListId.Main
         if (preferred != next && tabs.any { it.id == preferred }) rememberSelection(next)
         tabs = newTabs
         visibleFolders = visibleFolders.filterTo(mutableSetOf()) { id -> newTabs.any { it.id == id } }
         selectList(next)
-        loadDefaultIcons(update.chatFolders)
+        folderInfos = update.chatFolders
+        if (enrichPreviews) loadDefaultIcons(folderInfos)
         railDirty = true
         scheduleSnapshot()
     }
@@ -520,15 +558,7 @@ class ChatRepository(
                 ) {
                     entry.albumParts += AlbumPreviewPart(previousMessage.id, previousContent)
                 }
-                entry.albumJob = scope.launch {
-                    val parts = client.previewAlbum(message)
-                    if (chats[entry.id] === entry && entry.message?.id == message.id && parts.isNotEmpty()) {
-                        entry.albumParts = (parts + entry.albumParts)
-                            .associateBy(AlbumPreviewPart::id).values.sortedBy(AlbumPreviewPart::id)
-                        entry.mediaPreviewDirty = true
-                        invalidate(entry)
-                    }
-                }
+                if (enrichPreviews) loadAlbumPreview(entry, message)
             }
         }
         val sender = if (entry.notificationScope == NotificationScope.Group && message != null) {
@@ -548,6 +578,19 @@ class ChatRepository(
         entry.sender = sender
         if (sender != null && sender != Sender.Self) {
             chatsBySender.getOrPut(sender) { mutableSetOf() }.add(entry)
+        }
+    }
+
+    private fun loadAlbumPreview(entry: Entry, message: TdApi.Message) {
+        if (message.mediaAlbumId == 0L) return
+        entry.albumJob = scope.launch {
+            val parts = client.previewAlbum(message)
+            if (chats[entry.id] === entry && entry.message?.id == message.id && parts.isNotEmpty()) {
+                entry.albumParts = (parts + entry.albumParts)
+                    .associateBy(AlbumPreviewPart::id).values.sortedBy(AlbumPreviewPart::id)
+                entry.mediaPreviewDirty = true
+                invalidate(entry)
+            }
         }
     }
 
@@ -631,45 +674,49 @@ class ChatRepository(
     }
 
     private fun scheduleSnapshot() {
-        if (snapshotJob != null) return
+        if (!selectionLoaded || snapshotJob != null) return
         snapshotJob = scope.launch {
             delay(16)
-            val now = ChatClock(ZoneId.systemDefault())
-            if (clock != now) {
-                clock = now
-                discardFormattedRows()
-            }
-            val pages = persistentMapOf<ChatListId, ChatFolderPage>().builder()
-            for (id in visibleFolders + selected) {
-                val list = list(id)
-                if (list.dirty) {
-                    list.rows = persistentListOf<ChatRow>().builder().apply {
-                        for ((entry, _, pinned) in list.ordered) {
-                            val row = entry.row ?: makeRow(entry, now).also { entry.row = it }
-                            val displayRow = if (pinned) {
-                                entry.pinnedRow ?: row.copy(pinned = true).also { entry.pinnedRow = it }
-                            } else row
-                            add(displayRow)
-                        }
-                    }.build()
-                    list.dirty = false
-                }
-                pages[id] = ChatFolderPage(list.rows, !list.loaded && list.error == null, list.error)
-            }
-            if (railDirty) {
-                rail = tabs.map { tab ->
-                    val counts = lists[tab.id]
-                    tab.copy(
-                        icon = defaultIcons[tab.id] ?: tab.icon,
-                        unread = counts?.unread ?: 0,
-                        unreadUnmuted = counts?.unreadUnmuted ?: 0
-                    )
-                }.toImmutableList()
-                railDirty = false
-            }
-            mutableState.value = ChatListState(connectionStatus, selected, rail, pages.build())
+            startupTrace("tg:ChatList.snapshot") { publishSnapshot() }
             snapshotJob = null
         }
+    }
+
+    private fun publishSnapshot() {
+        val now = ChatClock(ZoneId.systemDefault())
+        if (clock != now) {
+            clock = now
+            discardFormattedRows()
+        }
+        val pages = persistentMapOf<ChatListId, ChatFolderPage>().builder()
+        for (id in visibleFolders + selected) {
+            val list = list(id)
+            if (list.dirty) {
+                list.rows = persistentListOf<ChatRow>().builder().apply {
+                    for ((entry, _, pinned) in list.ordered) {
+                        val row = entry.row ?: makeRow(entry, now).also { entry.row = it }
+                        val displayRow = if (pinned) {
+                            entry.pinnedRow ?: row.copy(pinned = true).also { entry.pinnedRow = it }
+                        } else row
+                        add(displayRow)
+                    }
+                }.build()
+                list.dirty = false
+            }
+            pages[id] = ChatFolderPage(list.rows, !list.loaded && list.error == null, list.error)
+        }
+        if (railDirty) {
+            rail = tabs.map { tab ->
+                val counts = lists[tab.id]
+                tab.copy(
+                    icon = defaultIcons[tab.id] ?: tab.icon,
+                    unread = counts?.unread ?: 0,
+                    unreadUnmuted = counts?.unreadUnmuted ?: 0
+                )
+            }.toImmutableList()
+            railDirty = false
+        }
+        mutableState.value = ChatListState(connectionStatus, selected, rail, pages.build())
     }
 
     private fun makeRow(entry: Entry, clock: ChatClock): ChatRow {
@@ -679,15 +726,19 @@ class ChatRepository(
             entry.mediaCaption = content?.let {
                 mediaCaption(context, it, entry.albumParts, entry.message?.mediaAlbumId?.let { id -> id != 0L } == true)
             }
-            entry.previewThumbnail = entry.mediaCaption?.let {
-                (entry.albumParts.firstOrNull()?.content ?: content)?.previewThumbnail(it.label)
+            entry.previewThumbnail = if (entry.message?.selfDestructType == null) {
+                (entry.albumParts.firstOrNull()?.content ?: content)?.let { thumbnailContent ->
+                    thumbnailContent.previewThumbnail { entry.mediaCaption?.label ?: thumbnailContent.preview(context) }
+                }
+            } else {
+                null
             }
             entry.mediaPreviewDirty = false
         }
         val media = entry.mediaCaption.takeIf { draft == null }
         val thumbnail = entry.previewThumbnail.takeIf { draft == null }
         val body = when {
-            thumbnail != null -> media?.caption.orEmpty()
+            thumbnail != null && media != null -> media.caption
             media != null -> media.text(context)
             else -> entry.content?.preview(context).orEmpty()
         }

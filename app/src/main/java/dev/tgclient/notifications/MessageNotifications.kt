@@ -12,6 +12,9 @@ import androidx.core.app.RemoteInput
 import dev.tgclient.R
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.archive.SILENT_MARK
+import dev.tgclient.startupTrace
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.channels.Channel
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.chats.AlbumPreviewPart
@@ -46,7 +49,8 @@ internal class MessageNotifications(
     private val archive: MessageArchive,
     private val scope: CoroutineScope,
     visible: Flow<Boolean>,
-    accountNames: Flow<String?>
+    accountNames: Flow<String?>,
+    initialDisplay: Deferred<Unit>
 ) : OpenChatTracker {
     private class Group(val chatId: Long) {
         val messages = sortedMapOf<Int, TdApi.Notification>()
@@ -60,9 +64,10 @@ internal class MessageNotifications(
     private val androidGroup = client.slot.localName("incoming_messages")
     private val people = NotificationPeople(context, client, files)
     private val groups = mutableMapOf<Int, Group>()
-    private val posted = manager.activeNotifications
+    private val posted by lazy { manager.activeNotifications
         .filter { it.tag == messageTag && it.id != SUMMARY_ID }
         .associate { it.id to it.notification.channelId }.toMutableMap()
+    }
     private var accountName: String? = null
     private var foreground = false
     private val openChats = ArrayList<Long>()
@@ -70,14 +75,28 @@ internal class MessageNotifications(
     private var pending = false
     private var nextBackgroundMessageLogAt = 0L
 
-    private val reactions = ReactionNotifications(context, manager, client, people, scope, { accountName }) { chatId ->
-        ready && chatId != suppressedChat() && manager.areNotificationsEnabled()
+    private val reactions by lazy {
+        ReactionNotifications(context, manager, client, people, scope, { accountName }) { chatId ->
+            ready && chatId != suppressedChat() && manager.areNotificationsEnabled()
+        }
     }
 
     init {
-        createChannels()
+        val updates = Channel<TdApi.Update>(Channel.UNLIMITED)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
+                when (update) {
+                    is TdApi.UpdateAuthorizationState, is TdApi.UpdateActiveNotifications, is TdApi.UpdateNotificationGroup,
+                    is TdApi.UpdateNotification, is TdApi.UpdateHavePendingNotifications, is TdApi.UpdateNewMessage,
+                    is TdApi.UpdateReactionNotificationSettings, is TdApi.UpdateNewChat, is TdApi.UpdateMessageUnreadReactions,
+                    is TdApi.UpdateChatUnreadReactionCount, is TdApi.UpdateDeleteMessages -> updates.trySend(update)
+                }
+            }
+        }
+        scope.launch {
+            initialDisplay.await()
+            startupTrace("tg:NotificationChannels") { createChannels() }
+            for (update in updates) {
                 if (client.environment != dev.tgclient.td.TdEnvironment.Demo) reactions.handle(update)
                 when (update) {
                     is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
@@ -130,7 +149,7 @@ internal class MessageNotifications(
                 if (accountName != name) {
                     accountName = name
                     groups.keys.forEach(::refresh)
-                    reactions.updateAccountName(name)
+                    if (initialDisplay.isCompleted) reactions.updateAccountName(name)
                 }
             }
         }

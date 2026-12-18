@@ -8,6 +8,8 @@ import dev.tgclient.R
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.auth.wipeAccountData
+import dev.tgclient.notifications.BackgroundConnection
+import dev.tgclient.startupTrace
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdEnvironment
@@ -61,19 +63,28 @@ internal class AccountManager(
     fun start() {
         scope.launch {
             val restored = withContext(Dispatchers.IO) {
-                AccountRegistry.read(preferences.all) ?: AccountRegistry.migrate(
-                    context.getSharedPreferences("td_environment", Context.MODE_PRIVATE).all
-                ) { slot ->
-                    File(context.filesDir, slot.localName("td")).isDirectory ||
-                        context.getDatabasePath(slot.localName("archive") + ".db").exists()
-                }.also { save(it) }
+                startupTrace("tg:AccountRegistry.restore") {
+                    AccountRegistry.read(preferences.all) ?: AccountRegistry.migrate(
+                        context.getSharedPreferences("td_environment", Context.MODE_PRIVATE).all
+                    ) { slot ->
+                        File(context.filesDir, slot.localName("td")).isDirectory ||
+                            context.getDatabasePath(slot.localName("archive") + ".db").exists()
+                    }.also { save(it) }
+                }
             }
             mutableRegistry.value = restored
             refreshActive()
-            restored.entries.filter {
-                it.slot.id != restored.activeId && it.status != AccountStatus.Login
-            }.forEach(::session)
         }
+    }
+
+    suspend fun startNotificationSessions(background: BackgroundConnection) {
+        combine(registry.filterNotNull(), background.enabled, background.foreground) { state, enabled, foreground ->
+            state.entries.filter { entry ->
+                entry.slot.id != state.activeId && (entry.status.cleaningUp ||
+                    ((enabled || foreground) && entry.slot.environment != TdEnvironment.Demo &&
+                        (entry.status == AccountStatus.Ready || entry.status == AccountStatus.Legacy)))
+            }
+        }.collect { entries -> entries.forEach(::session) }
     }
 
     private fun save(registry: AccountRegistry): Boolean {
@@ -110,6 +121,7 @@ internal class AccountManager(
                 it.slot.id != entry.slot.id && it.status == AccountStatus.Ready
             }
         )
+        graphs[entry.slot.id]?.chats?.activate()
         refreshLoggedIn()
     }
 
@@ -160,6 +172,8 @@ internal class AccountManager(
 
     fun graph(id: Int): AccountGraph? = graphs[id]
 
+    suspend fun awaitInitialDisplay() = app.initialDisplay.await()
+
     fun onClockChanged() {
         scope.launch {
             for (id in ready) {
@@ -170,8 +184,13 @@ internal class AccountManager(
         }
     }
 
-    suspend fun prepareClient(slot: AccountSlot, auth: AuthRepository): TdClient =
-        graphs.getOrPut(slot.id) { AccountGraph(context, app, slot, auth, scope) }.prepareClient()
+    suspend fun prepareClient(slot: AccountSlot, auth: AuthRepository): TdClient {
+        val graph = graphs.getOrPut(slot.id) {
+            startupTrace("tg:AccountGraph.create") { AccountGraph(context, app, slot, auth, scope) }
+        }
+        if (active.value?.slot == slot) graph.chats.activate()
+        return graph.prepareClient()
+    }
 
     suspend fun retireGraph(slot: AccountSlot) {
         graphs[slot.id]?.let {
@@ -233,6 +252,10 @@ internal class AccountManager(
     }.distinctUntilChanged()
 
     suspend fun resolvePhone(slot: AccountSlot, phone: String): AccountEntry? {
+        registry.value?.entries?.filter {
+            it.slot.id != slot.id && it.slot.environment == slot.environment &&
+                (it.status == AccountStatus.Legacy || it.status == AccountStatus.Ready && it.phone.isBlank())
+        }?.forEach(::session)
         val snapshot = withTimeoutOrNull(4_000) {
             registry.filterNotNull().first { state ->
                 state.duplicate(slot, phone) != null || state.entries.none {

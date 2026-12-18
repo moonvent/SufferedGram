@@ -1,6 +1,8 @@
 package dev.tgclient.auth
 
+import android.os.Trace
 import dev.tgclient.R
+import dev.tgclient.startupTrace
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -20,6 +22,9 @@ import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +99,7 @@ class AuthRepository internal constructor(
     private lateinit var client: TdClient
     private var clientStarted = false
     private var updates: Job? = null
+    private var parametersRequested: CompletableDeferred<Boolean>? = null
     private var afterClose: AfterClose? = null
     private var deletionResult: CompletableDeferred<Boolean>? = null
     private var phoneAfterOpen: String? = null
@@ -108,7 +114,9 @@ class AuthRepository internal constructor(
                 else if (slot.environment == TdEnvironment.Demo) openClient()
                 else if (hasCredentials) {
                     val hasLocalSession = withContext(Dispatchers.IO) {
-                        File(context.filesDir, slot.localName("td")).isDirectory
+                        startupTrace("tg:TDLib.localSession") {
+                            File(context.filesDir, slot.localName("td")).isDirectory
+                        }
                     }
                     if (hasLocalSession) openClient() else publish(AuthStep.Phone)
                 }
@@ -116,7 +124,7 @@ class AuthRepository internal constructor(
         }
     }
 
-    private suspend fun openClient() {
+    private suspend fun openClient(): Unit = coroutineScope {
         mutableState.value = AuthState(AuthStep.Starting, environment = slot.environment)
         mutableDeletion.value = AccountDeletionState()
         clientStarted = false
@@ -125,20 +133,52 @@ class AuthRepository internal constructor(
             else DatabaseEncryption.Opening
         try {
             updates?.cancel()
-            client = accounts.prepareClient(slot, this)
+            val requested = CompletableDeferred<Boolean>()
+            parametersRequested = requested
+            val openingSlot = slot
+            val database = if (openingSlot.environment == TdEnvironment.Demo) null else async(Dispatchers.IO) {
+                // Read and unwrap the key while the account graph and native client start.
+                runCatching {
+                    val keys = TdDatabaseEncryption(context.databaseKeys(openingSlot, "tdlib"))
+                    val directory = File(context.filesDir, openingSlot.localName("td"))
+                    val binlog = if (openingSlot.environment == TdEnvironment.Test) "td_test.binlog" else "td.binlog"
+                    val encrypted = keys.open(
+                        File(directory, binlog).exists() || File(directory, "$binlog.new").exists()
+                    ) { key ->
+                        if (!requested.await()) throw CancellationException("TDLib closed during startup")
+                        Trace.beginAsyncSection("tg:TDLib.setParameters", openingSlot.id)
+                        try {
+                            client.send(parameters(openingSlot, key))
+                        } finally {
+                            Trace.endAsyncSection("tg:TDLib.setParameters", openingSlot.id)
+                        }
+                    }
+                    keys.takeUnless { encrypted }
+                }
+            }
+            client = accounts.prepareClient(slot, this@AuthRepository)
             updates = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 client.updates.collect { update ->
                     if (update is TdApi.UpdateAuthorizationState) handle(update.authorizationState)
                 }
             }
-            client.start()
+            if (openingSlot.environment == TdEnvironment.Demo) client.start()
+            else withContext(Dispatchers.IO) {
+                startupTrace("tg:TDLib.start") { client.start() }
+            }
             clientStarted = true
+            if (database != null) {
+                if (requested.await()) initializeDatabase(database) else database.cancel()
+            }
         } catch (error: TdException) {
             publish(AuthStep.Starting, context.getString(R.string.request_error, error.code))
         } catch (_: IOException) {
             publish(AuthStep.Starting, context.getString(R.string.demo_open_error))
         } catch (_: LinkageError) {
             publish(AuthStep.Starting, context.getString(R.string.auth_tdlib_load_error))
+        } finally {
+            parametersRequested?.cancel()
+            parametersRequested = null
         }
     }
 
@@ -170,7 +210,7 @@ class AuthRepository internal constructor(
         when (state) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> {
                 publish(AuthStep.Starting)
-                scope.launch { initializeDatabase() }
+                parametersRequested?.complete(true)
             }
             is TdApi.AuthorizationStateWaitPhoneNumber -> publish(AuthStep.Phone)
             is TdApi.AuthorizationStateWaitCode -> {
@@ -191,9 +231,11 @@ class AuthRepository internal constructor(
             is TdApi.AuthorizationStateWaitPassword -> publish(AuthStep.Password(state.passwordHint))
             is TdApi.AuthorizationStateReady -> {
                 publish(AuthStep.Ready)
+                val authorizedClient = client
                 scope.launch {
                     accounts.authorized(slot, submittedPhone)
-                    migrateDatabaseKey()
+                    accounts.awaitInitialDisplay()
+                    migrateDatabaseKey(authorizedClient)
                 }
             }
             is TdApi.AuthorizationStateLoggingOut -> {
@@ -204,6 +246,7 @@ class AuthRepository internal constructor(
             is TdApi.AuthorizationStateClosing ->
                 publish(if (afterClose is AfterClose.ChangeServer || afterClose == AfterClose.OpenDemo) AuthStep.Starting else AuthStep.SigningOut)
             is TdApi.AuthorizationStateClosed -> {
+                parametersRequested?.complete(false)
                 clientStarted = false
                 val next = afterClose
                 val deletion = deletionResult
@@ -289,21 +332,16 @@ class AuthRepository internal constructor(
         }
     }
 
-    private suspend fun initializeDatabase() = lifecycle.withLock {
-        if (slot.environment == TdEnvironment.Demo || mutableState.value.step != AuthStep.Starting) return@withLock
+    private suspend fun initializeDatabase(database: Deferred<Result<TdDatabaseEncryption?>>) {
         val current = mutableState.value
         val pending = current.copy(busy = true)
-        mutableState.value = pending
+        if (current.step == AuthStep.Starting) mutableState.value = pending
         try {
-            val keys = TdDatabaseEncryption(context.databaseKeys(slot, "tdlib"))
-            val directory = File(context.filesDir, slot.localName("td"))
-            val binlog = if (slot.environment == TdEnvironment.Test) "td_test.binlog" else "td.binlog"
-            val encrypted = keys.open(
-                File(directory, binlog).exists() || File(directory, "$binlog.new").exists()
-            ) { key -> client.send(parameters(slot, key)) }
+            val keys = database.await().getOrThrow()
+            val encrypted = keys == null
             mutableEncryption.value = if (encrypted) DatabaseEncryption.Encrypted else DatabaseEncryption.Opening
             if (encrypted) Log.i("TdCrypto", "Slot ${slot.id}: opened encrypted TDLib database")
-            databaseKeys = keys.takeUnless { encrypted }
+            databaseKeys = keys
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: DatabaseKeyUnavailable) {
@@ -319,12 +357,14 @@ class AuthRepository internal constructor(
         }
     }
 
-    private suspend fun migrateDatabaseKey() = lifecycle.withLock {
+    private suspend fun migrateDatabaseKey(authorizedClient: TdClient) = lifecycle.withLock {
         val keys = databaseKeys ?: return@withLock
-        if (mutableState.value.step != AuthStep.Ready || afterClose != null) return@withLock
+        if (client !== authorizedClient || mutableState.value.step != AuthStep.Ready || afterClose != null) return@withLock
         databaseKeys = null
         try {
-            keys.migrate { key -> client.send(TdApi.SetDatabaseEncryptionKey(key)) }
+            withContext(Dispatchers.IO) {
+                keys.migrate { key -> client.send(TdApi.SetDatabaseEncryptionKey(key)) }
+            }
             mutableEncryption.value = DatabaseEncryption.RestartRequired
             Log.i("TdCrypto", "Slot ${slot.id}: TDLib key change acknowledged. Restart to verify")
         } catch (failure: CancellationException) {

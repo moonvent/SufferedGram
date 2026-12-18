@@ -11,6 +11,7 @@ import androidx.camera.core.CameraXConfig
 import androidx.core.content.ContextCompat
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
+import dev.tgclient.auth.AuthStep
 import dev.tgclient.accounts.AccountManager
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.ChannelMediaCache
@@ -35,12 +36,16 @@ import dev.tgclient.td.TdClient
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdException
 import org.drinkless.tdlib.TdApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,16 +59,44 @@ class TgApplication : Application(), CameraXConfig.Provider {
         .setMinimumLoggingLevel(Log.ERROR)
         .build()
 
-    override fun onCreate() {
+    override fun onCreate(): Unit = startupTrace("tg:Application.onCreate") {
         super.onCreate()
-        ClockFormat.refresh(this)
         graph = AppGraph(this)
+        graph.watchClock()
+    }
+}
+
+class AppGraph(private val context: Context) {
+    private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    internal val initialDisplay = CompletableDeferred<Unit>()
+    internal val settings = SettingsPreferences(context.applicationContext, tdScope)
+    internal val accounts = AccountManager(context.applicationContext, this, tdScope)
+    internal val backgroundConnection = BackgroundConnection(
+        context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope, initialDisplay
+    )
+    internal val shareShortcuts = ShareShortcuts(context.applicationContext, accounts, settings, tdScope)
+
+    internal fun finishStartup() {
+        initialDisplay.complete(Unit)
+    }
+
+    internal fun watchClock() {
+        tdScope.launch(Dispatchers.IO) {
+            startupTrace("tg:ClockFormat") { ClockFormat.refresh(context) }
+            accounts.onClockChanged()
+            registerClockReceiver()
+        }
+    }
+
+    private fun registerClockReceiver() {
         ContextCompat.registerReceiver(
-            this,
+            context,
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    ClockFormat.refresh(context)
-                    graph.accounts.onClockChanged()
+                    tdScope.launch(Dispatchers.IO) {
+                        ClockFormat.refresh(context)
+                        accounts.onClockChanged()
+                    }
                 }
             },
             IntentFilter().apply {
@@ -75,15 +108,6 @@ class TgApplication : Application(), CameraXConfig.Provider {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
     }
-}
-
-class AppGraph(private val context: Context) {
-    private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-    internal val settings = SettingsPreferences(context.applicationContext, tdScope)
-    internal val accounts = AccountManager(context.applicationContext, this, tdScope)
-    internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope)
-    internal val shareShortcuts = ShareShortcuts(context.applicationContext, accounts, settings, tdScope)
-
     internal fun runNotificationAction(
         action: String, target: NotificationTarget, reply: String?, result: BroadcastReceiver.PendingResult
     ) {
@@ -98,6 +122,16 @@ class AppGraph(private val context: Context) {
 
     init {
         accounts.start()
+        tdScope.launch {
+            // External entry points and slow or empty launches also need background work.
+            delay(3_000)
+            finishStartup()
+        }
+        tdScope.launch {
+            initialDisplay.await()
+            shareShortcuts.start()
+            accounts.startNotificationSessions(backgroundConnection)
+        }
     }
 }
 
@@ -120,9 +154,14 @@ internal class AccountGraph(
     val files = FileRepository(tdClient, tdScope)
     val storageSettings = AccountStoragePreferences(context, slot, tdScope)
     val videoNoteCamera = VideoNoteCamera(context.applicationContext, slot, tdScope)
-    val archive = MessageArchive(context, tdClient, files, storageSettings, tdScope)
+    private val archiveStartup = tdScope.async {
+        graph.initialDisplay.await()
+        auth.state.first { it.step == AuthStep.Ready }
+        Unit
+    }
+    val archive = MessageArchive(context, tdClient, files, storageSettings, tdScope, archiveStartup)
     val channelMediaCache = ChannelMediaCache(tdClient, auth, storageSettings, archive, tdScope)
-    val chats = ChatRepository(context, tdClient, files, tdScope)
+    val chats = ChatRepository(context, tdClient, files, tdScope, graph.initialDisplay)
     val search = SearchRepository(context.applicationContext, tdClient, files, tdScope)
     val playback = MediaPlaybackController(context.applicationContext, files, tdClient, accountJob)
     val messages = MessageRepository(context, tdClient, files, archive, tdScope, playback)
@@ -134,7 +173,8 @@ internal class AccountGraph(
             visible = combine(backgroundConnection.foreground, accounts.active) { foreground, active ->
                 foreground && active?.slot == slot
             },
-            accountNames = accounts.notificationName(slot.id)
+            accountNames = accounts.notificationName(slot.id),
+            initialDisplay = graph.initialDisplay
         )
 
     private data class AccountProfile(val title: String, val phone: String, val avatarId: Int, val firstName: String)
@@ -158,9 +198,9 @@ internal class AccountGraph(
                 when (update) {
                     is TdApi.UpdateNewChat, is TdApi.UpdateChatLastMessage, is TdApi.UpdateChatPosition,
                     is TdApi.UpdateChatTitle, is TdApi.UpdateChatPhoto, is TdApi.UpdateChatPermissions ->
-                        graph.shareShortcuts.chatsChanged(slot.id)
+                        if (graph.initialDisplay.isCompleted) graph.shareShortcuts.chatsChanged(slot.id)
                     is TdApi.UpdateFile -> if (update.file.local.isDownloadingCompleted) {
-                        graph.shareShortcuts.avatarAvailable(slot.id, update.file.id)
+                        if (graph.initialDisplay.isCompleted) graph.shareShortcuts.avatarAvailable(slot.id, update.file.id)
                     }
                 }
                 when (update) {

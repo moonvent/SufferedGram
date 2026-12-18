@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
     private val shares by viewModels<ShareViewModel>()
 
     @OptIn(ExperimentalComposeUiApi::class)
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?): Unit = startupTrace("tg:MainActivity.onCreate") {
         super.onCreate(savedInstanceState)
         requestedNotificationMessage = savedInstanceState?.getLong(NOTIFICATION_CHAT)?.takeIf { it != 0L }?.let {
             NotificationOpenTarget(
@@ -199,7 +199,8 @@ class MainActivity : ComponentActivity() {
                             profile = null
                         },
                         share = share,
-                        onShareClosed = ::finishShare
+                        onShareClosed = ::finishShare,
+                        onFirstChatListDraw = (application as TgApplication).graph::finishStartup
                     )
                     profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
                 }

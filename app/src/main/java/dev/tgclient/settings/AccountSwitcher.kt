@@ -109,12 +109,14 @@ internal fun AccountSwitcher(accounts: AccountManager, readyOnly: Boolean = fals
 }
 
 @Composable
-internal fun AccountAvatar(files: FileRepository?, id: Int, title: String, diameter: Dp = 40.dp) {
+internal fun AccountAvatar(files: FileRepository?, id: Int, title: String, diameter: Dp = 40.dp, lowPriority: Boolean = false) {
     val modifier = Modifier.size(diameter).clip(CircleShape)
     val path = if (files != null && id != 0) {
         val flow = remember(files, id) { files.localPath(id) }
         val localPath by flow.collectAsStateWithLifecycle()
-        LaunchedEffect(files, id) { files.loadVisible(id) }
+        LaunchedEffect(files, id, lowPriority) {
+            if (lowPriority) files.loadChatListAvatar(id) else files.loadVisible(id)
+        }
         localPath
     } else null
     if (path != null) {

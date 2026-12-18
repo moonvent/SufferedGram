@@ -36,9 +36,7 @@ internal class ArchiveMediaStore(
 
     fun track(chatId: Long, id: Long, content: TdApi.MessageContent, channel: Boolean, batch: Batch) {
         val retained = content.retainedFiles()
-        val prefetch = if (content is TdApi.MessagePhoto || content is TdApi.MessageVoiceNote ||
-            content is TdApi.MessageVideoNote
-        ) retained.firstOrNull { it.canPrefetchForArchive() } else null
+        val prefetch = if (channel) null else content.archivePrefetchFile(retained)
         for (file in retained) {
             val current = files.completedFile(file.id)
             val remoteId = file.archiveFileId()
@@ -50,6 +48,12 @@ internal class ArchiveMediaStore(
             if (source != null) preserve(fileKey, source, channel, batch)
             else if (file === prefetch) batch.downloads += file.id
         }
+    }
+
+    // History and live updates register channel files without fetching them.
+    fun prefetch(content: TdApi.MessageContent, batch: Batch) {
+        val file = content.archivePrefetchFile(content.retainedFiles()) ?: return
+        if (files.localPath(file.id).value == null && file.downloadedPath() == null) batch.downloads += file.id
     }
 
     fun completed(file: TdApi.File, batch: Batch) {
@@ -152,6 +156,13 @@ internal class ArchiveMediaStore(
         val changed = LinkedHashSet<Pair<Long, Long>>()
     }
 }
+
+private fun TdApi.MessageContent.archivePrefetchFile(retained: List<TdApi.File>): TdApi.File? =
+    when (this) {
+        is TdApi.MessagePhoto, is TdApi.MessageVoiceNote, is TdApi.MessageVideoNote ->
+            retained.firstOrNull { it.canPrefetchForArchive() }
+        else -> null
+    }
 
 
 private fun String.forChannel(channel: Boolean) = if (channel) "channel:$this" else this

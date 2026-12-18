@@ -52,7 +52,7 @@ internal class ShareShortcuts(
     private val context: Context,
     private val accounts: AccountManager,
     private val settings: SettingsPreferences,
-    scope: CoroutineScope
+    private val scope: CoroutineScope
 ) {
     private data class Target(val id: String, val chatId: Long, val title: String, val path: String?, val saved: Boolean)
 
@@ -60,7 +60,7 @@ internal class ShareShortcuts(
     @Volatile private var avatarIds = emptySet<Int>()
     private var published: List<Target>? = null
 
-    init {
+    fun start() {
         scope.launch {
             accounts.active.collectLatest { account ->
                 if (account == null) requestRefresh()

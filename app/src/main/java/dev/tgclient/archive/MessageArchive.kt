@@ -14,6 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -36,7 +38,8 @@ internal class MessageArchive(
     private val client: TdClient,
     private val files: FileRepository,
     private val settings: AccountStoragePreferences,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val initialDisplay: Deferred<Unit>
 ) {
     private val slot = client.slot
     private val databaseName = if (client.environment == dev.tgclient.td.TdEnvironment.Demo) {
@@ -47,16 +50,19 @@ internal class MessageArchive(
     private val marks = SendMarks(database)
     private val dbFile by lazy { context.getDatabasePath(databaseName) }
     private val mediaStore = ArchiveMediaStore(context, database, files, settings, slot)
-    private val gallery = PrivateGallery(context, client, database, files, settings, scope)
+    private val gallery = PrivateGallery(context, client, database, files, settings, scope, initialDisplay)
     private val preferences by lazy {
         context.getSharedPreferences(slot.localName("message_archive"), Context.MODE_PRIVATE)
     }
     private val recording = MutableStateFlow(true)
     val enabled = recording.asStateFlow()
+    private val recordingSettings = Any()
+    private var recordingChanged = false
 
     private sealed interface Work {
-        data class Updates(val update: TdApi.Update, val time: Int, val elapsed: Long, val keep: Boolean) : Work
-        data class Page(val messages: Array<TdApi.Message>, val keep: Boolean) : Work
+        data class Updates(val update: TdApi.Update, val time: Int, val elapsed: Long) : Work
+        data class Page(val messages: Array<TdApi.Message>) : Work
+        data class ChannelViewport(val content: List<TdApi.MessageContent>) : Work
         data class Completed(val file: TdApi.File) : Work
         data class PruneChannels(val clear: CompletableDeferred<Unit>? = null) : Work
         data class SetEnabled(val keep: Boolean, val deleteMedia: Boolean) : Work
@@ -84,12 +90,16 @@ internal class MessageArchive(
     private val privateChats = HashMap<Long, Long>()
     private val outbox = HashMap<Long, Long>()
     private var readySince: Long? = null
-    suspend fun start() {
-        val keepOnStartup = withContext(Dispatchers.IO) { preferences.getBoolean("keep_messages", true) }
-        recording.value = keepOnStartup
+    fun start() {
+        val keepOnStartup = scope.async(Dispatchers.IO) {
+            preferences.getBoolean("keep_messages", true).also { keep ->
+                synchronized(recordingSettings) {
+                    if (!recordingChanged) recording.value = keep
+                }
+            }
+        }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
-                val keep = enabled.value
                 when (update) {
                     is TdApi.UpdateNewChat -> if (update.chat.hasScheduledMessages) fetchSchedules(update.chat.id)
                     is TdApi.UpdateChatHasScheduledMessages -> if (update.hasScheduledMessages) fetchSchedules(update.chatId)
@@ -98,8 +108,9 @@ internal class MessageArchive(
                     is TdApi.UpdateNewMessage, is TdApi.UpdateNewChat, is TdApi.UpdateConnectionState,
                     is TdApi.UpdateUserStatus, is TdApi.UpdateChatAction, is TdApi.UpdateChatReadOutbox,
                     is TdApi.UpdateMessageContent, is TdApi.UpdateMessageSendSucceeded,
-                    is TdApi.UpdateMessageSendFailed, is TdApi.UpdateDeleteMessages ->
-                        pending.trySend(Work.Updates(update, now(), SystemClock.elapsedRealtime(), keep))
+                    is TdApi.UpdateMessageSendFailed, is TdApi.UpdateDeleteMessages,
+                    is TdApi.UpdateMessageEdited, is TdApi.UpdateMessageInteractionInfo ->
+                        pending.trySend(Work.Updates(update, now(), SystemClock.elapsedRealtime()))
                     is TdApi.UpdateVideoPublished -> scope.launch {
                         try {
                             val message = client.send(TdApi.GetMessage(update.chatId, update.messageId))
@@ -108,14 +119,11 @@ internal class MessageArchive(
                             // The published message may already have been deleted.
                         }
                     }
-                    is TdApi.UpdateMessageEdited, is TdApi.UpdateMessageInteractionInfo -> if (keep) {
-                        pending.trySend(Work.Updates(update, now(), SystemClock.elapsedRealtime(), true))
-                    }
                 }
             }
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            files.completed.collect { if (enabled.value) pending.trySend(Work.Completed(it)) }
+            files.completed.collect { pending.trySend(Work.Completed(it)) }
         }
         repeat(2) {
             scope.launch(Dispatchers.IO) {
@@ -132,28 +140,37 @@ internal class MessageArchive(
             settings.channelCache.filterNotNull().collect { pending.trySend(Work.PruneChannels()) }
         }
         scope.launch(Dispatchers.IO) {
+            initialDisplay.await()
             database.available()
-            writeBatches(keepOnStartup)
+            writeBatches(keepOnStartup.await())
         }
     }
 
     fun setEnabled(keep: Boolean, deleteMedia: Boolean = false) {
-        recording.value = keep
-        pending.trySend(Work.SetEnabled(keep, deleteMedia))
+        synchronized(recordingSettings) {
+            recordingChanged = true
+            recording.value = keep
+            pending.trySend(Work.SetEnabled(keep, deleteMedia))
+        }
     }
 
     fun seen(messages: Array<TdApi.Message>) {
-        if (messages.isNotEmpty()) pending.trySend(Work.Page(messages, enabled.value))
+        if (messages.isNotEmpty()) pending.trySend(Work.Page(messages))
+    }
+
+    fun prefetchChannelViewport(content: List<TdApi.MessageContent>) {
+        if (enabled.value && content.isNotEmpty()) pending.trySend(Work.ChannelViewport(content))
     }
 
     fun seenDeletion(message: TdApi.Message, content: TdApi.MessageContent, editDate: Int) {
-        if (enabled.value && message.sendingState == null) pending.trySend(Work.SeenDeletion(message, content, editDate))
+        if (message.sendingState == null) pending.trySend(Work.SeenDeletion(message, content, editDate))
     }
 
     private fun fetchSchedules(chatId: Long) {
         if (!scheduledFetches.add(chatId)) return
         scope.launch {
             try {
+                initialDisplay.await()
                 observeScheduled(client.send(TdApi.GetChatScheduledMessages(chatId)).messages)
             } catch (_: TdException) {
                 // A later update or opening the chat can retry the scheduled list.
@@ -255,7 +272,10 @@ internal class MessageArchive(
                 db.beginTransactionNonExclusive()
                 try {
                     for (work in batch) when (work) {
-                        is Work.Page -> work.messages.forEach { saveSeen(it, work.keep && keepRecording, media) }
+                        is Work.Page -> work.messages.forEach { saveSeen(it, keepRecording, media) }
+                        is Work.ChannelViewport -> if (keepRecording) {
+                            work.content.forEach { mediaStore.prefetch(it, media) }
+                        }
                         is Work.SeenDeletion -> if (keepRecording) {
                             val message = work.message
                             if (message.selfDestructType == null) {
@@ -293,7 +313,7 @@ internal class MessageArchive(
                         }
                         is Work.Updates -> {
                             marks.update(work.update, work.time)
-                            if (applyUpdate(work, work.keep && keepRecording, resolved, media)) activityChanged = true
+                            if (applyUpdate(work, keepRecording, resolved, media)) activityChanged = true
                         }
                     }
                     db.setTransactionSuccessful()

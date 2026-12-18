@@ -47,6 +47,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
 
     private val entries = ConcurrentHashMap<Int, Entry>()
     private val visibleDownloads = Semaphore(6)
+    private val avatarDownloads = Semaphore(3)
     private val completions = MutableSharedFlow<TdApi.File>(extraBufferCapacity = Int.MAX_VALUE)
     internal val completed = completions.asSharedFlow()
 
@@ -199,6 +200,8 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
 
     internal suspend fun prefetchMedia(fileId: Int) = loadVisible(fileId, 8)
 
+    internal suspend fun loadChatListAvatar(fileId: Int) = loadVisible(fileId, 4, avatarDownloads)
+
     internal suspend fun loadForExport(fileId: Int): String? =
         withContext(scope.coroutineContext.minusKey(Job)) {
             val entry = entries.computeIfAbsent(fileId) { Entry() }
@@ -244,22 +247,23 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
             }
         }
 
-    private suspend fun loadVisible(fileId: Int, priority: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
-        val entry = entries.computeIfAbsent(fileId) { Entry() }
-        if (entry.path.value != null || entry.download?.isActive == true) return@withContext
-        visibleDownloads.acquire()
-        var releaseSlot = true
-        try {
-            if (entry.path.value == null && entry.download?.isActive != true) {
-                val download = startDownload(fileId, entry, priority)
-                download.invokeOnCompletion { visibleDownloads.release() }
-                releaseSlot = false
-                download.join()
+    private suspend fun loadVisible(fileId: Int, priority: Int, slots: Semaphore = visibleDownloads) =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val entry = entries.computeIfAbsent(fileId) { Entry() }
+            if (entry.path.value != null || entry.download?.isActive == true) return@withContext
+            slots.acquire()
+            var releaseSlot = true
+            try {
+                if (entry.path.value == null && entry.download?.isActive != true) {
+                    val download = startDownload(fileId, entry, priority)
+                    download.invokeOnCompletion { slots.release() }
+                    releaseSlot = false
+                    download.join()
+                }
+            } finally {
+                if (releaseSlot) slots.release()
             }
-        } finally {
-            if (releaseSlot) visibleDownloads.release()
         }
-    }
 
     private fun startDownload(fileId: Int, entry: Entry, priority: Int): Deferred<String?> {
         entry.download?.cancel()

@@ -95,7 +95,9 @@ internal fun Context.databaseKeys(slot: AccountSlot, purpose: String): WrappedKe
             replaceDatabaseFile(temporary, file)
         }
 
-        override fun unwrap(record: WrappedKey): ByteArray = envelope.unwrap(record.encrypted)
+        override fun unwrap(record: WrappedKey): ByteArray = dev.tgclient.startupTrace("tg:Keystore.unwrap.$purpose") {
+            envelope.unwrap(record.encrypted)
+        }
 
         override fun create(phase: KeyPhase): Pair<WrappedKey, ByteArray> {
             val key = ByteArray(KeyEnvelope.KEY_SIZE).also(SecureRandom()::nextBytes)

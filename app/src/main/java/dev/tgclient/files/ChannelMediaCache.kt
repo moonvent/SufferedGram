@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import org.drinkless.tdlib.TdApi
 
 internal class ChannelMediaCache(
@@ -39,10 +40,11 @@ internal class ChannelMediaCache(
         scope.launch(Dispatchers.IO) {
             auth.state.map(::isReady).distinctUntilChanged().collectLatest { ready ->
                 if (!ready) return@collectLatest
+                delay(60_000)
                 while (true) {
                     try {
                         val cache = settings.channelCache.filterNotNull().first()
-                        cleanup.withLock { optimize(cache.days * SECONDS_PER_DAY) }
+                        cleanup.withLock { optimize(cache.days * SECONDS_PER_DAY, maintenance = true) }
                     } catch (failure: TdException) {
                         Log.w("ChannelMediaCache", "Channel cache cleanup failed", failure)
                     }
@@ -72,12 +74,15 @@ internal class ChannelMediaCache(
 
     private fun isReady(state: AuthState) = state.step == AuthStep.Ready && state.environment == client.environment
 
-    private suspend fun optimize(ttl: Int) {
+    private suspend fun optimize(ttl: Int, maintenance: Boolean = false) {
+        // OptimizeStorage has no TDLib priority field. Yield between maintenance requests.
+        if (maintenance) yield()
         // The per-chat statistics also include cached media from channels outside the chat lists.
         val stats = client.send(TdApi.GetStorageStatistics(-1))
         val owners = stats.byChat.asSequence().map { it.chatId }.filter { it < 0 }.distinct().toList()
         val chatTypes = buildMap {
             for (id in owners) {
+                if (maintenance) yield()
                 try {
                     put(id, client.send(TdApi.GetChat(id)).type)
                 } catch (_: TdException) {
@@ -85,6 +90,7 @@ internal class ChannelMediaCache(
                 }
             }
         }
+        if (maintenance) yield()
         channelCacheRequest(chatTypes, ttl)?.let { client.send(it) }
         mutableRevision.value++
     }

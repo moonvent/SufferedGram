@@ -38,7 +38,7 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
     @Synchronized
     private fun database(): Result<SQLiteDatabase> {
         if (closed) return Result.failure(ArchiveUnavailable())
-        return opened ?: open().also { opened = it }
+        return opened ?: dev.tgclient.startupTrace("tg:Archive.open") { open() }.also { opened = it }
     }
 
     @Synchronized
@@ -49,7 +49,7 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
     }
 
     private fun open(): Result<SQLiteDatabase> = try {
-        System.loadLibrary("sqlcipher")
+        dev.tgclient.startupTrace("tg:SQLCipher.load") { System.loadLibrary("sqlcipher") }
         var state = DatabaseEncryption.Demo
         val password = if (demo) null else try {
             ArchiveEncryption(file, context.databaseKeys(slot, "archive"), slot.id).password().also {

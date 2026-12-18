@@ -74,6 +74,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -646,12 +647,20 @@ internal fun MessageScreen(
 
 private data class Viewport(
     val keys: List<Long>,
+    val prefetchKeys: List<Long>,
     val atLatest: Boolean,
     val nearOlder: Boolean,
     val nearNewer: Boolean,
     val newestId: Long?,
     val oldestId: Long?
 )
+
+internal fun channelPrefetchRange(rowCount: Int, first: Int, last: Int): IntRange {
+    if (rowCount == 0 || first !in 0 until rowCount || last < first) return IntRange.EMPTY
+    val margin = 2
+    val end = last.coerceAtMost(rowCount - 1)
+    return (first - margin).coerceAtLeast(0)..end + minOf(margin, rowCount - 1 - end)
+}
 
 @Composable
 private fun MessageList(
@@ -762,6 +771,7 @@ private fun MessageList(
 
     LaunchedEffect(session, list, foreground, endThreshold) {
         if (!foreground) return@LaunchedEffect
+        var firstViewport = true
         try {
             snapshotFlow {
                 val state = latestFeed
@@ -772,8 +782,13 @@ private fun MessageList(
                 }
                 val first = layout.visibleItemsInfo.minOf { it.index }
                 val last = layout.visibleItemsInfo.maxOf { it.index }
+                val keys = layout.visibleItemsInfo.mapNotNull { it.key as? Long }
                 Viewport(
-                    keys = layout.visibleItemsInfo.mapNotNull { it.key as? Long },
+                    keys = keys,
+                    prefetchKeys = if (state.channel) {
+                        val range = channelPrefetchRange(state.rows.size, first, last)
+                        if (!range.isEmpty() && state.rows[first].id in keys) range.map { state.rows[it].id } else keys
+                    } else keys,
                     atLatest = atLatest && !state.hasNewer,
                     nearOlder = state.hasOlder && layout.totalItemsCount - 1 - last <= pagingThreshold,
                     nearNewer = state.hasNewer && first <= pagingThreshold,
@@ -789,7 +804,11 @@ private fun MessageList(
                 if (viewport.nearNewer || viewport.nearOlder) session.page(viewport.nearOlder, viewport.nearNewer)
                 delay(40)
                 session.visible(viewport.keys)
-                session.prefetchMedia(viewport.keys)
+                if (firstViewport) {
+                    withFrameNanos { }
+                    firstViewport = false
+                }
+                session.prefetchMedia(viewport.prefetchKeys)
             }
         } finally {
             session.visible(emptyList())

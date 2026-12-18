@@ -407,9 +407,22 @@ internal class MessageSession(
 
     suspend fun prefetchMedia(keys: List<Long>) = withContext(appScope.coroutineContext.minusKey(Job)) {
         if (!active || !initialized) return@withContext
+        val rows = keys.mapNotNull(timeline::row)
+        if (kind == ChatKind.Channel) {
+            archive.prefetchChannelViewport(rows.flatMap { row ->
+                row.messageIds.mapNotNull { id ->
+                    val item = timeline[id] ?: return@mapNotNull null
+                    val message = item.message
+                    item.content.takeIf {
+                        item.archived == null && id !in deleted && message.selfDestructType == null &&
+                            message.sendingState == null && message.schedulingState == null
+                    }
+                }
+            })
+        }
         coroutineScope {
-            for (key in keys) {
-                val fileId = timeline.row(key)?.playbackItem?.takeIf { it.archivedPath == null }?.fileId ?: continue
+            for (row in rows) {
+                val fileId = row.playbackItem?.takeIf { it.archivedPath == null }?.fileId ?: continue
                 launch { files.prefetchMedia(fileId) }
             }
         }

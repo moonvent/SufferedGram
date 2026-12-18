@@ -18,6 +18,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.filterNotNull
@@ -31,7 +32,8 @@ internal class PrivateGallery(
     private val database: ArchiveDatabase,
     private val files: FileRepository,
     private val settings: AccountStoragePreferences,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    initialDisplay: Deferred<Unit>
 ) {
     private sealed interface Work {
         data class Observe(val files: List<TdApi.File>, val mime: String) : Work
@@ -46,6 +48,7 @@ internal class PrivateGallery(
             files.completed.collect { pending.trySend(Work.Completed(it)) }
         }
         scope.launch(Dispatchers.IO) {
+            initialDisplay.await()
             // Wait for the saved preference before processing any startup downloads.
             settings.savePrivateMedia.filterNotNull().first()
             for (work in pending) {

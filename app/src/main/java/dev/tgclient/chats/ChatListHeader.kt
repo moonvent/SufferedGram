@@ -137,7 +137,7 @@ private fun AccountFolderHeading(
             ) {
                 Box(Modifier.clearAndSetSemantics {}) {
                     ProvideTextStyle(MaterialTheme.typography.labelMedium) {
-                        AccountAvatar(files, active.avatarId, name, avatarDiameter)
+                        AccountAvatar(files, active.avatarId, name, avatarDiameter, lowPriority = true)
                     }
                 }
                 Text(name, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)

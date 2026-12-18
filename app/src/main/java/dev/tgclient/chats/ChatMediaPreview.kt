@@ -3,10 +3,10 @@ package dev.tgclient.chats
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import dev.tgclient.R
-import dev.tgclient.files.downloadedPath
 import dev.tgclient.messages.MiniImage
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
+import dev.tgclient.files.downloadedPath
 import org.drinkless.tdlib.TdApi
 
 internal data class AlbumPreviewPart(val id: Long, val content: TdApi.MessageContent)
@@ -29,6 +29,7 @@ internal data class MediaCaption(val label: String, val caption: String) {
 }
 
 @Immutable
+// path: a small size already on disk (never downloaded for the list); otherwise the inline minithumbnail.
 internal data class PreviewThumbnail(val label: String, val path: String?, val miniature: MiniImage?)
 
 internal fun mediaCaption(
@@ -62,7 +63,7 @@ private fun TdApi.MessageContent.mediaCaption(): TdApi.FormattedText? = when (th
     else -> null
 }
 
-internal fun TdApi.MessageContent.previewThumbnail(label: String): PreviewThumbnail? {
+internal fun TdApi.MessageContent.previewThumbnail(label: () -> String): PreviewThumbnail? {
     val (miniature, path) = when (this) {
         is TdApi.MessagePhoto -> {
             if (isSecret || hasSpoiler) return null
@@ -76,8 +77,11 @@ internal fun TdApi.MessageContent.previewThumbnail(label: String): PreviewThumbn
             if (isSecret || hasSpoiler) return null
             animation.minithumbnail to animation.thumbnail?.file?.downloadedPath()
         }
+        is TdApi.MessageDocument -> document.minithumbnail to null
+        is TdApi.MessageVideoNote -> if (isSecret) return null else videoNote.minithumbnail to null
         else -> return null
     }
-    if (path == null && miniature == null) return null
-    return PreviewThumbnail(label, path, if (path == null) miniature?.data?.let(::MiniImage) else null)
+    val inline = miniature?.data?.takeIf { it.isNotEmpty() }
+    if (path == null && inline == null) return null
+    return PreviewThumbnail(label(), path, if (path == null) inline?.let(::MiniImage) else null)
 }

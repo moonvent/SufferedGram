@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +102,7 @@ import coil3.request.ImageRequest
 import coil3.size.Scale
 import dev.tgclient.AccountGraph
 import dev.tgclient.R
+import dev.tgclient.startupTrace
 import dev.tgclient.accounts.AccountRegistry
 import dev.tgclient.settings.AccountSwitcherSheet
 import dev.tgclient.files.FileRepository
@@ -123,6 +125,8 @@ import kotlin.math.abs
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 private const val listRoute = "chats"
@@ -143,7 +147,8 @@ internal fun ChatNavigation(
     onCloseApp: () -> Unit,
     onNotificationOpened: () -> Unit,
     share: ShareRequest?,
-    onShareClosed: (ShareRequest) -> Unit
+    onShareClosed: (ShareRequest) -> Unit,
+    onFirstChatListDraw: () -> Unit
 ) {
     val navigation = rememberNavController()
     var accountsOpen by remember { mutableStateOf(false) }
@@ -189,6 +194,7 @@ internal fun ChatNavigation(
                 logoutError = authState.error,
                 folderPosition = position ?: FolderPosition.default,
                 browsing = browsing,
+                avatarsVisible = browsing && !profileOpen && share == null,
                 accountRegistry = graph.accounts.registry,
                 accountId = graph.slot.id,
                 onSelectFolder = graph.chats::select,
@@ -199,6 +205,7 @@ internal fun ChatNavigation(
                 onAccounts = { accountsOpen = true },
                 onSearch = { navigation.navigate(searchRoute) },
                 onSelectionAction = graph.chats::applySelection,
+                onFirstDraw = onFirstChatListDraw,
                 onChat = { chat ->
                     navigation.navigate("chat/${chat.id}?title=${Uri.encode(chat.title)}") {
                         launchSingleTop = true
@@ -375,6 +382,7 @@ private fun ChatListScreen(
     logoutError: String?,
     folderPosition: FolderPosition,
     browsing: Boolean,
+    avatarsVisible: Boolean,
     accountRegistry: StateFlow<AccountRegistry?>,
     accountId: Int,
     onSelectFolder: (ChatListId) -> Unit,
@@ -385,10 +393,22 @@ private fun ChatListScreen(
     onAccounts: () -> Unit,
     onSearch: () -> Unit,
     onSelectionAction: suspend (ChatListId, Set<Long>, ChatAction, Int) -> Boolean,
+    onFirstDraw: () -> Unit,
     onChat: (ChatRow) -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
-    ReportDrawnWhen { state.page.rows.isNotEmpty() || !state.page.loading }
+    val listReady = state.page.rows.isNotEmpty() || !state.page.loading
+    ReportDrawnWhen { listReady }
+    var firstDrawReported by remember { mutableStateOf(false) }
+    LaunchedEffect(browsing, listReady) {
+        if (browsing && listReady && !firstDrawReported) {
+            // The first callback precedes layout and drawing. Resume after that frame.
+            withFrameNanos { }
+            withFrameNanos { }
+            startupTrace("tg:ChatList.firstDraw") { onFirstDraw() }
+            firstDrawReported = true
+        }
+    }
     var menuOpen by remember { mutableStateOf(false) }
     val listStates = rememberSaveableStateHolder()
     val folderIds = remember(state.folders) { state.folders.map(ChatFolderTab::id) }
@@ -537,6 +557,9 @@ private fun ChatListScreen(
                         derivedStateOf { abs(pager.currentPage - index) <= 1 }
                     }
                     if (!nearViewport) return@HorizontalPager
+                    val pageVisible by remember(pager, index) {
+                        derivedStateOf { pager.layoutInfo.visiblePagesInfo.any { it.index == index } }
+                    }
                     val id = ids[index]
                     val active = browsing && id == state.selected && !pager.isScrollInProgress
                     listStates.SaveableStateProvider(id.value) {
@@ -544,6 +567,7 @@ private fun ChatListScreen(
                             state.page(id), files, { onRetry(id) },
                             if (id == state.selected) selectedIds else persistentSetOf(),
                             selecting && id == state.selected,
+                            avatarsVisible && pageVisible,
                             onTap = { if (active) openRow(it) },
                             onLongPress = { if (active) selectRow(it) }
                         )
@@ -556,7 +580,10 @@ private fun ChatListScreen(
                     }
                     Box(Modifier.weight(1f).fillMaxSize()) {
                         listStates.SaveableStateProvider(state.selected.value) {
-                            ChatRows(state.page, files, { onRetry(state.selected) }, selectedIds, selecting, openRow, selectRow)
+                            ChatRows(
+                                state.page, files, { onRetry(state.selected) }, selectedIds, selecting,
+                                avatarsVisible, openRow, selectRow
+                            )
                         }
                     }
                     if (showRail && !railAtStart) {
@@ -575,10 +602,25 @@ private fun ChatRows(
     onRetry: () -> Unit,
     selectedIds: ImmutableSet<Long>,
     selecting: Boolean,
+    downloadAvatars: Boolean,
     onTap: (ChatRow) -> Unit,
     onLongPress: (ChatRow) -> Unit
 ) {
     val list = rememberLazyListState()
+    val currentRows by rememberUpdatedState(state.rows)
+    LaunchedEffect(list, files, downloadAvatars) {
+        if (!downloadAvatars) return@LaunchedEffect
+        snapshotFlow {
+            list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                val row = currentRows.getOrNull(item.index)
+                row?.avatar?.fileId?.takeIf { row.id == item.key && !row.avatar.saved }
+            }.toSet()
+        }.collectLatest { ids ->
+            coroutineScope {
+                for (id in ids) launch { files.loadChatListAvatar(id) }
+            }
+        }
+    }
     val firstChat = state.rows.firstOrNull()?.id
     val wasAtTop = remember(firstChat) {
         list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
@@ -675,7 +717,7 @@ private fun ChatRowItem(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Avatar(row.avatar, files)
+        Avatar(row.avatar, files, downloadPhoto = false)
         if (isSelected == true) {
             Icon(painterResource(R.drawable.ic_tick), null, Modifier.size(18.dp), tint = colors.primary)
         }

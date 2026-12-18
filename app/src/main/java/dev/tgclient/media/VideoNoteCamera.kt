@@ -20,7 +20,7 @@ import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
-import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.AccountSlot
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -62,7 +62,7 @@ internal class VideoNoteUseCases(val rate: VideoNoteFrameRate) {
 
 internal class VideoNoteCamera(
     private val context: Context,
-    environment: TdEnvironment,
+    slot: AccountSlot,
     private val scope: CoroutineScope
 ) {
     class Lens(val selector: CameraSelector, val supports60: Boolean, val standardRange: Range<Int>?)
@@ -75,7 +75,7 @@ internal class VideoNoteCamera(
     private val frameIo = Dispatchers.IO.limitedParallelism(1)
     private var frameLoaded = false
     private val lastFrameFile by lazy {
-        AtomicFile(File(context.filesDir, "${environment.localName("video-note-preview")}.jpg"))
+        AtomicFile(File(context.filesDir, "${slot.localName("video-note-preview")}.jpg"))
     }
     private val mutableLastFrame = MutableStateFlow<Bitmap?>(null)
     val lastFrame = mutableLastFrame.asStateFlow()

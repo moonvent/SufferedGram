@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
+import dev.tgclient.accounts.AccountManager
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.media.MediaPlaybackController
@@ -64,6 +65,7 @@ internal fun SettingsScreen(
     channelMediaCache: ChannelMediaCache,
     playback: MediaPlaybackController,
     videoNoteCamera: VideoNoteCamera,
+    accounts: AccountManager,
     onDisclaimer: () -> Unit,
     onDeleteAccount: () -> Unit,
     onBack: () -> Unit
@@ -94,6 +96,7 @@ internal fun SettingsScreen(
         }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())) {
+            AccountSwitcher(accounts)
             Box {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_folders)) },

@@ -1,0 +1,108 @@
+package dev.tgclient.accounts
+
+import dev.tgclient.td.AccountSlot
+import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.normalizePhoneNumber
+
+internal const val ACCOUNT_LIMIT = 8
+
+internal enum class AccountStatus { Legacy, Login, Ready, Removing }
+
+internal data class AccountEntry(
+    val slot: AccountSlot,
+    val status: AccountStatus,
+    val title: String = "",
+    val phone: String = "",
+    val avatarId: Int = 0
+)
+
+internal data class AccountRegistry(
+    val entries: List<AccountEntry>,
+    val activeId: Int,
+    val nextId: Int = AccountSlot.FirstNewId,
+    val returnId: Int? = null
+) {
+    fun entry(id: Int) = entries.firstOrNull { it.slot.id == id }
+
+    fun duplicate(slot: AccountSlot, phone: String): AccountEntry? {
+        val digits = normalizePhoneNumber(phone)
+        return entries.firstOrNull {
+            digits.isNotEmpty() && it.slot.id != slot.id && it.slot.environment == slot.environment &&
+                it.status == AccountStatus.Ready && normalizePhoneNumber(it.phone) == digits
+        }
+    }
+
+    fun update(entry: AccountEntry) = copy(entries = entries.map { if (it.slot.id == entry.slot.id) entry else it })
+
+    fun addLogin(): AccountRegistry {
+        val slot = AccountSlot(nextId, TdEnvironment.Production)
+        return copy(
+            entries = entries + AccountEntry(slot, AccountStatus.Login),
+            activeId = nextId,
+            nextId = nextId + 1,
+            returnId = activeId.takeIf { entry(it)?.status == AccountStatus.Ready }
+        )
+    }
+
+    fun remove(id: Int): AccountRegistry {
+        val remaining = entries.filter { it.slot.id != id }
+        val fallback = remaining.firstOrNull { it.slot.id == returnId && it.status == AccountStatus.Ready }
+            ?: remaining.firstOrNull { it.status == AccountStatus.Ready }
+            ?: remaining.firstOrNull { it.status != AccountStatus.Removing }
+        val result = copy(
+            entries = remaining,
+            activeId = if (activeId == id) fallback?.slot?.id ?: -1 else activeId,
+            returnId = returnId.takeUnless { id == activeId || it == id }
+        )
+        return if (result.activeId == -1) result.addLogin() else result
+    }
+
+    fun encode(): Map<String, String> = buildMap {
+        val accounts = this@AccountRegistry.entries
+        put("order", accounts.joinToString(",") { it.slot.id.toString() })
+        put("active", activeId.toString())
+        put("next", nextId.toString())
+        returnId?.let { put("return", it.toString()) }
+        for (entry in accounts) {
+            val prefix = "slot.${entry.slot.id}."
+            put(prefix + "environment", entry.slot.environment.key)
+            put(prefix + "status", entry.status.name)
+            put(prefix + "title", entry.title)
+            put(prefix + "phone", entry.phone)
+            put(prefix + "avatar", entry.avatarId.toString())
+        }
+    }
+
+    companion object {
+        fun read(values: Map<String, *>): AccountRegistry? {
+            val order = values["order"] as? String ?: return null
+            val entries = order.split(',').mapNotNull { it.toIntOrNull() }.map { id ->
+                val prefix = "slot.$id."
+                AccountEntry(
+                    AccountSlot(id, TdEnvironment.fromKey(values[prefix + "environment"] as? String)),
+                    AccountStatus.valueOf(values[prefix + "status"] as String),
+                    (values[prefix + "title"] as? String).orEmpty(),
+                    (values[prefix + "phone"] as? String).orEmpty(),
+                    (values[prefix + "avatar"] as? String)?.toIntOrNull() ?: 0
+                )
+            }
+            return AccountRegistry(
+                entries, (values.getValue("active") as String).toInt(),
+                (values.getValue("next") as String).toInt(), (values["return"] as? String)?.toIntOrNull()
+            )
+        }
+
+        fun migrate(legacy: Map<String, *>, hasDatabase: (AccountSlot) -> Boolean): AccountRegistry {
+            val selected = if (TdEnvironment.fromKey(legacy["tdEnvironment"] as? String) == TdEnvironment.Test) {
+                AccountSlot.LegacyTest
+            } else AccountSlot.Production
+            val entries = listOf(AccountSlot.Production, AccountSlot.LegacyTest).mapNotNull { slot ->
+                val cleanup = legacy[slot.localName("deleted_account_cleanup")] == true
+                if (cleanup || slot == selected || hasDatabase(slot)) {
+                    AccountEntry(slot, if (cleanup) AccountStatus.Removing else AccountStatus.Legacy)
+                } else null
+            }
+            return AccountRegistry(entries, selected.id)
+        }
+    }
+}

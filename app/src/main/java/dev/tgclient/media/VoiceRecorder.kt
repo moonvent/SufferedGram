@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tgclient.messages.SendMode
 import java.io.File
-import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.AccountSlot
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +45,7 @@ internal interface NoteRecorder {
 @Stable
 internal class VoiceRecorder(
     private val context: Context,
-    private val environment: TdEnvironment,
+    private val slot: AccountSlot,
     private val playback: MediaPlaybackController,
     private val onSend: (RecordedVoice, SendMode) -> Unit
 ) : NoteRecorder {
@@ -182,7 +182,7 @@ internal class VoiceRecorder(
     }
 
     private fun prepare(): Prepared {
-        val file = context.recordingDirectory(environment).newRecordingFile("voice-", ".ogg")
+        val file = context.recordingDirectory(slot).newRecordingFile("voice-", ".ogg")
         var recorder: MediaRecorder? = null
         try {
             val capture = MediaRecorder(context).also { recorder = it }

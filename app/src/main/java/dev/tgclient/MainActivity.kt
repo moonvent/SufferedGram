@@ -2,6 +2,8 @@ package dev.tgclient
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,7 +35,6 @@ import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileScreen
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.AccessibilityOptions
-import dev.tgclient.td.TdEnvironment
 import dev.tgclient.ui.TgTheme
 
 private val DefaultAccessibility = AccessibilityOptions()
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
         requestedNotificationMessage = savedInstanceState?.getLong(NOTIFICATION_CHAT)?.takeIf { it != 0L }?.let {
             NotificationOpenTarget(
                 it, savedInstanceState.getLong(NOTIFICATION_MESSAGE), savedInstanceState.getBoolean(NOTIFICATION_REACTION),
-                TdEnvironment.fromKey(savedInstanceState.getString(NOTIFICATION_ENVIRONMENT))
+                savedInstanceState.getInt(NOTIFICATION_SLOT)
             )
         }
         handleNotificationIntent(intent)
@@ -74,20 +75,37 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun NormalFlow(graph: AppGraph) {
-        val auth by graph.auth.state.collectAsStateWithLifecycle()
-        if (auth.step == AuthStep.Ready) {
-            key(auth.environment) { AccountFlow(graph.account(auth.environment), auth.environment) }
-        } else {
-            AuthScreen(auth, graph.auth)
+        val active by graph.accounts.active.collectAsStateWithLifecycle()
+        val message by graph.accounts.message.collectAsStateWithLifecycle()
+        val target = requestedNotificationMessage
+        LaunchedEffect(message) {
+            message?.let {
+                Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show()
+                graph.accounts.clearMessage()
+            }
+        }
+        LaunchedEffect(target) {
+            if (target != null && (!graph.accounts.openFromNotification(target.slotId) || target.chatId == 0L)) {
+                requestedNotificationMessage = null
+            }
+        }
+        val account = active ?: return
+        key(account.slot.id) {
+            val auth by account.auth.state.collectAsStateWithLifecycle()
+            if (auth.step == AuthStep.Ready) {
+                graph.accounts.graph(account.slot.id)?.let { AccountFlow(it) }
+            } else {
+                val canCancel = account.canCancel && !auth.busy &&
+                    auth.step != AuthStep.SigningOut && auth.step != AuthStep.CleanupFailed
+                BackHandler(enabled = account.canCancel) { if (canCancel) graph.accounts.cancelLogin() }
+                AuthScreen(auth, account.auth, if (canCancel) graph.accounts::cancelLogin else null)
+            }
         }
     }
 
     @Composable
-    private fun AccountFlow(graph: AccountGraph, environment: TdEnvironment) {
+    private fun AccountFlow(graph: AccountGraph) {
         val target = requestedNotificationMessage
-        LaunchedEffect(target, environment) {
-            if (target != null && target.environment != environment) requestedNotificationMessage = null
-        }
         var profile by remember { mutableStateOf<ProfileDestination?>(null) }
         CompositionLocalProvider(
             LocalMessageArchive provides graph.archive,
@@ -109,7 +127,7 @@ class MainActivity : ComponentActivity() {
             }
         ) {
             ChatNavigation(
-                graph, target?.takeIf { it.environment == environment }, profileOpen = profile != null,
+                graph, target?.takeIf { it.slotId == graph.slot.id && it.chatId != 0L }, profileOpen = profile != null,
                 onCloseApp = ::finishAndRemoveTask,
                 onNotificationOpened = {
                     requestedNotificationMessage = null
@@ -131,7 +149,7 @@ class MainActivity : ComponentActivity() {
             outState.putLong(NOTIFICATION_CHAT, it.chatId)
             outState.putLong(NOTIFICATION_MESSAGE, it.messageId)
             outState.putBoolean(NOTIFICATION_REACTION, it.reaction)
-            outState.putString(NOTIFICATION_ENVIRONMENT, it.environment.key)
+            outState.putInt(NOTIFICATION_SLOT, it.slotId)
         }
     }
 
@@ -145,6 +163,6 @@ class MainActivity : ComponentActivity() {
         const val NOTIFICATION_CHAT = "notification_chat"
         const val NOTIFICATION_MESSAGE = "notification_message"
         const val NOTIFICATION_REACTION = "notification_reaction"
-        const val NOTIFICATION_ENVIRONMENT = "notification_environment"
+        const val NOTIFICATION_SLOT = "notification_slot"
     }
 }

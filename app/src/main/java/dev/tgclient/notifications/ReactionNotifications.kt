@@ -1,5 +1,6 @@
 package dev.tgclient.notifications
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -22,13 +23,14 @@ internal class ReactionNotifications(
     private val client: TdClient,
     private val people: NotificationPeople,
     private val scope: CoroutineScope,
+    private val accountName: () -> String?,
     private val canPost: (Long) -> Boolean
 ) {
     private val unread = LinkedHashMap<MessageRef, Set<UnreadReactionKey>>()
     private val counts = mutableMapOf<Long, Int>()
     private val lookups = mutableMapOf<Long, Job>()
     private val pending = mutableMapOf<MessageRef, Job>()
-    private val tagPrefix = client.environment.localName("tdlib_reaction") + "/"
+    private val tagPrefix = client.slot.localName("tdlib_reaction") + "/"
     private val posted = manager.activeNotifications.mapNotNull { it.tag }
         .filter { it.startsWith(tagPrefix) }.toMutableSet()
     private var settings: TdApi.ReactionNotificationSettings? = null
@@ -151,9 +153,10 @@ internal class ReactionNotifications(
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_unread_reaction)
                 .setContentTitle(title)
+                .setSubText(accountName())
                 .setContentText(text)
                 .setContentIntent(NotificationIntents.open(
-                    context, target.chatId, target.id, reaction = true, environment = client.environment
+                    context, target.chatId, target.id, reaction = true, slotId = client.slot.id
                 ))
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_SOCIAL)
@@ -162,6 +165,18 @@ internal class ReactionNotifications(
                 .build()
         )
         posted.add(tag)
+    }
+
+    fun updateAccountName(name: String?) {
+        if (posted.isEmpty()) return
+        for (entry in manager.activeNotifications) {
+            if (entry.tag !in posted) continue
+            val updated = Notification.Builder.recoverBuilder(context, entry.notification)
+                .setSubText(name)
+                .setOnlyAlertOnce(true)
+                .build()
+            manager.notify(entry.tag, entry.id, updated)
+        }
     }
 
     private fun cancel(target: MessageRef) {

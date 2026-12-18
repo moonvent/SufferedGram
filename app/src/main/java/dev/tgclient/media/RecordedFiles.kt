@@ -3,7 +3,7 @@ package dev.tgclient.media
 import android.content.Context
 import android.content.SharedPreferences
 import dev.tgclient.td.TdClient
-import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdException
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import org.drinkless.tdlib.TdApi
 
-internal fun Context.recordingDirectory(environment: TdEnvironment) = File(cacheDir, environment.localName("recordings"))
+internal fun Context.recordingDirectory(slot: AccountSlot) = File(cacheDir, slot.localName("recordings"))
 
 internal fun File.newRecordingFile(prefix: String, extension: String): File =
     File.createTempFile(prefix, extension, apply { mkdirs() })
@@ -34,8 +34,8 @@ internal class RecordedFiles(private val context: Context, private val client: T
     )
 
     private val storage = scope.async(Dispatchers.IO) {
-        val directory = context.recordingDirectory(client.environment)
-        val preferences = context.getSharedPreferences(client.environment.localName("recorded_files"), Context.MODE_PRIVATE)
+        val directory = context.recordingDirectory(client.slot)
+        val preferences = context.getSharedPreferences(client.slot.localName("recorded_files"), Context.MODE_PRIVATE)
         val pending = preferences.all.mapNotNull { (key, value) ->
             val chatId = key.substringBefore('/').toLongOrNull() ?: return@mapNotNull null
             val id = key.substringAfter('/').toLongOrNull() ?: return@mapNotNull null
@@ -89,7 +89,7 @@ internal class RecordedFiles(private val context: Context, private val client: T
     }
 
     fun newAttachmentFile(name: String): File {
-        val directory = File(context.recordingDirectory(client.environment), java.util.UUID.randomUUID().toString())
+        val directory = File(context.recordingDirectory(client.slot), java.util.UUID.randomUUID().toString())
         check(directory.mkdirs())
         return File(directory, name)
     }
@@ -129,7 +129,7 @@ internal class RecordedFiles(private val context: Context, private val client: T
 
     fun discard(files: List<File>) {
         scope.launch(Dispatchers.IO) {
-            val directory = context.recordingDirectory(client.environment)
+            val directory = context.recordingDirectory(client.slot)
             files.forEach { file ->
                 file.delete()
                 file.parentFile?.takeIf { it.parentFile == directory }?.delete()

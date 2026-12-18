@@ -28,7 +28,7 @@ import dev.tgclient.messages.SendMode
 import dev.tgclient.messages.unclippedBoundsInRoot
 import dev.tgclient.settings.SettingsPreferences
 import java.io.File
-import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.AccountSlot
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +50,7 @@ private const val RECORDING_LINGER_MS = 5_000L
 @Stable
 internal class VideoNoteRecorder(
     private val context: Context,
-    private val environment: TdEnvironment,
+    private val slot: AccountSlot,
     private val owner: LifecycleOwner,
     private val camera: VideoNoteCamera,
     private val preferences: SettingsPreferences,
@@ -144,7 +144,7 @@ internal class VideoNoteRecorder(
     }
 
     private fun prepareOutputFiles(): Deferred<OutputFiles> = outputFiles ?: scope.async(Dispatchers.IO) {
-        OutputFiles(context.recordingDirectory(environment).apply { mkdirs() }, UUID.randomUUID())
+        OutputFiles(context.recordingDirectory(slot).apply { mkdirs() }, UUID.randomUUID())
     }.also { outputFiles = it }
 
     var cancelledChip by mutableStateOf<RecordingState?>(null)
@@ -411,7 +411,7 @@ internal class VideoNoteRecorder(
             try {
                 exportOrder.withLock {
                     withContext(Dispatchers.IO) {
-                        val outputDirectory = context.recordingDirectory(environment)
+                        val outputDirectory = context.recordingDirectory(slot)
                         cropped = outputDirectory.newRecordingFile("crop-", ".mp4")
                         thumbnail = outputDirectory.newRecordingFile("thumb-", ".jpg")
                     }

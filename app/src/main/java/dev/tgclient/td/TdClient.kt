@@ -14,7 +14,9 @@ import org.drinkless.tdlib.TdApi
 
 class TdException(val code: Int, override val message: String) : Exception(message)
 
-class TdClient internal constructor(internal val environment: TdEnvironment = TdEnvironment.Production) {
+class TdClient internal constructor(internal val slot: AccountSlot = AccountSlot.Production) {
+    internal val environment get() = slot.environment
+
     // TDLib updates are ordered deltas. Retain them until subscribers catch up, without
     // suspending the native callback thread or dropping events during a burst.
     private val mutableUpdates = MutableSharedFlow<TdApi.Update>(extraBufferCapacity = Int.MAX_VALUE)

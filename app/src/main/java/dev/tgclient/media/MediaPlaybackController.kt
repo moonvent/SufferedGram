@@ -106,7 +106,7 @@ internal class MediaPlaybackController(
 
     private val preferenceIo = Dispatchers.IO.limitedParallelism(1)
     private val playbackPreferences by lazy {
-        context.getSharedPreferences(client.environment.localName("media_playback"), Context.MODE_PRIVATE)
+        context.getSharedPreferences(client.slot.localName("media_playback"), Context.MODE_PRIVATE)
     }
     private val loadSpeed = scope.launch {
         val (options, speed) = withContext(preferenceIo) {

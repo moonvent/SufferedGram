@@ -1,0 +1,16 @@
+<resources>
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_add">Add account</string>
+    <string name="accounts_active">Active</string>
+    <string name="accounts_numbered">Account %1$d</string>
+    <string name="accounts_phone">+%1$s</string>
+    <string name="accounts_limit">You can add up to %1$d accounts</string>
+    <string name="accounts_duplicate">This account is already added</string>
+    <string name="accounts_cancel_login">Cancel sign-in</string>
+    <string name="accounts_identity_loading">Existing account details are still loading. Try again shortly.</string>
+    <string name="accounts_save_error">Could not save account settings</string>
+    <plurals name="accounts_unread">
+        <item quantity="one">%d unread chat</item>
+        <item quantity="other">%d unread chats</item>
+    </plurals>
+</resources>

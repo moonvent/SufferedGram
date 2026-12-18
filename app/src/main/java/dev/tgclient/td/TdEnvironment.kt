@@ -7,14 +7,6 @@ internal enum class TdEnvironment(val key: String) {
     Production("production"),
     Test("test");
 
-    fun localName(name: String): String = if (this == Test) "${name}_test" else name
-
-    fun parameters(filesDir: File) = TdApi.SetTdlibParameters().apply {
-        useTestDc = this@TdEnvironment == Test
-        databaseDirectory = File(filesDir, localName("td")).absolutePath
-        filesDirectory = File(filesDir, if (useTestDc) "td_test_files" else "td_files").absolutePath
-    }
-
     companion object {
         fun fromKey(key: String?): TdEnvironment = if (key == Test.key) Test else Production
 
@@ -24,3 +16,29 @@ internal enum class TdEnvironment(val key: String) {
 }
 
 internal fun normalizePhoneNumber(phone: String): String = phone.filter { it in '0'..'9' }
+
+internal data class AccountSlot(val id: Int, val environment: TdEnvironment) {
+    fun localName(name: String): String = when {
+        this == Production -> name
+        this == LegacyTest -> if (name == "td_files") "td_test_files" else "${name}_test"
+        environment == TdEnvironment.Test -> "${name}_a${id}_test"
+        else -> "${name}_a$id"
+    }
+
+    fun mediaDirectory(filesDir: File, name: String): File {
+        val root = if (this == Production || this == LegacyTest) filesDir else File(filesDir, "account_media")
+        return File(root, localName(name))
+    }
+
+    fun parameters(filesDir: File) = TdApi.SetTdlibParameters().apply {
+        useTestDc = environment == TdEnvironment.Test
+        databaseDirectory = File(filesDir, localName("td")).absolutePath
+        filesDirectory = mediaDirectory(filesDir, "td_files").absolutePath
+    }
+
+    companion object {
+        const val FirstNewId = 2
+        val Production = AccountSlot(0, TdEnvironment.Production)
+        val LegacyTest = AccountSlot(1, TdEnvironment.Test)
+    }
+}

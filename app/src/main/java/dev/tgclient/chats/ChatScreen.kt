@@ -15,9 +15,10 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +83,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -104,6 +107,7 @@ import coil3.request.ImageRequest
 import coil3.size.Scale
 import dev.tgclient.AccountGraph
 import dev.tgclient.R
+import dev.tgclient.settings.AccountSwitcherSheet
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.MiniPlayer
@@ -139,6 +143,7 @@ internal fun ChatNavigation(
     onNotificationOpened: () -> Unit
 ) {
     val navigation = rememberNavController()
+    var accountsOpen by remember { mutableStateOf(false) }
     val isProfileOpen by rememberUpdatedState(profileOpen)
     val destination by navigation.currentBackStackEntryAsState()
     val browsing = destination?.destination?.route.let { it == null || it == listRoute }
@@ -153,6 +158,7 @@ internal fun ChatNavigation(
             onNotificationOpened()
         }
     }
+    if (accountsOpen) AccountSwitcherSheet(graph.accounts) { accountsOpen = false }
     Box(Modifier.fillMaxSize()) {
         Box(if (browsing) Modifier else Modifier.clearAndSetSemantics {}) {
             ChatListScreen(
@@ -172,6 +178,7 @@ internal fun ChatNavigation(
                 onRetry = graph.chats::retry,
                 onLogout = graph.auth::logout,
                 onSettings = { navigation.navigate(settingsRoute) },
+                onAccounts = { accountsOpen = true },
                 onSearch = { navigation.navigate(searchRoute) },
                 onSelectionAction = graph.chats::applySelection,
                 onChat = { chat ->
@@ -186,7 +193,7 @@ internal fun ChatNavigation(
             composable(settingsRoute) {
                 SettingsScreen(
                     graph.settings, graph.storageSettings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
-                    graph.videoNoteCamera,
+                    graph.videoNoteCamera, graph.accounts,
                     onDisclaimer = { navigation.navigate(disclaimerRoute) },
                     onDeleteAccount = { navigation.navigate(deleteAccountRoute) { launchSingleTop = true } },
                     onBack = { navigation.popBackStack() }
@@ -295,6 +302,7 @@ private fun ChatListScreen(
     onRetry: (ChatListId) -> Unit,
     onLogout: () -> Unit,
     onSettings: () -> Unit,
+    onAccounts: () -> Unit,
     onSearch: () -> Unit,
     onSelectionAction: suspend (ChatListId, Set<Long>, ChatAction, Int) -> Boolean,
     onChat: (ChatRow) -> Unit
@@ -355,7 +363,18 @@ private fun ChatListScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
+                    val switcherLabel = stringResource(R.string.accounts_title)
+                    val openAccounts by rememberUpdatedState(onAccounts)
+                    val titleGesture = if (browsing && !logoutBusy) {
+                        Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { openAccounts() }) }
+                            .semantics {
+                                onLongClick(switcherLabel) {
+                                    openAccounts()
+                                    true
+                                }
+                            }
+                    } else Modifier
+                    Column(titleGesture) {
                         val folder = pager?.let { state.folders.getOrNull(it.currentPage) }
                             ?: state.folders.firstOrNull { it.id == state.selected }
                         val title = chatFolderLabel(folder?.id ?: state.selected, folder?.label.orEmpty())

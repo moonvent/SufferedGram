@@ -3,7 +3,7 @@ package dev.tgclient.settings
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.media.VideoNoteFrameRate
-import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.AccountSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -147,11 +147,11 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     }
 }
 
-internal class AccountStoragePreferences(context: Context, environment: TdEnvironment, private val scope: CoroutineScope) {
+internal class AccountStoragePreferences(context: Context, slot: AccountSlot, private val scope: CoroutineScope) {
     private val io = Dispatchers.IO.limitedParallelism(1)
     private val preferences by lazy { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    private val galleryKey = environment.localName("save_private_media")
-    private val channelCacheKey = environment.localName("channel_cache_days")
+    private val galleryKey = slot.localName("save_private_media")
+    private val channelCacheKey = slot.localName("channel_cache_days")
     private val mutableSavePrivateMedia = MutableStateFlow<Boolean?>(null)
     val savePrivateMedia = mutableSavePrivateMedia.asStateFlow()
     private val mutableChannelCache = MutableStateFlow<ChannelCache?>(null)

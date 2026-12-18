@@ -23,12 +23,12 @@ class TdEnvironmentTest {
     @Test
     fun selectsDistinctTdlibDirectoriesAndServerFlags() {
         val filesDir = File("app-files").absoluteFile
-        val production = TdEnvironment.Production.parameters(filesDir)
+        val production = AccountSlot.Production.parameters(filesDir)
         assertEquals(false, production.useTestDc)
         assertEquals(File(filesDir, "td").path, production.databaseDirectory)
         assertEquals(File(filesDir, "td_files").path, production.filesDirectory)
 
-        val test = TdEnvironment.Test.parameters(filesDir)
+        val test = AccountSlot.LegacyTest.parameters(filesDir)
         assertEquals(true, test.useTestDc)
         assertEquals(File(filesDir, "td_test").path, test.databaseDirectory)
         assertEquals(File(filesDir, "td_test_files").path, test.filesDirectory)

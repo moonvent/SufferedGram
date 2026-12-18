@@ -45,7 +45,7 @@ import dev.tgclient.td.TdEnvironment
 import dev.tgclient.td.normalizePhoneNumber
 
 @Composable
-internal fun AuthScreen(state: AuthState, auth: AuthRepository) {
+internal fun AuthScreen(state: AuthState, auth: AuthRepository, onCancel: (() -> Unit)? = null) {
     var phone by rememberSaveable { mutableStateOf("") }
     Box(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp),
@@ -145,6 +145,9 @@ internal fun AuthScreen(state: AuthState, auth: AuthRepository) {
                     }
                     AuthStep.Ready -> Unit
                 }
+            }
+            if (onCancel != null) {
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.accounts_cancel_login)) }
             }
             if (state.canUseRegularServers) {
                 AuthDescription(stringResource(R.string.auth_test_servers))

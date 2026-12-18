@@ -121,6 +121,16 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t29): The account registry reserves slots 0 and 1 for the existing
+  production and test paths. Settings and a long press on the chat-list title open the
+  switcher. Switching rebinds Compose in the same activity, while signed-in TDLib clients
+  stay connected under one foreground service. Notification groups and actions use slot
+  IDs. Cancelling login, logging out, and deleting an account remove that slot's local data
+  and return to a signed-in account when available. All 132 unit tests and the release build passed
+  with zero Kotlin warnings. Phone checks remain for legacy migration, adding and cancelling
+  reviewer accounts, duplicate detection, unread badges and notification routing, and account
+  removal and fallback.
+
 - 2026-12-18 (Codex, t28): Settings opens a full-screen account deletion page with Telegram's
   web link, an optional reason, typed confirmation, and a final dialog. Auth checks for 2-step
   verification before requesting deletion, handles password retries, and shows server waits.

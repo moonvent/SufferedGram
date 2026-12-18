@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -43,7 +44,9 @@ internal class MessageNotifications(
     private val files: FileRepository,
     background: BackgroundConnection,
     private val archive: MessageArchive,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    visible: Flow<Boolean>,
+    accountNames: Flow<String?>
 ) : OpenChatTracker {
     private class Group(val chatId: Long) {
         val messages = sortedMapOf<Int, TdApi.Notification>()
@@ -53,20 +56,21 @@ internal class MessageNotifications(
     }
 
     private val manager = context.getSystemService(NotificationManager::class.java)
-    private val messageTag = client.environment.localName("tdlib_messages")
-    private val androidGroup = client.environment.localName("incoming_messages")
+    private val messageTag = client.slot.localName("tdlib_messages")
+    private val androidGroup = client.slot.localName("incoming_messages")
     private val people = NotificationPeople(context, client, files)
     private val groups = mutableMapOf<Int, Group>()
     private val posted = manager.activeNotifications
         .filter { it.tag == messageTag && it.id != SUMMARY_ID }
         .associate { it.id to it.notification.channelId }.toMutableMap()
+    private var accountName: String? = null
     private var foreground = false
     private val openChats = ArrayList<Long>()
     private var ready = false
     private var pending = false
     private var nextBackgroundMessageLogAt = 0L
 
-    private val reactions = ReactionNotifications(context, manager, client, people, scope) { chatId ->
+    private val reactions = ReactionNotifications(context, manager, client, people, scope, { accountName }) { chatId ->
         ready && chatId != suppressedChat() && manager.areNotificationsEnabled()
     }
 
@@ -114,11 +118,20 @@ internal class MessageNotifications(
             }
         }
         scope.launch {
-            background.foreground.collect { visible ->
+            visible.collect { visible ->
                 val previouslyOpen = suppressedChat()
                 foreground = visible
                 onSuppressedChatChanged(previouslyOpen)
                 if (ready) reportOnline(visible)
+            }
+        }
+        scope.launch {
+            accountNames.collect { name ->
+                if (accountName != name) {
+                    accountName = name
+                    groups.keys.forEach(::refresh)
+                    reactions.updateAccountName(name)
+                }
             }
         }
         scope.launch {
@@ -288,9 +301,10 @@ internal class MessageNotifications(
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
+            .setSubText(accountName)
             .setWhen(latest.date * 1000L)
             .setContentIntent(NotificationIntents.open(
-                context, chat.id, latest.type.messageId() ?: messageIds.lastOrNull() ?: 0L, environment = client.environment
+                context, chat.id, latest.type.messageId() ?: messageIds.lastOrNull() ?: 0L, slotId = client.slot.id
             ))
             .setGroup(androidGroup)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -299,13 +313,13 @@ internal class MessageNotifications(
             .setNumber(group.total)
             .setStyle(style)
             .setAllowSystemGeneratedContextualActions(false)
-            .setDeleteIntent(NotificationIntents.action(context, client.environment, NotificationIntents.DISMISS, chat.id, groupId, latest.id))
+            .setDeleteIntent(NotificationIntents.action(context, client.slot.id, NotificationIntents.DISMISS, chat.id, groupId, latest.id))
         if (saved) builder.setLargeIcon(people.savedAvatar)
         if (messageIds.isNotEmpty()) {
             if (channel != CHANNEL_CHANNEL && chat.permissions.canSendBasicMessages) {
                 val label = context.getString(R.string.notification_reply)
                 val replyIntent = NotificationIntents.action(
-                    context, client.environment, NotificationIntents.REPLY, chat.id, groupId, latest.id,
+                    context, client.slot.id, NotificationIntents.REPLY, chat.id, groupId, latest.id,
                     messageIds, latest.type.messageId() ?: 0L
                 )
                 builder.addAction(
@@ -317,7 +331,7 @@ internal class MessageNotifications(
                 )
             }
             val readIntent = NotificationIntents.action(
-                context, client.environment, NotificationIntents.READ, chat.id, groupId, latest.id, messageIds
+                context, client.slot.id, NotificationIntents.READ, chat.id, groupId, latest.id, messageIds
             )
             builder.addAction(
                 NotificationCompat.Action.Builder(0, context.getString(R.string.notification_mark_read), readIntent)
@@ -382,7 +396,8 @@ internal class MessageNotifications(
                 NotificationCompat.Builder(context, posted.values.first())
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(context.getString(R.string.notification_new_messages))
-                    .setContentIntent(NotificationIntents.open(context))
+                    .setSubText(accountName)
+                    .setContentIntent(NotificationIntents.open(context, slotId = client.slot.id))
                     .setGroup(androidGroup)
                     .setGroupSummary(true)
                     .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -392,7 +407,7 @@ internal class MessageNotifications(
         }
     }
 
-    private fun clear() {
+    fun clear() {
         ready = false
         pending = false
         people.clear()

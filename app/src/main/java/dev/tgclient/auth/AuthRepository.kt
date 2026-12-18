@@ -3,9 +3,10 @@ package dev.tgclient.auth
 import dev.tgclient.R
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import androidx.compose.runtime.Immutable
 import dev.tgclient.BuildConfig
+import dev.tgclient.accounts.AccountManager
+import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.td.TdException
@@ -15,12 +16,12 @@ import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.TdApi
 
 @Immutable
@@ -55,48 +56,50 @@ internal data class AuthState(
 class AuthRepository internal constructor(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val prepareClient: suspend (TdEnvironment) -> TdClient,
-    private val wipeAccount: suspend (TdEnvironment) -> Unit
+    initialSlot: AccountSlot,
+    private val accounts: AccountManager
 ) {
     private val hasCredentials = BuildConfig.TG_API_ID > 0 && BuildConfig.TG_API_HASH.isNotBlank()
     private val mutableState = MutableStateFlow(
-        AuthState(if (hasCredentials) AuthStep.Starting else AuthStep.MissingCredentials)
+        AuthState(if (hasCredentials) AuthStep.Starting else AuthStep.MissingCredentials, environment = initialSlot.environment)
     )
     internal val state = mutableState.asStateFlow()
     private val mutableDeletion = MutableStateFlow(AccountDeletionState())
     internal val deletion = mutableDeletion.asStateFlow()
 
-    private data class ServerSwitch(val environment: TdEnvironment, val phone: String? = null)
+    private sealed interface AfterClose {
+        data class ChangeServer(val environment: TdEnvironment, val phone: String? = null) : AfterClose
+        data object Remove : AfterClose
+        data object Park : AfterClose
+    }
 
-    private val preferences by lazy { context.getSharedPreferences("td_environment", Context.MODE_PRIVATE) }
+    private val lifecycle = Mutex()
+    private var slot = initialSlot
     private lateinit var client: TdClient
     private var clientStarted = false
     private var updates: Job? = null
+    private var afterClose: AfterClose? = null
     private var deletionResult: CompletableDeferred<Boolean>? = null
-    private var switchAfterClose: ServerSwitch? = null
     private var phoneAfterOpen: String? = null
+    private var submittedPhone: String? = null
     private var startupError: String? = null
 
-    internal fun start() {
-        if (hasCredentials) scope.launch {
-            val (environment, wipePending) = withContext(Dispatchers.IO) {
-                val selected = TdEnvironment.fromKey(preferences.getString("tdEnvironment", null))
-                selected to preferences.getBoolean(wipeKey(selected), false)
+    internal fun start(removing: Boolean) {
+        scope.launch {
+            lifecycle.withLock {
+                if (removing) finishRemoval()
+                else if (hasCredentials) openClient()
             }
-            if (wipePending) {
-                mutableState.value = AuthState(AuthStep.SigningOut, environment = environment)
-                finishClose(environment, testLogoutDestination(environment), deleted = true)
-            } else openClient(environment)
         }
     }
 
-    private suspend fun openClient(environment: TdEnvironment) {
-        mutableState.value = AuthState(AuthStep.Starting, environment = environment)
+    private suspend fun openClient() {
+        mutableState.value = AuthState(AuthStep.Starting, environment = slot.environment)
         mutableDeletion.value = AccountDeletionState()
         clientStarted = false
         try {
             updates?.cancel()
-            client = prepareClient(environment)
+            client = accounts.prepareClient(slot, this)
             updates = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 client.updates.collect { update ->
                     if (update is TdApi.UpdateAuthorizationState) handle(update.authorizationState)
@@ -139,10 +142,11 @@ class AuthRepository internal constructor(
         when (state) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> {
                 publish(AuthStep.Starting)
-                scope.launch { requestNow<AuthStep.Starting>(parameters(client.environment)) }
+                scope.launch { requestNow<AuthStep.Starting>(parameters(slot)) }
             }
             is TdApi.AuthorizationStateWaitPhoneNumber -> publish(AuthStep.Phone)
             is TdApi.AuthorizationStateWaitCode -> {
+                submittedPhone = normalizePhoneNumber(state.codeInfo.phoneNumber).ifBlank { submittedPhone }
                 when (state.codeInfo.type) {
                     is TdApi.AuthenticationCodeTypeFirebaseAndroid,
                     is TdApi.AuthenticationCodeTypeFirebaseIos -> unsupported(
@@ -157,23 +161,37 @@ class AuthRepository internal constructor(
                 }
             }
             is TdApi.AuthorizationStateWaitPassword -> publish(AuthStep.Password(state.passwordHint))
-            is TdApi.AuthorizationStateReady -> publish(AuthStep.Ready)
+            is TdApi.AuthorizationStateReady -> {
+                publish(AuthStep.Ready)
+                scope.launch { accounts.authorized(slot, submittedPhone) }
+            }
             is TdApi.AuthorizationStateLoggingOut -> {
-                testLogoutDestination(client.environment)?.let { switchAfterClose = it }
+                afterClose = AfterClose.Remove
                 publish(AuthStep.SigningOut)
+                scope.launch { accounts.markRemoving(slot.id) }
             }
             is TdApi.AuthorizationStateClosing ->
-                publish(if (switchAfterClose != null && mutableState.value.step != AuthStep.SigningOut) {
-                    AuthStep.Starting
-                } else AuthStep.SigningOut)
+                publish(if (afterClose is AfterClose.ChangeServer) AuthStep.Starting else AuthStep.SigningOut)
             is TdApi.AuthorizationStateClosed -> {
                 clientStarted = false
-                val previous = client.environment
-                val next = switchAfterClose
+                val next = afterClose
                 val deletion = deletionResult
-                switchAfterClose = null
+                afterClose = null
                 deletionResult = null
-                scope.launch { finishClose(previous, next, deleted = deletion?.await() == true) }
+                updates?.cancel()
+                scope.launch {
+                    lifecycle.withLock {
+                        when (val destination = if (deletion?.await() == true) AfterClose.Remove else next) {
+                            AfterClose.Remove -> finishRemoval()
+                            AfterClose.Park -> accounts.parked(slot)
+                            is AfterClose.ChangeServer -> changeServer(destination)
+                            null -> {
+                                accounts.retireGraph(slot)
+                                openClient()
+                            }
+                        }
+                    }
+                }
             }
             is TdApi.AuthorizationStateWaitRegistration -> {
                 val terms = state.termsOfService
@@ -194,47 +212,42 @@ class AuthRepository internal constructor(
 
     private fun unsupported(message: String) = publish(AuthStep.Unsupported(message))
 
-    private fun testLogoutDestination(environment: TdEnvironment): ServerSwitch? =
-        if (environment == TdEnvironment.Test) ServerSwitch(TdEnvironment.Production) else null
-
-    private fun wipeKey(environment: TdEnvironment) = environment.localName("deleted_account_cleanup")
-
-    private suspend fun finishClose(previous: TdEnvironment, next: ServerSwitch?, deleted: Boolean) {
-        if (deleted) {
-            try {
-                wipeAccount(previous)
-                withContext(Dispatchers.IO) {
-                    if (!preferences.edit().remove(wipeKey(previous)).commit()) {
-                        throw IOException("Could not clear pending account cleanup")
-                    }
-                }
-            } catch (failure: IOException) {
-                Log.w("AuthRepository", "Could not finish account cleanup", failure)
-                mutableState.value = AuthState(AuthStep.CleanupFailed, environment = previous)
-                return
-            }
+    internal suspend fun discard(
+        park: Boolean = false,
+        beforeClose: suspend () -> Boolean = { true }
+    ): Boolean = lifecycle.withLock {
+        val current = mutableState.value
+        if (afterClose != null || current.busy || current.step == AuthStep.Ready ||
+            current.step == AuthStep.SigningOut || current.step == AuthStep.CleanupFailed) return@withLock false
+        val next = if (park) AfterClose.Park else AfterClose.Remove
+        val pending = current.copy(step = AuthStep.SigningOut, busy = true, error = null)
+        mutableState.value = pending
+        if (!beforeClose()) {
+            mutableState.value = current
+            return@withLock false
         }
-        reopen(previous, next)
+        if (clientStarted) sendClose(current, pending, next)
+        else {
+            if (park) accounts.parked(slot) else finishRemoval()
+            true
+        }
     }
 
-    private suspend fun reopen(previous: TdEnvironment, next: ServerSwitch?) {
-        if (next == null) {
-            openClient(previous)
-            return
-        }
-        val saved = withContext(Dispatchers.IO) {
-            preferences.edit().putString("tdEnvironment", next.environment.key).commit()
-        }
-        if (saved) {
+    private suspend fun finishRemoval() {
+        publish(AuthStep.SigningOut)
+        if (!accounts.remove(slot)) publish(AuthStep.CleanupFailed)
+    }
+
+    private suspend fun changeServer(next: AfterClose.ChangeServer) {
+        val replacement = slot.copy(environment = next.environment)
+        if (accounts.changeEnvironment(slot, replacement)) {
+            slot = replacement
             phoneAfterOpen = next.phone
-            openClient(next.environment)
-        } else {
-            startupError = context.getString(R.string.auth_server_save_error)
-            openClient(previous)
-        }
+        } else startupError = context.getString(R.string.auth_server_save_error)
+        openClient()
     }
 
-    private fun parameters(environment: TdEnvironment) = environment.parameters(context.filesDir).apply {
+    private fun parameters(slot: AccountSlot) = slot.parameters(context.filesDir).apply {
         databaseEncryptionKey = ByteArray(0)
         useFileDatabase = true
         useChatInfoDatabase = true
@@ -292,8 +305,25 @@ class AuthRepository internal constructor(
             val current = mutableState.value
             if (current.step != AuthStep.Phone || current.busy) return@launch
             val environment = TdEnvironment.forPhoneNumber(digits)
-            if (environment == current.environment) requestNow<AuthStep.Phone>(phoneRequest(digits))
-            else switchServers(current, ServerSwitch(environment, digits))
+            val pending = current.copy(busy = true, error = null)
+            mutableState.value = pending
+            val duplicate = try {
+                accounts.resolvePhone(slot.copy(environment = environment), digits)
+            } catch (_: IOException) {
+                if (mutableState.value === pending) {
+                    mutableState.value = current.copy(error = context.getString(R.string.accounts_identity_loading))
+                }
+                return@launch
+            }
+            if (mutableState.value !== pending) return@launch
+            if (duplicate != null) {
+                mutableState.value = current
+                accounts.openDuplicate(slot.id, duplicate.slot.id)
+                return@launch
+            }
+            submittedPhone = digits
+            if (environment == current.environment) sendRequest(phoneRequest(digits), current, pending)
+            else switchServers(current, AfterClose.ChangeServer(environment, digits))
         }
     }
 
@@ -301,20 +331,33 @@ class AuthRepository internal constructor(
         scope.launch {
             val current = mutableState.value
             if (current.canUseRegularServers && !current.busy) {
-                switchServers(current, ServerSwitch(TdEnvironment.Production))
+                submittedPhone = null
+                switchServers(current, AfterClose.ChangeServer(TdEnvironment.Production))
             }
         }
     }
 
-    private suspend fun switchServers(current: AuthState, next: ServerSwitch) {
-        val switching = current.copy(step = AuthStep.Starting, busy = true, error = null)
-        mutableState.value = switching
-        if (!clientStarted) {
-            reopen(current.environment, next)
-            return
+    private suspend fun switchServers(current: AuthState, next: AfterClose.ChangeServer) {
+        lifecycle.withLock {
+            if (clientStarted) closeClient(current, next)
+            else changeServer(next)
         }
-        switchAfterClose = next
-        if (!sendRequest(TdApi.Close(), current, switching) && switchAfterClose === next) switchAfterClose = null
+    }
+
+    private suspend fun closeClient(current: AuthState, next: AfterClose) {
+        val pending = current.copy(
+            step = if (next is AfterClose.ChangeServer) AuthStep.Starting else AuthStep.SigningOut,
+            busy = true, error = null
+        )
+        mutableState.value = pending
+        sendClose(current, pending, next)
+    }
+
+    private suspend fun sendClose(current: AuthState, pending: AuthState, next: AfterClose): Boolean {
+        afterClose = next
+        val sent = sendRequest(TdApi.Close(), current, pending)
+        if (!sent && afterClose === next) afterClose = null
+        return sent
     }
 
     private fun phoneRequest(digits: String) = TdApi.SetAuthenticationPhoneNumber("+$digits", null)
@@ -335,8 +378,7 @@ class AuthRepository internal constructor(
         scope.launch {
             val current = mutableState.value
             if (current.step != AuthStep.CleanupFailed) return@launch
-            publish(AuthStep.SigningOut)
-            finishClose(current.environment, testLogoutDestination(current.environment), deleted = true)
+            lifecycle.withLock { finishRemoval() }
         }
     }
 
@@ -361,10 +403,7 @@ class AuthRepository internal constructor(
                 } else {
                     client.send(TdApi.DeleteAccount(reason, password))
                     deleted = true
-                    val saved = withContext(Dispatchers.IO) {
-                        preferences.edit().putBoolean(wipeKey(current.environment), true).commit()
-                    }
-                    if (!saved) Log.w("AuthRepository", "Could not persist pending account cleanup")
+                    accounts.markRemoving(slot.id)
                 }
             } catch (error: TdException) {
                 val failure = accountDeletionFailure(error.message)

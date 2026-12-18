@@ -38,15 +38,15 @@ internal class MessageArchive(
     private val settings: AccountStoragePreferences,
     private val scope: CoroutineScope
 ) {
-    private val environment = client.environment
-    private val databaseName = "${environment.localName("archive")}.db"
+    private val slot = client.slot
+    private val databaseName = "${slot.localName("archive")}.db"
     private val database = ArchiveDatabase(context, databaseName)
     private val marks = SendMarks(database)
     private val dbFile by lazy { context.getDatabasePath(databaseName) }
-    private val mediaStore = ArchiveMediaStore(context, database, files, settings, environment)
+    private val mediaStore = ArchiveMediaStore(context, database, files, settings, slot)
     private val gallery = PrivateGallery(context, client, database, files, settings, scope)
     private val preferences by lazy {
-        context.getSharedPreferences(environment.localName("message_archive"), Context.MODE_PRIVATE)
+        context.getSharedPreferences(slot.localName("message_archive"), Context.MODE_PRIVATE)
     }
     private val recording = MutableStateFlow(true)
     val enabled = recording.asStateFlow()

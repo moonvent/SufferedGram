@@ -5,7 +5,7 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.files.downloadedPath
 import dev.tgclient.settings.ChannelCache
 import dev.tgclient.settings.AccountStoragePreferences
-import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.AccountSlot
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -17,12 +17,12 @@ internal class ArchiveMediaStore(
     private val database: ArchiveDatabase,
     private val files: FileRepository,
     private val settings: AccountStoragePreferences,
-    environment: TdEnvironment
+    slot: AccountSlot
 ) {
-    private val directory by lazy { File(context.filesDir, environment.localName("archive_media")) }
+    private val directory by lazy { slot.mediaDirectory(context.filesDir, "archive_media") }
     private val channelDirectory by lazy { File(directory, "channels") }
     // Existing archives used this directory for copies made at deletion time.
-    private val legacyDirectory by lazy { File(context.filesDir, environment.localName("archive")) }
+    private val legacyDirectory by lazy { slot.mediaDirectory(context.filesDir, "archive") }
 
     fun sizeOnDisk(): Long = listOf(directory, channelDirectory, legacyDirectory).sumOf { root ->
         root.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L

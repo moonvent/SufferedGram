@@ -11,8 +11,7 @@ import androidx.camera.core.CameraXConfig
 import androidx.core.content.ContextCompat
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
-import dev.tgclient.auth.AuthStep
-import dev.tgclient.auth.wipeAccountData
+import dev.tgclient.accounts.AccountManager
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.files.FileRepository
@@ -30,8 +29,12 @@ import dev.tgclient.settings.AccountStoragePreferences
 import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.ui.ClockFormat
 import dev.tgclient.td.TdClient
-import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.AccountSlot
+import dev.tgclient.td.TdException
+import org.drinkless.tdlib.TdApi
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
@@ -57,12 +60,7 @@ class TgApplication : Application(), CameraXConfig.Provider {
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
                     ClockFormat.refresh(context)
-                    val state = graph.auth.state.value
-                    if (state.step == AuthStep.Ready) {
-                        val account = graph.account(state.environment)
-                        account.chats.onClockChanged()
-                        account.messages.onClockChanged()
-                    }
+                    graph.accounts.onClockChanged()
                 }
             },
             IntentFilter().apply {
@@ -79,30 +77,15 @@ class TgApplication : Application(), CameraXConfig.Provider {
 class AppGraph(private val context: Context) {
     private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
-    val auth = AuthRepository(context, tdScope, { account(it).prepareClient() }, ::wipeAccount)
-    internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, auth, tdScope)
-    private val accounts = mutableMapOf<TdEnvironment, AccountGraph>()
-
-    internal fun account(environment: TdEnvironment): AccountGraph = synchronized(accounts) {
-        accounts.getOrPut(environment) { AccountGraph(context, this, environment, tdScope) }
-    }
-
-    private suspend fun wipeAccount(environment: TdEnvironment) {
-        val retired = synchronized(accounts) { accounts[environment] }
-        retired?.close()
-        withContext(Dispatchers.IO) { context.wipeAccountData(environment) }
-        synchronized(accounts) { accounts.remove(environment) }
-    }
+    internal val accounts = AccountManager(context.applicationContext, this, tdScope)
+    internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, accounts.loggedIn, tdScope)
 
     internal fun runNotificationAction(
         action: String, target: NotificationTarget, reply: String?, result: BroadcastReceiver.PendingResult
     ) {
         tdScope.launch {
             try {
-                val state = auth.state.value
-                if (state.step == AuthStep.Starting || state.step == AuthStep.Ready && state.environment == target.environment) {
-                    account(target.environment).notifications.runAction(action, target, reply)
-                }
+                accounts.notificationGraph(target.slotId)?.notifications?.runAction(action, target, reply)
             } finally {
                 result.finish()
             }
@@ -110,25 +93,26 @@ class AppGraph(private val context: Context) {
     }
 
     init {
-        auth.start()
+        accounts.start()
     }
 }
 
 internal class AccountGraph(
     context: Context,
     graph: AppGraph,
-    environment: TdEnvironment,
+    val slot: AccountSlot,
+    val auth: AuthRepository,
     parentScope: CoroutineScope
 ) {
     private val accountJob = SupervisorJob(parentScope.coroutineContext.job)
     private val tdScope = CoroutineScope(parentScope.coroutineContext + accountJob)
-    val auth = graph.auth
+    val accounts = graph.accounts
     val settings = graph.settings
     val backgroundConnection = graph.backgroundConnection
-    private val tdClient = TdClient(environment)
+    private val tdClient = TdClient(slot)
     val files = FileRepository(tdClient, tdScope)
-    val storageSettings = AccountStoragePreferences(context, environment, tdScope)
-    val videoNoteCamera = VideoNoteCamera(context.applicationContext, environment, tdScope)
+    val storageSettings = AccountStoragePreferences(context, slot, tdScope)
+    val videoNoteCamera = VideoNoteCamera(context.applicationContext, slot, tdScope)
     val archive = MessageArchive(context, tdClient, files, storageSettings, tdScope)
     val channelMediaCache = ChannelMediaCache(tdClient, auth, storageSettings, archive, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope)
@@ -138,7 +122,54 @@ internal class AccountGraph(
     val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
     val playback = MediaPlaybackController(context.applicationContext, files, tdClient, accountJob)
     val notifications =
-        MessageNotifications(context.applicationContext, tdClient, auth, files, backgroundConnection, archive, tdScope)
+        MessageNotifications(
+            context.applicationContext, tdClient, auth, files, backgroundConnection, archive, tdScope,
+            visible = combine(backgroundConnection.foreground, accounts.active) { foreground, active ->
+                foreground && active?.slot == slot
+            },
+            accountNames = accounts.notificationName(slot.id)
+        )
+
+    init {
+        var mainUnread = 0
+        var archiveUnread = 0
+        var profileId = 0L
+        var lastProfile: Triple<String, String, Int>? = null
+        fun updateProfile(user: TdApi.User) {
+            user.profilePhoto?.small?.let(files::track)
+            val title = listOf(user.firstName.orEmpty(), user.lastName.orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
+            val profile = Triple(title, user.phoneNumber.orEmpty(), user.profilePhoto?.small?.id ?: 0)
+            if (profile == lastProfile) return
+            lastProfile = profile
+            tdScope.launch { accounts.updateProfile(slot, profile.first, profile.second, profile.third) }
+        }
+        tdScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            tdClient.updates.collect { update ->
+                when (update) {
+                    is TdApi.UpdateAuthorizationState -> if (update.authorizationState is TdApi.AuthorizationStateReady) {
+                        tdScope.launch {
+                            try {
+                                val user = tdClient.send(TdApi.GetMe())
+                                profileId = user.id
+                                updateProfile(user)
+                            } catch (error: TdException) {
+                                Log.w("AccountGraph", "Could not load account profile (${error.code})")
+                            }
+                        }
+                    }
+                    is TdApi.UpdateUser -> if (update.user.id == profileId && profileId != 0L) updateProfile(update.user)
+                    is TdApi.UpdateUnreadChatCount -> {
+                        when (update.chatList) {
+                            is TdApi.ChatListMain -> mainUnread = update.unreadCount + update.markedAsUnreadCount
+                            is TdApi.ChatListArchive -> archiveUnread = update.unreadCount + update.markedAsUnreadCount
+                            else -> return@collect
+                        }
+                        accounts.updateUnread(slot.id, mainUnread + archiveUnread)
+                    }
+                }
+            }
+        }
+    }
 
     private var prepared = false
     private var closed = false
@@ -154,6 +185,7 @@ internal class AccountGraph(
     suspend fun close() {
         if (closed) return
         accountJob.cancelAndJoin()
+        notifications.clear()
         withContext(Dispatchers.Main) { playback.release() }
         withContext(Dispatchers.IO) { archive.close() }
         closed = true

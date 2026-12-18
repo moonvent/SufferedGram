@@ -30,21 +30,18 @@ import androidx.core.content.ContextCompat
 import dev.tgclient.MainActivity
 import dev.tgclient.R
 import dev.tgclient.TgApplication
-import dev.tgclient.auth.AuthRepository
-import dev.tgclient.auth.AuthStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class BackgroundConnection(
     private val app: Application,
-    auth: AuthRepository,
+    hasSignedInAccount: StateFlow<Boolean?>,
     scope: CoroutineScope
 ) : Application.ActivityLifecycleCallbacks {
     private val prefs = preferences(app)
@@ -64,9 +61,8 @@ internal class BackgroundConnection(
     init {
         app.registerActivityLifecycleCallbacks(this)
         scope.launch(Dispatchers.Main.immediate) {
-            auth.state.map { it.step }.distinctUntilChanged().collect { step ->
-                if (step == AuthStep.Starting) return@collect
-                loggedIn = step == AuthStep.Ready
+            hasSignedInAccount.collect { signedIn ->
+                loggedIn = signedIn ?: return@collect
                 prefs.edit().putBoolean(KEY_LOGGED_IN, loggedIn).apply()
                 if (loggedIn) {
                     startIfEnabled(app)
@@ -211,8 +207,8 @@ class BackgroundConnectionReceiver : BroadcastReceiver() {
         val app = context.applicationContext as TgApplication
         CoroutineScope(Dispatchers.Main.immediate).launch {
             try {
-                val state = withTimeoutOrNull(5_000L) { app.graph.auth.state.first { it.step != AuthStep.Starting } }
-                if (state?.step == AuthStep.Ready) {
+                val signedIn = withTimeoutOrNull(5_000L) { app.graph.accounts.loggedIn.first { it != null } }
+                if (signedIn == true) {
                     BackgroundConnection.recordLogin(app)
                     BackgroundConnection.startIfEnabled(app)
                 }

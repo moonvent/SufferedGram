@@ -192,13 +192,13 @@ internal fun MessageScreen(
     val context = LocalContext.current.applicationContext
     val composerPosition = remember(session) { ComposerPosition() }
     val voice = remember(session, playback, context) {
-        VoiceRecorder(context, session.environment, playback) { recording, mode ->
+        VoiceRecorder(context, session.slot, playback) { recording, mode ->
             session.sendVoice(recording, mode, composerPosition.bounds())
         }
     }
     val owner = LocalLifecycleOwner.current
     val video = remember(session, playback, context, owner, videoNoteCamera, settings) {
-        VideoNoteRecorder(context, session.environment, owner, videoNoteCamera, settings, playback) { recording, mode, origin ->
+        VideoNoteRecorder(context, session.slot, owner, videoNoteCamera, settings, playback) { recording, mode, origin ->
             session.sendVideoNote(recording, mode, origin)
         }
     }

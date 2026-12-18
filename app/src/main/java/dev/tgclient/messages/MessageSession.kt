@@ -77,7 +77,7 @@ internal class MessageSession(
     }
 
     private val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
-    val environment get() = client.environment
+    val slot get() = client.slot
     private val viewerClock by lazy(LazyThreadSafetyMode.NONE) { MessageClock(context) }
     private val formatting by lazy(LazyThreadSafetyMode.NONE) {
         MessageFormatting(context, files) { action -> scope.launch { action() } }

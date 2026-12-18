@@ -129,7 +129,7 @@ internal class AccountManager(
                         mutate { registry ->
                             val entry = registry.entry(id)
                             if (entry?.status == current.status) {
-                                registry.update(entry.copy(status = AccountStatus.Login, title = "", phone = "", avatarId = 0))
+                                registry.update(entry.copy(status = AccountStatus.Login, title = "", phone = "", avatarId = 0, firstName = ""))
                             } else registry
                         }
                     }
@@ -193,10 +193,12 @@ internal class AccountManager(
         }
     }
 
-    suspend fun updateProfile(slot: AccountSlot, title: String, phone: String, avatarId: Int) {
+    suspend fun updateProfile(slot: AccountSlot, title: String, phone: String, avatarId: Int, firstName: String) {
         mutate { registry ->
             val entry = registry.entry(slot.id)?.takeIf { it.slot == slot && it.status != AccountStatus.Removing } ?: return@mutate registry
-            registry.update(entry.copy(title = title, phone = phone.ifBlank { entry.phone }, avatarId = avatarId))
+            registry.update(entry.copy(
+                title = title, phone = phone.ifBlank { entry.phone }, avatarId = avatarId, firstName = firstName
+            ))
         }
     }
 

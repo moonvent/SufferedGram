@@ -10,14 +10,10 @@ import androidx.compose.ui.semantics.contentDescription
 import dev.tgclient.settings.LocalReduceMotion
 import dev.tgclient.ui.ReadingScale
 import androidx.compose.animation.core.snap
-import androidx.compose.ui.semantics.heading
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,7 +70,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -83,7 +78,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -107,6 +101,7 @@ import coil3.request.ImageRequest
 import coil3.size.Scale
 import dev.tgclient.AccountGraph
 import dev.tgclient.R
+import dev.tgclient.accounts.AccountRegistry
 import dev.tgclient.settings.AccountSwitcherSheet
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
@@ -124,6 +119,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private const val listRoute = "chats"
@@ -173,6 +169,8 @@ internal fun ChatNavigation(
                 logoutError = authState.error,
                 folderPosition = position ?: FolderPosition.default,
                 browsing = browsing,
+                accountRegistry = graph.accounts.registry,
+                accountId = graph.slot.id,
                 onSelectFolder = graph.chats::select,
                 onShowPages = graph.chats::showPages,
                 onRetry = graph.chats::retry,
@@ -297,6 +295,8 @@ private fun ChatListScreen(
     logoutError: String?,
     folderPosition: FolderPosition,
     browsing: Boolean,
+    accountRegistry: StateFlow<AccountRegistry?>,
+    accountId: Int,
     onSelectFolder: (ChatListId) -> Unit,
     onShowPages: (Set<ChatListId>) -> Unit,
     onRetry: (ChatListId) -> Unit,
@@ -363,34 +363,12 @@ private fun ChatListScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    val switcherLabel = stringResource(R.string.accounts_title)
-                    val openAccounts by rememberUpdatedState(onAccounts)
-                    val titleGesture = if (browsing && !logoutBusy) {
-                        Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { openAccounts() }) }
-                            .semantics {
-                                onLongClick(switcherLabel) {
-                                    openAccounts()
-                                    true
-                                }
-                            }
-                    } else Modifier
-                    Column(titleGesture) {
-                        val folder = pager?.let { state.folders.getOrNull(it.currentPage) }
-                            ?: state.folders.firstOrNull { it.id == state.selected }
-                        val title = chatFolderLabel(folder?.id ?: state.selected, folder?.label.orEmpty())
-                        if (reduceMotion) {
-                            Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        } else Crossfade(title, animationSpec = tween(150), label = "folder title") { name ->
-                            Text(name, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        state.connectionStatus?.let { status ->
-                            Text(
-                                stringResource(status),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    val folder = pager?.let { state.folders.getOrNull(it.currentPage) }
+                        ?: state.folders.firstOrNull { it.id == state.selected }
+                    ChatListHeader(
+                        folder, state.selected, state.connectionStatus, accountRegistry, accountId, files,
+                        accountsEnabled = browsing && !logoutBusy, onAccounts = onAccounts
+                    )
                 },
                 actions = {
                     IconButton(onClick = onSearch, enabled = !logoutBusy) {

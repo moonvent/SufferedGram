@@ -101,6 +101,13 @@ internal fun chatFolderLabel(id: ChatListId, name: String): String = when (id) {
     else -> name
 }
 
+@DrawableRes
+internal fun ChatListId.builtInFolderIcon(): Int? = when (this) {
+    ChatListId.Main -> R.drawable.ic_folder_all
+    ChatListId.Archive -> R.drawable.ic_folder_archive
+    else -> null
+}
+
 @Composable
 internal fun ChatFolderRail(
     folders: ImmutableList<ChatFolderTab>,
@@ -227,7 +234,7 @@ private fun ChatFolderItem(
                     .background(if (selected && showIndicator) colors.primaryContainer else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(painterResource(tab.icon), null, Modifier.size(22.dp), tint = iconTint)
+                Icon(painterResource(tab.icon ?: R.drawable.ic_folder_custom), null, Modifier.size(22.dp), tint = iconTint)
                 if (selected) Icon(
                     painterResource(R.drawable.ic_tick), null,
                     Modifier.align(Alignment.BottomEnd).size(12.dp), tint = colors.primary
@@ -274,7 +281,7 @@ private val folderColors = listOf(
 )
 
 @DrawableRes
-internal fun folderIcon(name: String?): Int = when (name) {
+internal fun folderIcon(name: String?): Int? = when (name) {
     "All" -> R.drawable.ic_folder_all
     "Unread" -> R.drawable.ic_folder_unread
     "Unmuted" -> R.drawable.ic_folder_unmuted
@@ -282,6 +289,7 @@ internal fun folderIcon(name: String?): Int = when (name) {
     "Channels" -> R.drawable.ic_folder_channels
     "Groups" -> R.drawable.ic_folder_groups
     "Private" -> R.drawable.ic_folder_private
+    "Custom" -> R.drawable.ic_folder_custom
     "Setup" -> R.drawable.ic_folder_setup
     "Cat" -> R.drawable.ic_folder_cat
     "Crown" -> R.drawable.ic_folder_crown
@@ -304,5 +312,5 @@ internal fun folderIcon(name: String?): Int = when (name) {
     "Money" -> R.drawable.ic_folder_money
     "Note" -> R.drawable.ic_folder_note
     "Palette" -> R.drawable.ic_folder_palette
-    else -> R.drawable.ic_folder_custom
+    else -> null
 }

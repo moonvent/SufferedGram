@@ -24,10 +24,29 @@ class AccountRegistryTest {
 
     @Test
     fun registryRoundTripsOrderActiveSlotAndCachedDetails() {
-        val registry = AccountRegistry(listOf(test, production.copy(title = "Name, with punctuation\nand a newline")), 0, 9)
+        val registry = AccountRegistry(
+            listOf(test, production.copy(title = "Name, with punctuation\nand a newline", firstName = "Two Words")), 0, 9
+        )
             .addLogin()
         assertEquals(registry, AccountRegistry.read(registry.encode()))
+        val oldValues = registry.encode().filterKeys { !it.endsWith(".firstName") }
+        assertEquals("", AccountRegistry.read(oldValues)?.entry(production.slot.id)?.firstName)
         assertNull(AccountRegistry.read(emptyMap<String, String>()))
+    }
+
+    @Test
+    fun headerShowsOnlyTheActiveAccountWhenAtLeastTwoAreSignedIn() {
+        val single = AccountRegistry(listOf(production), production.slot.id)
+        assertNull(single.headerAccount(production.slot.id))
+        for (status in listOf(AccountStatus.Legacy, AccountStatus.Login, AccountStatus.Removing)) {
+            val pending = single.copy(entries = listOf(production, test.copy(status = status)))
+            assertNull(pending.headerAccount(production.slot.id))
+        }
+
+        val multiple = single.copy(entries = listOf(production, test))
+        assertEquals(production, multiple.headerAccount(production.slot.id))
+        assertNull(multiple.headerAccount(test.slot.id))
+        assertEquals(test, multiple.copy(activeId = test.slot.id).headerAccount(test.slot.id))
     }
 
     @Test

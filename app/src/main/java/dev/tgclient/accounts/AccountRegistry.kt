@@ -13,7 +13,8 @@ internal data class AccountEntry(
     val status: AccountStatus,
     val title: String = "",
     val phone: String = "",
-    val avatarId: Int = 0
+    val avatarId: Int = 0,
+    val firstName: String = ""
 )
 
 internal data class AccountRegistry(
@@ -23,6 +24,11 @@ internal data class AccountRegistry(
     val returnId: Int? = null
 ) {
     fun entry(id: Int) = entries.firstOrNull { it.slot.id == id }
+
+    fun headerAccount(id: Int): AccountEntry? {
+        if (id != activeId || entries.count { it.status == AccountStatus.Ready } < 2) return null
+        return entry(id)?.takeIf { it.status == AccountStatus.Ready }
+    }
 
     fun duplicate(slot: AccountSlot, phone: String): AccountEntry? {
         val digits = normalizePhoneNumber(phone)
@@ -70,6 +76,7 @@ internal data class AccountRegistry(
             put(prefix + "title", entry.title)
             put(prefix + "phone", entry.phone)
             put(prefix + "avatar", entry.avatarId.toString())
+            put(prefix + "firstName", entry.firstName)
         }
     }
 
@@ -83,7 +90,8 @@ internal data class AccountRegistry(
                     AccountStatus.valueOf(values[prefix + "status"] as String),
                     (values[prefix + "title"] as? String).orEmpty(),
                     (values[prefix + "phone"] as? String).orEmpty(),
-                    (values[prefix + "avatar"] as? String)?.toIntOrNull() ?: 0
+                    (values[prefix + "avatar"] as? String)?.toIntOrNull() ?: 0,
+                    (values[prefix + "firstName"] as? String).orEmpty()
                 )
             }
             return AccountRegistry(

@@ -121,6 +121,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t30): The chat-list title uses the folder tabs' icons. With multiple
+  signed-in accounts, the active avatar and first name open the switcher and yield width
+  to the folder title. The disclaimer accept button appears only after tapping THIS.
+  The expanded tap target uses the text layout, and reduced motion skips the reveal and
+  scroll animations. All 135 unit tests and the release build passed with zero Kotlin
+  warnings. Phone checks remain for folder icon matching, account switcher taps and title
+  truncation, and the disclaimer reveal on first launch and from Settings.
+
 - 2026-12-18 (Codex, t29): The account registry reserves slots 0 and 1 for the existing
   production and test paths. Settings and a long press on the chat-list title open the
   switcher. Switching rebinds Compose in the same activity, while signed-in TDLib clients

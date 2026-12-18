@@ -32,7 +32,7 @@ internal value class ChatListId(val value: Int) {
 internal data class ChatFolderTab(
     val id: ChatListId,
     val label: String,
-    val icon: Int,
+    val icon: Int?,
     val colorId: Int = -1,
     val unread: Int = 0,
     val unreadUnmuted: Int = 0

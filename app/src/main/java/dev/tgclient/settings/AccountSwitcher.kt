@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -105,8 +106,8 @@ internal fun AccountSwitcher(accounts: AccountManager, onAction: () -> Unit = {}
 }
 
 @Composable
-private fun AccountAvatar(files: FileRepository?, id: Int, title: String) {
-    val modifier = Modifier.size(40.dp).clip(CircleShape)
+internal fun AccountAvatar(files: FileRepository?, id: Int, title: String, diameter: Dp = 40.dp) {
+    val modifier = Modifier.size(diameter).clip(CircleShape)
     val path = if (files != null && id != 0) {
         val flow = remember(files, id) { files.localPath(id) }
         val localPath by flow.collectAsStateWithLifecycle()

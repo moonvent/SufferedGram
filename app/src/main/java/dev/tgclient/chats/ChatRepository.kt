@@ -364,8 +364,8 @@ class ChatRepository(
             ChatFolderTab(ChatListId(folder.id), folder.name.text.text, folderIcon(folder.icon?.name), folder.colorId)
         }
         val newTabs = folders.toMutableList().apply {
-            add(update.mainChatListPosition.coerceIn(0, size), ChatFolderTab(ChatListId.Main, "", R.drawable.ic_folder_all))
-            add(ChatFolderTab(ChatListId.Archive, "", R.drawable.ic_folder_archive))
+            add(update.mainChatListPosition.coerceIn(0, size), ChatFolderTab(ChatListId.Main, "", ChatListId.Main.builtInFolderIcon()))
+            add(ChatFolderTab(ChatListId.Archive, "", ChatListId.Archive.builtInFolderIcon()))
         }
         for (oldTab in tabs) {
             val id = oldTab.id
@@ -397,9 +397,11 @@ class ChatRepository(
                 try {
                     val folder = client.send(TdApi.GetChatFolder(info.id))
                     val icon = client.send(TdApi.GetChatFolderDefaultIconName(folder))
-                    defaultIcons[ChatListId(info.id)] = folderIcon(icon.name)
-                    railDirty = true
-                    scheduleSnapshot()
+                    folderIcon(icon.name)?.let { drawable ->
+                        defaultIcons[ChatListId(info.id)] = drawable
+                        railDirty = true
+                        scheduleSnapshot()
+                    }
                 } catch (_: TdException) {
                     // Keep the generic icon if the folder is no longer available.
                 }

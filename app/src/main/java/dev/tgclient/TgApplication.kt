@@ -130,18 +130,21 @@ internal class AccountGraph(
             accountNames = accounts.notificationName(slot.id)
         )
 
+    private data class AccountProfile(val title: String, val phone: String, val avatarId: Int, val firstName: String)
+
     init {
         var mainUnread = 0
         var archiveUnread = 0
         var profileId = 0L
-        var lastProfile: Triple<String, String, Int>? = null
+        var lastProfile: AccountProfile? = null
         fun updateProfile(user: TdApi.User) {
             user.profilePhoto?.small?.let(files::track)
-            val title = listOf(user.firstName.orEmpty(), user.lastName.orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
-            val profile = Triple(title, user.phoneNumber.orEmpty(), user.profilePhoto?.small?.id ?: 0)
+            val firstName = user.firstName.orEmpty()
+            val title = listOf(firstName, user.lastName.orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
+            val profile = AccountProfile(title, user.phoneNumber.orEmpty(), user.profilePhoto?.small?.id ?: 0, firstName)
             if (profile == lastProfile) return
             lastProfile = profile
-            tdScope.launch { accounts.updateProfile(slot, profile.first, profile.second, profile.third) }
+            tdScope.launch { accounts.updateProfile(slot, profile.title, profile.phone, profile.avatarId, profile.firstName) }
         }
         tdScope.launch(start = CoroutineStart.UNDISPATCHED) {
             tdClient.updates.collect { update ->

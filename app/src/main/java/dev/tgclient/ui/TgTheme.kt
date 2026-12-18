@@ -1,10 +1,20 @@
 package dev.tgclient.ui
 
+import dev.tgclient.settings.LocalSystemReduceMotion
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalHapticFeedback
+import dev.tgclient.settings.AccessibilityOptions
+import dev.tgclient.settings.ColourPalette
+import dev.tgclient.settings.LocalHighContrast
+import dev.tgclient.settings.LocalReadingScale
+import dev.tgclient.settings.LocalReduceMotion
+import dev.tgclient.settings.LocalSpokenFeedback
 import androidx.compose.ui.graphics.Color
 
 private val light = lightColorScheme(
@@ -70,6 +80,23 @@ private val dark = darkColorScheme(
 )
 
 @Composable
-fun TgTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, content = content)
+internal fun TgTheme(options: AccessibilityOptions, content: @Composable () -> Unit) {
+    val isDark = isSystemInDarkTheme()
+    val scheme = remember(isDark, options.palette) {
+        accessibleScheme(if (isDark) dark else light, options.palette, isDark)
+    }
+    val semantic = remember(scheme, options.palette, isDark) { semanticColours(options.palette, isDark, scheme) }
+    val typography = remember(options.font, options.spacing) { readingTypography(options.font, options.spacing) }
+    val systemMotion = systemReducesMotion()
+    CompositionLocalProvider(
+        LocalSystemReduceMotion provides systemMotion,
+        LocalReduceMotion provides (systemMotion || options.reduceMotion),
+        LocalHighContrast provides (options.palette == ColourPalette.HighContrast),
+        LocalReadingScale provides options.textScale,
+        LocalSpokenFeedback provides spokenFeedbackEnabled(),
+        LocalSemanticColours provides semantic,
+        LocalHapticFeedback provides if (options.haptics) LocalHapticFeedback.current else DisabledHaptics
+    ) {
+        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+    }
 }

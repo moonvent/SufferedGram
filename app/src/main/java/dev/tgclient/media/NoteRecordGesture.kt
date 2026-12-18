@@ -1,5 +1,7 @@
 package dev.tgclient.media
 
+import dev.tgclient.settings.LocalReduceMotion
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -132,7 +134,11 @@ internal fun NoteRecordGestureOverlay(gesture: NoteRecordGesture) {
                 )
             }
             val scale = remember { Animatable(1f) }
-            LaunchedEffect(scale) { scale.animateTo(1.5f, spring(dampingRatio = 0.8f, stiffness = 900f)) }
+            val reduced = LocalReduceMotion.current
+            LaunchedEffect(scale, reduced) {
+                if (reduced) scale.snapTo(1.5f)
+                else scale.animateTo(1.5f, spring(dampingRatio = 0.8f, stiffness = 900f))
+            }
             val half = with(density) { 20.dp.toPx() }
             Box(
                 Modifier.offset { (gesture.finger - screenOrigin).topLeft(half) }
@@ -204,8 +210,9 @@ internal fun RecordingChipExit(
 @Composable
 internal fun rememberRecordingChipExit(cancelled: RecordingState?): State<Float> {
     val animation = remember(cancelled) { Animatable(if (cancelled == null) 1f else 0f) }
-    LaunchedEffect(animation) {
-        if (cancelled != null) animation.animateTo(1f, tween(recordCancelAnimationMillis))
+    val reduced = LocalReduceMotion.current
+    LaunchedEffect(cancelled, reduced) {
+        if (cancelled != null) animation.animateTo(1f, if (reduced) snap() else tween(recordCancelAnimationMillis))
     }
     return animation.asState()
 }

@@ -1,5 +1,7 @@
 package dev.tgclient.export
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -221,7 +223,7 @@ private fun ExportDateRange(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            topBar = { TopAppBar(title = { Text(stringResource(R.string.export_custom)) }) },
+            topBar = { TopAppBar(title = { Text(stringResource(R.string.export_custom), Modifier.semantics { heading() }) }) },
             bottomBar = {
                 Row(
                     Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)

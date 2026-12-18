@@ -1,5 +1,12 @@
 package dev.tgclient.media
 
+import dev.tgclient.settings.LocalSpokenFeedback
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import dev.tgclient.settings.LocalReduceMotion
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
@@ -81,7 +88,11 @@ internal fun VideoNoteBubble(
     val current = controls
     val expanded = current?.phase == PlaybackPhase.Ready || current?.phase == PlaybackPhase.Buffering
     val maxDiameter = minOf(260.dp, availableWidth)
-    val diameter = animateDpAsState(if (expanded) maxDiameter else minOf(220.dp, availableWidth), label = "video note size")
+    val diameter = animateDpAsState(
+        if (expanded) maxDiameter else minOf(220.dp, availableWidth),
+        animationSpec = if (LocalReduceMotion.current) snap() else spring(),
+        label = "video note size"
+    )
     val action = stringResource(
         when {
             current?.phase == PlaybackPhase.Failed -> R.string.media_retry
@@ -180,6 +191,10 @@ private fun VideoNoteProgress(playback: MediaPlaybackController, item: PlaybackI
     val position = playback.state.collectAsStateWithLifecycle()
     val onSeek by rememberUpdatedState<(Float) -> Unit> { playback.seek(item, queue(), it) }
     val description = stringResource(R.string.video_seek)
+    val spokenPosition = if (LocalSpokenFeedback.current) spokenPlaybackPosition(item, position) else null
+    val accessibilityPosition by remember(position, item.key) {
+        derivedStateOf { (position.value.fractionFor(item) * 20).toInt() / 20f }
+    }
     Canvas(
         Modifier.fillMaxSize()
             .pointerInput(item.key) {
@@ -204,13 +219,12 @@ private fun VideoNoteProgress(playback: MediaPlaybackController, item: PlaybackI
             }
             .semantics {
                 contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(accessibilityPosition, 0f..1f)
+                if (spokenPosition != null) stateDescription = spokenPosition
                 setProgress { onSeek(it.coerceIn(0f, 1f)); true }
             }
     ) {
-        val state = position.value
-        val fraction = if (state.controls.item?.key == item.key && state.durationMs > 0) {
-            (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-        } else 0f
+        val fraction = position.value.fractionFor(item)
         val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         val inset = 4.dp.toPx()
         val topLeft = Offset(inset, inset)
@@ -219,3 +233,8 @@ private fun VideoNoteProgress(playback: MediaPlaybackController, item: PlaybackI
         drawArc(Color.White, -90f, 360f * fraction, false, topLeft, bounds, style = stroke)
     }
 }
+
+private fun PlaybackState.fractionFor(item: PlaybackItem): Float =
+    if (controls.item?.key == item.key && durationMs > 0) {
+        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    } else 0f

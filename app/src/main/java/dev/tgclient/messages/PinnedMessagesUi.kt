@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import dev.tgclient.ui.AccessibleDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +43,8 @@ internal fun PinnedMessageBar(session: MessageSession, onAll: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).clickable { session.openPin(message.id) }.padding(start = 16.dp, top = 7.dp, bottom = 7.dp),
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clickable { session.openPin(message.id) }.padding(start = 16.dp, top = 7.dp, bottom = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -60,7 +62,7 @@ internal fun PinnedMessageBar(session: MessageSession, onAll: () -> Unit) {
             }
         }
     }
-    HorizontalDivider()
+    AccessibleDivider()
 }
 
 @Composable
@@ -77,7 +79,7 @@ internal fun PinnedMessageList(session: MessageSession, onBack: () -> Unit) {
                     Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(message.preview, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-                HorizontalDivider()
+                AccessibleDivider()
             }
             when {
                 pins.failed -> item {

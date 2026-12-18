@@ -1,5 +1,7 @@
 package dev.tgclient.auth
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.tgclient.R
@@ -138,7 +140,7 @@ fun AuthScreen(state: AuthState, auth: AuthRepository) {
 
 @Composable
 private fun AuthHeading(text: String) {
-    Text(text, style = MaterialTheme.typography.headlineMedium)
+    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
 }
 
 @Composable

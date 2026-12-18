@@ -1,5 +1,16 @@
 package dev.tgclient.chats
 
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import dev.tgclient.settings.LocalHighContrast
+import dev.tgclient.settings.LocalSpokenFeedback
+import dev.tgclient.settings.spokenSummary
+import dev.tgclient.ui.LocalSemanticColours
+import androidx.compose.ui.semantics.contentDescription
+import dev.tgclient.settings.LocalReduceMotion
+import dev.tgclient.ui.ReadingScale
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.semantics.heading
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
@@ -282,6 +293,7 @@ private fun ChatListScreen(
     onSelectionAction: suspend (ChatListId, Set<Long>, ChatAction, Int) -> Boolean,
     onChat: (ChatRow) -> Unit
 ) {
+    val reduceMotion = LocalReduceMotion.current
     ReportDrawnWhen { state.page.rows.isNotEmpty() || !state.page.loading }
     var menuOpen by remember { mutableStateOf(false) }
     val listStates = rememberSaveableStateHolder()
@@ -305,7 +317,9 @@ private fun ChatListScreen(
     val tabsScope = rememberCoroutineScope()
     val onTabSelect: (ChatListId) -> Unit = { id ->
         val index = folderIds.indexOf(id)
-        if (pager != null && index >= 0) tabsScope.launch { pager.animateToFolder(index) }
+        if (pager != null && index >= 0) tabsScope.launch {
+            if (reduceMotion) pager.scrollToPage(index) else pager.animateToFolder(index)
+        }
     }
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
@@ -339,8 +353,10 @@ private fun ChatListScreen(
                         val folder = pager?.let { state.folders.getOrNull(it.currentPage) }
                             ?: state.folders.firstOrNull { it.id == state.selected }
                         val title = chatFolderLabel(folder?.id ?: state.selected, folder?.label.orEmpty())
-                        Crossfade(title, animationSpec = tween(150), label = "folder title") { name ->
-                            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (reduceMotion) {
+                            Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else Crossfade(title, animationSpec = tween(150), label = "folder title") { name ->
+                            Text(name, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         state.connectionStatus?.let { status ->
                             Text(
@@ -431,7 +447,7 @@ private fun ChatListScreen(
                     modifier = Modifier.fillMaxSize(),
                     key = { ids[it].value },
                     beyondViewportPageCount = 1,
-                    flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = folderPageSpring),
+                    flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = if (reduceMotion) snap() else folderPageSpring),
                     userScrollEnabled = browsing && !selecting
                 ) { index ->
                     val nearViewport by remember(pager, index) {
@@ -497,21 +513,23 @@ private fun ChatRows(
             }
         }
     } else {
-        LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxSize().testTag("chat_list"),
-            contentPadding = PaddingValues(bottom = 8.dp)
-        ) {
-            itemsIndexed(state.rows, key = { _, chat -> chat.id }, contentType = { _, _ -> chatContentType }) { index, chat ->
-                val tag = when (index) {
-                    0 -> "chat_row_first"
-                    1 -> "chat_row_second"
-                    else -> null
+        ReadingScale {
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize().testTag("chat_list"),
+                contentPadding = PaddingValues(bottom = 8.dp)
+            ) {
+                itemsIndexed(state.rows, key = { _, chat -> chat.id }, contentType = { _, _ -> chatContentType }) { index, chat ->
+                    val tag = when (index) {
+                        0 -> "chat_row_first"
+                        1 -> "chat_row_second"
+                        else -> null
+                    }
+                    ChatRowItem(chat, tag, files, if (selecting) chat.id in selectedIds else null, onTap, onLongPress)
                 }
-                ChatRowItem(chat, tag, files, if (selecting) chat.id in selectedIds else null, onTap, onLongPress)
-            }
-            if (state.error != null) {
-                item(key = "loadError", contentType = "status") { LoadError(state.error, onRetry) }
+                if (state.error != null) {
+                    item(key = "loadError", contentType = "status") { LoadError(state.error, onRetry) }
+                }
             }
         }
     }
@@ -542,8 +560,28 @@ private fun ChatRowItem(
     val rowTag = if (tag != null) Modifier.testTag(tag) else Modifier
     val selection = if (isSelected != null) Modifier.semantics { selected = isSelected } else Modifier
     val fontPadding = PlatformTextStyle(includeFontPadding = true)
+    val spoken = LocalSpokenFeedback.current
+    val summary = if (spoken) {
+        val unread = when {
+            row.unreadCount > 0 -> pluralStringResource(R.plurals.accessibility_chat_unread, row.unreadCount, row.unreadCount)
+            row.unread != null && row.unreadMentions == 0 -> stringResource(R.string.accessibility_incoming_unread)
+            else -> null
+        }
+        val mentions = if (row.unreadMentions > 0) {
+            pluralStringResource(R.plurals.accessibility_chat_mentions, row.unreadMentions, row.unreadMentions)
+        } else null
+        val reactions = if (row.unreadReactions > 0) {
+            pluralStringResource(R.plurals.unread_reactions_badge, row.unreadReactions, row.unreadReactions)
+        } else null
+        val muted = if (row.muted) stringResource(R.string.chat_muted) else null
+        val pinned = if (row.pinned) stringResource(R.string.pinned) else null
+        remember(row, unread, mentions, reactions, muted, pinned) {
+            spokenSummary(row.title, row.previewThumbnail?.label, row.preview, row.time, unread, mentions, muted, pinned, reactions)
+        }
+    } else null
     Row(
         modifier = rowTag.fillMaxWidth().heightIn(min = 76.dp).then(selection)
+            .then(if (summary == null) Modifier else Modifier.semantics { contentDescription = summary })
             .background(if (isSelected == true) colors.secondaryContainer else Color.Transparent)
             .combinedClickable(
                 onLongClickLabel = stringResource(R.string.chat_select),
@@ -555,7 +593,13 @@ private fun ChatRowItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(row.avatar, files)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (isSelected == true) {
+            Icon(painterResource(R.drawable.ic_tick), null, Modifier.size(18.dp), tint = colors.primary)
+        }
+        Column(
+            Modifier.weight(1f).then(if (spoken) Modifier.clearAndSetSemantics {} else Modifier),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -626,14 +670,14 @@ private fun ChatRowItem(
                 if (hasUnreadReactions(row.unreadReactions)) {
                     Box(
                         Modifier.size(22.dp)
-                            .background(if (row.muted) colors.surfaceVariant else colors.error, CircleShape),
+                            .background(if (row.muted) colors.surfaceVariant else LocalSemanticColours.current.reaction, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_unread_reaction),
                             pluralStringResource(R.plurals.unread_reactions_badge, row.unreadReactions, row.unreadReactions),
                             Modifier.size(14.dp),
-                            tint = if (row.muted) colors.onSurfaceVariant else colors.onError
+                            tint = if (row.muted) colors.onSurfaceVariant else LocalSemanticColours.current.onReaction
                         )
                     }
                 }
@@ -664,20 +708,30 @@ internal val avatarColors = listOf(
     Color(0xFF5D7352), Color(0xFF765F90), Color(0xFF49737F), Color(0xFF8A5652)
 )
 
+private val avatarInitialsSmall = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = 11.sp)
+private val avatarInitialsLarge = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = 16.sp)
+
 @Composable
 internal fun Avatar(avatar: ChatAvatar, files: FileRepository, diameter: Dp = 52.dp) {
+    val highContrast = LocalHighContrast.current
+    val colors = MaterialTheme.colorScheme
+    val tint = if (highContrast) colors.onPrimary else Color.White
+    val background = if (highContrast) colors.primary else avatarColors[avatar.colorIndex]
     Box(
-        Modifier.size(diameter).clip(CircleShape).background(avatarColors[avatar.colorIndex]),
+        Modifier.size(diameter).clip(CircleShape).background(background),
         contentAlignment = Alignment.Center
     ) {
         if (avatar.saved) {
-            Icon(painterResource(R.drawable.ic_bookmark), null, Modifier.size(diameter * 0.53f), tint = Color.White)
+            Icon(painterResource(R.drawable.ic_bookmark), null, Modifier.size(diameter * 0.53f), tint = tint)
         } else {
-            Text(
-                avatar.initials,
-                style = if (diameter < 40.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                maxLines = 1
+            val small = diameter < 40.dp
+            val typography = MaterialTheme.typography
+            BasicText(
+                avatar.initials, Modifier.padding(horizontal = 3.dp),
+                style = (if (small) typography.labelSmall else typography.titleMedium).copy(color = tint),
+                maxLines = 1,
+                autoSize = if (LocalDensity.current.fontScale <= 1.3f) null
+                    else if (small) avatarInitialsSmall else avatarInitialsLarge
             )
         }
         val id = avatar.fileId.takeUnless { avatar.saved }

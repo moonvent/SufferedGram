@@ -1,5 +1,10 @@
 package dev.tgclient.settings
 
+import dev.tgclient.settings.LocalReduceMotion
+import dev.tgclient.settings.LocalSpokenFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import android.text.Annotation
 import android.text.Spanned
 import androidx.compose.animation.core.Animatable
@@ -38,9 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
@@ -61,8 +64,12 @@ internal fun DisclaimerScreen(
     var unlocked by rememberSaveable { mutableStateOf(false) }
     var shakeRequest by remember { mutableIntStateOf(0) }
     val shake = remember { Animatable(0f) }
-    LaunchedEffect(shakeRequest) {
-        if (shakeRequest == 0) return@LaunchedEffect
+    val reduceMotion = LocalReduceMotion.current
+    LaunchedEffect(shakeRequest, reduceMotion) {
+        if (shakeRequest == 0 || reduceMotion) {
+            shake.snapTo(0f)
+            return@LaunchedEffect
+        }
         shake.snapTo(0f)
         shake.animateTo(0f, keyframes {
             durationMillis = 260
@@ -74,7 +81,7 @@ internal fun DisclaimerScreen(
     }
 
     Scaffold(topBar = {
-        if (onBack == null) TopAppBar(title = { Text(title) })
+        if (onBack == null) TopAppBar(title = { Text(title, Modifier.semantics { heading() }) })
         else ProfileTopBar(title, onBack)
     }) { insets ->
         Column(
@@ -117,20 +124,22 @@ private fun DisclaimerBody(onUnlock: () -> Unit) {
 
     var bounds by remember(body, unlockRange) { mutableStateOf(emptyList<Rect>()) }
     Box(Modifier.fillMaxWidth()) {
-        Text(body, style = style, onTextLayout = { bounds = it.hitBounds(unlockRange) })
+        val actionLabel = stringResource(R.string.accessibility_disclaimer_unlock)
+        val accessible = if (LocalSpokenFeedback.current) Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction(actionLabel) { onUnlock(); true })
+        } else Modifier
+        Text(body, modifier = accessible, style = style, onTextLayout = { bounds = it.hitBounds(unlockRange) })
         // Keep the text untouched. An invisible click target covers each line of the annotated range.
         Box(Modifier.matchParentSize()) {
             val density = LocalDensity.current
-            bounds.forEachIndexed { index, rect ->
+            bounds.forEach { rect ->
                 val padding = with(density) { 8.dp.toPx() }
                 val hit = rect.inflate(padding)
                 Box(
                     Modifier.absoluteOffset { IntOffset(hit.left.roundToInt(), hit.top.roundToInt()) }
                         .size(with(density) { hit.width.toDp() }, with(density) { hit.height.toDp() })
-                        .then(if (index == 0) Modifier.semantics {
-                            contentDescription = body.substring(unlockRange.first, unlockRange.last + 1)
-                        } else Modifier.clearAndSetSemantics {})
-                        .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onUnlock)
+                        .clearAndSetSemantics {}
+                        .clickable(interactionSource = null, indication = null, onClick = onUnlock)
                 )
             }
         }

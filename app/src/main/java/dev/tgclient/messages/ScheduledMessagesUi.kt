@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import dev.tgclient.ui.AccessibleDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -93,9 +93,9 @@ internal fun ScheduledMessagesSheet(
                         if (message.sendingState == null) {
                             TextButton(onClick = { sending = message.id }) { Text(stringResource(R.string.scheduled_send_now)) }
                         }
-                        TextButton(onClick = { deleting = message.id }) { Text(stringResource(R.string.scheduled_delete)) }
+                        SelectionAction(R.string.scheduled_delete, destructive = true) { deleting = message.id }
                     }
-                    HorizontalDivider()
+                    AccessibleDivider()
                 }
             }
         }

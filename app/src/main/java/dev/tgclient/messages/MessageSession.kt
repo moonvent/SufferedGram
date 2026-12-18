@@ -620,7 +620,7 @@ internal class MessageSession(
             viewerClock.dateTime(message.date), image, null,
             if (gif) "image/gif" else if (motion) "video/mp4" else "image/jpeg", "",
             motion, animation, previewOnly = false, canSave = message.canCopy,
-            archivedPath = path, isPhoto = kind == TdApi.MessagePhoto.CONSTRUCTOR
+            archivedPath = path, isPhoto = kind == TdApi.MessagePhoto.CONSTRUCTOR, caption = message.content.text
         )
     }
 
@@ -745,7 +745,7 @@ internal class MessageSession(
                 size = source.file.size.takeIf { it > 0 } ?: source.file.expectedSize,
                 canExport = message.canBeSaved
             ) else null,
-            isPhoto = content is TdApi.MessagePhoto, streamSize = source.streamSize
+            isPhoto = content is TdApi.MessagePhoto, streamSize = source.streamSize, caption = content.formattedText()
         )
     }
 
@@ -1782,7 +1782,7 @@ internal class MessageSession(
             mutableFeed.value = MessageFeedState(
                 title, rows, channel = kind == ChatKind.Channel, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
                 hasNewer = initialized && hasNewer, unread = unreadBadge(), unreadReactions = unreadReactions ?: 0,
-                scrollTarget = scroll, error = error, playbackQueue = timeline.playbackQueue
+                scrollTarget = scroll, error = error, playbackQueue = timeline.playbackQueue, lastReadInbox = lastReadInbox
             )
             snapshotJob = null
         }

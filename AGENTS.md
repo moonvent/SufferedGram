@@ -121,6 +121,13 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t25): Accessibility settings persist the bundled fonts, reading scale and
+  spacing, reduced motion, colour palette, and haptics. Message and chat summaries expose
+  TalkBack actions, playback position, and recording without a hold. The viewer shows captions
+  in the selected font. All 112 unit tests and the release build passed with zero Kotlin warnings.
+  Phone checks remain for glyph fallback and scaling, palette readability, TalkBack navigation
+  and recording, and reduced motion and haptics.
+
 - 2026-12-18 (Codex, t24): Save media in the selection panel and album action sheet saves
   full-size photos, videos, animations and video notes to the viewer's gallery folders. Voice,
   audio and documents go to Downloads/TG Client. Up to three workers download missing files

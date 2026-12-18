@@ -364,7 +364,7 @@ internal class MessageFormatting(
     }
 }
 
-private fun TdApi.MessageContent.formattedText(): TdApi.FormattedText? = when (this) {
+internal fun TdApi.MessageContent.formattedText(): TdApi.FormattedText? = when (this) {
     is TdApi.MessageText -> text
     is TdApi.MessageRichMessage -> message.toFormattedText()
     is TdApi.MessagePhoto -> caption

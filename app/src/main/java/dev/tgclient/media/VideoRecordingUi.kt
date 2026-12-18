@@ -1,5 +1,6 @@
 package dev.tgclient.media
 
+import dev.tgclient.settings.LocalReduceMotion
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.RepeatMode
@@ -135,9 +136,10 @@ private fun VideoRecordingChip(state: RecordingState) {
 @Composable
 private fun VideoPreviewPlaceholder(recorder: VideoNoteRecorder) {
     val streaming = recorder.streaming
+    val reduceMotion = LocalReduceMotion.current
     val opacity = animateFloatAsState(
         targetValue = if (streaming) 0f else 1f,
-        animationSpec = if (streaming) tween(180) else snap(),
+        animationSpec = if (streaming && !reduceMotion) tween(180) else snap(),
         label = "video preview fade"
     )
     val faded by remember(opacity, streaming) { derivedStateOf { opacity.value == 0f && streaming } }
@@ -153,13 +155,13 @@ private fun VideoPreviewPlaceholder(recorder: VideoNoteRecorder) {
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)))
         } else {
-            val pulse = rememberInfiniteTransition(label = "video preview pulse").animateFloat(
+            val pulse = if (reduceMotion) null else rememberInfiniteTransition(label = "video preview pulse").animateFloat(
                 initialValue = 0.45f, targetValue = 0.8f,
                 animationSpec = infiniteRepeatable(tween(1000), RepeatMode.Reverse),
                 label = "video preview gradient"
             )
             val gradient = remember { Brush.linearGradient(listOf(Color(0xFF383B45), Color(0xFF1E2026))) }
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = pulse.value }.background(gradient))
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = pulse?.value ?: 1f }.background(gradient))
         }
     }
 }

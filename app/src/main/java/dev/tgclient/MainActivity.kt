@@ -29,7 +29,10 @@ import dev.tgclient.profile.LocalProfileRepository
 import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileScreen
 import dev.tgclient.settings.DisclaimerScreen
+import dev.tgclient.settings.AccessibilityOptions
 import dev.tgclient.ui.TgTheme
+
+private val DefaultAccessibility = AccessibilityOptions()
 
 class MainActivity : ComponentActivity() {
     private var requestedNotificationMessage by mutableStateOf<NotificationOpenTarget?>(null)
@@ -45,7 +48,8 @@ class MainActivity : ComponentActivity() {
         val graph = (application as TgApplication).graph
 
         setContent {
-            TgTheme {
+            val accessibility by graph.settings.accessibility.collectAsStateWithLifecycle()
+            TgTheme(accessibility ?: DefaultAccessibility) {
                 Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                     val accepted by graph.settings.disclaimerAccepted.collectAsStateWithLifecycle()
                     when (accepted) {

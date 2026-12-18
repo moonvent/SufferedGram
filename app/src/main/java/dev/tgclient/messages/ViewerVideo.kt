@@ -61,6 +61,7 @@ internal fun ViewerVideo(
     stream: DataSource.Factory?,
     loop: Boolean,
     silent: Boolean,
+    showControls: Boolean,
     playback: MediaPlaybackController,
     layer: Modifier,
     onError: () -> Unit
@@ -114,7 +115,7 @@ internal fun ViewerVideo(
             contentScale = ContentScale.Fit
         )
         if (!rendered) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-        if (!silent) {
+        if (showControls) {
             ViewerVideoControls(player, playing, duration, controls.speed, playback, Modifier.align(Alignment.BottomCenter))
         }
     }

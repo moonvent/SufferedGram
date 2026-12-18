@@ -1,5 +1,9 @@
 package dev.tgclient.messages
 
+import dev.tgclient.settings.LocalReduceMotion
+import dev.tgclient.ui.LocalSemanticColours
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -45,7 +49,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -128,12 +131,14 @@ internal fun PollBubble(
                 onClick = click ?: {}, onLongClick = onMenu
             ) else Modifier
             val tint = when {
-                poll.quiz && option.correct -> if (colors.background.luminance() > 0.5f) Color(0xFF176B39) else Color(0xFF79DCA2)
+                poll.quiz && option.correct -> LocalSemanticColours.current.success
                 poll.quiz && option.chosen -> colors.error
                 else -> colors.primary
             }
             val progress = animateFloatAsState(
-                if (poll.showResults) option.percent / 100f else 0f, label = "poll result"
+                if (poll.showResults) option.percent / 100f else 0f,
+                animationSpec = if (LocalReduceMotion.current) snap() else spring(),
+                label = "poll result"
             )
             Column(
                 Modifier.fillMaxWidth().then(optionModifier)
@@ -141,7 +146,7 @@ internal fun PollBubble(
                         if (poll.multiple && enabled) toggleableState = ToggleableState(checked)
                         else if (poll.showResults) selected = option.chosen
                     }
-                    .heightIn(min = 40.dp).padding(horizontal = 4.dp, vertical = 7.dp),
+                    .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {

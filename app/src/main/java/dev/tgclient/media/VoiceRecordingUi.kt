@@ -1,5 +1,6 @@
 package dev.tgclient.media
 
+import dev.tgclient.settings.LocalReduceMotion
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -55,7 +56,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -70,12 +72,12 @@ internal fun RecordingContent(state: RecordingState, onCancel: () -> Unit, modif
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val pulse = rememberInfiniteTransition(label = "recording pulse").animateFloat(
+        val pulse = if (LocalReduceMotion.current) null else rememberInfiniteTransition(label = "recording pulse").animateFloat(
             initialValue = 1f, targetValue = 0.35f,
             animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "recording dot"
         )
         Box(
-            Modifier.size(9.dp).graphicsLayer { alpha = pulse.value }
+            Modifier.size(9.dp).graphicsLayer { alpha = pulse?.value ?: 1f }
                 .background(MaterialTheme.colorScheme.error, CircleShape)
         )
         RecordingTimer(state.startedAt)
@@ -118,10 +120,10 @@ internal fun NoteRecordButton(
     }
     var settingsDialog by remember(video) { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
-    val haptics = LocalHapticFeedback.current
+    val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     val recording = recorder.state
     val description = stringResource(if (video) R.string.video_note else R.string.voice_note)
-    val holdDescription = stringResource(if (video) R.string.video_record else R.string.voice_record)
+    val recordAction = stringResource(if (video) R.string.accessibility_record_video else R.string.accessibility_record_voice)
     val switchDescription = stringResource(if (video) R.string.switch_to_voice else R.string.switch_to_video)
     val ready = enabled && preferences != null
     val canStart by rememberUpdatedState(ready)
@@ -140,6 +142,19 @@ internal fun NoteRecordButton(
             } else {
                 preferences.markRequested(missing)
                 launcher.launch(missing.toTypedArray())
+            }
+        }
+    }
+
+    val startAccessibleRecording = {
+        val missing = missingPermissions()
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing)
+            true
+        } else recorder.start(SystemClock.uptimeMillis()).also { started ->
+            if (started) {
+                recorder.lock()
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
         }
     }
@@ -222,19 +237,11 @@ internal fun NoteRecordButton(
             .then(if (recording == null && ready) Modifier.semantics {
                 role = Role.Button
                 contentDescription = description
-                onClick(label = switchDescription) { toggle(); true }
-                onLongClick(label = holdDescription) {
-                    val missing = missingPermissions()
-                    if (missing.isNotEmpty()) {
-                        requestPermissions(missing)
-                        true
-                    } else recorder.start(SystemClock.uptimeMillis()).also { started ->
-                        if (started) {
-                            recorder.lock()
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }
-                }
+                onClick(label = recordAction) { startAccessibleRecording() }
+                customActions = listOf(
+                    CustomAccessibilityAction(recordAction) { startAccessibleRecording() },
+                    CustomAccessibilityAction(switchDescription) { toggle(); true }
+                )
             } else Modifier),
         contentAlignment = Alignment.Center
     ) {

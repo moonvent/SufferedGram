@@ -59,8 +59,21 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableDisclaimerAccepted = MutableStateFlow<Boolean?>(null)
     val disclaimerAccepted = mutableDisclaimerAccepted.asStateFlow()
 
+    private val mutableAccessibility = MutableStateFlow<AccessibilityOptions?>(null)
+    val accessibility = mutableAccessibility.asStateFlow()
+
     init {
         scope.launch(io) {
+            mutableAccessibility.compareAndSet(null, AccessibilityOptions(
+                font = preferences.getString("reading_font", null).let { key ->
+                    ReadingFont.entries.firstOrNull { it.name == key } ?: ReadingFont.System
+                },
+                textScale = clampTextScale(preferences.getInt("reading_scale", 100)),
+                spacing = preferences.getBoolean("reading_spacing", false),
+                reduceMotion = preferences.getBoolean("reduce_motion", false),
+                palette = ColourPalette.fromKey(preferences.getString("colour_palette", null)),
+                haptics = preferences.getBoolean("haptics", true)
+            ))
             mutableAutoplayStickers.compareAndSet(null, preferences.getBoolean(AUTOPLAY_STICKERS, true))
             mutableDisclaimerAccepted.value = preferences.getBoolean(DISCLAIMER_ACCEPTED, false)
             val saved = preferences.getString(FOLDER_POSITION, null)
@@ -75,6 +88,20 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
             val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth
             mutableVideoNoteFrameRate.compareAndSet(null, frameRate)
+        }
+    }
+
+    fun setAccessibility(options: AccessibilityOptions) {
+        mutableAccessibility.value = options
+        scope.launch(io) {
+            preferences.edit()
+                .putString("reading_font", options.font.name)
+                .putInt("reading_scale", options.textScale)
+                .putBoolean("reading_spacing", options.spacing)
+                .putBoolean("reduce_motion", options.reduceMotion)
+                .putString("colour_palette", options.palette.name)
+                .putBoolean("haptics", options.haptics)
+                .apply()
         }
     }
 

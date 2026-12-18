@@ -1,5 +1,7 @@
 package dev.tgclient.messages
 
+import androidx.compose.foundation.layout.widthIn
+import dev.tgclient.settings.LocalReduceMotion
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -19,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -71,7 +75,8 @@ internal fun MessageReactionChips(
                     onLongClick = { onWho(chip) },
                     onClick = { session.react(chip.messageId, chip.type) }
                 ).semantics { selected = chip.chosen }
-            val scale = remember(chip.pulseAt) {
+            val reduceMotion = LocalReduceMotion.current
+            val scale = if (reduceMotion) null else remember(chip.pulseAt) {
                 if (chip.pulseAt != 0L && SystemClock.elapsedRealtime() - chip.pulseAt < 200L) Animatable(1f)
                 else null
             }
@@ -88,11 +93,12 @@ internal fun MessageReactionChips(
             Row(
                 pulse.clip(CircleShape)
                     .background(if (chip.chosen) scheme.secondaryContainer else scheme.surfaceContainerHighest)
-                    .then(interactive).heightIn(min = 32.dp).padding(horizontal = 8.dp),
+                    .then(interactive).heightIn(min = 48.dp).widthIn(min = 48.dp).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ReactionSymbol(chip.type, session, files)
+                if (chip.chosen) Icon(painterResource(R.drawable.ic_tick), null, Modifier.size(12.dp))
                 Text(
                     "%d".format(chip.count),
                     color = if (chip.chosen) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
@@ -169,6 +175,7 @@ internal fun MessageReactorsSheet(
             ) {
                 Text(stringResource(R.string.message_reaction_who), style = MaterialTheme.typography.titleLarge)
                 ReactionSymbol(chip.type, session, files)
+                if (chip.chosen) Icon(painterResource(R.drawable.ic_tick), null, Modifier.size(12.dp))
             }
             if (denied) {
                 Text(stringResource(R.string.message_reaction_people_unavailable), Modifier.padding(vertical = 16.dp))

@@ -60,6 +60,7 @@ internal class NextChannelPull(
     private val chatId: Long,
     private val canPull: () -> Boolean,
     private val atEnd: () -> Boolean,
+    private val reduceMotion: () -> Boolean = { false },
     private val tick: () -> Unit,
     private val open: (ChatRow) -> Unit,
     private val log: (String) -> Unit
@@ -218,6 +219,11 @@ internal class NextChannelPull(
         returnJob?.cancel()
         returningDistance = maxOf(distance, returningDistance)
         distance = 0f
+        if (reduceMotion()) {
+            returningDistance = 0f
+            hideHintIfClosed()
+            return
+        }
         returnJob = scope.launch {
             animate(returningDistance, 0f, animationSpec = spring(visibilityThreshold = 0.5f)) { value, _ ->
                 returningDistance = value

@@ -15,14 +15,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import dev.tgclient.ui.AccessibleDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -192,7 +195,7 @@ internal fun MessageSelectionPanel(
                             }
                         }
                     }
-                    HorizontalDivider()
+                    AccessibleDivider()
                 }
                 if (actionId != null && actions == null) {
                     if (failed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
@@ -229,11 +232,11 @@ internal fun MessageSelectionPanel(
                     actions?.edit?.let { edit -> SelectionAction(R.string.message_edit) { onEdit(edit) } }
                     if (deletion?.forSelf == true) {
                         val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_self
-                        SelectionAction(label, enabled = !preparing) { onDelete(deletionIds, false) }
+                        SelectionAction(label, enabled = !preparing, destructive = true) { onDelete(deletionIds, false) }
                     }
                     if (deletion?.forEveryone == true) {
                         val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_all
-                        SelectionAction(label, enabled = !preparing) { onDelete(deletionIds, true) }
+                        SelectionAction(label, enabled = !preparing, destructive = true) { onDelete(deletionIds, true) }
                     }
                 }
             }
@@ -242,8 +245,17 @@ internal fun MessageSelectionPanel(
 }
 
 @Composable
-private fun SelectionAction(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled) { Text(stringResource(label)) }
+internal fun SelectionAction(label: Int, enabled: Boolean = true, destructive: Boolean = false, onClick: () -> Unit) {
+    val buttonColors = if (destructive) {
+        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+    } else ButtonDefaults.textButtonColors()
+    TextButton(onClick = onClick, enabled = enabled, colors = buttonColors) {
+        if (destructive) {
+            Icon(painterResource(R.drawable.ic_archive_trash), null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(stringResource(label))
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

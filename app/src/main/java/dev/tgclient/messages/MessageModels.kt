@@ -167,7 +167,8 @@ internal data class MessageFeedState(
     val unreadReactions: Int = 0,
     val scrollTarget: ScrollTarget? = null,
     val error: Int? = null,
-    val playbackQueue: ImmutableList<PlaybackItem> = persistentListOf()
+    val playbackQueue: ImmutableList<PlaybackItem> = persistentListOf(),
+    val lastReadInbox: Long = 0L
 )
 
 @Immutable

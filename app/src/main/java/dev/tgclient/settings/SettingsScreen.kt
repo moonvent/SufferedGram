@@ -1,5 +1,6 @@
 package dev.tgclient.settings
 
+import androidx.compose.material3.MaterialTheme
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -27,12 +28,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
 import dev.tgclient.archive.MessageArchive
@@ -60,6 +66,11 @@ internal fun SettingsScreen(
     onDisclaimer: () -> Unit,
     onBack: () -> Unit
 ) {
+    var accessibilityOpen by rememberSaveable { mutableStateOf(false) }
+    if (accessibilityOpen) {
+        AccessibilityScreen(preferences) { accessibilityOpen = false }
+        return
+    }
     val context = LocalContext.current
     val position by preferences.folderPosition.collectAsStateWithLifecycle()
     val connected by connection.enabled.collectAsStateWithLifecycle()
@@ -71,7 +82,7 @@ internal fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
+                title = { Text(stringResource(R.string.settings_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
@@ -100,8 +111,12 @@ internal fun SettingsScreen(
                     }
                 }
             }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.accessibility_title)) },
+                modifier = Modifier.clickable { accessibilityOpen = true }
+            )
             SelectionPanelSetting(preferences)
-            SettingsSwitch(R.string.notification_background_connection, connected, connection::setEnabled)
+            SettingsSwitch(R.string.notification_background_connection, connected, onChange = connection::setEnabled)
             SettingsSwitch(R.string.archive_keep_messages, keepDeleted) { keep ->
                 if (keep) archive.setEnabled(true) else archiveDialog = true
             }
@@ -117,7 +132,7 @@ internal fun SettingsScreen(
             MediaStorageSettings(preferences, channelMediaCache)
             PlaybackSpeedSettings(playback)
             val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
-            SettingsSwitch(R.string.stickers_autoplay, autoplay != false, preferences::setAutoplayStickers)
+            SettingsSwitch(R.string.stickers_autoplay, autoplay != false, onChange = preferences::setAutoplayStickers)
             VideoNoteFrameRateSetting(preferences, videoNoteCamera)
             ListItem(
                 headlineContent = { Text(stringResource(R.string.disclaimer_title)) },
@@ -134,7 +149,11 @@ internal fun SettingsScreen(
                 TextButton(onClick = {
                     archive.setEnabled(false, deleteMedia = true)
                     archiveDialog = false
-                }) { Text(stringResource(R.string.storage_archive_delete)) }
+                }) {
+                    val tint = MaterialTheme.colorScheme.error
+                    Icon(painterResource(R.drawable.ic_archive_trash), null, tint = tint)
+                    Text(stringResource(R.string.storage_archive_delete), Modifier.padding(start = 6.dp), color = tint)
+                }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -165,7 +184,7 @@ private fun VideoNoteFrameRateSetting(preferences: SettingsPreferences, camera: 
 }
 
 @Composable
-private fun <T> ChoiceSetting(
+internal fun <T> ChoiceSetting(
     title: Int,
     current: T,
     choices: List<T>,
@@ -184,6 +203,10 @@ private fun <T> ChoiceSetting(
             for (choice in choices) {
                 DropdownMenuItem(
                     text = { Text(label(choice)) },
+                    trailingIcon = if (choice == current) {
+                        { Icon(painterResource(R.drawable.ic_tick), null) }
+                    } else null,
+                    modifier = Modifier.semantics { selected = choice == current },
                     onClick = {
                         onChange(choice)
                         expanded = false
@@ -206,7 +229,7 @@ private fun MediaStorageSettings(preferences: SettingsPreferences, cache: Channe
     val cacheRevision by cache.revision.collectAsStateWithLifecycle()
     val storage by produceState<Long?>(null, cache, cacheRevision) { value = cache.storageUsed() }
 
-    SettingsSwitch(R.string.storage_save_private_gallery, gallery != false, preferences::setSavePrivateMedia)
+    SettingsSwitch(R.string.storage_save_private_gallery, gallery != false, onChange = preferences::setSavePrivateMedia)
     Box {
         ListItem(
             headlineContent = { Text(stringResource(R.string.storage_channel_cache)) },
@@ -258,9 +281,12 @@ private fun MediaStorageSettings(preferences: SettingsPreferences, cache: Channe
 }
 
 @Composable
-private fun SettingsSwitch(label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SettingsSwitch(
+    label: Int, checked: Boolean, supporting: Int? = null, onChange: (Boolean) -> Unit
+) {
     ListItem(
         headlineContent = { Text(stringResource(label)) },
+        supportingContent = supporting?.let { { Text(stringResource(it)) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = null) },
         modifier = Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange)
     )

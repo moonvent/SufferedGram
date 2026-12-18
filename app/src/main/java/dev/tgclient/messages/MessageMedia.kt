@@ -67,7 +67,8 @@ internal data class ViewerMedia(
     val isPhoto: Boolean = false,
     val sourceMessageId: Long = id,
     val streamSize: Long? = null,
-    val silentLoop: Boolean = loop
+    val silentLoop: Boolean = loop,
+    val caption: TdApi.FormattedText? = null
 )
 
 internal data class ViewerPage(val items: List<ViewerMedia>, val nextOlder: Long, val edge: Long?)

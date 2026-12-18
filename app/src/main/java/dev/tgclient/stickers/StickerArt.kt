@@ -1,5 +1,10 @@
 package dev.tgclient.stickers
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import dev.tgclient.settings.LocalReduceMotion
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,10 +87,13 @@ internal fun StickerArt(
     }
     val asset = if (thumbnailOnly) sticker.thumbnail ?: sticker.asset else sticker.asset
     val preview = sticker.thumbnail.takeUnless { it == asset }
+    val manualPlayback = !thumbnailOnly && asset?.render == StickerRender.Lottie && LocalReduceMotion.current
+    var manuallyPlaying by remember(asset, manualPlayback) { mutableStateOf(false) }
     var ready by remember(asset) { mutableStateOf(false) }
     var previewReady by remember(preview, ready) { mutableStateOf(false) }
     Box(
-        modifier.size(size.width.dp, size.height.dp).clipToBounds().semantics { contentDescription = label },
+        modifier.then(if (manualPlayback) Modifier.defaultMinSize(48.dp, 48.dp) else Modifier)
+            .size(size.width.dp, size.height.dp).clipToBounds().semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
         if (!ready && !previewReady) {
@@ -106,7 +114,17 @@ internal fun StickerArt(
             key(preview) { StickerLayer(preview, files, play = false) { previewReady = it } }
         }
         asset?.let {
-            key(it) { StickerLayer(it, files, play) { ready = it } }
+            key(it) { StickerLayer(it, files, if (manualPlayback) manuallyPlaying else play, manualPlayback) { ready = it } }
+        }
+        if (manualPlayback) {
+            IconButton(onClick = { manuallyPlaying = !manuallyPlaying }, modifier = Modifier.align(Alignment.TopEnd)) {
+                Icon(
+                    painterResource(if (manuallyPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                    stringResource(if (manuallyPlaying) R.string.media_pause else R.string.accessibility_play_sticker),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+                )
+            }
         }
     }
 }
@@ -116,6 +134,7 @@ private fun StickerLayer(
     asset: StickerAsset,
     files: FileRepository,
     play: Boolean,
+    manual: Boolean = false,
     onReady: (Boolean) -> Unit = {}
 ) {
     val path by remember(files, asset.fileId) { files.localPath(asset.fileId) }.collectAsStateWithLifecycle()
@@ -146,7 +165,7 @@ private fun StickerLayer(
             }
             composition?.let {
                 val progress = if (play) {
-                    animateLottieCompositionAsState(it, iterations = LottieConstants.IterateForever)
+                    animateLottieCompositionAsState(it, iterations = LottieConstants.IterateForever, ignoreSystemAnimatorScale = manual)
                 } else null
                 LottieAnimation(it, { progress?.value ?: 0f }, modifier = Modifier.fillMaxSize())
             }

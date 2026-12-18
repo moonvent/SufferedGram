@@ -1,5 +1,10 @@
 package dev.tgclient.messages
 
+import dev.tgclient.settings.LocalSpokenFeedback
+import dev.tgclient.ui.LocalSemanticColours
+import dev.tgclient.settings.LocalReduceMotion
+import dev.tgclient.ui.ReadingScale
+import androidx.compose.animation.EnterTransition
 import android.content.ClipData
 import android.util.Log
 import android.widget.Toast
@@ -40,7 +45,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
+import dev.tgclient.ui.AccessibleDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -334,13 +339,54 @@ internal fun MessageScreen(
             mediaSave.cancel()
         }
     }
+    var deletePrompt by remember(session) { mutableStateOf<Pair<MessageRow, MessageDeletionOptions>?>(null) }
+    val spokenActions = if (LocalSpokenFeedback.current) {
+        val forwardAction by rememberUpdatedState(prepareForward)
+        val replyAllowed by rememberUpdatedState(canCompose)
+        remember(session, clipboard, clipLabel, screenScope) {
+            SpokenMessageActions(
+                canReply = { replyAllowed },
+                reply = { row ->
+                    screenScope.launch {
+                        try {
+                            if (session.messageActions(row.actionId).canReply) session.reply(row.actionId)
+                            else Toast.makeText(context, R.string.message_reply_unavailable, Toast.LENGTH_SHORT).show()
+                        } catch (_: TdException) {
+                            Toast.makeText(context, R.string.message_reply_unavailable, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                forward = { forwardAction(it.messageIds) },
+                copy = { row ->
+                    screenScope.launch {
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, row.body.copyText)))
+                    }
+                },
+                delete = { row ->
+                    if (actionPreparation == null) actionPreparation = screenScope.launch {
+                        try {
+                            val options = session.deletionOptions(row.messageIds)
+                            if (options != null && (options.forSelf || options.forEveryone)) {
+                                deletePrompt = row to options
+                            } else Toast.makeText(context, R.string.accessibility_delete_unavailable, Toast.LENGTH_SHORT).show()
+                        } catch (_: TdException) {
+                            Toast.makeText(context, R.string.accessibility_delete_unavailable, Toast.LENGTH_SHORT).show()
+                        } finally {
+                            if (actionPreparation === coroutineContext[Job]) actionPreparation = null
+                        }
+                    }
+                }
+            )
+        }
+    } else null
     val searchTag = LocalMessageTagSearch.current
     val overlay = allPinned || forward != null || media != null
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
         stickerSetRow != null || pollComposer || stopPoll != null ||
-        addPollOption != null || pollVotes != null || albumActions != null
+        addPollOption != null || pollVotes != null || albumActions != null || deletePrompt != null
     val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
-    val animateStickers = autoplayStickers == true && foreground && !modalOpen && video.state == null
+    val reduceMotion = LocalReduceMotion.current
+    val animateStickers = !reduceMotion && autoplayStickers == true && foreground && !modalOpen && video.state == null
     val recordGesture = remember(session) { NoteRecordGesture() }
     ChatSwipeBack(
         enabled = swipeBackEnabled && !overlay && !selection.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
@@ -386,7 +432,7 @@ internal fun MessageScreen(
                         else onOpenMessage(MessageRef(targetChatId, messageId))
                     }
                     AnimatedVisibility(
-                        visible = selection.active, enter = slideInVertically { it }, exit = ExitTransition.None
+                        visible = selection.active, enter = if (reduceMotion) EnterTransition.None else slideInVertically { it }, exit = ExitTransition.None
                     ) {
                         val rows = selection.rows(feed.rows)
                         MessageSelectionPanel(
@@ -455,7 +501,7 @@ internal fun MessageScreen(
                             session, feed, files, playback, foreground, animateStickers, showStickerSet,
                             channelPullEnabled = swipeBackEnabled,
                             selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
-                            showPollVotes, showAddPollOption, showAlbumActions
+                            showPollVotes, showAddPollOption, showAlbumActions, spokenActions
                         )
                         else -> MessageError(error, { session.retry() }, { session.dismissError() })
                     }
@@ -503,6 +549,33 @@ internal fun MessageScreen(
             stickerSetRow = null
             toggleSelection(row)
         }
+    }
+    deletePrompt?.let { (row, options) ->
+        AlertDialog(
+            onDismissRequest = { deletePrompt = null },
+            title = { Text(stringResource(R.string.message_delete)) },
+            text = {
+                Column {
+                    if (options.forSelf) {
+                        val label = if (options.plainLabel) R.string.message_delete else R.string.message_delete_self
+                        SelectionAction(label, destructive = true) {
+                            session.queueDeletion(row.messageIds, false)
+                            deletePrompt = null
+                        }
+                    }
+                    if (options.forEveryone) {
+                        val label = if (options.plainLabel) R.string.message_delete else R.string.message_delete_all
+                        SelectionAction(label, destructive = true) {
+                            session.queueDeletion(row.messageIds, true)
+                            deletePrompt = null
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { deletePrompt = null }) { Text(stringResource(R.string.message_actions_cancel)) }
+            }
+        )
     }
     who?.let { MessageReactorsSheet(it, session, files) { who = null } }
     pinPrompt?.let { PinMessageDialog(it, session) { pinPrompt = null } }
@@ -569,8 +642,11 @@ private fun MessageList(
     onNextChannel: (ChatRow) -> Unit,
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
-    onAlbumActions: (MessageRow) -> Unit
+    onAlbumActions: (MessageRow) -> Unit,
+    spokenActions: SpokenMessageActions?
 ) {
+    val reduceMotion = LocalReduceMotion.current
+    val motionReduced by rememberUpdatedState(reduceMotion)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = feed.scrollTarget?.index ?: 0)
     val atEntranceDestination = remember(list) {
         { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
@@ -596,6 +672,7 @@ private fun MessageList(
             pullThreshold, pullScope, chatLists, session.chatId,
             canPull = { canPull },
             atEnd = { !list.canScrollBackward },
+            reduceMotion = { motionReduced },
             tick = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
             open = { openChannel(it) },
             log = { Log.d("NextChannel", it) }
@@ -640,12 +717,12 @@ private fun MessageList(
             session.finishJump(target.request)
         }
     }
-    LaunchedEffect(highlightRequest) {
+    LaunchedEffect(highlightRequest, reduceMotion) {
         val id = highlightRequest?.highlightId ?: return@LaunchedEffect
         highlight.snapTo(1f)
         highlightedMessage = id
         delay(1500)
-        highlight.animateTo(0f, tween(1500))
+        if (!reduceMotion) highlight.animateTo(0f, tween(1500))
         highlightedMessage = null
         highlightRequest = null
     }
@@ -737,32 +814,36 @@ private fun MessageList(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        LazyColumn(
-            state = list,
-            reverseLayout = true,
-            modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed),
-            contentPadding = PaddingValues(vertical = 8.dp)
-        ) {
-            items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
-                val playing = if (stickerPlayback && row.body.sticker?.asset?.render == StickerRender.Lottie) {
-                    val visible by remember(row.id, playingStickers) {
-                        derivedStateOf { row.id in playingStickers.value }
-                    }
-                    visible
-                } else false
-                MessageItemRow(
-                    row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
-                    onJump = jump, onPollVotes = onPollVotes, onAddPollOption = onAddPollOption,
-                    onHistory = showHistory, onMedia = onMedia,
-                    animateEntrance = foreground, playSticker = playing, onStickerSet = onStickerSet,
-                    onAlbumActions = onAlbumActions,
-                    atEntranceDestination = atEntranceDestination,
-                    modifier = Modifier.drawBehind {
-                        if (highlightedMessage in row.messageIds) {
-                            drawRect(flashColor.copy(alpha = 0.25f * highlight.value))
+        ReadingScale {
+            LazyColumn(
+                state = list,
+                reverseLayout = true,
+                modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed),
+                contentPadding = PaddingValues(vertical = 8.dp)
+            ) {
+                items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
+                    val playing = if (stickerPlayback && row.body.sticker?.asset?.render == StickerRender.Lottie) {
+                        val visible by remember(row.id, playingStickers) {
+                            derivedStateOf { row.id in playingStickers.value }
                         }
-                    }.padding(horizontal = 10.dp)
-                )
+                        visible
+                    } else false
+                    MessageItemRow(
+                        row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
+                        onJump = jump, onPollVotes = onPollVotes, onAddPollOption = onAddPollOption,
+                        onHistory = showHistory, onMedia = onMedia,
+                        animateEntrance = foreground && !reduceMotion, playSticker = playing, onStickerSet = onStickerSet,
+                        onAlbumActions = onAlbumActions,
+                        spokenActions = spokenActions,
+                        incomingRead = spokenActions != null && row.messageIds.first() <= feed.lastReadInbox,
+                        atEntranceDestination = atEntranceDestination,
+                        modifier = Modifier.drawBehind {
+                            if (highlightedMessage in row.messageIds) {
+                                drawRect(flashColor.copy(alpha = 0.25f * highlight.value))
+                            }
+                        }.padding(horizontal = 10.dp)
+                    )
+                }
             }
         }
         NextChannelHint(
@@ -827,8 +908,8 @@ private fun JumpToUnreadReaction(count: Int, onClick: () -> Unit, onMarkRead: ()
         Text(
             stringResource(R.string.message_count, count),
             modifier = Modifier.clearAndSetSemantics {}
-                .background(colors.error, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
-            color = colors.onError, style = MaterialTheme.typography.labelSmall
+                .background(LocalSemanticColours.current.reaction, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+            color = LocalSemanticColours.current.onReaction, style = MaterialTheme.typography.labelSmall
         )
     }
 }
@@ -923,7 +1004,7 @@ private fun MessageComposer(
         Modifier.fillMaxWidth().background(colors.surface)
             .navigationBarsPadding().imePadding()
     ) {
-        HorizontalDivider(color = colors.outlineVariant)
+        AccessibleDivider(color = colors.outlineVariant)
         state.reply?.let { reply ->
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ReplyHeader(reply, Modifier.weight(1f))
@@ -1050,7 +1131,7 @@ private fun MessageComposer(
             }
         }
         if (stickerButton && stickerPanelOpen && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
-            HorizontalDivider(color = colors.outlineVariant)
+            AccessibleDivider(color = colors.outlineVariant)
             StickerPicker(session.stickers, files, !state.sending, state.whenOnline) { sticker, mode ->
                 actions.stop()
                 session.sendSticker(sticker, mode)

@@ -1,5 +1,8 @@
 package dev.tgclient.media
 
+import dev.tgclient.settings.LocalSpokenFeedback
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,13 +21,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import dev.tgclient.ui.AccessibleDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -83,7 +87,7 @@ internal fun MiniPlayer(
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.media_close))
             }
         }
-        HorizontalDivider()
+        AccessibleDivider()
     }
 }
 
@@ -139,8 +143,9 @@ internal fun SoundBubble(
                 if (state == null || state.controls.item?.key != item.key || state.durationMs <= 0) 0f
                 else (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
             }
-            SoundProgress(waveform, drawFraction) { playback.seek(item, voiceQueue(), it) }
-            Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+            val spokenPosition = if (LocalSpokenFeedback.current) spokenPlaybackPosition(item, position) else null
+            SoundProgress(waveform, drawFraction, spokenPosition) { playback.seek(item, voiceQueue(), it) }
+            Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
                 val seconds by remember(position, item.key, item.durationMs) {
                     derivedStateOf {
                         val state = position?.value
@@ -209,7 +214,9 @@ internal fun PlaybackIcon(
 }
 
 @Composable
-private fun SoundProgress(samples: VoiceSamples?, position: () -> Float, onSeek: (Float) -> Unit) {
+private fun SoundProgress(
+    samples: VoiceSamples?, position: () -> Float, spokenPosition: String?, onSeek: (Float) -> Unit
+) {
     val seek by rememberUpdatedState(onSeek)
     val playedPosition by rememberUpdatedState(position)
     val dragPosition = remember { mutableFloatStateOf(Float.NaN) }
@@ -224,6 +231,7 @@ private fun SoundProgress(samples: VoiceSamples?, position: () -> Float, onSeek:
             .semantics {
                 contentDescription = description
                 progressBarRangeInfo = ProgressBarRangeInfo(accessibilityPosition, 0f..1f)
+                if (spokenPosition != null) stateDescription = spokenPosition
                 setProgress {
                     seek(it.coerceIn(0f, 1f))
                     true
@@ -285,6 +293,19 @@ private fun SoundProgress(samples: VoiceSamples?, position: () -> Float, onSeek:
                 }
             }
     ) {}
+}
+
+@Composable
+internal fun spokenPlaybackPosition(item: PlaybackItem, position: State<PlaybackState>?): String {
+    val elapsed by remember(item.key, position) {
+        derivedStateOf {
+            val state = position?.value?.takeIf { it.controls.item?.key == item.key }
+            ((state?.positionMs ?: 0L) / 1000).toInt()
+        }
+    }
+    return stringResource(
+        R.string.accessibility_playback_position, mediaTime(elapsed), mediaTime((item.durationMs / 1000).toInt())
+    )
 }
 
 @Composable

@@ -1,5 +1,7 @@
 package dev.tgclient.messages
 
+import dev.tgclient.settings.LocalHighContrast
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +41,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -85,11 +88,13 @@ internal fun MessageItemRow(
     atEntranceDestination: () -> Boolean,
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
+    spokenActions: SpokenMessageActions?,
+    incomingRead: Boolean,
     modifier: Modifier = Modifier
 ) {
     val entrance = messageEntranceModifier(message.entrance, animateEntrance && !selection.active, atEntranceDestination)
     Column(modifier.fillMaxWidth().then(if (entrance != Modifier) Modifier.zIndex(1f) else Modifier)) {
-        message.date?.let { FeedPill(it) }
+        message.date?.let { FeedPill(it, modifier = Modifier.semantics { heading() }) }
         if (message.unread) FeedPill(stringResource(R.string.message_unread_divider), accent = true)
         val selecting = selection.active
         val selected by remember(selection, message.id) { derivedStateOf { selection.contains(message) } }
@@ -102,7 +107,11 @@ internal fun MessageItemRow(
         val rowTap = if (!selecting && select != null) Modifier.pointerInput(message.id) {
             detectTapGestures(onTap = { selectAction?.invoke() })
         } else Modifier
-        Box(Modifier.fillMaxWidth().then(rowTap)) {
+        val summary = if (spokenActions != null) spokenMessageSummary(message, incomingRead) else null
+        val spoken = if (spokenActions != null && !selecting && summary != null) {
+            spokenMessageModifier(message, session, spokenActions, summary, select)
+        } else Modifier
+        Box(Modifier.fillMaxWidth().heightIn(min = if (selectable) 48.dp else 0.dp).then(rowTap).then(spoken)) {
             if (service) {
                 FeedPill(
                     message.body.title,
@@ -133,7 +142,7 @@ internal fun MessageItemRow(
             }
             if (selecting) {
                 val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                val description = message.body.copyText.ifBlank {
+                val description = summary ?: message.body.copyText.ifBlank {
                     message.body.sticker?.emoji ?: message.body.title.ifBlank { message.time }
                 }
                 Box(
@@ -279,7 +288,8 @@ private fun MessageBubble(
                 message.sender?.let { name ->
                     val color = avatarColors[message.senderColor]
                     Text(
-                        name, color = lerp(color, foreground, 0.42f), style = MaterialTheme.typography.labelLarge,
+                        name, color = if (LocalHighContrast.current) foreground else lerp(color, foreground, 0.42f),
+                        style = MaterialTheme.typography.labelLarge,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -494,13 +504,13 @@ private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (Lis
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.labelSmall
     val tint = colors.onSurfaceVariant
-    Row(
+    FlowRow(
         modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
     ) {
         message.signature?.let {
-            Text(it, Modifier.weight(1f, false), color = tint, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it, color = tint, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (message.pinned) {
             Icon(painterResource(R.drawable.ic_pin), stringResource(R.string.pinned), Modifier.size(13.dp), tint)

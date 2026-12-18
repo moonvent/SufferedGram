@@ -53,7 +53,9 @@ internal data class ChatRow(
     val unreadChannel: Boolean = false,
     val previewThumbnail: PreviewThumbnail? = null,
     val previewAccent: IntRange? = null,
-    val unreadReactions: Int = 0
+    val unreadReactions: Int = 0,
+    val unreadCount: Int = 0,
+    val unreadMentions: Int = 0
 )
 
 @Immutable

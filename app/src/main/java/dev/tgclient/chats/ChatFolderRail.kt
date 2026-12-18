@@ -1,5 +1,7 @@
 package dev.tgclient.chats
 
+import dev.tgclient.settings.LocalReduceMotion
+import dev.tgclient.settings.LocalHighContrast
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -129,8 +131,9 @@ internal fun ChatFolderTabs(
 ) {
     val list = rememberLazyListState()
     val color = MaterialTheme.colorScheme.primaryContainer
-    fun position() = pager.currentPage + pager.currentPageOffsetFraction
-    LaunchedEffect(list, pager, folders.size) {
+    val reduceMotion = LocalReduceMotion.current
+    fun position() = if (reduceMotion) pager.currentPage.toFloat() else pager.currentPage + pager.currentPageOffsetFraction
+    LaunchedEffect(list, pager, folders.size, reduceMotion) {
         snapshotFlow { list.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
         snapshotFlow { position() }.collectLatest { page ->
             val layout = list.layoutInfo
@@ -206,7 +209,7 @@ private fun ChatFolderItem(
     } else null
     val iconTint = if (selected) {
         colors.onPrimaryContainer
-    } else {
+    } else if (LocalHighContrast.current) colors.onSurface else {
         folderColors.getOrNull(tab.colorId)?.let { lerp(it, colors.onSurfaceVariant, 0.3f) }
             ?: colors.onSurfaceVariant
     }
@@ -225,6 +228,10 @@ private fun ChatFolderItem(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(painterResource(tab.icon), null, Modifier.size(22.dp), tint = iconTint)
+                if (selected) Icon(
+                    painterResource(R.drawable.ic_tick), null,
+                    Modifier.align(Alignment.BottomEnd).size(12.dp), tint = colors.primary
+                )
             }
             if (tab.unread > 0) {
                 val accented = tab.unreadUnmuted > 0

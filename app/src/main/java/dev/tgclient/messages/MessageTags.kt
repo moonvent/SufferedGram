@@ -1,10 +1,13 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.LocalSemanticColours
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
 
 private const val tagCharacters = "\\p{L}\\p{M}\\p{Nd}_\\u00B7\\u200C\\u0D80-\\u0DFF"
 private val tagPattern = Regex(
@@ -25,12 +28,24 @@ internal fun isTagQuery(query: String): Boolean =
 @Composable
 internal fun AnnotatedString.withMessageTagLinks(): AnnotatedString {
     val onSearch = LocalMessageTagSearch.current
-    if (onSearch == null || !hasStringAnnotations(MESSAGE_TAG, 0, length)) return this
-    return remember(this, onSearch) {
-        val text = this
-        AnnotatedString.Builder(text).apply {
+    val tint = LocalSemanticColours.current.link
+    val hasTags = onSearch != null && hasStringAnnotations(MESSAGE_TAG, 0, length)
+    if (!hasTags && (tint == Color.Unspecified || !hasLinkAnnotations(0, length))) return this
+    return remember(this, onSearch, tint) {
+        val style = if (tint == Color.Unspecified) linkStyle else {
+            TextLinkStyles(style = linkStyle.style?.copy(color = tint))
+        }
+        val text = if (tint == Color.Unspecified) this else mapAnnotations { range ->
+            val link = when (val item = range.item) {
+                is LinkAnnotation.Url -> item.copy(styles = style)
+                is LinkAnnotation.Clickable -> item.copy(styles = style)
+                else -> return@mapAnnotations range
+            }
+            AnnotatedString.Range(link, range.start, range.end, range.tag)
+        }
+        if (!hasTags) text else AnnotatedString.Builder(text).apply {
             for (tag in text.getStringAnnotations(MESSAGE_TAG, 0, text.length)) {
-                addLink(LinkAnnotation.Clickable(tag.item, linkStyle) { onSearch(tag.item) }, tag.start, tag.end)
+                addLink(LinkAnnotation.Clickable(tag.item, style) { onSearch(tag.item) }, tag.start, tag.end)
             }
         }.toAnnotatedString()
     }

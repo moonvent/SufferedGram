@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import dev.tgclient.ui.AccessibleDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -143,7 +143,7 @@ private class RichBlockRenderer(
             }
             is RichContent.Gallery -> Gallery(content, width)
             is RichContent.Disclosure -> Disclosure(content, block.caption, width)
-            RichContent.Divider -> HorizontalDivider(Modifier.width(width))
+            RichContent.Divider -> AccessibleDivider(Modifier.width(width))
             RichContent.Unsupported -> Text(
                 stringResource(R.string.rich_unsupported_block), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

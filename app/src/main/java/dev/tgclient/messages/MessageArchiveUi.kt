@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import dev.tgclient.ui.AccessibleDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -69,7 +69,7 @@ internal fun EditHistorySheet(
                             )
                         }
                         itemsIndexed(history) { index, version ->
-                            if (index > 0) HorizontalDivider(Modifier.padding(bottom = 12.dp))
+                            if (index > 0) AccessibleDivider(Modifier.padding(bottom = 12.dp))
                             val time = stringResource(
                                 R.string.archive_version_time, clock.dayLabel(clock.day(version.versionTime)),
                                 clock.time(version.versionTime)

@@ -1,5 +1,14 @@
 package dev.tgclient.messages
 
+import org.drinkless.tdlib.TdApi
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.animation.core.snap
+import dev.tgclient.settings.LocalReduceMotion
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.drawable.AnimatedImageDrawable
@@ -71,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.decode.BitmapFactoryDecoder
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.repeatCount
 import coil3.request.ImageRequest
@@ -187,10 +197,13 @@ private fun ViewerPager(
                 ?: items.getOrNull(page)?.id
         }
     }
+    val reduceMotion = LocalReduceMotion.current
     HorizontalPager(
         state = pager,
         key = { items[it].id },
         userScrollEnabled = !zoomed,
+        flingBehavior = if (reduceMotion) PagerDefaults.flingBehavior(pager, snapAnimationSpec = snap())
+            else PagerDefaults.flingBehavior(pager),
         modifier = Modifier.fillMaxSize()
     ) { index ->
         val item = items[index]
@@ -204,10 +217,13 @@ private fun ViewerPager(
     }
 
     val now = items.getOrNull(pager.currentPage) ?: return
-    ViewerHeader(
-        now, pager.currentPage, items.size, session, files, onClose,
-        Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-    )
+    Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        ViewerHeader(now, pager.currentPage, items.size, session, files, onClose, Modifier)
+        val caption = now.caption
+        if (caption != null && caption.text.isNotBlank()) {
+            key(now.id) { ViewerCaption(caption) }
+        }
+    }
     now.attachment?.let { attachment ->
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
             FileAttachmentRow(
@@ -290,7 +306,7 @@ private fun ViewerHeader(
     ) {
         ViewerClose(onClose)
         Column(Modifier.weight(1f)) {
-            Text(sender, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sender, Modifier.semantics { heading() }, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.date, color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
         }
         Text(stringResource(R.string.media_counter, index + 1, count), Modifier.padding(horizontal = 8.dp), color = Color.White)
@@ -313,6 +329,22 @@ private fun ViewerHeader(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ViewerCaption(caption: TdApi.FormattedText) {
+    var revealed by remember(caption) { mutableStateOf(emptySet<Int>()) }
+    val mask = stringResource(R.string.message_spoiler_mask).first()
+    val blocks = remember(caption, revealed, mask) {
+        formatMessageText(caption, mask, revealed) { revealed = revealed + it }
+    }
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = 144.dp)
+            .background(MaterialTheme.colorScheme.surface)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        MessageTextBlocks(blocks, MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -346,6 +378,10 @@ private fun ViewerMediaPage(
     onClose: () -> Unit
 ) {
     var revealed by remember(item.id) { mutableStateOf(revealedAtOpen || !item.image.hasSpoiler) }
+    val reduceMotion = LocalReduceMotion.current
+    val manualAnimation = reduceMotion && item.loop
+    var playingAnimation by remember(item.id, active, reduceMotion) { mutableStateOf(false) }
+    val playable = active && (!manualAnimation || playingAnimation)
     val transform = remember(item.id) { ViewerTransform() }
     val close by rememberUpdatedState(onClose)
     val zoomChanged by rememberUpdatedState(onZoom)
@@ -444,10 +480,14 @@ private fun ViewerMediaPage(
                     val context = LocalContext.current
                     val pixelWidth = (constraints.maxWidth * 2).coerceIn(1, 4096)
                     val pixelHeight = (constraints.maxHeight * 2).coerceIn(1, 4096)
-                    val request = remember(context, fullPath, pixelWidth, pixelHeight, attempt) {
+                    val animate = active && (!manualAnimation || playingAnimation)
+                    val request = remember(context, fullPath, pixelWidth, pixelHeight, attempt, animate, item.loop, manualAnimation) {
                         ImageRequest.Builder(context).data(File(fullPath)).size(pixelWidth, pixelHeight)
-                            .decoderFactory(AnimatedImageDecoder.Factory())
-                            .apply { if (item.loop) repeatCount(AnimatedImageDrawable.REPEAT_INFINITE) }
+                            .apply {
+                                if (animate || !item.loop) decoderFactory(AnimatedImageDecoder.Factory())
+                                else decoderFactory(BitmapFactoryDecoder.Factory())
+                                if (item.loop) repeatCount(AnimatedImageDrawable.REPEAT_INFINITE)
+                            }
                             .crossfade(false).build()
                     }
                     AsyncImage(
@@ -468,13 +508,25 @@ private fun ViewerMediaPage(
                     Text(stringResource(R.string.message_media_spoiler), color = Color.White)
                 }
             }
-            if (active && !failed && item.motion && (streaming != null || fullPath != null)) {
+            if (manualAnimation && active && revealed && !failed && (streaming != null || fullPath != null)) {
+                if (!playingAnimation || !item.motion) {
+                    IconButton(onClick = { playingAnimation = !playingAnimation }) {
+                        Icon(
+                            painterResource(if (playingAnimation) R.drawable.ic_pause else R.drawable.ic_play),
+                            stringResource(if (playingAnimation) R.string.media_pause else R.string.accessibility_play_animation),
+                            tint = Color.White
+                        )
+                    }
+                }
+            }
+            if (playable && revealed && !failed && item.motion && (streaming != null || fullPath != null)) {
                 val uri = remember(streaming, fullPath, fileId) {
                     if (streaming != null) Uri.fromParts("tdlib", fileId.toString(), null) else Uri.fromFile(File(fullPath!!))
                 }
                 key(attempt) {
                     ViewerVideo(
                         uri, streaming, item.loop, silent = item.silentLoop,
+                        showControls = !item.silentLoop || manualAnimation,
                         playback, layer, onError = { if (streaming != null) streamFailed = true else failed = true }
                     )
                 }

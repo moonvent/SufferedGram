@@ -1,5 +1,11 @@
 package dev.tgclient.profile
 
+import dev.tgclient.settings.LocalReduceMotion
+import dev.tgclient.ui.LocalSemanticColours
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -59,7 +65,7 @@ internal fun ChatHeader(
     val context = LocalContext.current
     Row(
         Modifier.clickable(onClickLabel = stringResource(R.string.profile_open), onClick = onOpenProfile)
-            .padding(vertical = 4.dp, horizontal = 4.dp),
+            .heightIn(min = 48.dp).padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(remember(state.chat?.photo, state.user?.profilePhoto, title, saved) {
@@ -78,7 +84,14 @@ internal fun ChatHeader(
             } else action ?: status
             val liveAction = action != null && observed == null
             if (subtitle != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!liveAction && subtitle == stringResource(R.string.profile_online)) {
+                        val tint = LocalSemanticColours.current.success
+                        Canvas(Modifier.size(10.dp)) {
+                            drawCircle(tint, radius = 4.dp.toPx(), style = Stroke(1.dp.toPx()))
+                            drawCircle(tint, radius = 2.dp.toPx())
+                        }
+                    }
                     Text(
                         subtitle,
                         Modifier.weight(1f, fill = false),
@@ -87,7 +100,7 @@ internal fun ChatHeader(
                         color = if (liveAction) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (liveAction) ActivityDots()
+                    if (liveAction && !LocalReduceMotion.current) ActivityDots()
                 }
             }
         }
@@ -98,7 +111,7 @@ internal fun ChatHeader(
 internal fun ProfileTitle(title: String, muted: Boolean, large: Boolean = false) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            title, Modifier.weight(1f, fill = false),
+            title, Modifier.weight(1f, fill = false).semantics { heading() },
             style = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
             maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis
         )

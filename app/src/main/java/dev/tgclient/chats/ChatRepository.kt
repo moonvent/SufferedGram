@@ -738,7 +738,9 @@ class ChatRepository(
             unreadChannel = entry.notificationScope == NotificationScope.Channel && entry.unread > 0,
             previewThumbnail = thumbnail.takeIf { reactionPreview == null },
             previewAccent = accent.takeIf { reactionPreview == null },
-            unreadReactions = entry.reactions
+            unreadReactions = entry.reactions,
+            unreadCount = entry.unread,
+            unreadMentions = entry.mentions
         )
     }
 

@@ -1,5 +1,7 @@
 package dev.tgclient.messages
 
+import dev.tgclient.settings.LocalReduceMotion
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -31,6 +33,7 @@ internal fun ChatSwipeBack(enabled: Boolean, onBack: () -> Unit, content: @Compo
     var offset by remember { mutableFloatStateOf(0f) }
     val currentBack by rememberUpdatedState(onBack)
     val canSwipe by rememberUpdatedState(enabled)
+    val reduceMotion by rememberUpdatedState(LocalReduceMotion.current)
     val scope = rememberCoroutineScope()
     val settling = remember { SwipeSettlement() }
     Box(
@@ -81,7 +84,7 @@ internal fun ChatSwipeBack(enabled: Boolean, onBack: () -> Unit, content: @Compo
                             initialValue = offset,
                             targetValue = if (close) width else 0f,
                             initialVelocity = releaseSpeed.coerceIn(-width * 5, width * 5),
-                            animationSpec = spring(
+                            animationSpec = if (reduceMotion) snap() else spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness = Spring.StiffnessMediumLow
                             )

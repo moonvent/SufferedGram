@@ -1,5 +1,6 @@
 package dev.tgclient.profile
 
+import androidx.compose.ui.semantics.heading
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -412,7 +413,7 @@ private fun ProfileRow(@DrawableRes icon: Int, label: String?, modifier: Modifie
 @Composable
 internal fun ProfileTopBar(title: String, onBack: () -> Unit) {
     TopAppBar(
-        title = { Text(title) },
+        title = { Text(title, Modifier.semantics { heading() }) },
         navigationIcon = {
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
         }

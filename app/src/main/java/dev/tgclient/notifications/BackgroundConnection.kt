@@ -229,9 +229,12 @@ class BackgroundConnectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
+        manager.deleteNotificationChannel(OLD_CHANNEL)
+        // Created blocked: the service still runs in the foreground (Android lists it under active apps), only the
+        // notification is not drawn. The user can turn the channel on in system settings; Android keeps that choice.
         manager.createNotificationChannel(
             NotificationChannel(
-                CHANNEL, getString(R.string.notification_background_connection), NotificationManager.IMPORTANCE_MIN
+                CHANNEL, getString(R.string.notification_background_connection), NotificationManager.IMPORTANCE_NONE
             ).apply {
                 description = getString(R.string.notification_background_channel_description)
                 setSound(null, null)
@@ -260,7 +263,8 @@ class BackgroundConnectionService : Service() {
     }
 
     private companion object {
-        const val CHANNEL = "background_connection"
+        const val OLD_CHANNEL = "background_connection"
+        const val CHANNEL = "background_connection_hidden"
         const val ID = 1
     }
 }

@@ -5,6 +5,8 @@ import dev.tgclient.ui.LocalSemanticColours
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -115,67 +117,68 @@ internal fun PollBubble(
                 Text(stringResource(R.string.poll_closed), style = MaterialTheme.typography.labelMedium)
             } else if (poll.closeDate > 0) PollCountdown(poll.closeDate)
         }
-        for (option in poll.options) key(option.key) {
-            val checked = option.key in selectedOptions
-            val showVotes = poll.showResults && canOpenVotes
-            val click: (() -> Unit)? = when {
-                showVotes -> { { onVotes(PollVotesTarget(row.actionId, option.key)) } }
-                enabled && poll.multiple -> {
-                    { selectedOptions = if (checked) selectedOptions - option.key else selectedOptions + option.key }
-                }
-                enabled -> { { session.answerPoll(row.actionId, intArrayOf(option.position)) } }
-                else -> null
-            }
-            val optionModifier = if (click != null || onMenu != null) Modifier.combinedClickable(
-                role = if (poll.multiple && enabled) Role.Checkbox else Role.Button,
-                onClick = click ?: {}, onLongClick = onMenu
-            ) else Modifier
-            val tint = when {
-                poll.quiz && option.correct -> LocalSemanticColours.current.success
-                poll.quiz && option.chosen -> colors.error
-                else -> colors.primary
-            }
-            val progress = animateFloatAsState(
-                if (poll.showResults) option.percent / 100f else 0f,
-                animationSpec = if (LocalReduceMotion.current) snap() else spring(),
-                label = "poll result"
-            )
-            Column(
-                Modifier.fillMaxWidth().then(optionModifier)
-                    .semantics {
-                        if (poll.multiple && enabled) toggleableState = ToggleableState(checked)
-                        else if (poll.showResults) selected = option.chosen
+        Column {
+            for (option in poll.options) key(option.key) {
+                val checked = option.key in selectedOptions
+                val showVotes = poll.showResults && canOpenVotes
+                val click: (() -> Unit)? = when {
+                    showVotes -> { { onVotes(PollVotesTarget(row.actionId, option.key)) } }
+                    enabled && poll.multiple -> {
+                        { selectedOptions = if (checked) selectedOptions - option.key else selectedOptions + option.key }
                     }
-                    .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (!poll.showResults && poll.multiple && !option.chosen) Checkbox(
-                        checked = checked, onCheckedChange = null, enabled = enabled
-                    )
-                    if (option.chosen || poll.showResults && option.correct) Icon(
-                        painterResource(if (poll.quiz && option.chosen && !option.correct && poll.showResults)
-                            R.drawable.ic_close else R.drawable.ic_check),
-                        stringResource(when {
-                            poll.quiz && option.correct -> R.string.poll_correct
-                            poll.quiz && option.chosen && poll.showResults -> R.string.poll_incorrect
-                            else -> R.string.poll_your_vote
-                        }),
-                        Modifier.size(16.dp), tint = tint
-                    )
-                    Box(Modifier.weight(1f)) { PollText(option.blocks, foreground, session, files) }
-                    if (poll.showResults) Text(
-                        stringResource(R.string.poll_result, option.percent, option.voters),
-                        style = MaterialTheme.typography.labelMedium, color = tint
-                    )
+                    enabled -> { { session.answerPoll(row.actionId, intArrayOf(option.position)) } }
+                    else -> null
                 }
-                if (poll.showResults) Box(
-                    Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).drawBehind {
-                        val radius = CornerRadius(size.height / 2)
-                        drawRoundRect(tint.copy(alpha = 0.15f), cornerRadius = radius)
-                        drawRoundRect(tint, size = Size(size.width * progress.value, size.height), cornerRadius = radius)
-                    }
+                val optionModifier = if (click != null || onMenu != null) Modifier.combinedClickable(
+                    role = if (poll.multiple && enabled) Role.Checkbox else Role.Button,
+                    onClick = click ?: {}, onLongClick = onMenu
+                ) else Modifier
+                val tint = when {
+                    poll.quiz && option.correct -> LocalSemanticColours.current.success
+                    poll.quiz && option.chosen -> colors.error
+                    else -> colors.primary
+                }
+                val progress = animateFloatAsState(
+                    if (poll.showResults) option.percent / 100f else 0f,
+                    animationSpec = if (LocalReduceMotion.current) snap() else spring(),
+                    label = "poll result"
                 )
+                Column(
+                    Modifier.fillMaxWidth().then(optionModifier)
+                        .semantics {
+                            if (poll.multiple && enabled) toggleableState = ToggleableState(checked)
+                            else if (poll.showResults) selected = option.chosen
+                        }
+                        .heightIn(min = 40.dp).padding(horizontal = 2.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val wrong = poll.quiz && option.chosen && !option.correct && poll.showResults
+                        val filled = option.chosen || checked || poll.showResults && option.correct
+                        PollMark(
+                            filled = filled,
+                            wrong = wrong,
+                            colour = if (filled) tint else colors.onSurfaceVariant.copy(alpha = if (poll.showResults) 0.35f else 0.8f),
+                            description = if (!filled) null else stringResource(when {
+                                poll.quiz && option.correct && poll.showResults -> R.string.poll_correct
+                                wrong -> R.string.poll_incorrect
+                                else -> R.string.poll_your_vote
+                            })
+                        )
+                        Box(Modifier.weight(1f)) { PollText(option.blocks, foreground, session, files) }
+                        if (poll.showResults) Text(
+                            stringResource(R.string.poll_result, option.percent, option.voters),
+                            style = MaterialTheme.typography.labelMedium, color = tint
+                        )
+                    }
+                    if (poll.showResults) Box(
+                        Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).drawBehind {
+                            val radius = CornerRadius(size.height / 2)
+                            drawRoundRect(tint.copy(alpha = 0.15f), cornerRadius = radius)
+                            drawRoundRect(tint, size = Size(size.width * progress.value, size.height), cornerRadius = radius)
+                        }
+                    )
+                }
             }
         }
         if (poll.showResults) PollText(poll.explanation, foreground, session, files)
@@ -199,6 +202,23 @@ internal fun PollBubble(
                 Text(stringResource(R.string.poll_add_option))
             }
         }
+    }
+}
+
+/** A plain ring before a choice; a filled disc with a tick (or a cross for a wrong quiz answer) after it. */
+@Composable
+private fun PollMark(filled: Boolean, wrong: Boolean, colour: Color, description: String?) {
+    Box(
+        Modifier.size(20.dp).then(
+            if (filled) Modifier.background(colour, CircleShape)
+            else Modifier.border(1.5.dp, colour, CircleShape)
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (filled) Icon(
+            painterResource(if (wrong) R.drawable.ic_close else R.drawable.ic_check),
+            description, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surface
+        )
     }
 }
 

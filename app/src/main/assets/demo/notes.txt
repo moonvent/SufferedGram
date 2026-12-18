@@ -1,0 +1,3 @@
+Demo notes
+
+This file is part of the offline demo of TG Client.

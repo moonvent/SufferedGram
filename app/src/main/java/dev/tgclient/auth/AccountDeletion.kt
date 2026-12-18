@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import dev.tgclient.media.recordingDirectory
 import dev.tgclient.td.AccountSlot
+import dev.tgclient.td.TdEnvironment
 import java.io.File
 import java.io.IOException
 
@@ -39,9 +40,10 @@ internal fun accountDeletionFailure(message: String): AccountDeletionFailure = w
 
 // Run after the account's TDLib client and local writers have stopped.
 internal fun Context.wipeAccountData(slot: AccountSlot) {
-    val td = slot.parameters(filesDir)
-    val accountPaths = listOf(
-        File(td.databaseDirectory), File(td.filesDirectory), recordingDirectory(slot),
+    val accountPaths = if (slot.environment == TdEnvironment.Demo) {
+        listOf(slot.demoDirectory(filesDir), slot.demoMediaDirectory(filesDir), recordingDirectory(slot))
+    } else listOf(
+        File(filesDir, slot.localName("td")), slot.mediaDirectory(filesDir, "td_files"), recordingDirectory(slot),
         slot.mediaDirectory(filesDir, "archive_media"), slot.mediaDirectory(filesDir, "archive")
     )
     val preview = slot.localName("video-note-preview") + ".jpg"

@@ -111,6 +111,7 @@ import dev.tgclient.messages.MessageScreen
 import dev.tgclient.messages.LocalMessageTagSearch
 import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.DeleteAccountScreen
+import dev.tgclient.td.TdEnvironment
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.SettingsScreen
@@ -193,7 +194,11 @@ internal fun ChatNavigation(
                     graph.settings, graph.storageSettings, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
                     graph.videoNoteCamera, graph.accounts,
                     onDisclaimer = { navigation.navigate(disclaimerRoute) },
-                    onDeleteAccount = { navigation.navigate(deleteAccountRoute) { launchSingleTop = true } },
+                    onDeleteAccount = {
+                        if (graph.slot.environment == TdEnvironment.Demo) graph.auth.logout()
+                        else navigation.navigate(deleteAccountRoute) { launchSingleTop = true }
+                    },
+                    onDemoLogout = if (graph.slot.environment == TdEnvironment.Demo) graph.auth::logout else null,
                     onBack = { navigation.popBackStack() }
                 )
             }

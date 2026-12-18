@@ -16,6 +16,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import dev.tgclient.R
 import dev.tgclient.accounts.AccountRegistry
 import dev.tgclient.files.FileRepository
 import dev.tgclient.settings.AccountAvatar
+import dev.tgclient.td.TdEnvironment
 import dev.tgclient.settings.LocalReduceMotion
 import kotlinx.coroutines.flow.StateFlow
 
@@ -64,6 +66,9 @@ internal fun ChatListHeader(
     val account by remember(registry, accountId) {
         derivedStateOf(structuralEqualityPolicy()) { registry.value?.headerAccount(accountId) }
     }
+    val demo by remember(registry, accountId) {
+        derivedStateOf { registry.value?.entry(accountId)?.slot?.environment == TdEnvironment.Demo }
+    }
     val switcherLabel = stringResource(R.string.accounts_title)
     val openAccounts by rememberUpdatedState(onAccounts)
     val titleGesture = if (accountsEnabled) {
@@ -78,39 +83,21 @@ internal fun ChatListHeader(
     val id = folder?.id ?: selected
     val title = FolderTitle(chatFolderLabel(id, folder?.label.orEmpty()), folder?.icon ?: id.builtInFolderIcon())
     Column(titleGesture) {
-        val active = account
-        if (active == null) {
-            FolderHeading(title)
-        } else {
-            val name = active.firstName.ifBlank { active.title }
-                .ifBlank { stringResource(R.string.accounts_numbered, active.slot.id + 1) }
-            val avatarDiameter = 24.dp
-            val accountSpacing = 4.dp
-            val nameStyle = MaterialTheme.typography.titleMedium
-            val minimumAccountWidth = avatarDiameter + accountSpacing + with(LocalDensity.current) { nameStyle.fontSize.toDp() }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f, fill = false)
-                        .clickable(enabled = accountsEnabled, onClickLabel = switcherLabel, role = Role.Button, onClick = onAccounts),
-                    horizontalArrangement = Arrangement.spacedBy(accountSpacing),
-                    verticalAlignment = Alignment.CenterVertically
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (demo) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
-                    Box(Modifier.clearAndSetSemantics {}) {
-                        ProvideTextStyle(MaterialTheme.typography.labelMedium) {
-                            AccountAvatar(files, active.avatarId, name, avatarDiameter)
-                        }
-                    }
-                    Text(name, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        stringResource(R.string.demo_label),
+                        Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
-                VerticalDivider(
-                    Modifier.padding(horizontal = 6.dp).height(16.dp),
-                    color = LocalContentColor.current.copy(alpha = 0.4f)
-                )
-                // Row gives the unweighted heading first pick of the available width.
-                FolderHeading(title, Modifier.layout { measurable, constraints ->
-                    val heading = measurable.measure(constraints.offset(horizontal = -minimumAccountWidth.roundToPx()))
-                    layout(heading.width, heading.height) { heading.placeRelative(0, 0) }
-                })
+            }
+            Box(Modifier.weight(1f, fill = false)) {
+                AccountFolderHeading(account, title, accountsEnabled, switcherLabel, files, onAccounts)
             }
         }
         connectionStatus?.let { status ->
@@ -119,6 +106,51 @@ internal fun ChatListHeader(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+@Composable
+private fun AccountFolderHeading(
+    active: dev.tgclient.accounts.AccountEntry?,
+    title: FolderTitle,
+    accountsEnabled: Boolean,
+    switcherLabel: String,
+    files: FileRepository,
+    onAccounts: () -> Unit
+) {
+    if (active == null) {
+        FolderHeading(title)
+    } else {
+        val name = active.firstName.ifBlank { active.title }
+            .ifBlank { stringResource(R.string.accounts_numbered, active.slot.id + 1) }
+        val avatarDiameter = 24.dp
+        val accountSpacing = 4.dp
+        val nameStyle = MaterialTheme.typography.titleMedium
+        val minimumAccountWidth = avatarDiameter + accountSpacing + with(LocalDensity.current) { nameStyle.fontSize.toDp() }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f, fill = false)
+                    .clickable(enabled = accountsEnabled, onClickLabel = switcherLabel, role = Role.Button, onClick = onAccounts),
+                horizontalArrangement = Arrangement.spacedBy(accountSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.clearAndSetSemantics {}) {
+                    ProvideTextStyle(MaterialTheme.typography.labelMedium) {
+                        AccountAvatar(files, active.avatarId, name, avatarDiameter)
+                    }
+                }
+                Text(name, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            VerticalDivider(
+                Modifier.padding(horizontal = 6.dp).height(16.dp),
+                color = LocalContentColor.current.copy(alpha = 0.4f)
+            )
+            // Row gives the unweighted heading first pick of the available width.
+            FolderHeading(title, Modifier.layout { measurable, constraints ->
+                val heading = measurable.measure(constraints.offset(horizontal = -minimumAccountWidth.roundToPx()))
+                layout(heading.width, heading.height) { heading.placeRelative(0, 0) }
+            })
         }
     }
 }

@@ -68,6 +68,7 @@ internal fun SettingsScreen(
     accounts: AccountManager,
     onDisclaimer: () -> Unit,
     onDeleteAccount: () -> Unit,
+    onDemoLogout: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     var accessibilityOpen by rememberSaveable { mutableStateOf(false) }
@@ -77,7 +78,6 @@ internal fun SettingsScreen(
     }
     val context = LocalContext.current
     val position by preferences.folderPosition.collectAsStateWithLifecycle()
-    val connected by connection.enabled.collectAsStateWithLifecycle()
     val keepDeleted by archive.enabled.collectAsStateWithLifecycle()
     val archiveRevision by archive.storageRevision.collectAsStateWithLifecycle()
     val size by produceState<MessageArchive.StorageSize?>(null, archive, archiveRevision) { value = archive.sizeOnDisk() }
@@ -121,7 +121,10 @@ internal fun SettingsScreen(
                 modifier = Modifier.clickable { accessibilityOpen = true }
             )
             SelectionPanelSetting(preferences)
-            SettingsSwitch(R.string.notification_background_connection, connected, onChange = connection::setEnabled)
+            if (onDemoLogout == null) {
+                val connected by connection.enabled.collectAsStateWithLifecycle()
+                SettingsSwitch(R.string.notification_background_connection, connected, onChange = connection::setEnabled)
+            }
             SettingsSwitch(R.string.archive_keep_messages, keepDeleted) { keep ->
                 if (keep) archive.setEnabled(true) else archiveDialog = true
             }
@@ -134,7 +137,7 @@ internal fun SettingsScreen(
                     size?.let { Text(stringResource(R.string.archive_media_size, Formatter.formatFileSize(context, it.media))) }
                 }
             )
-            MediaStorageSettings(storagePreferences, channelMediaCache)
+            MediaStorageSettings(storagePreferences, channelMediaCache, demo = onDemoLogout != null)
             PlaybackSpeedSettings(playback)
             val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
             SettingsSwitch(R.string.stickers_autoplay, autoplay != false, onChange = preferences::setAutoplayStickers)
@@ -143,6 +146,12 @@ internal fun SettingsScreen(
                 headlineContent = { Text(stringResource(R.string.disclaimer_title)) },
                 modifier = Modifier.clickable(onClick = onDisclaimer)
             )
+            if (onDemoLogout != null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.demo_log_out)) },
+                    modifier = Modifier.clickable(onClick = onDemoLogout)
+                )
+            }
             ListItem(
                 headlineContent = {
                     Text(stringResource(R.string.account_delete_title), color = MaterialTheme.colorScheme.error)
@@ -229,7 +238,7 @@ internal fun <T> ChoiceSetting(
 }
 
 @Composable
-private fun MediaStorageSettings(preferences: AccountStoragePreferences, cache: ChannelMediaCache) {
+private fun MediaStorageSettings(preferences: AccountStoragePreferences, cache: ChannelMediaCache, demo: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val gallery by preferences.savePrivateMedia.collectAsStateWithLifecycle()
@@ -262,8 +271,10 @@ private fun MediaStorageSettings(preferences: AccountStoragePreferences, cache: 
     }
     ListItem(
         headlineContent = {
-            Text(storage?.let { stringResource(R.string.storage_tdlib_used, Formatter.formatFileSize(context, it)) }
-                ?: stringResource(R.string.storage_tdlib_unavailable))
+            val label = if (demo) R.string.demo_storage_used else R.string.storage_tdlib_used
+            val unavailable = if (demo) R.string.demo_storage_unavailable else R.string.storage_tdlib_unavailable
+            Text(storage?.let { stringResource(label, Formatter.formatFileSize(context, it)) }
+                ?: stringResource(unavailable))
         }
     )
     ListItem(

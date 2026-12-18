@@ -62,6 +62,7 @@ internal fun AuthScreen(state: AuthState, auth: AuthRepository, onCancel: (() ->
                     AuthStep.MissingCredentials -> {
                         AuthHeading(stringResource(R.string.auth_missing_keys))
                         AuthDescription(stringResource(R.string.auth_add_keys))
+                        state.error?.let { AuthError(it) }
                     }
                     AuthStep.Starting -> {
                         AuthHeading(stringResource(R.string.auth_connecting))
@@ -145,6 +146,14 @@ internal fun AuthScreen(state: AuthState, auth: AuthRepository, onCancel: (() ->
                     }
                     AuthStep.Ready -> Unit
                 }
+            }
+            if (step == AuthStep.Phone || step == AuthStep.MissingCredentials) {
+                TextButton(onClick = auth::tryDemo, enabled = !state.busy) {
+                    Text(stringResource(R.string.demo_try))
+                }
+            }
+            if (state.environment == TdEnvironment.Demo && step == AuthStep.Starting && state.error != null) {
+                TextButton(onClick = auth::logout) { Text(stringResource(R.string.demo_log_out)) }
             }
             if (onCancel != null) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.accounts_cancel_login)) }

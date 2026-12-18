@@ -46,6 +46,8 @@ internal class AccountManager(
     val active = mutableActive.asStateFlow()
     private val mutableLoggedIn = MutableStateFlow<Boolean?>(null)
     val loggedIn = mutableLoggedIn.asStateFlow()
+    private val mutableDemoReady = MutableStateFlow(false)
+    val demoReady = mutableDemoReady.asStateFlow()
     private val mutableUnread = MutableStateFlow<Map<Int, Int>>(emptyMap())
     val unread = mutableUnread.asStateFlow()
     private val mutableMessage = MutableStateFlow<Int?>(null)
@@ -148,8 +150,10 @@ internal class AccountManager(
 
     private fun refreshLoggedIn() {
         val state = mutableRegistry.value ?: return
-        if (ready.isNotEmpty()) mutableLoggedIn.value = true
-        else if (state.entries.none { it.status == AccountStatus.Legacy || it.status == AccountStatus.Ready }) {
+        mutableDemoReady.value = state.entries.any { it.slot.environment == TdEnvironment.Demo && it.slot.id in ready }
+        val native = state.entries.filterNot { it.slot.environment == TdEnvironment.Demo }
+        if (native.any { it.slot.id in ready }) mutableLoggedIn.value = true
+        else if (native.none { it.status == AccountStatus.Legacy || it.status == AccountStatus.Ready }) {
             mutableLoggedIn.value = false
         }
     }
@@ -185,11 +189,28 @@ internal class AccountManager(
         }
     }
 
+    suspend fun enterDemo(login: AccountSlot, startedNative: Boolean): Boolean {
+        val current = mutableRegistry.value ?: return false
+        val keepLogin = startedNative || login.id < AccountSlot.FirstNewId && withContext(Dispatchers.IO) {
+            listOf(AccountSlot.Production, AccountSlot.LegacyTest).any { reserved ->
+                File(context.filesDir, reserved.localName("td")).isDirectory ||
+                    context.getDatabasePath(reserved.localName("archive") + ".db").exists()
+            }
+        }
+        if (current.enterDemo(login.id, keepLogin) == current) return false
+        retireGraph(login)
+        if (!mutate { it.enterDemo(login.id, keepLogin) }) return false
+        val registry = mutableRegistry.value ?: return false
+        if (registry.entry(registry.activeId)?.slot?.environment != TdEnvironment.Demo) return false
+        forgetSession(login.id)
+        return true
+    }
+
     suspend fun authorized(slot: AccountSlot, submittedPhone: String?) {
         mutate { registry ->
             val entry = registry.entry(slot.id)?.takeUnless { it.status == AccountStatus.Removing } ?: return@mutate registry
             registry.update(entry.copy(status = AccountStatus.Ready, phone = submittedPhone ?: entry.phone))
-                .let { if (it.activeId == slot.id) it.copy(returnId = null) else it }
+                .let { if (it.activeId == slot.id && slot.environment != TdEnvironment.Demo) it.copy(returnId = null) else it }
         }
     }
 
@@ -322,9 +343,10 @@ internal class AccountManager(
             retireGraph(slot)
             withContext(Dispatchers.IO) {
                 context.wipeAccountData(slot)
-                val otherEnvironment = if (slot.environment == TdEnvironment.Test) TdEnvironment.Production else TdEnvironment.Test
-                val other = slot.copy(environment = otherEnvironment)
-                context.wipeAccountData(other)
+                if (slot.environment != TdEnvironment.Demo) {
+                    val otherEnvironment = if (slot.environment == TdEnvironment.Test) TdEnvironment.Production else TdEnvironment.Test
+                    context.wipeAccountData(slot.copy(environment = otherEnvironment))
+                }
             }
         } catch (failure: IOException) {
             Log.w("AccountManager", "Could not finish account cleanup", failure)

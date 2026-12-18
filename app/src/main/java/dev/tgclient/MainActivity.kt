@@ -19,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,6 +37,7 @@ import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.profile.ProfileScreen
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.AccessibilityOptions
+import dev.tgclient.td.TdEnvironment
 import dev.tgclient.ui.TgTheme
 
 private val DefaultAccessibility = AccessibilityOptions()
@@ -107,7 +110,18 @@ class MainActivity : ComponentActivity() {
     private fun AccountFlow(graph: AccountGraph) {
         val target = requestedNotificationMessage
         var profile by remember { mutableStateOf<ProfileDestination?>(null) }
+        val defaultUriHandler = LocalUriHandler.current
+        val uriHandler = if (graph.slot.environment == TdEnvironment.Demo) {
+            remember {
+                object : UriHandler {
+                    override fun openUri(uri: String) {
+                        Toast.makeText(this@MainActivity, R.string.demo_external_link, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        } else defaultUriHandler
         CompositionLocalProvider(
+            LocalUriHandler provides uriHandler,
             LocalMessageArchive provides graph.archive,
             LocalProfileRepository provides graph.profiles,
             LocalOpenChatTracker provides graph.notifications,

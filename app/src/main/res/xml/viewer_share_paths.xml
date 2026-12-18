@@ -6,5 +6,6 @@
     <files-path name="archive_media_test" path="archive_media_test/" />
     <files-path name="legacy_archive_media" path="archive/" />
     <files-path name="account_media" path="account_media/" />
+    <files-path name="demo_media" path="demo/media/" />
     <files-path name="legacy_test_archive_media" path="archive_test/" />
 </paths>

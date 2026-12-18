@@ -121,6 +121,14 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-18 (Codex, t31): Try demo on sign-in and Add account opens one offline slot.
+  The local backend drives the existing chats, folders, composer, search and media screens
+  with bundled data. It saves reviewer changes to a slot-local JSON snapshot and posts
+  Alex's background replies through the normal notification renderer. Log out and Delete
+  account remove the demo slot's internal data. All 141 unit tests and the release build passed
+  with zero Kotlin warnings. Phone checks remain for offline entry and account switching, playback
+  and recording, message actions and search, reply notifications, restart persistence and cleanup.
+
 - 2026-12-18 (Codex, t30): The chat-list title uses the folder tabs' icons. With multiple
   signed-in accounts, the active avatar and first name open the switcher and yield width
   to the folder title. The disclaimer accept button appears only after tapping THIS.

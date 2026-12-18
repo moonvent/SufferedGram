@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="demo_try">Try demo</string>
+    <string name="demo_label">Demo</string>
+    <string name="demo_log_out">Log out</string>
+    <string name="demo_open_error">Could not open the demo. Try again.</string>
+    <string name="demo_external_link">External links are unavailable in demo mode.</string>
+    <string name="demo_storage_used">Demo media storage used: %1$s</string>
+    <string name="demo_storage_unavailable">Demo media storage unavailable</string>
+    <string-array name="demo_people">
+        <item>Demo Reviewer</item>
+        <item>Alex Morgan</item>
+        <item>Sam Lee</item>
+        <item>Jordan Diaz</item>
+        <item>Taylor Quinn</item>
+    </string-array>
+    <string-array name="demo_chat_titles">
+        <item>Weekend Trip</item>
+        <item>Product Updates</item>
+        <item>Daily Photos</item>
+    </string-array>
+    <string-array name="demo_folder_names">
+        <item>Private</item>
+        <item>Groups</item>
+        <item>Channels</item>
+    </string-array>
+    <string-array name="demo_conversation">
+        <item>Does Saturday still work for you?</item>
+        <item>Yes, I kept the afternoon free.</item>
+        <item>I found a quiet path near the water.</item>
+        <item>Let’s take the shorter route if it rains.</item>
+        <item>I can bring a thermos and some snacks.</item>
+        <item>I’ll check what time the trail opens.</item>
+        <item>Meet by the notice board?</item>
+        <item>That works. I’ll bring the map.</item>
+        <item>The forecast looks clear now.</item>
+        <item>We should take a group photo at the lookout.</item>
+        <item>Can you send your packing list?</item>
+        <item>Water, a light jacket, and comfortable shoes.</item>
+        <item>Good idea. I nearly forgot the jacket.</item>
+        <item>I’ll leave a little early.</item>
+        <item>See you there.</item>
+        <item>Thanks for planning this!</item>
+    </string-array>
+    <string-array name="demo_posts">
+        <item>This week’s update includes a faster gallery and clearer captions.</item>
+        <item>You can now pin a note to keep it easy to find.</item>
+        <item>Our next preview will focus on media playback.</item>
+        <item>Here’s a quick look at the new layout.</item>
+        <item>Try the improved search in a conversation with a long history.</item>
+        <item>Release notes · #Design</item>
+    </string-array>
+    <string-array name="demo_details">
+        <item>Ideas for our next walk</item>
+        <item>Pack water and charge the camera.</item>
+        <item>The view from the ridge</item>
+        <item>Two ideas for the photo wall</item>
+        <item>The packing list is ready to share.</item>
+        <item>Meet by the notice board at noon.</item>
+        <item>A short look at the trail</item>
+        <item>Where do we go?</item>
+        <item>Mountain trail</item>
+        <item>Beach walk</item>
+        <item>Lakeside picnic</item>
+        <item>Our latest poster</item>
+        <item>Light and color</item>
+        <item>I like taking photos on long walks.</item>
+        <item>Plans, photos, and packing lists for the weekend.</item>
+        <item>Release notes and previews.</item>
+        <item>A small photo collection.</item>
+    </string-array>
+    <string-array name="demo_replies">
+        <item>Thanks! I’ll take a look.</item>
+        <item>Sounds good to me.</item>
+        <item>Got it. See you soon!</item>
+    </string-array>
+</resources>

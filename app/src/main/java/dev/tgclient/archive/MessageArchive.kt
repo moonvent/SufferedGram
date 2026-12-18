@@ -39,7 +39,9 @@ internal class MessageArchive(
     private val scope: CoroutineScope
 ) {
     private val slot = client.slot
-    private val databaseName = "${slot.localName("archive")}.db"
+    private val databaseName = if (client.environment == dev.tgclient.td.TdEnvironment.Demo) {
+        java.io.File(slot.demoDirectory(context.filesDir), "archive.db").absolutePath
+    } else "${slot.localName("archive")}.db"
     private val database = ArchiveDatabase(context, databaseName)
     private val marks = SendMarks(database)
     private val dbFile by lazy { context.getDatabasePath(databaseName) }

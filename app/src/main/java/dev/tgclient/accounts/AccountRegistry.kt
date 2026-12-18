@@ -50,6 +50,24 @@ internal data class AccountRegistry(
         )
     }
 
+    fun enterDemo(loginId: Int, keepLogin: Boolean): AccountRegistry {
+        val login = entry(loginId) ?: return this
+        if (activeId != loginId || (login.status != AccountStatus.Login && login.status != AccountStatus.Legacy)) return this
+        val existing = entries.firstOrNull { it.slot.environment == TdEnvironment.Demo }
+        val remaining = if (keepLogin) update(login.copy(status = AccountStatus.Login)).entries
+            else entries.filterNot { it.slot.id == loginId }
+        if (existing != null) {
+            if (existing.status == AccountStatus.Removing) return this
+            return copy(entries = remaining, activeId = existing.slot.id, returnId = null)
+        }
+        val slot = AccountSlot(nextId, TdEnvironment.Demo)
+        val demo = AccountEntry(slot, AccountStatus.Ready)
+        return copy(
+            entries = remaining + demo,
+            activeId = nextId, nextId = nextId + 1
+        )
+    }
+
     fun remove(id: Int): AccountRegistry {
         val remaining = entries.filter { it.slot.id != id }
         val fallback = remaining.firstOrNull { it.slot.id == returnId && it.status == AccountStatus.Ready }

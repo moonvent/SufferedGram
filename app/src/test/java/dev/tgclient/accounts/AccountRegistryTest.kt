@@ -104,4 +104,23 @@ class AccountRegistryTest {
         assertEquals(2, lastRemoved.activeId)
         assertEquals(listOf(AccountEntry(AccountSlot(2, TdEnvironment.Production), AccountStatus.Login)), lastRemoved.entries)
     }
+
+    @Test
+    fun demoUsesOneIsolatedSlotAndRemovalReturnsToTheOtherAccount() {
+        val initial = AccountRegistry(listOf(production, test), test.slot.id)
+        val login = initial.addLogin()
+        val opened = login.enterDemo(login.activeId, keepLogin = false)
+        val demo = opened.entry(opened.activeId)!!
+        assertEquals(TdEnvironment.Demo, demo.slot.environment)
+        assertEquals(initial.entries + demo, opened.entries)
+        assertEquals(opened, AccountRegistry.read(opened.encode()))
+        assertEquals(initial.entries, opened.remove(demo.slot.id).entries)
+        assertEquals(test.slot.id, opened.remove(demo.slot.id).activeId)
+
+        val again = opened.copy(activeId = production.slot.id).addLogin()
+        val reused = again.enterDemo(again.activeId, keepLogin = true)
+        assertEquals(demo.slot.id, reused.activeId)
+        assertEquals(listOf(demo), reused.entries.filter { it.slot.environment == TdEnvironment.Demo })
+        assertEquals(again.entry(again.activeId), reused.entry(again.activeId))
+    }
 }

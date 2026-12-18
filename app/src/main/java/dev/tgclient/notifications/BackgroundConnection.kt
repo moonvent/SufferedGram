@@ -42,6 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class BackgroundConnection(
     private val app: Application,
     hasSignedInAccount: StateFlow<Boolean?>,
+    private val demoReady: StateFlow<Boolean>,
     scope: CoroutineScope
 ) : Application.ActivityLifecycleCallbacks {
     private val prefs = preferences(app)
@@ -60,6 +61,9 @@ internal class BackgroundConnection(
 
     init {
         app.registerActivityLifecycleCallbacks(this)
+        scope.launch(Dispatchers.Main.immediate) {
+            demoReady.collect { if (it) askForPermissions() }
+        }
         scope.launch(Dispatchers.Main.immediate) {
             hasSignedInAccount.collect { signedIn ->
                 loggedIn = signedIn ?: return@collect
@@ -123,7 +127,7 @@ internal class BackgroundConnection(
 
     private fun askForPermissions() {
         val activity = resumedActivity ?: return
-        if (!loggedIn || activity.isFinishing || batteryDialog != null || notificationPromptInFlight) return
+        if ((!loggedIn && !demoReady.value) || activity.isFinishing || batteryDialog != null || notificationPromptInFlight) return
         if (requiresNotificationPermission(Build.VERSION.SDK_INT) && !prefs.getBoolean(KEY_NOTIFICATION_ASKED, false)) {
             prefs.edit().putBoolean(KEY_NOTIFICATION_ASKED, true).apply()
             if (!canPostNotifications()) {
@@ -134,6 +138,7 @@ internal class BackgroundConnection(
             }
         }
 
+        if (!loggedIn) return
         val power = app.getSystemService(PowerManager::class.java)
         if (prefs.getBoolean(KEY_BATTERY_ASKED, false) || power.isIgnoringBatteryOptimizations(app.packageName)) return
         batteryDialog = AlertDialog.Builder(activity)

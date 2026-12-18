@@ -28,6 +28,8 @@ import dev.tgclient.search.SearchRepository
 import dev.tgclient.settings.AccountStoragePreferences
 import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.ui.ClockFormat
+import dev.tgclient.demo.createDemoBackend
+import dev.tgclient.td.TdEnvironment
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdException
@@ -78,7 +80,7 @@ class AppGraph(private val context: Context) {
     private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
     internal val accounts = AccountManager(context.applicationContext, this, tdScope)
-    internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, accounts.loggedIn, tdScope)
+    internal val backgroundConnection = BackgroundConnection(context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope)
 
     internal fun runNotificationAction(
         action: String, target: NotificationTarget, reply: String?, result: BroadcastReceiver.PendingResult
@@ -109,7 +111,10 @@ internal class AccountGraph(
     val accounts = graph.accounts
     val settings = graph.settings
     val backgroundConnection = graph.backgroundConnection
-    private val tdClient = TdClient(slot)
+    private val demoBackend = if (slot.environment == TdEnvironment.Demo) {
+        createDemoBackend(context, slot, tdScope) { !backgroundConnection.foreground.value }
+    } else null
+    private val tdClient = demoBackend?.let { TdClient(slot, it) } ?: TdClient(slot)
     val files = FileRepository(tdClient, tdScope)
     val storageSettings = AccountStoragePreferences(context, slot, tdScope)
     val videoNoteCamera = VideoNoteCamera(context.applicationContext, slot, tdScope)
@@ -179,6 +184,7 @@ internal class AccountGraph(
 
     suspend fun prepareClient(): TdClient {
         if (!prepared) {
+            demoBackend?.prepare()
             archive.start()
             prepared = true
         }
@@ -187,6 +193,7 @@ internal class AccountGraph(
 
     suspend fun close() {
         if (closed) return
+        demoBackend?.close()
         accountJob.cancelAndJoin()
         notifications.clear()
         withContext(Dispatchers.Main) { playback.release() }

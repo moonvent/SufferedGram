@@ -159,7 +159,7 @@ internal class AccountStoragePreferences(context: Context, slot: AccountSlot, pr
 
     init {
         scope.launch(io) {
-            mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(galleryKey, true))
+            mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(galleryKey, slot.environment != dev.tgclient.td.TdEnvironment.Demo))
             val days = preferences.getInt(channelCacheKey, ChannelCache.TwoDays.days)
             mutableChannelCache.compareAndSet(null, ChannelCache.entries.firstOrNull { it.days == days } ?: ChannelCache.TwoDays)
         }

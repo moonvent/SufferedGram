@@ -78,7 +78,7 @@ internal class MessageNotifications(
         createChannels()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
-                reactions.handle(update)
+                if (client.environment != dev.tgclient.td.TdEnvironment.Demo) reactions.handle(update)
                 when (update) {
                     is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                         is TdApi.AuthorizationStateReady -> {

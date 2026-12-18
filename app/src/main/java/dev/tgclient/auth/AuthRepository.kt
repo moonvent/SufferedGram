@@ -16,6 +16,9 @@ import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +72,7 @@ class AuthRepository internal constructor(
 
     private sealed interface AfterClose {
         data class ChangeServer(val environment: TdEnvironment, val phone: String? = null) : AfterClose
+        data object OpenDemo : AfterClose
         data object Remove : AfterClose
         data object Park : AfterClose
     }
@@ -88,7 +92,13 @@ class AuthRepository internal constructor(
         scope.launch {
             lifecycle.withLock {
                 if (removing) finishRemoval()
-                else if (hasCredentials) openClient()
+                else if (slot.environment == TdEnvironment.Demo) openClient()
+                else if (hasCredentials) {
+                    val hasLocalSession = withContext(Dispatchers.IO) {
+                        File(context.filesDir, slot.localName("td")).isDirectory
+                    }
+                    if (hasLocalSession) openClient() else publish(AuthStep.Phone)
+                }
             }
         }
     }
@@ -109,6 +119,8 @@ class AuthRepository internal constructor(
             clientStarted = true
         } catch (error: TdException) {
             publish(AuthStep.Starting, context.getString(R.string.request_error, error.code))
+        } catch (_: IOException) {
+            publish(AuthStep.Starting, context.getString(R.string.demo_open_error))
         } catch (_: LinkageError) {
             publish(AuthStep.Starting, context.getString(R.string.auth_tdlib_load_error))
         }
@@ -171,7 +183,7 @@ class AuthRepository internal constructor(
                 scope.launch { accounts.markRemoving(slot.id) }
             }
             is TdApi.AuthorizationStateClosing ->
-                publish(if (afterClose is AfterClose.ChangeServer) AuthStep.Starting else AuthStep.SigningOut)
+                publish(if (afterClose is AfterClose.ChangeServer || afterClose == AfterClose.OpenDemo) AuthStep.Starting else AuthStep.SigningOut)
             is TdApi.AuthorizationStateClosed -> {
                 clientStarted = false
                 val next = afterClose
@@ -182,6 +194,7 @@ class AuthRepository internal constructor(
                 scope.launch {
                     lifecycle.withLock {
                         when (val destination = if (deletion?.await() == true) AfterClose.Remove else next) {
+                            AfterClose.OpenDemo -> enterDemo(startedNative = true)
                             AfterClose.Remove -> finishRemoval()
                             AfterClose.Park -> accounts.parked(slot)
                             is AfterClose.ChangeServer -> changeServer(destination)
@@ -322,8 +335,12 @@ class AuthRepository internal constructor(
                 return@launch
             }
             submittedPhone = digits
-            if (environment == current.environment) sendRequest(phoneRequest(digits), current, pending)
-            else switchServers(current, AfterClose.ChangeServer(environment, digits))
+            if (environment != current.environment) switchServers(current, AfterClose.ChangeServer(environment, digits))
+            else if (clientStarted) sendRequest(phoneRequest(digits), current, pending)
+            else lifecycle.withLock {
+                phoneAfterOpen = digits
+                openClient()
+            }
         }
     }
 
@@ -346,7 +363,7 @@ class AuthRepository internal constructor(
 
     private suspend fun closeClient(current: AuthState, next: AfterClose) {
         val pending = current.copy(
-            step = if (next is AfterClose.ChangeServer) AuthStep.Starting else AuthStep.SigningOut,
+            step = if (next is AfterClose.ChangeServer || next == AfterClose.OpenDemo) AuthStep.Starting else AuthStep.SigningOut,
             busy = true, error = null
         )
         mutableState.value = pending
@@ -372,7 +389,34 @@ class AuthRepository internal constructor(
         if (first.isNotEmpty()) request<AuthStep.Registration>(TdApi.RegisterUser(first, lastName.trim(), true))
     }
 
-    fun logout() = request<AuthStep.Ready>(TdApi.LogOut())
+    internal fun tryDemo() {
+        scope.launch {
+            lifecycle.withLock {
+                val current = mutableState.value
+                if (current.busy || (current.step != AuthStep.Phone && current.step != AuthStep.MissingCredentials)) return@withLock
+                if (clientStarted) closeClient(current, AfterClose.OpenDemo)
+                else {
+                    mutableState.value = current.copy(busy = true)
+                    enterDemo(startedNative = false)
+                }
+            }
+        }
+    }
+
+    private suspend fun enterDemo(startedNative: Boolean) {
+        if (!accounts.enterDemo(slot, startedNative)) {
+            publish(if (hasCredentials) AuthStep.Phone else AuthStep.MissingCredentials, context.getString(R.string.demo_open_error))
+        }
+    }
+
+    fun logout() {
+        if (slot.environment != TdEnvironment.Demo) request<AuthStep.Ready>(TdApi.LogOut())
+        else scope.launch {
+            lifecycle.withLock {
+                if (mutableState.value.step == AuthStep.Ready || !clientStarted) finishRemoval()
+            }
+        }
+    }
 
     internal fun retryAccountCleanup() {
         scope.launch {
@@ -384,6 +428,10 @@ class AuthRepository internal constructor(
 
     internal fun deleteAccount(confirmation: String, reason: String, password: String) {
         if (!isAccountDeletionConfirmed(confirmation)) return
+        if (slot.environment == TdEnvironment.Demo) {
+            logout()
+            return
+        }
         val requestedIn = mutableState.value
         scope.launch {
             val current = mutableState.value

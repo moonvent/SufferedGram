@@ -2,7 +2,6 @@ package dev.tgclient.td
 
 import android.util.Log
 import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -14,11 +13,18 @@ import org.drinkless.tdlib.TdApi
 
 class TdException(val code: Int, override val message: String) : Exception(message)
 
-class TdClient internal constructor(internal val slot: AccountSlot = AccountSlot.Production) {
+internal interface TdBackend {
+    fun start(update: (TdApi.Update) -> Unit)
+    suspend fun send(function: TdApi.Function<*>): TdApi.Object
+}
+
+class TdClient internal constructor(
+    internal val slot: AccountSlot = AccountSlot.Production,
+    private val backend: TdBackend = NativeTdBackend()
+) {
     internal val environment get() = slot.environment
 
-    // TDLib updates are ordered deltas. Retain them until subscribers catch up, without
-    // suspending the native callback thread or dropping events during a burst.
+    // Retain ordered deltas until subscribers catch up without suspending producers.
     private val mutableUpdates = MutableSharedFlow<TdApi.Update>(extraBufferCapacity = Int.MAX_VALUE)
     val updates: SharedFlow<TdApi.Update> = mutableUpdates.asSharedFlow()
 
@@ -26,22 +32,7 @@ class TdClient internal constructor(internal val slot: AccountSlot = AccountSlot
     internal val ownUserId = accountId.asStateFlow()
     internal val myUserId get() = accountId.value
 
-    @Volatile
-    private var nativeClient: Client? = null
-
-    // Called on the app's TDLib dispatcher after subscribing, or after the old client closes.
-    internal fun start() {
-        try {
-            Client.execute(TdApi.SetLogVerbosityLevel(1))
-        } catch (error: Client.ExecutionException) {
-            throw TdException(error.error.code, error.error.message)
-        }
-        nativeClient = Client.create(
-            { result -> if (result is TdApi.Update) onUpdate(result) },
-            { Log.e("TdClient", "TDLib update callback failed", it) },
-            { Log.e("TdClient", "TDLib result callback failed", it) }
-        )
-    }
+    internal fun start() = backend.start(::onUpdate)
 
     internal fun onUpdate(update: TdApi.Update) {
         when (update) {
@@ -51,7 +42,6 @@ class TdClient internal constructor(internal val slot: AccountSlot = AccountSlot
             is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                 is TdApi.AuthorizationStateLoggingOut -> accountId.value = 0L
                 is TdApi.AuthorizationStateClosed -> {
-                    nativeClient = null
                     accountId.value = 0L
                 }
             }
@@ -59,20 +49,43 @@ class TdClient internal constructor(internal val slot: AccountSlot = AccountSlot
         check(mutableUpdates.tryEmit(update)) { "TDLib update buffer exhausted" }
     }
 
-    suspend fun <R : TdApi.Object> send(fn: TdApi.Function<R>): R =
-        suspendCancellableCoroutine { continuation ->
-            val client = nativeClient
-            if (client == null) {
-                continuation.resumeWithException(TdException(500, "TDLib client is closed"))
-                return@suspendCancellableCoroutine
-            }
-            client.send(fn) { result ->
-                if (result is TdApi.Error) {
-                    continuation.resumeWithException(TdException(result.code, result.message))
-                } else {
-                    @Suppress("UNCHECKED_CAST")
-                    continuation.resume(result as R)
+    suspend fun <R : TdApi.Object> send(fn: TdApi.Function<R>): R {
+        val result = backend.send(fn)
+        if (result is TdApi.Error) throw TdException(result.code, result.message)
+        @Suppress("UNCHECKED_CAST")
+        return result as R
+    }
+}
+
+private class NativeTdBackend : TdBackend {
+    @Volatile
+    private var client: Client? = null
+
+    override fun start(update: (TdApi.Update) -> Unit) {
+        try {
+            Client.execute(TdApi.SetLogVerbosityLevel(1))
+        } catch (error: Client.ExecutionException) {
+            throw TdException(error.error.code, error.error.message)
+        }
+        client = Client.create(
+            { result ->
+                if (result is TdApi.UpdateAuthorizationState && result.authorizationState is TdApi.AuthorizationStateClosed) {
+                    client = null
                 }
+                if (result is TdApi.Update) update(result)
+            },
+            { Log.e("TdClient", "TDLib update callback failed", it) },
+            { Log.e("TdClient", "TDLib result callback failed", it) }
+        )
+    }
+
+    override suspend fun send(function: TdApi.Function<*>): TdApi.Object =
+        suspendCancellableCoroutine { continuation ->
+            val active = client
+            if (active == null) {
+                continuation.resume(TdApi.Error(500, "TDLib client is closed"))
+            } else {
+                active.send(function) { result -> continuation.resume(result) }
             }
         }
 }

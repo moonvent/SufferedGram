@@ -138,10 +138,23 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 
 After that (optional): stickers (rlottie), reactions, search, media viewer, editing and deleting.
 
+## Reference index
+
+Pictures from the user, copied outside the repo to `~/Projects/kotlin/references/sufferedgram/`.
+- `app_icon_ghost_paper_plane.webp` (from "Glossy Ghost Plane Icon.png", 2026-12-19): the app icon,
+  a white screaming ghost shaped like a paper plane on a green rounded square. The launcher layers
+  and the 512 px Play icon (`play_store_icon_512.png`, same folder) come from it:
+  `tools/make_launcher_icon.py <artwork> app/src/main/res <play icon.png> [preview.png]`.
+
 ## State and notes
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-19 (Claude): sponsored messages in channels (Telegram API terms 3.3): `ChannelAds`
+  asks once after the history shows, waits for the media download, shows one card below the
+  newest post, marks it viewed only when the whole text is on screen; click, About and report.
+  Not yet seen on a live channel. New launcher icon (ghost paper plane, adaptive with a themed
+  monochrome layer). Public repo: github.com/moonvent/SufferedGram (history scanned: no keys).
 - 2026-12-19 (Codex, sent media originals): Real accounts keep up to 500 original URI
   references per slot under no-backup storage. Upload success links the final TDLib file's
   unique ID to the URI. Full-size viewing, playback, and export prefer the TDLib copy, then a

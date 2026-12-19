@@ -22,19 +22,27 @@ FONTS = "/usr/share/fonts/rsms-inter-fonts/"
 TOP, BOTTOM = (14, 63, 56), (23, 105, 93)
 MINT = (200, 233, 224)
 W, H = 1920, 1080
+PACKAGE = "dev.sufferedgram"
 SCREEN_W, SCREEN_H, RADIUS, BEZEL = 540, 960, 44, 14
 SCREEN_X, SCREEN_Y = 1180, (H - 960) // 2
 FPS = 30
 HOLD = 1.3  # seconds the last frame stays: screenrecord stops writing once the screen is still
 
 SCENES = [
-    ("chats", "Your chats, without the lag", "Folders as tabs or a side rail"),
-    ("video", "Round videos your way", "Tap to skip a second, hold for 2×"),
-    ("poll", "Groups, polls and reactions", "Everything you expect from a chat app"),
-    ("archive", "Nothing gets lost", "Deleted messages and edit history stay on your phone"),
-    ("photos", "Channels that scroll smoothly", "Photos load as you go"),
-    ("search", "Search that finds it", "Grouped by private chats, channels and groups"),
+    ("chats", "Your chats, without the lag", "Opens in about a quarter of a second"),
+    ("video", "Round videos, under control", "Skip, rewind, speed up or go full screen right from the bottom bar"),
+    ("archive", "Nothing gets lost", "Deleted messages and every edit stay on your phone"),
+    ("photos", "Channels that scroll smoothly",
+     "Media always finishes loading and never lags (unless Telegram's servers lag 😁)"),
+    ("search", "Boosted search", "Finds any part of a word, newest chats first, grouped by chat type"),
 ]
+SLOGAN = [
+    ("I suffered with the official client, so I built this one with AI and finally became happy.", 58, "white"),
+    ("(I use it every day, and it's faster and better.)", 38, MINT),
+    ("(And yes, if something doesn't work on your chinaphone 2001, I don't care: "
+     "on my chinaphone 2020 everything works.)", 38, MINT),
+]
+EMOJI_FONT = "/usr/share/fonts/google-noto-emoji-fonts/NotoEmoji-Regular.ttf"
 
 
 def adb(*args, check=True):
@@ -98,6 +106,16 @@ def open_chat(name):
         time.sleep(2.0)
 
 
+def to_chat_list():
+    """Press Back until the chat list shows (a full-screen video may or may not still be open)."""
+    for _ in range(4):
+        time.sleep(1.2)
+        if any(text == "Personal" for text, _, _ in nodes()):
+            return
+        back()
+    raise SystemExit("could not get back to the chat list")
+
+
 def demo_status_bar():
     demo = ["shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command"]
     adb("shell", "settings", "put", "global", "sysui_demo_allowed", "1")
@@ -119,8 +137,13 @@ def record(work):
     def press(label):
         adb("shell", "input", "tap", *map(str, home[label]))
 
+    # Cold start: the recording begins on the home screen with the app stopped.
+    adb("shell", "input", "keyevent", "HOME")
+    adb("shell", "am", "force-stop", PACKAGE)
+    time.sleep(1.5)
     with Recording(work, "chats"):
-        time.sleep(0.6)
+        adb("shell", "am", "start", "-n", f"{PACKAGE}/dev.tgclient.MainActivity")
+        time.sleep(1.6)
         swipe(540, 1450, 540, 700, 700)
         time.sleep(0.6)
         swipe(540, 700, 540, 1500, 600)
@@ -133,29 +156,31 @@ def record(work):
         time.sleep(0.6)
 
     open_chat("Alex Vale")
-    with Recording(work, "video"):
-        time.sleep(0.8)
-        tap("Play", exact=True)
-        # One dump for both targets: the note is only 6 s long.
-        found = {text: (x, y) for text, x, y in nodes()}
-        time.sleep(0.6)
-        bx, by = found["Back 1 second"]
-        adb("shell", "input", "tap", str(bx), str(by))
-        time.sleep(0.8)
-        # Hold right of the pause button on the circle: 2x while held.
-        x, y = found["Seek video message"]
-        swipe(x + 200, y + 170, x + 200, y + 170, 1600)
-        time.sleep(1.5)
-    back()
-    time.sleep(1.5)
+    play = find("Play", exact=True)
+    # A dump takes seconds while the note plays and the note lasts 6 s: find the bottom bar's
+    # controls in a rehearsal, close the player, then record with the known positions.
+    adb("shell", "input", "tap", *map(str, play))
+    found = list(nodes())
 
-    open_chat("Weekend Walks")
-    with Recording(work, "poll"):
-        time.sleep(1.0)
-        tap("Beach walk")
-        time.sleep(2.5)
-    back()
+    def bar(label):
+        return max(((x, y) for text, x, y in found if text == label), key=lambda point: point[1])
+
+    adb("shell", "input", "tap", *map(str, bar("Close player")))
     time.sleep(1.5)
+    with Recording(work, "video"):
+        time.sleep(0.3)
+        adb("shell", "input", "tap", *map(str, play))
+        time.sleep(1.0)
+        x, y = bar("Forward 1 second")
+        swipe(x, y, x, y, 1000)  # held: 2x
+        time.sleep(0.4)
+        x, y = bar("Back 1 second")
+        adb("shell", "input", "tap", str(x), str(y))
+        time.sleep(0.5)
+        x, y = bar("Full screen")
+        adb("shell", "input", "tap", str(x), str(y))
+        time.sleep(1.8)
+    to_chat_list()
 
     swipe(540, 1500, 540, 600, 400)
     time.sleep(1.5)
@@ -164,10 +189,7 @@ def record(work):
         time.sleep(1.5)
         tap("Edited", exact=True)
         time.sleep(3.0)
-    back()
-    time.sleep(1.0)
-    back()
-    time.sleep(1.5)
+    to_chat_list()
 
     open_chat("Light Studies")
     with Recording(work, "photos"):
@@ -176,8 +198,7 @@ def record(work):
         time.sleep(0.6)
         swipe(540, 600, 540, 1500, 1400)
         time.sleep(1.0)
-    back()
-    time.sleep(1.0)
+    to_chat_list()
     swipe(540, 600, 540, 1500, 300)
     time.sleep(1.5)
 
@@ -211,13 +232,67 @@ def rounded(image, radius):
     return out
 
 
+def is_emoji(char):
+    return ord(char) >= 0x1F000
+
+
+def text_runs(text, font, emoji):
+    """Split text into (segment, font) runs: Inter has no emoji, so those come from Noto Emoji."""
+    runs = []
+    for char in text:
+        face = emoji if is_emoji(char) else font
+        if runs and runs[-1][1] is face:
+            runs[-1] = (runs[-1][0] + char, face)
+        else:
+            runs.append((char, face))
+    return runs
+
+
+def draw_wrapped(draw, x, y, text, font_file, size, fill, width, center=False):
+    """Draw word-wrapped text from (x, y); x is the centre when center is set. Returns the bottom y."""
+    font = ImageFont.truetype(FONTS + font_file, size)
+    emoji = ImageFont.truetype(EMOJI_FONT, size)
+
+    def measure(line):
+        return sum(draw.textlength(segment, font=face) for segment, face in text_runs(line, font, emoji))
+
+    lines, line = [], ""
+    for word in text.split():
+        candidate = f"{line} {word}".strip()
+        if line and measure(candidate) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = candidate
+    lines.append(line)
+    for line in lines:
+        cursor = x - measure(line) / 2 if center else x
+        for segment, face in text_runs(line, font, emoji):
+            draw.text((cursor, y), segment, font=face, fill=fill)
+            cursor += draw.textlength(segment, font=face)
+        y += round(size * 1.28)
+    return y
+
+
 def caption_card(icon, title, subtitle):
     image = background()
     draw = ImageDraw.Draw(image)
     image.paste(icon, (150, 250), icon)
     draw.text((262, 262), "SufferedGram", font=ImageFont.truetype(FONTS + "InterDisplay-SemiBold.ttf", 40), fill=MINT)
-    draw.text((146, 430), title, font=ImageFont.truetype(FONTS + "InterDisplay-Bold.ttf", 72), fill="white")
-    draw.text((150, 530), subtitle, font=ImageFont.truetype(FONTS + "InterDisplay-Regular.ttf", 38), fill=MINT)
+    bottom = draw_wrapped(draw, 146, 410, title, "InterDisplay-Bold.ttf", 72, "white", 900)
+    draw_wrapped(draw, 150, bottom + 22, subtitle, "InterDisplay-Regular.ttf", 40, MINT, 880)
+    return image
+
+
+def slogan_card():
+    image = background()
+    draw = ImageDraw.Draw(image)
+    y = 250
+    for index, (text, size, fill) in enumerate(SLOGAN):
+        quoted = f"“{text}”" if index == 0 else text
+        font = "InterDisplay-SemiBold.ttf" if index == 0 else "InterDisplay-Regular.ttf"
+        y = draw_wrapped(draw, W // 2, y, quoted, font, size, fill, 1400, center=True) + 30
+    draw_wrapped(draw, W // 2, y + 20, "— the developer", "InterDisplay-Regular.ttf", 32, MINT, 1400, center=True)
     return image
 
 
@@ -271,6 +346,11 @@ def compose(work, icon_path, out):
                f"[0:v][s]overlay={SCREEN_X}:{SCREEN_Y}:shortest=1[b];[b][2:v]overlay=0:0,format=yuv420p[v]",
                "-map", "[v]", "-r", str(FPS), "-c:v", "libx264", "-crf", "18", "-preset", "medium", str(part))
         parts.append(part)
+    slogan_card().save(work / "slogan_card.png")
+    slogan = work / "slogan_part.mp4"
+    ffmpeg("-loop", "1", "-t", "7", "-i", str(work / "slogan_card.png"), "-vf", "format=yuv420p", "-r", str(FPS),
+           "-c:v", "libx264", "-crf", "18", str(slogan))
+    parts.append(slogan)
     end_card(icon_path).save(work / "end_card.png")
     end = work / "end_part.mp4"
     ffmpeg("-loop", "1", "-t", "3", "-i", str(work / "end_card.png"), "-vf", "format=yuv420p", "-r", str(FPS),

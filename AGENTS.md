@@ -154,6 +154,15 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 ## State and notes
 
+- 2026-12-19 (Claude, Play listing): store assets for review are in `~/Downloads/SufferedGram-store/`
+  (en-US only; the user relies on Play's machine translations): short and full description, 8 phone
+  screenshots 1080x1920 from the demo account on the `review` emulator (`wm size 1080x1920`, demo
+  status bar, Hide demo badge), `feature_graphic_1024x500.png` from `tools/make_feature_graphic.py`.
+  Privacy policy URL: https://murbenchik.com/projects/sufferedgram/privacy/android (source text in
+  `docs/privacy-policy.html`). The Play API answers 404 until the first AAB is uploaded by hand and the
+  service account has access; then upload the listing with playconsole_update (preview, user reviews,
+  then stage/commit only with the user).
+
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
 - 2026-12-19 (Claude): visible counts use `grouped()` (1_234_567; TalkBack strings keep plain

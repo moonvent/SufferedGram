@@ -65,6 +65,7 @@ internal fun SettingsScreen(
     onDisclaimer: () -> Unit,
     onDeleteAccount: () -> Unit,
     onFontLicenses: () -> Unit,
+    onWhatsNew: () -> Unit,
     onDemoLogout: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
@@ -98,6 +99,9 @@ internal fun SettingsScreen(
             ActionSettingRow(it, onClick = onDisclaimer)
         })
         addAll(accessibilitySettings(preferences))
+        add(setting("whats_new", SettingsCategory.About, R.string.whats_new_title, R.string.settings_search_whats_new) {
+            ActionSettingRow(it, onClick = onWhatsNew)
+        })
         add(setting("licenses", SettingsCategory.About, R.string.accessibility_licenses, R.string.settings_search_licenses) {
             ActionSettingRow(it, onClick = onFontLicenses)
         })

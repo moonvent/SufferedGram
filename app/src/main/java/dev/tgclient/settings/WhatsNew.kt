@@ -119,19 +119,21 @@ internal class WhatsNewStore(
 internal const val WhatsNewDoneTag = "whats_new_done"
 
 @Composable
-internal fun WhatsNewScreen(items: List<WhatsNewItem>, onDone: () -> Unit) {
+internal fun WhatsNewScreen(items: List<WhatsNewItem>, afterUpdate: Boolean = true, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
     Surface(Modifier.fillMaxSize().testTag("whats_new")) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 item {
                     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 16.dp)) {
-                        Text(
-                            stringResource(R.string.whats_new_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.height(4.dp))
+                        if (afterUpdate) {
+                            Text(
+                                stringResource(R.string.whats_new_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
                         Text(
                             stringResource(R.string.whats_new_title),
                             Modifier.semantics { heading() },

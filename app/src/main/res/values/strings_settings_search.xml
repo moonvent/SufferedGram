@@ -28,5 +28,6 @@
     <string name="settings_search_motion">animations movement</string>
     <string name="settings_search_palette">color theme appearance dark light contrast colorblind</string>
     <string name="settings_search_haptics">vibration touch feedback</string>
+    <string name="settings_search_whats_new">update changes release notes version</string>
     <string name="settings_search_licenses">font attribution open source</string>
 </resources>

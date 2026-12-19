@@ -214,7 +214,7 @@ class MainActivity : ComponentActivity() {
                         IncomingSharePicker(graph, share, shares) { finishShare(share) }
                     }
                 }
-                if (showWhatsNew) WhatsNewScreen(whatsNew, app.whatsNew::dismiss)
+                if (showWhatsNew) WhatsNewScreen(whatsNew, onDone = app.whatsNew::dismiss)
             }
         }
     }

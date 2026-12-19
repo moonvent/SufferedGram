@@ -118,6 +118,8 @@ import dev.tgclient.td.TdEnvironment
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.FontLicensesScreen
 import dev.tgclient.settings.DisclaimerScreen
+import dev.tgclient.settings.WhatsNewScreen
+import dev.tgclient.settings.releaseNotes
 import dev.tgclient.settings.SettingsScreen
 import dev.tgclient.sharing.ShareRequest
 import dev.tgclient.settings.SettingsPreferences
@@ -134,6 +136,7 @@ private const val listRoute = "chats"
 private const val settingsRoute = "settings"
 private const val fontLicensesRoute = "fontLicenses"
 private const val disclaimerRoute = "disclaimer"
+private const val whatsNewRoute = "whatsNew"
 private const val deleteAccountRoute = "deleteAccount"
 private const val searchRoute = "search"
 private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}&notification={notification}"
@@ -228,9 +231,13 @@ internal fun ChatNavigation(
                         else navigation.navigate(deleteAccountRoute) { launchSingleTop = true }
                     },
                     onFontLicenses = { navigation.navigate(fontLicensesRoute) },
+                    onWhatsNew = { navigation.navigate(whatsNewRoute) { launchSingleTop = true } },
                     onDemoLogout = if (graph.slot.environment == TdEnvironment.Demo) graph.auth::logout else null,
                     onBack = { navigation.popBackStack() }
                 )
+            }
+            composable(whatsNewRoute) {
+                WhatsNewScreen(releaseNotes.first().items, afterUpdate = false, onDone = { navigation.popBackStack() })
             }
             composable(fontLicensesRoute) {
                 FontLicensesScreen(onBack = { navigation.popBackStack() })

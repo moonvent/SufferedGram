@@ -442,6 +442,7 @@ internal class MessageArchive(
         media: ArchiveMediaStore.Batch
     ): Boolean {
         var event: Pair<Long, ObservedEvent>? = null
+        var actionEnded = false
         fun observe(userId: Long, kind: ActivityKind, time: Int = work.time) {
             if (userId > 0 && time > 0) event = userId to ObservedEvent(time, kind)
         }
@@ -509,9 +510,12 @@ internal class MessageArchive(
                 val user = update.senderId as? TdApi.MessageSenderUser
                 val kind = update.action.observedKind()
                 if (user != null && kind != null) observe(user.userId, kind)
+                else if (user != null && update.action is TdApi.ChatActionCancel) {
+                    actionEnded = database.endAction(user.userId, work.time)
+                }
             }
         }
-        return event?.let { (user, value) -> database.addActivity(user, value) } ?: false
+        return event?.let { (user, value) -> database.addActivity(user, value) } ?: actionEnded
     }
 
     private fun saveSeen(message: TdApi.Message, keep: Boolean, batch: ArchiveMediaStore.Batch) {

@@ -50,7 +50,11 @@ internal data class SearchMessage(
 
 internal data class SearchChatSection(val rows: List<SearchChat>, val failed: Boolean = false)
 internal data class SearchMessagePage(val rows: List<SearchMessage>, val nextOffset: String)
-internal enum class MessageSearchScope { ThisChat, AllChats, PublicPosts }
+internal enum class MessageSearchScope {
+    ThisChat, AllChats, PublicPosts,
+    // Categories of the main search: chats outside the archive by type, and the archive.
+    Private, Channels, Groups, Bots, Archive
+}
 
 internal class SearchRepository(
     private val context: Context,
@@ -129,6 +133,7 @@ internal class SearchRepository(
     ) {
         private val chatCache = HashMap<Long, SearchChat>()
         private val userNames = HashMap<Long, String>()
+        private val botChats = HashMap<Long, Boolean>()
         private val formatting by lazy { MessageFormatting(context, files) }
         private val clock by lazy { MessageClock(context) }
 
@@ -144,6 +149,24 @@ internal class SearchRepository(
                 MessageSearchScope.AllChats -> {
                     val result = client.send(TdApi.SearchMessages(null, query, offset, limit, null, null, 0, 0))
                     result.messages to result.nextOffset
+                }
+                MessageSearchScope.Private, MessageSearchScope.Bots, MessageSearchScope.Groups,
+                MessageSearchScope.Channels, MessageSearchScope.Archive -> {
+                    val list = if (kind == MessageSearchScope.Archive) TdApi.ChatListArchive() else TdApi.ChatListMain()
+                    val type = when (kind) {
+                        MessageSearchScope.Private, MessageSearchScope.Bots -> TdApi.SearchMessagesChatTypeFilterPrivate()
+                        MessageSearchScope.Groups -> TdApi.SearchMessagesChatTypeFilterGroup()
+                        MessageSearchScope.Channels -> TdApi.SearchMessagesChatTypeFilterChannel()
+                        else -> null
+                    }
+                    val result = client.send(TdApi.SearchMessages(list, query, offset, limit, null, type, 0, 0))
+                    val messages = if (type is TdApi.SearchMessagesChatTypeFilterPrivate) {
+                        // Telegram counts bots as private chats: split them by the other side.
+                        val bots = kind == MessageSearchScope.Bots
+                        learnBots(result.messages)
+                        result.messages.filter { botChats[it.chatId] == bots }.toTypedArray()
+                    } else result.messages
+                    messages to result.nextOffset
                 }
                 MessageSearchScope.PublicPosts -> {
                     val result = client.send(TdApi.SearchPublicMessagesByTag(query, offset, limit))
@@ -173,6 +196,16 @@ internal class SearchRepository(
                     clock.dateTime(message.date)
                 )
             }, nextOffset)
+        }
+
+        private suspend fun learnBots(messages: Array<TdApi.Message>) = coroutineScope {
+            val unknown = messages.mapTo(HashSet()) { it.chatId }.filterNot { it in botChats }
+            botChats.putAll(unknown.map { id ->
+                async {
+                    val user = (sendOrNull(TdApi.GetChat(id))?.type as? TdApi.ChatTypePrivate)?.userId
+                    id to (user != null && sendOrNull(TdApi.GetUser(user))?.type is TdApi.UserTypeBot)
+                }
+            }.awaitAll())
         }
 
         private fun senderName(key: SenderKey?): String = when {

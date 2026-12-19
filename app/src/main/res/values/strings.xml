@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name" translatable="false">SufferedGram</string>
     <string name="request_error">Request failed (error %1$d)</string>
-    <string name="phone_placeholder">+&lt;country code&gt; &lt;number&gt;</string>
+    <string name="phone_placeholder">&lt;country code&gt; &lt;number&gt;</string>
     <string name="phone_with_destination">%1$s (+%2$s)</string>
     <string name="author_preview">%1$s: %2$s</string>
     <string name="mention_count">@ %1$s</string>
@@ -13,7 +13,7 @@
     <string name="auth_connecting">Connecting</string>
     <string name="auth_signing_out">Signing out</string>
     <string name="auth_sign_in_title">Sign in</string>
-    <string name="auth_phone_instruction">Enter your phone number with its country code.</string>
+    <string name="auth_phone_instruction">Enter your phone number with its country code. The plus sign is optional.</string>
     <string name="auth_phone">Phone number</string>
     <string name="auth_get_code">Get code</string>
     <string name="auth_code_title">Verification code</string>

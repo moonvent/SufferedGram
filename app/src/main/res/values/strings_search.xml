@@ -8,7 +8,13 @@
     <string name="search_recent">Recent chats</string>
     <string name="search_local">Chats and contacts</string>
     <string name="search_global">Global</string>
-    <string name="search_messages">Messages</string>
+    <string name="search_private">Private chats</string>
+    <string name="search_channels">Channels</string>
+    <string name="search_groups">Groups</string>
+    <string name="search_bots">Bots</string>
+    <string name="search_archive">Archive</string>
+    <string name="search_show_all">Show all</string>
+    <string name="search_all_results">All results</string>
     <string name="search_no_recent">No recent chats</string>
     <string name="search_no_results">No results</string>
     <string name="search_failed">Couldn’t load some results.</string>

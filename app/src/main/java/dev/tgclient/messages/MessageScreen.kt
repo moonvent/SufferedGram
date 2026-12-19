@@ -117,6 +117,7 @@ import dev.tgclient.export.ChatExportDialog
 import dev.tgclient.td.TdException
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.rememberInputPlaybackPause
 import dev.tgclient.media.PlaybackKind
 import dev.tgclient.media.spokenMediaTime
 import dev.tgclient.media.MiniPlayer
@@ -1034,6 +1035,7 @@ private fun MessageComposer(
     var text by if (shareDraft == null) remember(session) { mutableStateOf(state.initialText) }
         else rememberSaveable { mutableStateOf(shareDraft.text.ifBlank { state.initialText }) }
     var multiline by remember(session) { mutableStateOf(false) }
+    val inputPause = rememberInputPlaybackPause(session.chatId, playback)
     var pickedAttachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
     var includeShared by rememberSaveable { mutableStateOf(true) }
     var sharedAsMedia by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -1132,8 +1134,10 @@ private fun MessageComposer(
                             if (state.allowed) actions.edit(value)
                         },
                         enabled = enabled,
+                        interactionSource = inputPause.interactions,
                         modifier = Modifier.weight(1f).onFocusChanged {
                             if (it.isFocused && stickerPanelOpen) setStickerPanel(false)
+                            inputPause.focusChanged(it.isFocused)
                         },
                         textStyle = style.copy(color = colors.onSurface),
                         cursorBrush = SolidColor(colors.primary),

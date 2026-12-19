@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.archive.LocalMessageArchive
+import dev.tgclient.media.VideoNoteFullscreenHost
 import dev.tgclient.auth.AuthScreen
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.chats.ChatNavigation
@@ -209,6 +210,7 @@ class MainActivity : ComponentActivity() {
                         onFirstChatListDraw = app::finishStartup
                     )
                     profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
+                    VideoNoteFullscreenHost(graph.playback, graph.files)
                 }
                 if (choosing) {
                     key(share.id, graph.slot.id) {

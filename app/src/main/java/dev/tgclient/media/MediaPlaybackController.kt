@@ -1,6 +1,7 @@
 package dev.tgclient.media
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Stable
@@ -12,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import dev.tgclient.files.FileRepository
 import dev.tgclient.files.mediaUri
+import dev.tgclient.messages.MediaImage
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
@@ -54,8 +56,23 @@ internal data class PlaybackControls(
     val started: Boolean = false,
     val downloadPercent: Int? = null,
     val speed: Float = 1f,
-    val instance: Long = 0
-)
+    val instance: Long = 0,
+    // A hold on the right of a video note or on +1s plays faster until the finger lifts.
+    val boosted: Boolean = false
+) {
+    val shownSpeed: Float get() = if (boosted) maxOf(BOOST_SPEED, speed) else speed
+}
+
+/** The chat a playing message comes from, for the player bar. */
+internal data class PlaybackSource(val chatId: Long, val title: String)
+
+/** A video note shown over the whole screen; [thumbnail] covers the circle until the first frame. */
+internal data class VideoNoteFullscreen(val key: PlaybackKey, val thumbnail: MediaImage?)
+
+internal const val BOOST_SPEED = 2f
+// Rewinding while held moves back at twice real time.
+private const val REWIND_RATE = 2
+private const val REWIND_TICK_MS = 100L
 
 internal data class PlaybackState(
     val controls: PlaybackControls,
@@ -88,6 +105,10 @@ internal class MediaPlaybackController(
     val speedOptions = mutableSpeedOptions.asStateFlow()
     private val mutableState = MutableStateFlow(PlaybackState(controls.value, 0, 0))
     val state = mutableState.asStateFlow()
+    private val mutableSource = MutableStateFlow<PlaybackSource?>(null)
+    val source = mutableSource.asStateFlow()
+    private val mutableFullscreen = MutableStateFlow<VideoNoteFullscreen?>(null)
+    val fullscreen = mutableFullscreen.asStateFlow()
 
     private val lazyPlayer = lazy(LazyThreadSafetyMode.NONE) {
         ExoPlayer.Builder(context)
@@ -114,6 +135,10 @@ internal class MediaPlaybackController(
     private var queue = emptyList<PlaybackItem>()
     private var loading: Job? = null
     private var ticking: Job? = null
+    private var sourceLoading: Job? = null
+    private var pauseAfterBoost = false
+    private var rewinding: Job? = null
+    private var playAfterRewind = false
 
     private val preferenceIo = Dispatchers.IO.limitedParallelism(1)
     private val playbackPreferences by lazy {
@@ -194,7 +219,7 @@ internal class MediaPlaybackController(
     private fun applySpeed(speed: Float) {
         if (speed == controls.value.speed) return
         publish(controls.value.copy(speed = speed))
-        if (lazyPlayer.isInitialized()) player.setPlaybackSpeed(speed)
+        if (lazyPlayer.isInitialized()) player.setPlaybackSpeed(controls.value.shownSpeed)
     }
 
     fun play(item: PlaybackItem, queue: List<PlaybackItem>, positionMs: Long = 0) {
@@ -208,6 +233,7 @@ internal class MediaPlaybackController(
             ),
             positionMs, item.durationMs
         )
+        loadSource(item.key.chatId)
         loading = scope.launch {
             val path = item.archivedPath ?: loadMedia(item.fileId)
             if (path == null) {
@@ -222,6 +248,79 @@ internal class MediaPlaybackController(
             prepared = true
             player.prepare()
         }
+    }
+
+    private fun loadSource(chatId: Long) {
+        if (mutableSource.value?.chatId == chatId) return
+        mutableSource.value = null
+        sourceLoading?.cancel()
+        sourceLoading = scope.launch {
+            val title = try {
+                client.send(TdApi.GetChat(chatId)).title
+            } catch (_: TdException) {
+                return@launch
+            }
+            mutableSource.value = PlaybackSource(chatId, title)
+        }
+    }
+
+    fun openFullscreen(thumbnail: MediaImage?) {
+        val key = controls.value.item?.key?.takeIf { it.kind == PlaybackKind.VideoNote } ?: return
+        mutableFullscreen.value = VideoNoteFullscreen(key, thumbnail ?: fullscreen.value?.takeIf { it.key == key }?.thumbnail)
+    }
+
+    fun closeFullscreen() {
+        mutableFullscreen.value = null
+    }
+
+    /** Plays faster while a finger holds; [endBoost] restores the chosen speed. */
+    fun startBoost(instance: Long) {
+        val current = controls.value
+        if (current.instance != instance || current.boosted || rewinding != null || recording || !prepared) return
+        pauseAfterBoost = !player.playWhenReady
+        player.setPlaybackSpeed(maxOf(BOOST_SPEED, current.speed))
+        publish(current.copy(boosted = true))
+        if (pauseAfterBoost) {
+            replyPauseOwner = null
+            player.play()
+        }
+    }
+
+    fun endBoost() {
+        val current = controls.value
+        if (!current.boosted) return
+        if (lazyPlayer.isInitialized()) player.setPlaybackSpeed(current.speed)
+        publish(current.copy(boosted = false))
+        if (pauseAfterBoost && prepared) player.pause()
+        pauseAfterBoost = false
+    }
+
+    /** Moves back at twice real time while a finger holds; [endRewind] plays on if it was playing. */
+    fun startRewind(instance: Long) {
+        val current = controls.value
+        if (current.instance != instance || current.boosted || rewinding != null || recording || !prepared) return
+        playAfterRewind = player.playWhenReady
+        replyPauseOwner = null
+        player.pause()
+        rewinding = scope.launch {
+            var last = SystemClock.uptimeMillis()
+            while (true) {
+                delay(REWIND_TICK_MS)
+                val now = SystemClock.uptimeMillis()
+                val position = (player.currentPosition - (now - last) * REWIND_RATE).coerceAtLeast(0)
+                last = now
+                player.seekTo(position)
+                if (position == 0L) break
+            }
+        }
+    }
+
+    fun endRewind() {
+        val job = rewinding ?: return
+        job.cancel()
+        rewinding = null
+        if (playAfterRewind && prepared) player.play()
+        playAfterRewind = false
     }
 
     private suspend fun loadMedia(fileId: Int): String? = coroutineScope {
@@ -302,6 +401,14 @@ internal class MediaPlaybackController(
         player.play()
     }
 
+    /** Pauses for the message input: a tap into it stops a video note the person was watching. */
+    fun pauseForInput(instance: Long) {
+        val current = controls.value
+        if (current.instance != instance || !current.playRequested || recording) return
+        replyPauseOwner = null
+        pause()
+    }
+
     fun seekCurrent(item: PlaybackItem, fraction: Float) {
         if (controls.value.item?.key == item.key) seek(item, queue, fraction)
     }
@@ -336,6 +443,11 @@ internal class MediaPlaybackController(
 
     private fun resetPlayer() {
         replyPauseOwner = null
+        rewinding?.cancel()
+        rewinding = null
+        playAfterRewind = false
+        pauseAfterBoost = false
+        if (controls.value.boosted && lazyPlayer.isInitialized()) player.setPlaybackSpeed(controls.value.speed)
         loading?.cancel()
         ticking?.cancel()
         ticking = null
@@ -410,5 +522,6 @@ internal class MediaPlaybackController(
     ) {
         mutableState.value = PlaybackState(controls, position, duration)
         mutableControls.value = controls
+        if (fullscreen.value?.let { it.key != controls.item?.key } == true) mutableFullscreen.value = null
     }
 }

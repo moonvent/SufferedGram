@@ -33,27 +33,37 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
 
-private const val SEEK_STEP_MS = 1000L
+internal const val SEEK_STEP_MS = 1000L
 
 @Composable
 internal fun PlaybackSeekButton(
     forward: Boolean,
     enabled: Boolean,
     playbackKey: Any,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    // A hold calls this with true and, when it lifts, false; without it a hold repeats the seek.
+    onHold: ((Boolean) -> Unit)? = null
 ) {
     val label = stringResource(if (forward) R.string.playback_seek_forward else R.string.playback_seek_back)
     val step = if (forward) SEEK_STEP_MS else -SEEK_STEP_MS
     val seek by rememberUpdatedState(onSeek)
     val interactions = remember { MutableInteractionSource() }
-    val hold = if (enabled) Modifier.pointerInput(playbackKey, step) {
+    val holdAction by rememberUpdatedState(onHold)
+    val holds = onHold != null
+    val hold = if (enabled) Modifier.pointerInput(playbackKey, step, holds) {
         awaitEachGesture {
             val down = awaitFirstDown()
             down.consume()
             val press = PressInteraction.Press(down.position)
             interactions.tryEmit(press)
             var released = false
-            try {
+            if (holds) try {
+                val result = tapOrHold(down) { holdAction?.invoke(it) }
+                if (result == TapOrHold.Tap) seek(step)
+                released = result != TapOrHold.Moved
+            } finally {
+                interactions.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+            } else try {
                 seek(step)
                 var interval = 400L
                 while (true) {

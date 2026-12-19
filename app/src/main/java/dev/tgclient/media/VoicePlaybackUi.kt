@@ -82,19 +82,29 @@ internal fun MiniPlayer(
             val seek: (Long) -> Unit = { if (playback.controls.value.instance == instance) playback.seekBy(it) }
             val seekEnabled = controls.phase != PlaybackPhase.Failed
             Spacer(Modifier.width(4.dp))
-            PlaybackSeekButton(false, seekEnabled, instance, seek)
+            PlaybackSeekButton(false, seekEnabled, instance, seek) { held ->
+                if (held) playback.startRewind(instance) else playback.endRewind()
+            }
             Box(
                 Modifier.size(width = 40.dp, height = 48.dp).clickable(role = Role.Button, onClick = playback::toggle),
                 contentAlignment = Alignment.Center
             ) { PlaybackIcon(controls) }
-            PlaybackSeekButton(true, seekEnabled, instance, seek)
+            PlaybackSeekButton(true, seekEnabled, instance, seek) { held ->
+                if (held) playback.startBoost(instance) else playback.endBoost()
+            }
             Spacer(Modifier.width(8.dp))
+            val source by playback.source.collectAsStateWithLifecycle()
             Text(
-                if (item.key.kind == PlaybackKind.VideoNote) stringResource(R.string.video_note) else item.sender,
+                playbackTitle(item, source?.takeIf { it.chatId == item.key.chatId }?.title),
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge
             )
-            SpeedButton(controls.speed, playback)
+            if (item.key.kind == PlaybackKind.VideoNote && controls.phase != PlaybackPhase.Failed) {
+                IconButton(onClick = { playback.openFullscreen(null) }) {
+                    Icon(painterResource(R.drawable.ic_fullscreen), stringResource(R.string.video_note_fullscreen))
+                }
+            }
+            SpeedButton(controls.shownSpeed, playback)
             IconButton(onClick = playback::stop) {
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.media_close))
             }
@@ -112,6 +122,23 @@ internal fun MiniPlayer(
             }
         }
         AccessibleDivider()
+    }
+}
+
+/** The chat the message comes from, and its sender when that is someone else, as in "Team chat · Alex". */
+@Composable
+private fun playbackTitle(item: PlaybackItem, chat: String?): String {
+    val sender = item.sender.takeIf { it.isNotBlank() }
+    return when {
+        chat == null -> sender ?: stringResource(
+            when (item.key.kind) {
+                PlaybackKind.VideoNote -> R.string.video_note
+                PlaybackKind.Voice -> R.string.voice_note
+                PlaybackKind.Audio -> R.string.audio
+            }
+        )
+        sender == null || sender == chat -> chat
+        else -> stringResource(R.string.media_source_sender, chat, sender)
     }
 }
 
@@ -208,7 +235,7 @@ internal fun SoundBubble(
                 }
                 if (current != null) {
                     Box(Modifier.weight(1f))
-                    SpeedButton(current.speed, playback)
+                    SpeedButton(current.shownSpeed, playback)
                 }
             }
         }

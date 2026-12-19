@@ -18,6 +18,8 @@ private const val snapshotColumns =
 
 private const val activityLimit = 5
 
+private const val activityColumns = "time, kind, ended, is_open"
+
 internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot) {
     private val context = context
     private val slot = slot
@@ -62,7 +64,7 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
             Log.w("ArchiveCrypto", "Slot ${slot.id}: archive migration deferred. Keeping plain archive")
             null
         }
-        val helper = object : SQLiteOpenHelper(context, file.path, password, null, 6, 0, preserveArchive, null, false) {
+        val helper = object : SQLiteOpenHelper(context, file.path, password, null, 7, 0, preserveArchive, null, false) {
             override fun onCreate(db: SQLiteDatabase) = this@ArchiveDatabase.createSchema(db)
             override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
                 this@ArchiveDatabase.upgradeSchema(db, oldVersion, newVersion)
@@ -104,6 +106,7 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
         db.execSQL("""
             CREATE TABLE activity (
                 user_id INTEGER NOT NULL, time INTEGER NOT NULL, kind TEXT NOT NULL,
+                ended INTEGER NOT NULL DEFAULT 0, is_open INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (user_id, time, kind)
             ) WITHOUT ROWID
         """.trimIndent())
@@ -112,7 +115,7 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
     }
 
     private fun upgradeSchema(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..5 && newVersion == 6) { "Missing archive migration from $oldVersion to $newVersion" }
+        check(oldVersion in 1..6 && newVersion == 7) { "Missing archive migration from $oldVersion to $newVersion" }
         if (oldVersion < 3) db.execSQL("""
             DELETE FROM activity WHERE (user_id, time, kind) IN (
                 SELECT user_id, time, kind FROM (
@@ -127,8 +130,14 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
             createMediaTables(db)
         }
         if (oldVersion < 5) createExportAndMarkTables(db)
-        db.execSQL("ALTER TABLE messages ADD COLUMN thread_id INTEGER")
-        db.execSQL("ALTER TABLE versions ADD COLUMN thread_id INTEGER")
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN thread_id INTEGER")
+            db.execSQL("ALTER TABLE versions ADD COLUMN thread_id INTEGER")
+        }
+        if (oldVersion < 7) {
+            db.execSQL("ALTER TABLE activity ADD COLUMN ended INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE activity ADD COLUMN is_open INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     private fun createExportAndMarkTables(db: SQLiteDatabase) {
@@ -471,32 +480,55 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
     }
 
     fun activity(userId: Long): List<ObservedEvent> = readableDatabase.rawQuery(
-        "SELECT time, kind FROM activity WHERE user_id = ? ORDER BY time DESC, kind DESC LIMIT $activityLimit",
+        "SELECT $activityColumns FROM activity WHERE user_id = ? ORDER BY time DESC, kind DESC LIMIT $activityLimit",
         arrayOf(userId.toString())
-    ).use { cursor ->
-        buildList { while (cursor.moveToNext()) add(ObservedEvent(cursor.getInt(0), ActivityKind.valueOf(cursor.getString(1)))) }
-    }
+    ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.observedEvent()) } }
 
     fun addActivity(userId: Long, event: ObservedEvent): Boolean {
+        val previous = when {
+            event.kind.isAction -> latestActivity(userId, listOf(event.kind))
+            event.kind == ActivityKind.Online || event.kind == ActivityKind.Offline ->
+                latestActivity(userId, listOf(ActivityKind.Online))
+            else -> null
+        }
+        return applyActivity(userId, planActivity(previous, event))
+    }
+
+    /** Ends the user's ongoing action (TDLib's cancel). */
+    fun endAction(userId: Long, time: Int): Boolean =
+        applyActivity(userId, planActionEnd(latestActivity(userId, ActivityKind.entries.filter { it.isAction }), time))
+
+    private fun latestActivity(userId: Long, kinds: List<ActivityKind>): ObservedEvent? = readableDatabase.rawQuery(
+        "SELECT $activityColumns FROM activity WHERE user_id = ? AND kind IN (${kinds.joinToString { "?" }}) " +
+            "ORDER BY time DESC LIMIT 1",
+        arrayOf(userId.toString()) + kinds.map { it.name }
+    ).use { cursor -> if (cursor.moveToFirst()) cursor.observedEvent() else null }
+
+    private fun applyActivity(userId: Long, plan: ActivityPlan): Boolean {
+        if (plan.changes.isEmpty()) return false
         val db = writableDatabase
-        if (event.kind.isAction && db.rawQuery(
-                "SELECT 1 FROM activity WHERE user_id = ? AND kind = ? AND time BETWEEN ? AND ? LIMIT 1",
-                arrayOf(userId.toString(), event.kind.name, (event.time - 5).toString(), event.time.toString())
-            ).use(Cursor::moveToFirst)
-        ) return false
-        db.execSQL(
-            "INSERT OR IGNORE INTO activity(user_id, time, kind) VALUES (?, ?, ?)",
-            arrayOf<Any>(userId, event.time, event.kind.name)
-        )
-        db.execSQL(
+        for (change in plan.changes) when (change) {
+            is ActivityChange.Update -> db.execSQL(
+                "UPDATE activity SET ended = ?, is_open = ? WHERE user_id = ? AND time = ? AND kind = ?",
+                arrayOf<Any>(change.ended, if (change.open) 1 else 0, userId, change.previous.time, change.previous.kind.name)
+            )
+            is ActivityChange.Insert -> db.execSQL(
+                "INSERT OR IGNORE INTO activity(user_id, time, kind, ended, is_open) VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any>(userId, change.event.time, change.event.kind.name, change.event.ended, if (change.event.open) 1 else 0)
+            )
+        }
+        if (plan.changes.any { it is ActivityChange.Insert }) db.execSQL(
             """
             DELETE FROM activity WHERE user_id = ? AND (time, kind) IN (
                 SELECT time, kind FROM activity WHERE user_id = ? ORDER BY time DESC, kind DESC LIMIT -1 OFFSET $activityLimit
             )
             """.trimIndent(), arrayOf(userId, userId)
         )
-        return true
+        return plan.visible
     }
+
+    private fun Cursor.observedEvent() =
+        ObservedEvent(getInt(0), ActivityKind.valueOf(getString(1)), getInt(2), getInt(3) != 0)
 
     private fun key(chatId: Long, id: Long) = arrayOf(chatId.toString(), id.toString())
 
@@ -505,12 +537,4 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
         getInt(7) != 0, getInt(8) != 0, getInt(9) != 0, getString(10), ArchiveCodec.decode(getBlob(11)),
         getInt(12), if (isNull(13)) null else getLong(13)
     )
-}
-
-internal data class ObservedEvent(val time: Int, val kind: ActivityKind)
-
-internal enum class ActivityKind(val isAction: Boolean = false) {
-    Online, Offline, Message, Read, Typing(true), RecordingVoice(true), RecordingVideo(true),
-    SendingVoice(true), SendingVideo(true), SendingPhoto(true), SendingFile(true), ChoosingSticker(true),
-    ChoosingLocation(true), ChoosingContact(true), PlayingGame(true), WatchingAnimations(true)
 }

@@ -34,4 +34,8 @@
     <string name="archive_event_playing_game">playing a game</string>
     <string name="archive_event_watching_animation">watching animations</string>
     <string name="archive_activity_entry">%1$s · %2$s</string>
+    <string name="archive_event_with_duration">%1$s for %2$s</string>
+    <string name="archive_duration_seconds">%1$d s</string>
+    <string name="archive_duration_minutes">%1$d min</string>
+    <string name="archive_duration_hours">%1$d h %2$d min</string>
 </resources>

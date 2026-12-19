@@ -58,8 +58,23 @@ internal fun observedTimeFormatter(): (Int) -> String {
     }
 }
 
+/** The event's name with how long it lasted, as in "online for 12 min", once its end is known. */
 @Composable
-internal fun ObservedEvent.label() = stringResource(when (kind) {
+internal fun ObservedEvent.label(): String {
+    val name = kindLabel()
+    val seconds = durationSeconds ?: return name
+    return stringResource(R.string.archive_event_with_duration, name, observedDuration(seconds))
+}
+
+@Composable
+private fun observedDuration(seconds: Int): String = when {
+    seconds < 60 -> stringResource(R.string.archive_duration_seconds, seconds)
+    seconds < 3600 -> stringResource(R.string.archive_duration_minutes, seconds / 60)
+    else -> stringResource(R.string.archive_duration_hours, seconds / 3600, seconds / 60 % 60)
+}
+
+@Composable
+private fun ObservedEvent.kindLabel() = stringResource(when (kind) {
     ActivityKind.Online -> R.string.archive_event_online
     ActivityKind.Offline -> R.string.archive_event_offline
     ActivityKind.Message -> R.string.archive_event_message

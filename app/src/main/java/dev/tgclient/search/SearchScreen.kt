@@ -1,5 +1,6 @@
 package dev.tgclient.search
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +67,8 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,12 +155,16 @@ internal fun SearchScreen(
         }
     ) { insets ->
         val term = query.trim()
+        // A category opened with "Show all" stays open while the query changes, so the search goes on inside it.
+        var expandedName by rememberSaveable { mutableStateOf<String?>(null) }
+        val expanded = expandedName?.let(ResultSection::valueOf)
+        BackHandler(enabled = expanded != null) { expandedName = null }
         Box(Modifier.fillMaxSize().padding(insets)) {
             key(term) {
                 when {
                     term.isEmpty() -> RecentResults(repository, files) { open(it, 0) }
                     sourceChatId != 0L -> TagResults(term, sourceChatId, repository, files, ::open)
-                    else -> SearchResults(term, repository, files, ::open)
+                    else -> SearchResults(term, repository, files, expanded, { expandedName = it?.name }, ::open)
                 }
             }
         }
@@ -275,105 +283,181 @@ private fun RecentResults(repository: SearchRepository, files: FileRepository, o
     }
 }
 
+/** The parts of the main search, in the order they are shown. */
+private enum class ResultSection(val title: Int, val scope: MessageSearchScope? = null) {
+    Chats(R.string.search_local),
+    Global(R.string.search_global),
+    Private(R.string.search_private, MessageSearchScope.Private),
+    Channels(R.string.search_channels, MessageSearchScope.Channels),
+    Groups(R.string.search_groups, MessageSearchScope.Groups),
+    Bots(R.string.search_bots, MessageSearchScope.Bots),
+    Archive(R.string.search_archive, MessageSearchScope.Archive)
+}
+
+private const val PREVIEW_ROWS = 3
+
+/** The found messages of one category, loaded page by page. */
+@Stable
+private class MessageSection(private val search: SearchRepository.MessageSearch) {
+    var rows by mutableStateOf(persistentListOf<SearchMessage>())
+        private set
+    var nextOffset by mutableStateOf<String?>("")
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    var loaded by mutableStateOf(false)
+        private set
+    private val seen = HashSet<String>()
+    private val usedOffsets = HashSet<String>()
+    private val lock = Mutex()
+
+    suspend fun loadMore() = lock.withLock {
+        val offset = nextOffset ?: return@withLock
+        if (failed) return@withLock
+        try {
+            val page = search.page(offset)
+            usedOffsets.add(offset)
+            val newRows = page.rows.filter { seen.add(it.key) }
+            if (newRows.isNotEmpty()) rows = rows.addingAll(newRows)
+            nextOffset = page.nextOffset.takeIf { it.isNotEmpty() && it !in usedOffsets }
+        } catch (_: TdException) {
+            failed = true
+        } finally {
+            loaded = true
+        }
+    }
+
+    /** Loads until [count] rows are known; a filtered category (bots, private chats) can need a few pages. */
+    suspend fun fill(count: Int) {
+        var pages = 0
+        while (rows.size < count && nextOffset != null && !failed && pages++ < 4) loadMore()
+    }
+
+    fun retry() {
+        failed = false
+    }
+
+    val hasMore get() = rows.size > PREVIEW_ROWS || nextOffset != null
+}
+
 @Composable
 private fun SearchResults(
     term: String,
     repository: SearchRepository,
     files: FileRepository,
+    expanded: ResultSection?,
+    onExpand: (ResultSection?) -> Unit,
     onOpen: (SearchChat, Long) -> Unit
 ) {
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var local by remember { mutableStateOf<SearchChatSection?>(null) }
     var global by remember { mutableStateOf<SearchChatSection?>(null) }
     var chatRetry by remember { mutableIntStateOf(0) }
+    val sections = remember(repository, term) {
+        ResultSection.entries.mapNotNull { section ->
+            section.scope?.let { section to MessageSection(repository.messageSearch(term, it)) }
+        }.toMap()
+    }
+    val chatsShown = expanded == null || expanded == ResultSection.Chats || expanded == ResultSection.Global
 
-    var messages by remember { mutableStateOf(persistentListOf<SearchMessage>()) }
-    var nextOffset by remember { mutableStateOf<String?>(null) }
-    var messageFailed by remember { mutableStateOf(false) }
-    var messageRetry by remember { mutableIntStateOf(0) }
-    var firstPageLoaded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(repository, term, chatRetry) {
+    LaunchedEffect(repository, term, chatRetry, chatsShown) {
+        if (!chatsShown) return@LaunchedEffect
         if (chatRetry == 0) delay(250)
         if (local == null || local?.failed == true) launch { local = repository.localChats(term) }
         if (global == null || global?.failed == true) launch { global = repository.globalChats(term) }
     }
-
-    LaunchedEffect(repository, term) {
+    LaunchedEffect(sections, expanded) {
         delay(250)
-        val search = repository.messageSearch(term)
-        val seenMessages = HashSet<String>()
-        val usedOffsets = HashSet<String>()
-        nextOffset = ""
-        snapshotFlow {
-            val offset = nextOffset ?: return@snapshotFlow null
-            if (messageFailed) return@snapshotFlow null
-            val visible = offset.isEmpty() || list.layoutInfo.visibleItemsInfo.any { it.key == pageKey(offset) }
-            if (visible) offset to messageRetry else null
-        }.filterNotNull().collect { (offset) ->
-            try {
-                val page = search.page(offset)
-                usedOffsets.add(offset)
-                val newRows = page.rows.filter { seenMessages.add(it.key) }
-                if (newRows.isNotEmpty()) messages = messages.addingAll(newRows)
-                nextOffset = page.nextOffset.takeIf { it.isNotEmpty() && it !in usedOffsets }
-                firstPageLoaded = true
-            } catch (_: TdException) {
-                messageFailed = true
-            }
+        if (expanded == null) {
+            // Every category at once, each only as far as its first few rows.
+            for (section in sections.values) launch { section.fill(PREVIEW_ROWS + 1) }
+            return@LaunchedEffect
         }
+        val section = sections[expanded] ?: return@LaunchedEffect
+        snapshotFlow {
+            val offset = section.nextOffset ?: return@snapshotFlow null
+            if (section.failed) return@snapshotFlow null
+            val visible = !section.loaded || list.layoutInfo.visibleItemsInfo.any { it.key == pageKey(offset) }
+            if (visible) offset else null
+        }.filterNotNull().collect { section.loadMore() }
     }
 
     val localRows = local?.rows.orEmpty()
     val globalRows = remember(localRows, global) {
         global?.rows.orEmpty().filterNot { row -> localRows.any(row::duplicates) }
     }
-    val chatsLoading = local == null || global == null
+    val chatsLoading = chatsShown && (local == null || global == null)
     val chatsFailed = local?.failed == true || global?.failed == true
-    val offset = nextOffset
 
     LazyColumn(Modifier.fillMaxSize(), state = list) {
+        if (expanded != null) item("expanded-title") { ExpandedHeading(expanded.title) { onExpand(null) } }
+        fun chatRows(section: ResultSection, rows: List<SearchChat>) {
+            if (rows.isEmpty() || expanded != null && expanded != section) return
+            val shown = if (expanded == section) rows else rows.take(PREVIEW_ROWS)
+            if (expanded == null) item("${section.name}-title") {
+                SectionHeading(section.title, rows.size > PREVIEW_ROWS) { onExpand(section) }
+            }
+            items(shown, key = { "${section.name}-${it.key}" }, contentType = { "chat" }) { chat ->
+                SearchResultRow(chat, files, onClick = { onOpen(chat, 0) })
+            }
+        }
         if (chatsLoading) item("chats-loading") { SearchLoading() }
-        if (localRows.isNotEmpty()) {
-            item("local-title") { SearchHeading(R.string.search_local) }
-            items(localRows, key = { it.key }, contentType = { "chat" }) { chat ->
-                SearchResultRow(chat, files, onClick = { onOpen(chat, 0) })
+        chatRows(ResultSection.Chats, localRows)
+        chatRows(ResultSection.Global, globalRows)
+        if (chatsShown && chatsFailed) item("chat-error") { SearchError { chatRetry++ } }
+
+        for ((section, results) in sections) {
+            if (expanded != null && expanded != section) continue
+            val full = expanded == section
+            if (!full && results.loaded && results.rows.isEmpty() && !results.failed) continue
+            if (!full) item("${section.name}-title") {
+                SectionHeading(section.title, results.hasMore) { onExpand(section) }
             }
-        }
-        if (globalRows.isNotEmpty()) {
-            item("global-title") { SearchHeading(R.string.search_global) }
-            items(globalRows, key = { it.key }, contentType = { "chat" }) { chat ->
-                SearchResultRow(chat, files, onClick = { onOpen(chat, 0) })
-            }
-        }
-        if (chatsFailed) {
-            item("chat-error") {
-                SearchError {
-                    chatRetry++
-                }
-            }
-        }
-        if (messages.isNotEmpty() || offset != null || messageFailed) {
-            item("messages-title") { SearchHeading(R.string.search_messages) }
-            items(messages, key = { it.key }, contentType = { "message" }) { message ->
+            val shown = if (full) results.rows else results.rows.take(PREVIEW_ROWS)
+            items(shown, key = { "${section.name}-${it.key}" }, contentType = { "message" }) { message ->
                 SearchResultRow(message.chat, files, message, onClick = { onOpen(message.chat, message.id) })
             }
-        }
-        if (offset != null) {
-            item(pageKey(offset)) {
-                if (messageFailed) {
+            val offset = results.nextOffset
+            when {
+                results.failed -> item("${section.name}-error") {
                     SearchError {
-                        messageRetry++
-                        messageFailed = false
+                        results.retry()
+                        scope.launch { if (full) results.loadMore() else results.fill(PREVIEW_ROWS + 1) }
                     }
-                } else SearchLoading()
+                }
+                !results.loaded -> item("${section.name}-loading") { SearchLoading() }
+                full && offset != null -> item(pageKey(offset)) { SearchLoading() }
+                full && results.rows.isEmpty() -> item("${section.name}-empty") { SearchStatus(R.string.search_no_results) }
             }
         }
-        if (firstPageLoaded && offset == null && !chatsLoading && !chatsFailed &&
-            localRows.isEmpty() && globalRows.isEmpty() && messages.isEmpty()
+        val everythingLoaded = !chatsLoading && sections.values.all { it.loaded }
+        if (expanded == null && everythingLoaded && !chatsFailed && localRows.isEmpty() && globalRows.isEmpty() &&
+            sections.values.all { it.rows.isEmpty() && !it.failed }
         ) {
             item("no-results") { SearchStatus(R.string.search_no_results) }
         }
+    }
+}
+
+@Composable
+private fun SectionHeading(label: Int, more: Boolean, onShowAll: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SearchHeading(label) }
+        if (more) TextButton(onClick = onShowAll) { Text(stringResource(R.string.search_show_all)) }
+    }
+}
+
+@Composable
+private fun ExpandedHeading(label: Int, onCollapse: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onCollapse) {
+            Icon(painterResource(R.drawable.ic_back), stringResource(R.string.search_all_results))
+        }
+        Text(
+            stringResource(label), Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary
+        )
     }
 }
 

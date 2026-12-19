@@ -26,4 +26,7 @@
     <string name="call_notification_account">%1$s (%2$s)</string>
     <string name="call_incoming_channel">Incoming calls</string>
     <string name="call_ongoing_channel">Ongoing calls</string>
+    <string name="call_reconnecting">Reconnecting…</string>
+    <string name="call_audio_failed">Call audio disconnected.</string>
+    <string name="call_audio_incompatible">No compatible call audio version was negotiated.</string>
 </resources>

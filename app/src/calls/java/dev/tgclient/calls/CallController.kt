@@ -1,5 +1,6 @@
 package dev.tgclient.calls
 
+import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import dev.tgclient.R
@@ -15,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 internal const val DEMO_CALLS_UNAVAILABLE = "DEMO_CALLS_UNAVAILABLE"
@@ -30,7 +32,8 @@ internal data class CurrentCall(
     val peer: CallPeer? = null,
     val accepted: Boolean = false,
     val muted: Boolean = false,
-    val speaker: Boolean = false
+    val speaker: Boolean = false,
+    val hasAudio: Boolean = false
 ) {
     val incoming get() = status.phase == CallPhase.Incoming
     val ongoing get() = (outgoing || accepted) && !status.phase.terminal
@@ -40,7 +43,7 @@ internal class CallController(
     private val client: TdClient,
     val files: FileRepository,
     private val scope: CoroutineScope,
-    private val media: CallMediaEngine = SilentCallMediaEngine
+    context: Context
 ) {
     private val currentState = MutableStateFlow<CurrentCall?>(null)
     val current = currentState.asStateFlow()
@@ -48,6 +51,8 @@ internal class CallController(
     private val commands = Channel<() -> Unit>(Channel.UNLIMITED)
     private val ignoredIds = LinkedHashSet<Int>()
     private var mediaId: Int? = null
+    private val earlySignals = ArrayDeque<Pair<Int, ByteArray>>()
+    private val media = NativeCallMediaEngine(context, CallAudioRoute(context, ::dispatch))
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -55,7 +60,7 @@ internal class CallController(
                 when (update) {
                     is TdApi.UpdateCall -> dispatch { onCall(update.call) }
                     is TdApi.UpdateNewCallSignalingData -> dispatch {
-                        if (mediaId == update.callId) media.onSignaling(update.data)
+                        receiveSignal(update.callId, update.data)
                     }
                     is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                         is TdApi.AuthorizationStateLoggingOut, is TdApi.AuthorizationStateClosed -> dispatch { clear() }
@@ -63,17 +68,21 @@ internal class CallController(
                 }
             }
         }
-        scope.launch {
+        scope.launch(callWorker) {
             for (command in commands) command()
         }
     }
 
     fun start(userId: Long) = dispatch {
         if (currentState.value?.status?.phase?.terminal == false) return@dispatch
-        val call = CurrentCall(userId, outgoing = true, CallStatus(CallPhase.Connecting, R.string.call_connecting))
+        val protocol = protocol()
+        val call = CurrentCall(
+            userId, outgoing = true, CallStatus(CallPhase.Connecting, R.string.call_connecting),
+            hasAudio = protocol.libraryVersions.isNotEmpty()
+        )
         currentState.value = call
         loadPeer(call)
-        request(call, TdApi.CreateCall(userId, protocol(), false)) { active, result ->
+        request(call, TdApi.CreateCall(userId, protocol, false)) { active, result ->
             if (active.id == null) {
                 val identified = active.copy(id = result.id)
                 currentState.value = identified
@@ -85,9 +94,13 @@ internal class CallController(
     fun accept(token: String) = dispatch {
         val call = currentState.value?.takeIf { it.token == token && it.incoming } ?: return@dispatch
         val id = call.id ?: return@dispatch
-        val connecting = call.copy(accepted = true, status = CallStatus(CallPhase.Connecting, R.string.call_connecting))
+        val protocol = protocol()
+        val connecting = call.copy(
+            accepted = true, status = CallStatus(CallPhase.Connecting, R.string.call_connecting),
+            hasAudio = protocol.libraryVersions.isNotEmpty()
+        )
         currentState.value = connecting
-        request(connecting, TdApi.AcceptCall(id, protocol()), onError = { active, error ->
+        request(connecting, TdApi.AcceptCall(id, protocol), onError = { active, error ->
             discardInBackground(id)
             finish(active.copy(status = errorStatus(active, error)))
         }) { _, _ -> }
@@ -102,19 +115,18 @@ internal class CallController(
     }
 
     fun toggleMute(token: String) = dispatch {
-        val call = currentState.value?.takeIf { it.token == token && it.ongoing } ?: return@dispatch
+        val call = currentState.value?.takeIf { it.token == token && it.ongoing && it.hasAudio } ?: return@dispatch
         currentState.value = call.copy(muted = !call.muted)
         media.setMuted(!call.muted)
     }
 
     fun toggleSpeaker(token: String) = dispatch {
-        val call = currentState.value?.takeIf { it.token == token && it.ongoing } ?: return@dispatch
-        // The silent engine has no audio route. Phase 2 will apply this preference to playback.
-        currentState.value = call.copy(speaker = !call.speaker)
+        val call = currentState.value?.takeIf { it.token == token && it.ongoing && it.hasAudio } ?: return@dispatch
+        if (media.setSpeaker(!call.speaker)) currentState.value = call.copy(speaker = !call.speaker)
     }
 
     // The account scope has been cancelled and joined before the graph calls this.
-    fun close() {
+    suspend fun close() = withContext(callWorker) {
         commands.cancel()
         clear()
     }
@@ -146,7 +158,7 @@ internal class CallController(
             return
         }
 
-        val status = callStatus(update, existing.status, SystemClock.elapsedRealtime())
+        val status = callStatus(update, existing.status, SystemClock.elapsedRealtime(), existing.hasAudio)
         val changed = existing.copy(id = update.id, status = status)
         if (status.phase.terminal) {
             finish(changed)
@@ -161,16 +173,60 @@ internal class CallController(
             val ready = update.state as? TdApi.CallStateReady
             if (ready != null && mediaId != update.id) {
                 mediaId = update.id
-                media.start(ready, update.isOutgoing) { data ->
-                    dispatch {
-                        if (mediaId == update.id) scope.launch {
-                            sendOrLog(TdApi.SendCallSignalingData(update.id, data))
+                media.start(
+                    ready, update.isOutgoing, changed.muted, changed.speaker,
+                    signaling = { data ->
+                        dispatch {
+                            if (mediaId == update.id) scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                sendOrLog(TdApi.SendCallSignalingData(update.id, data))
+                            }
                         }
-                    }
+                    },
+                    update = { state -> dispatch { onMediaState(update.id, state) } }
+                )
+                for ((id, data) in earlySignals) {
+                    if (id == update.id) media.onSignaling(data)
                 }
-                media.setMuted(changed.muted)
+                earlySignals.clear()
             }
             if (status.phase == CallPhase.Ending) stopMedia()
+        }
+    }
+
+    private fun receiveSignal(id: Int, data: ByteArray) {
+        if (mediaId == id) {
+            media.onSignaling(data)
+            return
+        }
+        val call = currentState.value ?: return
+        if (!call.hasAudio || !call.ongoing || call.status.phase == CallPhase.Ending) return
+        if (call.id != null && call.id != id) return
+        if (earlySignals.size == 64) earlySignals.removeFirst()
+        earlySignals.addLast(id to data)
+    }
+
+    private fun onMediaState(id: Int, state: CallMediaState) {
+        val call = currentState.value?.takeIf { mediaId == id && it.id == id } ?: return
+        val status = call.status
+        when (state) {
+            CallMediaState.Connecting -> Unit
+            CallMediaState.Connected -> currentState.value = call.copy(status = status.copy(
+                phase = CallPhase.Connected, label = R.string.call_connected,
+                connectedAt = status.connectedAt ?: SystemClock.elapsedRealtime()
+            ))
+            CallMediaState.Reconnecting -> if (status.connectedAt != null) {
+                currentState.value = call.copy(status = status.copy(
+                    phase = CallPhase.Reconnecting, label = R.string.call_reconnecting
+                ))
+            }
+            CallMediaState.Failed, CallMediaState.Incompatible -> {
+                val label = if (state == CallMediaState.Incompatible) R.string.call_audio_incompatible
+                    else R.string.call_audio_failed
+                val duration = callDuration(status.connectedAt, SystemClock.elapsedRealtime())
+                val relay = stopMedia()
+                finish(call.copy(status = status.copy(phase = CallPhase.Error, label = label)))
+                scope.launch { sendOrLog(TdApi.DiscardCall(id, true, "", duration, false, relay)) }
+            }
         }
     }
 
@@ -190,14 +246,14 @@ internal class CallController(
         if (call.status.phase == CallPhase.Ending) return
         val ending = call.copy(status = call.status.copy(phase = CallPhase.Ending, label = R.string.call_ending))
         currentState.value = ending
-        stopMedia()
-        if (call.id != null) discard(ending, declined = call.incoming)
+        val relay = stopMedia()
+        if (call.id != null) discard(ending, declined = call.incoming, relay)
     }
 
-    private fun discard(call: CurrentCall, declined: Boolean = false) {
+    private fun discard(call: CurrentCall, declined: Boolean = false, relay: Long = 0L) {
         val id = requireNotNull(call.id)
         val duration = callDuration(call.status.connectedAt, SystemClock.elapsedRealtime())
-        request(call, TdApi.DiscardCall(id, false, "", duration, false, 0L)) { _, _ ->
+        request(call, TdApi.DiscardCall(id, false, "", duration, false, relay)) { _, _ ->
             // The final update can be queued behind the reply. Give TDLib time to report its reason.
             scope.launch {
                 delay(1_000)
@@ -236,10 +292,11 @@ internal class CallController(
         ignoredIds.clear()
     }
 
-    private fun stopMedia() {
-        if (mediaId == null) return
+    private fun stopMedia(): Long {
+        earlySignals.clear()
+        if (mediaId == null) return 0L
         mediaId = null
-        media.stop()
+        return media.stop()
     }
 
     private fun errorStatus(call: CurrentCall, error: TdException): CallStatus {

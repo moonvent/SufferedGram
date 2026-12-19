@@ -129,11 +129,13 @@ internal fun CallScreen(entry: AccountCall, onAccept: () -> Unit) {
                             else MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
-                    if (status.phase == CallPhase.Connected) {
+                    if (status.phase == CallPhase.Connected || status.phase == CallPhase.Reconnecting) {
                         status.connectedAt?.let { ConnectedTimer(it) }
-                        if (status.emojis.isNotEmpty()) {
-                            Text(status.emojis.joinToString(" "), style = MaterialTheme.typography.headlineSmall)
-                        }
+                    }
+                    if (status.emojis.isNotEmpty() && !status.phase.terminal) {
+                        Text(status.emojis.joinToString(" "), style = MaterialTheme.typography.headlineSmall)
+                    }
+                    if (!call.hasAudio && status.phase == CallPhase.Connected) {
                         Text(stringResource(R.string.call_audio_unavailable), textAlign = TextAlign.Center)
                     }
                     if (call.incoming) {
@@ -142,7 +144,7 @@ internal fun CallScreen(entry: AccountCall, onAccept: () -> Unit) {
                             Button(onClick = onAccept) { Text(stringResource(R.string.call_accept)) }
                         }
                     } else if (call.ongoing && status.phase != CallPhase.Ending) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (call.hasAudio) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             FilterChip(
                                 selected = call.muted, onClick = { controller.toggleMute(call.token) },
                                 label = { Text(stringResource(R.string.call_mute)) }

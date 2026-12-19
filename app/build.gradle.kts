@@ -18,7 +18,13 @@ val uploadSigning = Properties().apply {
     contents.orNull?.inputStream()?.use(::load)
 }.takeIf { it.isNotEmpty() && providers.gradleProperty("playUpload").isPresent }
 
-val withCalls = providers.gradleProperty("calls").orNull?.toBooleanStrict() ?: !project.hasProperty("playUpload")
+val withCalls = !project.hasProperty("playUpload") &&
+    (providers.gradleProperty("calls").orNull?.toBooleanStrict() ?: true)
+val withCallAudio = withCalls && listOf(
+    "src/calls/webrtcJava/org/webrtc/ContextUtils.java",
+    "src/calls/jniLibs/arm64-v8a/libsuffered_call_audio.so",
+    "src/calls/jniLibs/arm64-v8a/libsuffered_tgcalls.so"
+).all { file(it).isFile }
 
 android {
     namespace = "dev.tgclient"
@@ -43,6 +49,7 @@ android {
             .replace("\n", "\\n")
         buildConfigField("int", "TG_API_ID", apiId.toString())
         buildConfigField("String", "TG_API_HASH", "\"$apiHash\"")
+        buildConfigField("boolean", "CALL_AUDIO_PACKAGED", withCallAudio.toString())
     }
 
     buildFeatures {
@@ -50,10 +57,20 @@ android {
         compose = true
     }
 
+    if (!withCallAudio) {
+        androidResources.ignoreAssetsPatterns.addAll(listOf("LGPL-3.0-tgcalls.txt", "Call-audio-dependencies.txt"))
+    }
+
     sourceSets {
         getByName("main") {
             kotlin.directories.add(if (withCalls) "src/calls/java" else "src/nocalls/java")
-            if (withCalls) res.directories.add("src/calls/res")
+            if (withCalls) {
+                res.directories.add("src/calls/res")
+            }
+            if (withCallAudio) {
+                jniLibs.directories.add("src/calls/jniLibs")
+                java.directories.addAll(listOf("src/calls/webrtcJava", "src/callAudio/java"))
+            }
         }
         if (withCalls) getByName("test").kotlin.directories.add("src/callsTest/java")
     }
@@ -80,6 +97,7 @@ android {
             isShrinkResources = true
             signingConfig = signingConfigs.getByName(if (uploadSigning != null) "upload" else "debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            if (withCallAudio) proguardFiles("src/callAudio/webrtc-rules.pro")
         }
     }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="licenses_tgcalls_title" translatable="false">tgcalls</string>
+    <string name="licenses_tgcalls_note">Shared library for one-to-one call audio. The project source includes the build script and pinned library sources.</string>
+    <string name="licenses_lgpl3">GNU Lesser General Public License 3.0</string>
+    <string name="licenses_call_audio_deps_title">Call audio dependencies</string>
+    <string name="licenses_call_audio_deps_note">WebRTC and its audio and networking libraries.</string>
+    <string name="licenses_call_audio_deps_terms">Third-party licenses and notices</string>
+</resources>

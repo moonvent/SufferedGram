@@ -5,7 +5,7 @@ import dev.tgclient.R
 import org.drinkless.tdlib.TdApi
 
 internal enum class CallPhase {
-    Incoming, Connecting, Ringing, ExchangingKeys, Connected, Ending, Ended, Error;
+    Incoming, Connecting, Ringing, ExchangingKeys, Connected, Reconnecting, Ending, Ended, Error;
 
     val terminal get() = this == Ended || this == Error
 }
@@ -17,7 +17,12 @@ internal data class CallStatus(
     val emojis: List<String> = emptyList()
 )
 
-internal fun callStatus(call: TdApi.Call, previous: CallStatus?, now: Long): CallStatus {
+internal fun callStatus(
+    call: TdApi.Call,
+    previous: CallStatus?,
+    now: Long,
+    hasAudio: Boolean = false
+): CallStatus {
     val connectedAt = previous?.connectedAt
     val state = call.state
     return when (state) {
@@ -28,9 +33,14 @@ internal fun callStatus(call: TdApi.Call, previous: CallStatus?, now: Long): Cal
             else -> CallStatus(CallPhase.Connecting, R.string.call_connecting)
         }
         is TdApi.CallStateExchangingKeys -> CallStatus(CallPhase.ExchangingKeys, R.string.call_exchanging_keys)
-        is TdApi.CallStateReady -> CallStatus(
-            CallPhase.Connected, R.string.call_connected, connectedAt ?: now, state.emojis.orEmpty().toList()
-        )
+        is TdApi.CallStateReady -> {
+            val emojis = state.emojis.orEmpty().toList()
+            when {
+                !hasAudio -> CallStatus(CallPhase.Connected, R.string.call_connected, connectedAt ?: now, emojis)
+                previous?.connectedAt != null -> previous.copy(emojis = emojis)
+                else -> CallStatus(CallPhase.Connecting, R.string.call_connecting, emojis = emojis)
+            }
+        }
         is TdApi.CallStateHangingUp -> CallStatus(CallPhase.Ending, R.string.call_ending, connectedAt)
         is TdApi.CallStateDiscarded -> CallStatus(CallPhase.Ended, discardLabel(state.reason), connectedAt)
         is TdApi.CallStateError -> CallStatus(CallPhase.Error, R.string.call_error, connectedAt)

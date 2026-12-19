@@ -178,7 +178,8 @@ class CallService : Service() {
         val notifications = CallNotifications(this)
         try {
             ServiceCompat.startForeground(
-                this, CallNotifications.ONGOING_ID, notifications.ongoing(call), ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+                this, CallNotifications.ONGOING_ID, notifications.ongoing(call),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             )
         } catch (error: SecurityException) {
             Log.w(CallNotifications.TAG, "Unable to promote call service to the foreground", error)

@@ -1,0 +1,9 @@
+android https://github.com/TelegramMessenger/Telegram-Android.git 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+tgcalls https://github.com/TelegramMessenger/tgcalls.git acbf59f0b6108af3afff0d64c7125ac25a27884a
+webrtc https://github.com/ali-fareed/webrtc.git f52456fd658c01de0551d23a44ebfffe0f35c128
+absl https://github.com/abseil/abseil-cpp.git d9b93ccc244c39cb02fc9a3413dbeeed0ac95e70
+boringssl https://github.com/google/boringssl.git 3dc4b63808921e914a3fb1fa61869abc3938781b
+libyuv https://github.com/lemenkov/libyuv.git 1e2e3a35993609da1d89ac170b907719d555f4b3
+libsrtp https://chromium.googlesource.com/chromium/deps/libsrtp cd5d177bf1fde755ddb4c7f0d9ff7693f8b49e5e
+sframe https://github.com/cisco/sframe.git 6a37f061f4eda0c6594c91ecf99b5ff498c8c124
+opus https://github.com/xiph/opus.git 22244de5a79bd1d6d623c32e72bf1954b56235be

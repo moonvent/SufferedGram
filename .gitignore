@@ -19,6 +19,10 @@ build/
 /tdlib/src/main/java/org/drinkless/tdlib/TdApi.java
 /tdlib/src/main/java/org/drinkless/tdlib/Client.java
 
+# Optional phone call audio build outputs
+/app/src/calls/jniLibs/
+/app/src/calls/webrtcJava/
+
 # IDE / OS
 .idea/
 *.iml

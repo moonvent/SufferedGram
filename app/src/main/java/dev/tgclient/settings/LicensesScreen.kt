@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.tgclient.BuildConfig
 import dev.tgclient.R
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,16 @@ private val licenseEntries = listOf(
     LicenseEntry(R.string.licenses_libraries_title, R.string.licenses_libraries_note, R.string.licenses_apache, "Apache-2.0.txt"),
     LicenseEntry(ReadingFont.Atkinson.label, R.string.licenses_font_note, R.string.licenses_ofl, "OFL-Atkinson.txt"),
     LicenseEntry(ReadingFont.OpenDyslexic.label, R.string.licenses_font_note, R.string.licenses_ofl, "OFL-OpenDyslexic.txt")
-)
+) + if (BuildConfig.CALL_AUDIO_PACKAGED) {
+    listOf(
+        LicenseEntry(R.string.licenses_tgcalls_title, R.string.licenses_tgcalls_note,
+            R.string.licenses_lgpl3, "LGPL-3.0-tgcalls.txt"),
+        LicenseEntry(R.string.licenses_call_audio_deps_title, R.string.licenses_call_audio_deps_note,
+            R.string.licenses_call_audio_deps_terms, "Call-audio-dependencies.txt")
+    )
+} else {
+    emptyList()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

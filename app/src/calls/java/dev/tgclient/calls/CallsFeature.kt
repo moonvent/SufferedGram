@@ -58,7 +58,7 @@ internal class CallsFeature(context: Context, foreground: StateFlow<Boolean>, sc
     }
 
     class Account(internal val controller: CallController, private val remove: () -> Unit) {
-        fun close() {
+        suspend fun close() {
             controller.close()
             remove()
         }
@@ -70,7 +70,7 @@ internal class CallsFeature(context: Context, foreground: StateFlow<Boolean>, sc
         accountNames: Flow<String?>,
         scope: CoroutineScope
     ): Account {
-        val controller = CallController(client, files, scope)
+        val controller = CallController(client, files, scope, context)
         scope.launch {
             combine(controller.current, accountNames) { call, name -> call?.let { AccountCall(controller, it, name) } }
                 .collect { call ->

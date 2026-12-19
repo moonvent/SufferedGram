@@ -11,7 +11,8 @@ A fast personal client for Android 12 through 16 (arm64), optimized for the user
 - the main requirement: everything must be fast (instant opening, smooth scrolling).
 
 Out of scope: secret chats, Android versions below 12 and other ABIs.
-One-to-one voice call signaling is available in phone test builds. Call audio is phase 2.
+One-to-one calls are available in phone test builds. Real audio uses optional native
+libraries built by `tools/build_call_audio.sh`. Live interoperability still needs phone testing.
 Unsupported message types show a placeholder such as "[Sticker]".
 
 ## Language
@@ -154,6 +155,16 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
   `tools/make_launcher_icon.py <artwork> app/src/main/res <play icon.png> [preview.png]`.
 
 ## State and notes
+
+- 2026-12-19 (Codex, voice call audio): Phone builds can use the tgcalls reference engine
+  for protocol versions 11.0.0 and 10.0.0, with WebRTC's Android audio device module.
+  The account controller serializes native operations on IO and displays the media connection
+  state. The route defaults to a connected headset or the earpiece and supports speaker and
+  mute. The pinned build script produces separate stripped ARM64 tgcalls and JNI shared libraries.
+  Their sizes are 9,432,432 and 52,736 bytes. All 237 unit tests passed with audio enabled,
+  and the fallback release also built. The Play bundle passed inspection for the absence of
+  call libraries, code, manifest components, resources, and notices. Phone checks remain for
+  official-client calls, audio routing, muting, hang-up, background capture, and network handover.
 
 - 2026-12-19 (Codex, voice call signaling): Phone builds select the calls source and resource
   directories and merge the call manifest library. Play uploads select the stub by default.

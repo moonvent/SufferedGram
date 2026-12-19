@@ -1,4 +1,4 @@
-# tg_client: a personal Telegram client for Android
+# tg_client (SufferedGram): a personal Telegram client for Android
 
 The project's main notes file. Claude Code reads it through CLAUDE.md, Codex reads it directly.
 It holds the decisions, the plan and the current state. Update it after every notable step.
@@ -286,7 +286,7 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 - 2026-12-18 (Codex, t24): Save media in the selection panel and album action sheet saves
   full-size photos, videos, animations and video notes to the viewer's gallery folders. Voice,
-  audio and documents go to Downloads/TG Client. Up to three workers download missing files
+  audio and documents go to Downloads/SufferedGram. Up to three workers download missing files
   at low priority. The snackbar shows progress, cancellation and totals for saved, failed and
   protected files. Exports keep known names and add suffixes for duplicates. All 108 unit
   tests and the release build passed with zero Kotlin warnings. Phone checks remain for album
@@ -446,7 +446,7 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
   the pull threshold and haptics, folder animation, clipboard paste, live tag search, and silent forwarding.
 
 - 2026-12-17 (Codex, t8): document and audio bubbles support download progress, cancellation,
-  opening via the system chooser, sharing, and saving numbered copies under Downloads/TG Client.
+  opening via the system chooser, sharing, and saving numbered copies under Downloads/SufferedGram.
   Document previews in the media viewer offer the same file actions. Top folders use a horizontal
   pager with individual scroll positions and pause paging during chat selection. A rightward drag
   in a chat reveals the current folder and returns to it when dismissed. Forwarding can send a
@@ -472,7 +472,7 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
   The clock opens a live scheduled list with edit, send now, and delete. Archive schema 5 keeps
   send marks and metadata for exporting messages later deleted. Scheduled delivery uses TDLib's
   explicit video publication update where available and a one-minute content match otherwise.
-  The chat header exports HTML or A4 PDF to Documents/TG Client with cancellable history paging.
+  The chat header exports HTML or A4 PDF to Documents/SufferedGram with cancellable history paging.
   HTML embeds included photos and saves JPEG copies in the media folder. All 32 tests and the release
   build passed with zero Kotlin warnings in changed files. SQLite migrations from versions 1 to 4
   passed. Phone checks remain for composer gestures, live scheduled delivery, notification marks,
@@ -526,7 +526,7 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
   t2 message actions (long-press sheet, reactions + who reacted, forwarding, pinned bar + all pinned);
   t3 media viewer (zoom, pager, video) + attachments (photo picker, files, albums);
   t4 storage (deleted media kept by archive — a deleted screenshot did not load; private media to
-  Pictures/TG Client; channel media cache 1-2 days via OptimizeStorage);
+  Pictures/SufferedGram; channel media cache 1-2 days via OptimizeStorage);
   t5 global search (chats, usernames, messages) + speed step setting, max 3x;
   t6 send silent / scheduled with marks in the feed (own always; incoming silent only via TDLib Notification.isSilent,
   incoming scheduled is not exposed by Telegram) + scheduled list; chat export HTML/PDF, last 1/7/15/30/180/360 days.

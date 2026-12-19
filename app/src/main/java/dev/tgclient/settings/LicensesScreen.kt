@@ -52,7 +52,7 @@ private data class LicenseEntry(
 )
 
 private val licenseEntries = listOf(
-    LicenseEntry(R.string.app_name, R.string.licenses_app_note, R.string.licenses_mit, "MIT-TG-Client.txt"),
+    LicenseEntry(R.string.app_name, R.string.licenses_app_note, R.string.licenses_mit, "MIT-SufferedGram.txt"),
     LicenseEntry(R.string.licenses_tdlib_title, R.string.licenses_tdlib_note, R.string.licenses_bsl, "BSL-1.0.txt"),
     LicenseEntry(R.string.licenses_sqlcipher_title, R.string.licenses_sqlcipher_note, R.string.licenses_bsd, "BSD-SQLCipher.txt"),
     LicenseEntry(R.string.licenses_libraries_title, R.string.licenses_libraries_note, R.string.licenses_apache, "Apache-2.0.txt"),

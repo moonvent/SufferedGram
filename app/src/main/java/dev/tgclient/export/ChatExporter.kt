@@ -78,7 +78,7 @@ internal class ChatExporter(
         val dates = options.start?.let { "$it - ${options.end}" }
             ?: context.getString(R.string.export_all_through, options.end.toString())
         val chatTitle = title.ifBlank { context.getString(R.string.export_chat_fallback) }
-        val folder = "Documents/TG Client/${exportFolderName(chatTitle, context.getString(R.string.export_chat_fallback))} $dates"
+        val folder = "Documents/SufferedGram/${exportFolderName(chatTitle, context.getString(R.string.export_chat_fallback))} $dates"
         val storage = ExportStorage(context, folder)
         var published = false
         try {

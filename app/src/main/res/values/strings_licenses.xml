@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="licenses_intro">TG Client is open source under the MIT License. It is built on the software below; each part keeps its own license.</string>
+    <string name="licenses_intro">SufferedGram is open source under the MIT License. It is built on the software below; each part keeps its own license.</string>
     <string name="licenses_show">Show license text</string>
     <string name="licenses_hide">Hide license text</string>
     <string name="licenses_app_note">This app\'s own code.</string>

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">TG Client</string>
+    <string name="app_name" translatable="false">SufferedGram</string>
     <string name="request_error">Request failed (error %1$d)</string>
     <string name="phone_placeholder">+&lt;country code&gt; &lt;number&gt;</string>
     <string name="phone_with_destination">%1$s (+%2$s)</string>

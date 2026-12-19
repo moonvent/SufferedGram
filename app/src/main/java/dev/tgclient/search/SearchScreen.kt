@@ -308,6 +308,7 @@ private class MessageSection(private val search: SearchRepository.MessageSearch)
     var loaded by mutableStateOf(false)
         private set
     private val seen = HashSet<String>()
+    private val seenChats = HashSet<Long>()
     private val usedOffsets = HashSet<String>()
     private val lock = Mutex()
 
@@ -317,7 +318,8 @@ private class MessageSection(private val search: SearchRepository.MessageSearch)
         try {
             val page = search.page(offset)
             usedOffsets.add(offset)
-            val newRows = page.rows.filter { seen.add(it.key) }
+            // One row per chat: pages come newest first, so the first is the chat's latest match.
+            val newRows = page.rows.filter { seen.add(it.key) && seenChats.add(it.chatId) }
             if (newRows.isNotEmpty()) rows = rows.addingAll(newRows)
             nextOffset = page.nextOffset.takeIf { it.isNotEmpty() && it !in usedOffsets }
         } catch (_: TdException) {

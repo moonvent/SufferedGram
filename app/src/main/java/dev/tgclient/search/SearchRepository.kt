@@ -15,6 +15,7 @@ import dev.tgclient.messages.senderKey
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -63,6 +64,11 @@ internal class SearchRepository(
     private val scope: CoroutineScope
 ) {
     private val recentsLock = Mutex()
+    private val localLock = Mutex()
+    private var localSearch: Pair<String, Deferred<List<LocalMatch>>>? = null
+
+    /** A message found by [findLocal], with the category its chat belongs to. */
+    private class LocalMatch(val message: TdApi.Message, val scope: MessageSearchScope)
 
     suspend fun recentChats(): SearchChatSection = withContext(Dispatchers.Default) {
         val recent = sendOrNull(TdApi.SearchChats("", null, RECENT_LIMIT))
@@ -150,28 +156,12 @@ internal class SearchRepository(
                     val result = client.send(TdApi.SearchMessages(null, query, offset, limit, null, null, 0, 0))
                     result.messages to result.nextOffset
                 }
-                MessageSearchScope.Private, MessageSearchScope.Bots, MessageSearchScope.Groups,
-                MessageSearchScope.Channels, MessageSearchScope.Archive -> {
-                    val list = if (kind == MessageSearchScope.Archive) TdApi.ChatListArchive() else TdApi.ChatListMain()
-                    val type = when (kind) {
-                        MessageSearchScope.Private, MessageSearchScope.Bots -> TdApi.SearchMessagesChatTypeFilterPrivate()
-                        MessageSearchScope.Groups -> TdApi.SearchMessagesChatTypeFilterGroup()
-                        MessageSearchScope.Channels -> TdApi.SearchMessagesChatTypeFilterChannel()
-                        else -> null
-                    }
-                    val result = client.send(TdApi.SearchMessages(list, query, offset, limit, null, type, 0, 0))
-                    val messages = if (type is TdApi.SearchMessagesChatTypeFilterPrivate) {
-                        // Telegram counts bots as private chats: split them by the other side.
-                        val bots = kind == MessageSearchScope.Bots
-                        learnBots(result.messages)
-                        result.messages.filter { botChats[it.chatId] == bots }.toTypedArray()
-                    } else result.messages
-                    messages to result.nextOffset
-                }
                 MessageSearchScope.PublicPosts -> {
                     val result = client.send(TdApi.SearchPublicMessagesByTag(query, offset, limit))
                     result.messages to result.nextOffset
                 }
+                MessageSearchScope.Private, MessageSearchScope.Bots, MessageSearchScope.Groups,
+                MessageSearchScope.Channels, MessageSearchScope.Archive -> categoryPage(offset, limit)
             }
             val senders = messages.mapNotNullTo(HashSet()) { it.senderId.senderKey() }
             val chatIds = messages.mapTo(HashSet()) { it.chatId }
@@ -196,6 +186,50 @@ internal class SearchRepository(
                     clock.dateTime(message.date)
                 )
             }, nextOffset)
+        }
+
+        private var pendingLocal = mutableListOf<TdApi.Message>()
+
+        /**
+         * One page of a category: the server's results, newest first, merged with the category's matches from
+         * the local search, each placed among the server's by date.
+         */
+        private suspend fun categoryPage(offset: String, limit: Int): Pair<Array<TdApi.Message>, String> {
+            if (offset.isEmpty()) {
+                pendingLocal = localMatches(query).filter { it.scope == kind }.mapTo(mutableListOf()) { it.message }
+            }
+            val (server, next) = try {
+                serverCategoryPage(offset, limit)
+            } catch (failure: TdException) {
+                // Local matches still show when the server cannot be reached.
+                if (offset.isNotEmpty() || pendingLocal.isEmpty()) throw failure
+                emptyArray<TdApi.Message>() to ""
+            }
+            val oldest = server.minOfOrNull { it.date }
+            val placed = pendingLocal.filter { next.isEmpty() || oldest == null || it.date >= oldest }
+            pendingLocal.removeAll(placed)
+            val known = server.mapTo(HashSet()) { it.chatId to it.id }
+            val merged = (server.asList() + placed.filter { (it.chatId to it.id) !in known })
+                .sortedWith(compareByDescending<TdApi.Message> { it.date }.thenByDescending { it.id })
+            return merged.toTypedArray() to next
+        }
+
+        private suspend fun serverCategoryPage(offset: String, limit: Int): Pair<Array<TdApi.Message>, String> {
+            val list = if (kind == MessageSearchScope.Archive) TdApi.ChatListArchive() else TdApi.ChatListMain()
+            val type = when (kind) {
+                MessageSearchScope.Private, MessageSearchScope.Bots -> TdApi.SearchMessagesChatTypeFilterPrivate()
+                MessageSearchScope.Groups -> TdApi.SearchMessagesChatTypeFilterGroup()
+                MessageSearchScope.Channels -> TdApi.SearchMessagesChatTypeFilterChannel()
+                else -> null
+            }
+            val result = client.send(TdApi.SearchMessages(list, query, offset, limit, null, type, 0, 0))
+            val messages = if (type is TdApi.SearchMessagesChatTypeFilterPrivate) {
+                // Telegram counts bots as private chats: split them by the other side.
+                val bots = kind == MessageSearchScope.Bots
+                learnBots(result.messages)
+                result.messages.filter { botChats[it.chatId] == bots }.toTypedArray()
+            } else result.messages
+            return messages to result.nextOffset
         }
 
         private suspend fun learnBots(messages: Array<TdApi.Message>) = coroutineScope {
@@ -230,6 +264,60 @@ internal class SearchRepository(
             }
             return singleLine((listOf(formatting.preview(content)) + metadata).distinct().joinToString(" "))
         }
+    }
+
+    /** The local search of [query], shared by the categories of one search. */
+    private suspend fun localMatches(query: String): List<LocalMatch> {
+        val search = localLock.withLock {
+            localSearch?.takeIf { it.first == query }?.second
+                ?: scope.async(Dispatchers.Default) { findLocal(query) }.also { localSearch = query to it }
+        }
+        return search.await()
+    }
+
+    /**
+     * Finds [query] anywhere in the text of the recent messages that TDLib keeps on the device, in the chats
+     * at the top of the main list and the archive: the server's search matches whole words from their start
+     * and can miss messages of the last minutes.
+     */
+    private suspend fun findLocal(query: String): List<LocalMatch> = coroutineScope {
+        val needle = query.trim()
+        if (needle.isEmpty()) return@coroutineScope emptyList()
+        listOf(TdApi.ChatListMain() to LOCAL_MAIN_CHATS, TdApi.ChatListArchive() to LOCAL_ARCHIVED_CHATS)
+            .flatMap { (list, limit) ->
+                val archived = list is TdApi.ChatListArchive
+                sendOrNull(TdApi.GetChats(list, limit))?.chatIds.orEmptyIds().map { id ->
+                    async { localMatch(id, archived, needle) }
+                }
+            }.awaitAll().filterNotNull()
+    }
+
+    private suspend fun localMatch(chatId: Long, archived: Boolean, needle: String): LocalMatch? {
+        val history = sendOrNull(TdApi.GetChatHistory(chatId, 0, 0, LOCAL_MESSAGES, true)) ?: return null
+        // History comes newest first: the first hit is the chat's latest.
+        val hit = history.messages.firstOrNull { it.content.searchableText()?.contains(needle, ignoreCase = true) == true }
+            ?: return null
+        val scope = if (archived) MessageSearchScope.Archive else when (val type = sendOrNull(TdApi.GetChat(chatId))?.type) {
+            is TdApi.ChatTypePrivate -> if (sendOrNull(TdApi.GetUser(type.userId))?.type is TdApi.UserTypeBot) {
+                MessageSearchScope.Bots
+            } else MessageSearchScope.Private
+            is TdApi.ChatTypeSecret -> MessageSearchScope.Private
+            is TdApi.ChatTypeBasicGroup -> MessageSearchScope.Groups
+            is TdApi.ChatTypeSupergroup -> if (type.isChannel) MessageSearchScope.Channels else MessageSearchScope.Groups
+            else -> return null
+        }
+        return LocalMatch(hit, scope)
+    }
+
+    private fun TdApi.MessageContent.searchableText(): String? = when (this) {
+        is TdApi.MessageText -> text.text
+        is TdApi.MessagePhoto -> caption.text
+        is TdApi.MessageVideo -> caption.text
+        is TdApi.MessageAnimation -> caption.text
+        is TdApi.MessageAudio -> caption.text
+        is TdApi.MessageVoiceNote -> caption.text
+        is TdApi.MessageDocument -> caption.text + " " + document.fileName
+        else -> null
     }
 
     private suspend fun chatRows(ids: LongArray?): List<SearchChat> = coroutineScope {
@@ -279,6 +367,9 @@ internal class SearchRepository(
 
     private companion object {
         const val CHAT_LIMIT = 25
+        const val LOCAL_MAIN_CHATS = 60
+        const val LOCAL_ARCHIVED_CHATS = 30
+        const val LOCAL_MESSAGES = 100
         const val PAGE_SIZE = 30
         const val TAG_PAGE_SIZE = 10
         const val RECENT_LIMIT = 10

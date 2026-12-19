@@ -3,7 +3,7 @@
 
 Usage: tools/make_feature_graphic.py <play icon 512.png> <phone screenshot.png> <out.png>
 The icon goes on the left with the app name and tagline; the screenshot sits in a phone frame on
-the right, running off the bottom edge.
+the right.
 """
 import sys
 
@@ -38,17 +38,20 @@ def main(icon_path, shot_path, out_path):
     draw.text((64, 352), "Fast, private client for Telegram", font=tagline, fill=MINT)
     draw.text((64, 392), "Unofficial · open source", font=tagline, fill=MINT)
 
-    phone_w, bezel = 300, 10
+    # The whole phone fits inside the banner; the screen's corners follow the frame's.
+    screen_h, bezel, radius = 428, 9, 34
     shot = Image.open(shot_path).convert("RGB")
-    shot = shot.resize((phone_w, round(shot.height * phone_w / shot.width)), Image.LANCZOS)
-    frame = Image.new("RGB", (phone_w + 2 * bezel, shot.height + 2 * bezel), (20, 24, 23))
-    frame.paste(shot, (bezel, bezel))
-    frame = rounded(frame, 40)
-    x = W - frame.width - 70
+    shot = shot.resize((round(shot.width * screen_h / shot.height), screen_h), Image.LANCZOS)
+    frame = Image.new("RGBA", (shot.width + 2 * bezel, screen_h + 2 * bezel), (0, 0, 0, 0))
+    ImageDraw.Draw(frame).rounded_rectangle((0, 0, frame.width - 1, frame.height - 1), radius + bezel, fill=(20, 24, 23))
+    screen = rounded(shot, radius)
+    frame.paste(screen, (bezel, bezel), screen)
+    x, y = W - frame.width - 110, (H - frame.height) // 2
     shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).rounded_rectangle((x + 6, 56, x + frame.width + 6, 56 + frame.height), 40, fill=(0, 0, 0, 90))
+    ImageDraw.Draw(shadow).rounded_rectangle((x + 6, y + 10, x + frame.width + 6, y + frame.height + 10), radius + bezel,
+                                             fill=(0, 0, 0, 80))
     canvas.paste(shadow, (0, 0), shadow)
-    canvas.paste(frame, (x, 44), frame)
+    canvas.paste(frame, (x, y), frame)
     canvas.save(out_path)
 
 

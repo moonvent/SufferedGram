@@ -18,6 +18,8 @@ val uploadSigning = Properties().apply {
     contents.orNull?.inputStream()?.use(::load)
 }.takeIf { it.isNotEmpty() && providers.gradleProperty("playUpload").isPresent }
 
+val withCalls = providers.gradleProperty("calls").orNull?.toBooleanStrict() ?: !project.hasProperty("playUpload")
+
 android {
     namespace = "dev.tgclient"
     compileSdk = 36
@@ -46,6 +48,14 @@ android {
     buildFeatures {
         buildConfig = true
         compose = true
+    }
+
+    sourceSets {
+        getByName("main") {
+            kotlin.directories.add(if (withCalls) "src/calls/java" else "src/nocalls/java")
+            if (withCalls) res.directories.add("src/calls/res")
+        }
+        if (withCalls) getByName("test").kotlin.directories.add("src/callsTest/java")
     }
 
     lint {
@@ -90,6 +100,7 @@ dependencies {
     baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.profileinstaller)
     implementation(project(":tdlib"))
+    if (withCalls) implementation(project(":callsmanifest"))
     implementation(libs.sqlcipher.android)
     implementation(libs.androidx.sqlite)
     implementation(platform(libs.androidx.compose.bom))

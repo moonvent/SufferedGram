@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.auth.AuthStep
+import dev.tgclient.calls.CallsFeature
 import dev.tgclient.accounts.AccountManager
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.ChannelMediaCache
@@ -77,6 +78,7 @@ class AppGraph(private val context: Context) {
     internal val backgroundConnection = BackgroundConnection(
         context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope, initialDisplay
     )
+    internal val calls = CallsFeature(context.applicationContext, backgroundConnection.foreground, tdScope)
     internal val shareShortcuts = ShareShortcuts(context.applicationContext, accounts, settings, tdScope)
     internal val whatsNew = WhatsNewStore(context.applicationContext, tdScope, initialDisplay)
 
@@ -157,6 +159,7 @@ internal class AccountGraph(
     private val tdClient = demoBackend?.let { TdClient(slot, it) } ?: TdClient(slot)
     private val recordedFiles = RecordedFiles(context, tdClient, tdScope)
     val files = FileRepository(tdClient, tdScope, SentOriginals(context, slot), recordedFiles::awaitFinalization)
+    val calls = graph.calls.createAccount(tdClient, files, accounts.notificationName(slot.id, always = true), tdScope)
     val storageSettings = AccountStoragePreferences(context, slot, tdScope)
     val videoNoteCamera = VideoNoteCamera(context.applicationContext, slot, tdScope)
     private val archiveStartup = tdScope.async {
@@ -251,6 +254,7 @@ internal class AccountGraph(
         if (closed) return
         demoBackend?.close()
         accountJob.cancelAndJoin()
+        calls.close()
         notifications.clear()
         withContext(Dispatchers.Main) { playback.release() }
         withContext(Dispatchers.IO) { archive.close() }

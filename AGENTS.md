@@ -10,7 +10,8 @@ A fast personal client for Android 12 through 16 (arm64), optimized for the user
 - voice messages and video messages (round "circles"): recording and playback at 1x / 1.5x / 2x;
 - the main requirement: everything must be fast (instant opening, smooth scrolling).
 
-Out of scope: calls, secret chats, Android versions below 12 and other ABIs.
+Out of scope: secret chats, Android versions below 12 and other ABIs.
+One-to-one voice call signaling is available in phone test builds. Call audio is phase 2.
 Unsupported message types show a placeholder such as "[Sticker]".
 
 ## Language
@@ -153,6 +154,18 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
   `tools/make_launcher_icon.py <artwork> app/src/main/res <play icon.png> [preview.png]`.
 
 ## State and notes
+
+- 2026-12-19 (Codex, voice call signaling): Phone builds select the calls source and resource
+  directories and merge the call manifest library. Play uploads select the stub by default.
+  The account controller and root call screen handle signaling, microphone permission, and
+  incoming and ongoing call notifications. The silent media engine advertises an empty library
+  version list. The connected screen explains that call audio is unavailable. All 234 unit tests,
+  including five call tests, passed via direct JUnit with the Gradle-compiled classes because
+  the workspace sandbox blocks Gradle's local test socket. The debug and release APKs and the
+  Play-configured bundle built offline with zero Kotlin warnings. Package inspection found the
+  app call classes, resources, and manifest entries in both APKs and confirmed their absence from
+  the Play bundle. The local bundle used debug signing. Phone checks remain for live signaling and call
+  controls, microphone permission and demo errors, and foreground and background notifications.
 
 - 2026-12-19 (Claude, Play listing): store assets for review are in `~/Downloads/SufferedGram-store/`
   (en-US only; the user relies on Play's machine translations): short and full description, 8 phone

@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.calls.CallsFeature
 import dev.tgclient.ui.grouped
 import dev.tgclient.settings.LocalSpokenFeedback
 import dev.tgclient.ui.LocalSemanticColours
@@ -440,6 +441,7 @@ internal fun MessageScreen(
                         }
                     },
                     actions = {
+                        if (thread == null) CallsFeature.ChatAction(profile)
                         if (thread == null) Box {
                             IconButton(onClick = { headerMenu = true }) {
                                 Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.export_chat_menu))

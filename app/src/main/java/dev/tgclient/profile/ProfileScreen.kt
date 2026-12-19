@@ -1,5 +1,6 @@
 package dev.tgclient.profile
 
+import dev.tgclient.calls.CallsFeature
 import dev.tgclient.ui.grouped
 import androidx.compose.ui.semantics.heading
 import android.content.ClipData
@@ -180,7 +181,11 @@ private fun ProfileOverview(
         }
     }
 
-    Scaffold(topBar = { ProfileTopBar(stringResource(R.string.profile_title), onBack) }) { insets ->
+    Scaffold(topBar = {
+        ProfileTopBar(stringResource(R.string.profile_title), onBack) {
+            CallsFeature.ProfileAction(user, myId, onBack)
+        }
+    }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),

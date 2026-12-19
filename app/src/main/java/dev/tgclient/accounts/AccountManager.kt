@@ -246,8 +246,8 @@ internal class AccountManager(
         if ((mutableUnread.value[id] ?: 0) != count) mutableUnread.value += id to count
     }
 
-    fun notificationName(id: Int) = registry.map { state ->
-        state?.entry(id)?.takeIf { state.entries.count { it.status == AccountStatus.Ready } > 1 }
+    fun notificationName(id: Int, always: Boolean = false) = registry.map { state ->
+        state?.entry(id)?.takeIf { always || state.entries.count { it.status == AccountStatus.Ready } > 1 }
             ?.let { it.title.ifBlank { it.phone.ifBlank { context.getString(R.string.accounts_numbered, id + 1) } } }
     }.distinctUntilChanged()
 

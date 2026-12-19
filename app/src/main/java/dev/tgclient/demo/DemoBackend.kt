@@ -1,6 +1,7 @@
 package dev.tgclient.demo
 
 import dev.tgclient.archive.MessageArchive
+import dev.tgclient.calls.CallsFeature
 import dev.tgclient.td.TdBackend
 import dev.tgclient.td.TdException
 import java.io.File as DiskFile
@@ -287,7 +288,7 @@ internal class DemoBackend(
             if (function.notificationGroupId == DemoAlex.toInt()) clearNotifications { it <= function.maxNotificationId }
             Ok()
         }
-        else -> unsupported(function)
+        else -> CallsFeature.demoResponse(function) ?: unsupported(function)
     }
 
     private fun changed(): Ok {

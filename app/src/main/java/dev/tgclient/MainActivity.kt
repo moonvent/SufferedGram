@@ -34,6 +34,7 @@ import dev.tgclient.archive.LocalMessageArchive
 import dev.tgclient.media.VideoNoteFullscreenHost
 import dev.tgclient.auth.AuthScreen
 import dev.tgclient.auth.AuthStep
+import dev.tgclient.calls.CallsFeature
 import dev.tgclient.chats.ChatNavigation
 import dev.tgclient.notifications.NotificationOpenTarget
 import dev.tgclient.notifications.LocalOpenChatTracker
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         val graph = (application as TgApplication).graph
+        if (savedInstanceState == null) graph.calls.openFromNotification(intent)
 
         setContent {
             val accessibility by graph.settings.accessibility.collectAsStateWithLifecycle()
@@ -107,7 +109,10 @@ class MainActivity : ComponentActivity() {
                                 onBack = share?.let { { finishShare(it) } }
                             )
                         }
-                        true -> NormalFlow(graph, share)
+                        true -> Box(Modifier.fillMaxSize()) {
+                            NormalFlow(graph, share)
+                            graph.calls.Host()
+                        }
                     }
                 }
             }
@@ -149,7 +154,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun AccountFlow(graph: AccountGraph, share: ShareRequest?) {
+    private fun AccountFlow(graph: AccountGraph, share: ShareRequest?) = CallsFeature.ProvideAccount(graph.calls) {
         val app = (application as TgApplication).graph
         val target = requestedNotificationMessage
         var profile by remember { mutableStateOf<ProfileDestination?>(null) }
@@ -224,7 +229,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.isShareIntent()) {
+        if ((application as TgApplication).graph.calls.openFromNotification(intent)) {
+            setIntent(intent)
+        } else if (intent.isShareIntent()) {
             setIntent(intent)
             requestedNotificationMessage = null
             shares.start(intent, cold = shares.request.value?.cold == true)

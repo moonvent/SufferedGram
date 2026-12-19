@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <application>
+        <service
+            android:name="dev.tgclient.calls.CallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall" />
+        <receiver
+            android:name="dev.tgclient.calls.CallActionReceiver"
+            android:exported="false" />
+        <activity-alias
+            android:name="${applicationId}.calls.OpenCall"
+            android:exported="false"
+            android:targetActivity="dev.tgclient.MainActivity" />
+    </application>
+</manifest>

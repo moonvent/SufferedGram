@@ -1,0 +1,29 @@
+<resources>
+    <string name="call_start">Voice call</string>
+    <string name="call_incoming">Incoming voice call</string>
+    <string name="call_connecting">Connecting</string>
+    <string name="call_ringing">Ringing</string>
+    <string name="call_exchanging_keys">Exchanging keys</string>
+    <string name="call_connected">Connected</string>
+    <string name="call_ending">Ending call</string>
+    <string name="call_ended">Call ended</string>
+    <string name="call_ended_missed">Call ended: missed</string>
+    <string name="call_ended_declined">Call ended: declined</string>
+    <string name="call_ended_disconnected">Call ended: disconnected</string>
+    <string name="call_ended_hung_up">Call ended: hung up</string>
+    <string name="call_ended_group">Call ended: moved to a group call</string>
+    <string name="call_error">Call failed</string>
+    <string name="call_demo_unavailable">Voice calls are unavailable in the demo account.</string>
+    <string name="call_unknown_peer">Unknown caller</string>
+    <string name="call_microphone_required">Allow microphone access to start or accept a call.</string>
+    <string name="call_audio_unavailable">Call audio is unavailable in this build.</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_speaker">Speaker</string>
+    <string name="call_accept">Accept</string>
+    <string name="call_decline">Decline</string>
+    <string name="call_hang_up">Hang up</string>
+    <string name="call_account">Account: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">Incoming calls</string>
+    <string name="call_ongoing_channel">Ongoing calls</string>
+</resources>

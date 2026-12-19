@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="licenses_intro">TG Client is open source under the MIT License. It is built on the software below; each part keeps its own license.</string>
+    <string name="licenses_show">Show license text</string>
+    <string name="licenses_hide">Hide license text</string>
+    <string name="licenses_app_note">This app\'s own code.</string>
+    <string name="licenses_mit">MIT License</string>
+    <string name="licenses_tdlib_note">Telegram Database Library: the client library that talks to Telegram\'s servers.</string>
+    <string name="licenses_tdlib_title" translatable="false">TDLib</string>
+    <string name="licenses_sqlcipher_title" translatable="false">SQLCipher</string>
+    <string name="licenses_bsl">Boost Software License 1.0</string>
+    <string name="licenses_sqlcipher_note">Encrypts the local archive of messages.</string>
+    <string name="licenses_bsd">BSD-style license</string>
+    <string name="licenses_libraries_title">Libraries</string>
+    <string name="licenses_libraries_note">OpenSSL (inside TDLib), Android Jetpack (Compose, Activity, Lifecycle, Navigation, CameraX, Media3, SQLite, Profile Installer), Kotlin, kotlinx.coroutines, kotlinx.collections.immutable, Coil and Lottie.</string>
+    <string name="licenses_apache">Apache License 2.0</string>
+    <string name="licenses_font_note">Reading font.</string>
+    <string name="licenses_ofl">SIL Open Font License 1.1</string>
+</resources>

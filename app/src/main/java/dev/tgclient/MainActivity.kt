@@ -198,7 +198,6 @@ class MainActivity : ComponentActivity() {
                 Box(if (choosing || showWhatsNew) Modifier.clearAndSetSemantics {} else Modifier) {
                     ChatNavigation(
                         graph, target?.takeIf { it.slotId == graph.slot.id && it.chatId != 0L }, profileOpen = profile != null,
-                        onCloseApp = ::finishAndRemoveTask,
                         onNotificationOpened = {
                             requestedNotificationMessage = null
                             profile = null

@@ -124,8 +124,8 @@ internal class MediaPlaybackController(
             val preferences = playbackPreferences
             val storedStep = preferences.getInt("speed_step", SpeedStep.Half.hundredths)
             val step = SpeedStep.entries.firstOrNull { it.hundredths == storedStep } ?: SpeedStep.Half
-            val max = preferences.getFloat("maximum_speed", 2f)
-                .takeIf { it in PlaybackSpeedOptions.maximumChoices } ?: 2f
+            val max = preferences.getFloat("maximum_speed", 3f)
+                .takeIf { it in PlaybackSpeedOptions.maximumChoices } ?: 3f
             val speed = preferences.getFloat("speed", 1f)
                 .takeIf { it in PlaybackSpeedOptions.supportedRange } ?: 1f
             PlaybackSpeedOptions(step, max) to speed

@@ -1218,9 +1218,8 @@ private fun ComposerTimecodeSendButton(
 ) {
     val timecode by session.timecode.collectAsStateWithLifecycle()
     val attached = timecode ?: return
-    val color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     SendOptionsTarget(enabled, whenOnline, modifier, { send(it, attached) }) { gestures ->
-        TimecodeSendContent(attached.seconds, color, gestures.size(48.dp))
+        TimecodeSendPill(attached.seconds, enabled, gestures)
     }
 }
 

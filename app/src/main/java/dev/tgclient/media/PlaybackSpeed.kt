@@ -10,7 +10,7 @@ internal enum class SpeedStep(val hundredths: Int) {
 
 internal data class PlaybackSpeedOptions(
     val step: SpeedStep = SpeedStep.Half,
-    val maximum: Float = 2f
+    val maximum: Float = 3f
 ) {
     fun cycle(current: Float): Float {
         if (current < 1f || current >= maximum) return 1f

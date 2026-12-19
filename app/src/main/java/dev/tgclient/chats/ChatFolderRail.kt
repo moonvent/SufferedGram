@@ -235,10 +235,6 @@ private fun ChatFolderItem(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(painterResource(tab.icon ?: R.drawable.ic_folder_custom), null, Modifier.size(22.dp), tint = iconTint)
-                if (selected) Icon(
-                    painterResource(R.drawable.ic_tick), null,
-                    Modifier.align(Alignment.BottomEnd).size(12.dp), tint = colors.primary
-                )
             }
             if (tab.unread > 0) {
                 val accented = tab.unreadUnmuted > 0

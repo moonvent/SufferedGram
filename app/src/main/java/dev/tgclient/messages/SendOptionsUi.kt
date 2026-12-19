@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -68,6 +71,29 @@ internal fun SendOptionsButton(
                     tint = if (enabled) colors.onPrimary else colors.onSurface.copy(alpha = 0.38f)
                 )
             }
+        }
+    }
+}
+
+// Filled like the Send button beside it, so it reads as a second send button and not as a label.
+@Composable
+internal fun TimecodeSendPill(seconds: Long, enabled: Boolean, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val time = formatTimecode(seconds)
+    val content = if (enabled) colors.onPrimary else colors.onSurface.copy(alpha = 0.38f)
+    Box(modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.height(40.dp)
+                .background(if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.12f), CircleShape)
+                .padding(start = 10.dp, end = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_clock), stringResource(R.string.timecode_reply_send, time),
+                Modifier.size(18.dp), tint = content
+            )
+            Text(time, Modifier.clearAndSetSemantics {}, color = content, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }

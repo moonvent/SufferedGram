@@ -17,7 +17,7 @@
     <string name="accessibility_palette_high_contrast">High contrast</string>
     <string name="accessibility_haptics">Haptics</string>
     <string name="accessibility_licenses">Licenses</string>
-    <string name="accessibility_license_error">Could not read the font license.</string>
+    <string name="accessibility_license_error">Could not read this license.</string>
     <string name="accessibility_record_voice">Record voice message (tap to start, tap to send)</string>
     <string name="accessibility_record_video">Record video message (tap to start, tap to send)</string>
     <string name="accessibility_disclaimer_unlock">Activate THIS link</string>

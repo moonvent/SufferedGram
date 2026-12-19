@@ -5,11 +5,11 @@ import org.junit.Test
 
 class PlaybackSpeedTest {
     @Test
-    fun defaultCycleMatchesExistingPlaybackBehavior() {
+    fun defaultCycleGoesUpToThreeInHalves() {
         val options = PlaybackSpeedOptions()
-        val speeds = generateSequence(1f, options::cycle).take(4).toList()
+        val speeds = generateSequence(1f, options::cycle).take(6).toList()
 
-        assertEquals(listOf(1f, 1.5f, 2f, 1f), speeds)
+        assertEquals(listOf(1f, 1.5f, 2f, 2.5f, 3f, 1f), speeds)
     }
 
     @Test

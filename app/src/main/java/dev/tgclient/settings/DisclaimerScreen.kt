@@ -62,7 +62,7 @@ internal fun DisclaimerScreen(
     onClose: () -> Unit,
     onBack: (() -> Unit)? = null
 ) {
-    val title = stringResource(R.string.disclaimer_title)
+    val title = stringResource(R.string.disclaimer_first_title)
     var unlocked by rememberSaveable { mutableStateOf(false) }
     var showAccept by remember { mutableStateOf(unlocked) }
     val scroll = rememberScrollState()
@@ -112,9 +112,34 @@ internal fun DisclaimerScreen(
     }
 }
 
+// Read again from Settings: the text and a way back, with nothing to accept or decline.
+@Composable
+internal fun DisclaimerReviewScreen(onBack: () -> Unit) {
+    Scaffold(topBar = { ProfileTopBar(stringResource(R.string.disclaimer_title), onBack) }) { insets ->
+        Column(
+            Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(vertical = ContentPadding)
+        ) {
+            DisclaimerBody(onUnlock = null)
+            TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(horizontal = ContentPadding)) {
+                Text(stringResource(R.string.disclaimer_close))
+            }
+        }
+    }
+}
+
 @Composable
 private fun DisclaimerBody(onUnlock: (() -> Unit)?) {
-    val resource = LocalResources.current.getText(R.string.disclaimer_body)
+    Text(
+        stringResource(R.string.disclaimer_body),
+        Modifier.fillMaxWidth().padding(horizontal = ContentPadding).padding(bottom = ItemSpacing),
+        style = MaterialTheme.typography.bodyLarge
+    )
+    if (onUnlock != null) UnlockSentence(onUnlock)
+}
+
+@Composable
+private fun UnlockSentence(onUnlock: (() -> Unit)?) {
+    val resource = LocalResources.current.getText(R.string.disclaimer_unlock)
     val body = resource.toString()
     val unlockRange = remember(resource) {
         (resource as? Spanned)?.let { text ->

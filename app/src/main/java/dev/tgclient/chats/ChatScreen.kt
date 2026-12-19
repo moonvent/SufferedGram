@@ -116,8 +116,8 @@ import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.DeleteAccountScreen
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.settings.FolderPosition
-import dev.tgclient.settings.FontLicensesScreen
-import dev.tgclient.settings.DisclaimerScreen
+import dev.tgclient.settings.LicensesScreen
+import dev.tgclient.settings.DisclaimerReviewScreen
 import dev.tgclient.settings.WhatsNewScreen
 import dev.tgclient.settings.releaseNotes
 import dev.tgclient.settings.SettingsScreen
@@ -149,7 +149,6 @@ internal fun ChatNavigation(
     graph: AccountGraph,
     requestedMessage: NotificationOpenTarget?,
     profileOpen: Boolean,
-    onCloseApp: () -> Unit,
     onNotificationOpened: () -> Unit,
     share: ShareRequest?,
     onShareClosed: (ShareRequest) -> Unit,
@@ -240,20 +239,13 @@ internal fun ChatNavigation(
                 WhatsNewScreen(releaseNotes.first().items, afterUpdate = false, onDone = { navigation.popBackStack() })
             }
             composable(fontLicensesRoute) {
-                FontLicensesScreen(onBack = { navigation.popBackStack() })
+                LicensesScreen(onBack = { navigation.popBackStack() })
             }
             composable(deleteAccountRoute) {
                 DeleteAccountScreen(graph.auth, onBack = { navigation.popBackStack() })
             }
             composable(disclaimerRoute) {
-                DisclaimerScreen(
-                    onAccept = {
-                        graph.settings.acceptDisclaimer()
-                        navigation.popBackStack()
-                    },
-                    onClose = { graph.settings.declineDisclaimer(onCloseApp) },
-                    onBack = { navigation.popBackStack() }
-                )
+                DisclaimerReviewScreen(onBack = { navigation.popBackStack() })
             }
             composable(
                 route = "$searchRoute?tag={tag}&sourceChat={sourceChat}",

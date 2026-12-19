@@ -41,6 +41,13 @@ while read -r name url commit; do
     fi
 done < "$root/tools/call_audio.version"
 
+# Opus with DRED needs its generated DNN sources (the hash is the one opus' autogen.sh pins).
+if [[ ! -f "$work/opus/dnn/dred_rdovae_enc_data.c" ]]; then
+    model=$(sed -n 's#^dnn/download_model.sh "\([0-9a-f]*\)"$#\1#p' "$work/opus/autogen.sh")
+    [[ "$model" =~ ^[0-9a-f]{64}$ ]]
+    (cd "$work/opus" && dnn/download_model.sh "$model")
+fi
+
 inputs="$work/android-inputs-audio-$android_commit"
 jni=TMessagesProj/jni
 java=TMessagesProj_Modules/webrtc/src/main/java

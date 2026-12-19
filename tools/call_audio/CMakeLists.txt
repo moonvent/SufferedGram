@@ -21,11 +21,15 @@ set(ABSL_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 set(CAN_COMPILE_SME FALSE CACHE INTERNAL "")
 set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
-set(OPUS_DRED OFF CACHE BOOL "" FORCE)
+# WebRTC's Opus encoder always calls OPUS_SET_DRED_DURATION (with 0 when DRED is off) and aborts
+# unless Opus is built with DRED. The model weights are not compiled in (USE_WEIGHTS_FILE): WebRTC
+# passes weights at run time if it has any and otherwise leaves DRED off, so the library stays small.
+set(OPUS_DRED ON CACHE BOOL "" FORCE)
 add_subdirectory("${work}/absl" absl EXCLUDE_FROM_ALL)
 add_subdirectory("${work}/boringssl" boringssl EXCLUDE_FROM_ALL)
 add_subdirectory("${work}/libyuv" libyuv EXCLUDE_FROM_ALL)
 add_subdirectory("${work}/opus" opus EXCLUDE_FROM_ALL)
+target_compile_definitions(opus PRIVATE USE_WEIGHTS_FILE)
 
 set(shims "${CMAKE_CURRENT_BINARY_DIR}/include")
 function(shim path source)

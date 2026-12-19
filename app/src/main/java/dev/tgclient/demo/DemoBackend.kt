@@ -412,12 +412,22 @@ internal class DemoBackend(
 
     private fun searchMessages(request: SearchMessages): FoundMessages {
         val list = request.chatList
-        val chats = model.chats.values.filter { item -> list == null || item.lists().any { it.key() == list.key() } }
+        val chats = model.chats.values.filter { item ->
+            (list == null || item.lists().any { it.key() == list.key() }) && item.matchesType(request.chatTypeFilter)
+        }
         return globalSearch(chats, request.offset, request.limit) { chat, record ->
             (request.minDate == 0 || record.date >= request.minDate) &&
                 (request.maxDate == 0 || record.date <= request.maxDate) &&
                 matches(record, request.query, request.filter, chat.readInbox)
         }
+    }
+
+    private fun DemoChat.matchesType(filter: SearchMessagesChatTypeFilter?): Boolean = when (filter) {
+        null -> true
+        is SearchMessagesChatTypeFilterPrivate -> type is ChatTypePrivate
+        is SearchMessagesChatTypeFilterGroup -> type is ChatTypeBasicGroup || (type as? ChatTypeSupergroup)?.isChannel == false
+        is SearchMessagesChatTypeFilterChannel -> (type as? ChatTypeSupergroup)?.isChannel == true
+        else -> true
     }
 
     private fun searchPublicPosts(request: SearchPublicMessagesByTag) = globalSearch(

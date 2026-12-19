@@ -84,7 +84,7 @@ for name in suffered_call_audio suffered_tgcalls; do
 done
 output="$root/app/src/calls"
 mapfile -t java_paths < <(git -C "$work/android" ls-tree -r --name-only "$android_commit" "$java" |
-    grep -E '/org/(jni_zero/|webrtc/(audio/|ApplicationContextProvider\.java|CalledByNative(Unchecked)?\.java|(ContextUtils|WebRtcClassLoader|UsedReflectively)\.java|JniCommon(Jni)?\.java|Loggable\.java|Logging(Jni)?\.java|Network(ChangeDetector(Factory)?|Monitor(AutoDetect|Jni)?|Preference)\.java|ThreadUtils\.java))')
+    grep -E '/org/(jni_zero/|webrtc/(audio/|ApplicationContextProvider\.java|CalledByNative(Unchecked)?\.java|(ContextUtils|JniHelper|WebRtcClassLoader|UsedReflectively)\.java|JniCommon(Jni)?\.java|Loggable\.java|Logging(Jni)?\.java|Network(ChangeDetector(Factory)?|Monitor(AutoDetect|Jni)?|Preference)\.java|ThreadUtils\.java))')
 (( ${#java_paths[@]} > 0 ))
 mkdir -p "$output/webrtcJava"
 git -C "$work/android" archive "$android_commit" "${java_paths[@]}" |

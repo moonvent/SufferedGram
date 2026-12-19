@@ -1,0 +1,32 @@
+<resources>
+    <string name="settings_search_label">Search settings</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_empty">No settings found</string>
+
+    <string name="settings_search_accounts">switch sign in login add profile</string>
+    <string name="settings_search_demo_badge">demo label screenshot</string>
+    <string name="settings_search_log_out">sign out demo</string>
+    <string name="settings_search_delete_account">remove close deactivate</string>
+    <string name="settings_search_folders">tabs rail left right top bottom layout</string>
+    <string name="settings_search_selection">actions toolbar alignment position left right center</string>
+    <string name="settings_search_speed">voice audio video playback rate</string>
+    <string name="settings_search_stickers">animation animated emoji</string>
+    <string name="settings_search_frame_rate">recording round circle camera fps 30 60</string>
+    <string name="settings_search_connection">notifications delivery foreground service listening battery</string>
+    <string name="settings_search_hide_connection">background android system alerts</string>
+    <string name="settings_search_gallery">download photos videos images save</string>
+    <string name="settings_search_archive">storage restore edits history retention deleted messages</string>
+    <string name="settings_search_archive_size">cache saved media disk space usage</string>
+    <string name="settings_search_cache">storage retention expiry days downloads</string>
+    <string name="settings_search_cache_size">disk space cache files usage</string>
+    <string name="settings_search_clear_cache">free disk space remove downloaded files</string>
+    <string name="settings_search_database">encryption encrypted local secure storage migration</string>
+    <string name="settings_search_disclaimer">terms legal privacy</string>
+    <string name="settings_search_font">typeface dyslexia opendyslexic atkinson readability</string>
+    <string name="settings_search_text_size">font scale zoom reading larger</string>
+    <string name="settings_search_spacing">font reading dyslexia line height</string>
+    <string name="settings_search_motion">animations movement</string>
+    <string name="settings_search_palette">color theme appearance dark light contrast colorblind</string>
+    <string name="settings_search_haptics">vibration touch feedback</string>
+    <string name="settings_search_licenses">font attribution open source</string>
+</resources>

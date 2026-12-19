@@ -116,6 +116,7 @@ import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.DeleteAccountScreen
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.settings.FolderPosition
+import dev.tgclient.settings.FontLicensesScreen
 import dev.tgclient.settings.DisclaimerScreen
 import dev.tgclient.settings.SettingsScreen
 import dev.tgclient.sharing.ShareRequest
@@ -131,6 +132,7 @@ import kotlinx.coroutines.launch
 
 private const val listRoute = "chats"
 private const val settingsRoute = "settings"
+private const val fontLicensesRoute = "fontLicenses"
 private const val disclaimerRoute = "disclaimer"
 private const val deleteAccountRoute = "deleteAccount"
 private const val searchRoute = "search"
@@ -225,9 +227,13 @@ internal fun ChatNavigation(
                         if (graph.slot.environment == TdEnvironment.Demo) graph.auth.logout()
                         else navigation.navigate(deleteAccountRoute) { launchSingleTop = true }
                     },
+                    onFontLicenses = { navigation.navigate(fontLicensesRoute) },
                     onDemoLogout = if (graph.slot.environment == TdEnvironment.Demo) graph.auth::logout else null,
                     onBack = { navigation.popBackStack() }
                 )
+            }
+            composable(fontLicensesRoute) {
+                FontLicensesScreen(onBack = { navigation.popBackStack() })
             }
             composable(deleteAccountRoute) {
                 DeleteAccountScreen(graph.auth, onBack = { navigation.popBackStack() })

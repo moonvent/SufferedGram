@@ -1,66 +1,56 @@
 package dev.tgclient.settings
 
-import android.content.Intent
-import android.provider.Settings
-import dev.tgclient.notifications.BACKGROUND_CONNECTION_CHANNEL
-import androidx.compose.material3.MaterialTheme
-import android.text.format.Formatter
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
 import dev.tgclient.accounts.AccountManager
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
-import dev.tgclient.crypto.DatabaseEncryption
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.media.MediaPlaybackController
-import dev.tgclient.media.PlaybackSpeedOptions
-import dev.tgclient.media.SpeedStep
 import dev.tgclient.media.VideoNoteCamera
-import dev.tgclient.media.VideoNoteFrameRate
-import dev.tgclient.media.speedLabel
-import dev.tgclient.media.speedNumber
 import dev.tgclient.notifications.BackgroundConnection
-import dev.tgclient.td.TdException
-import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(
     preferences: SettingsPreferences,
@@ -74,278 +64,158 @@ internal fun SettingsScreen(
     accounts: AccountManager,
     onDisclaimer: () -> Unit,
     onDeleteAccount: () -> Unit,
+    onFontLicenses: () -> Unit,
     onDemoLogout: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
-    var accessibilityOpen by rememberSaveable { mutableStateOf(false) }
-    if (accessibilityOpen) {
-        AccessibilityScreen(preferences) { accessibilityOpen = false }
-        return
+    var accountsOpen by rememberSaveable { mutableStateOf(false) }
+    if (accountsOpen) AccountSwitcherSheet(accounts) { accountsOpen = false }
+
+    val entries = buildList {
+        add(setting(
+            "accounts", SettingsCategory.Account, R.string.accounts_title, R.string.settings_search_accounts,
+            stringResource(R.string.settings_switch_accounts_hint)
+        ) { ActionSettingRow(it) { accountsOpen = true } })
+        if (onDemoLogout != null) {
+            add(setting("logout", SettingsCategory.Account, R.string.demo_log_out, R.string.settings_search_log_out) {
+                ActionSettingRow(it, onClick = onDemoLogout)
+            })
+            val hideDemoBadge by storagePreferences.hideDemoBadge.collectAsStateWithLifecycle()
+            add(switchSetting(
+                "demo_badge", SettingsCategory.Account, R.string.demo_hide_badge, R.string.settings_search_demo_badge,
+                hideDemoBadge == true, onChange = storagePreferences::setHideDemoBadge
+            ))
+        }
+        add(setting(
+            "delete_account", SettingsCategory.Account, R.string.account_delete_title, R.string.settings_search_delete_account
+        ) { ActionSettingRow(it, destructive = true, onClick = onDeleteAccount) })
+        addAll(chatSettings(preferences))
+        addAll(mediaSettings(preferences, storagePreferences, playback, videoNoteCamera))
+        if (onDemoLogout == null) addAll(notificationSettings(connection))
+        addAll(storageSettings(storagePreferences, archive, channelMediaCache, demo = onDemoLogout != null))
+        add(databaseSetting(auth, archive))
+        add(setting("disclaimer", SettingsCategory.Privacy, R.string.disclaimer_title, R.string.settings_search_disclaimer) {
+            ActionSettingRow(it, onClick = onDisclaimer)
+        })
+        addAll(accessibilitySettings(preferences))
+        add(setting("licenses", SettingsCategory.About, R.string.accessibility_licenses, R.string.settings_search_licenses) {
+            ActionSettingRow(it, onClick = onFontLicenses)
+        })
     }
-    val context = LocalContext.current
-    val position by preferences.folderPosition.collectAsStateWithLifecycle()
-    val keepDeleted by archive.enabled.collectAsStateWithLifecycle()
-    val archiveRevision by archive.storageRevision.collectAsStateWithLifecycle()
-    val size by produceState<MessageArchive.StorageSize?>(null, archive, archiveRevision) { value = archive.sizeOnDisk() }
-    var archiveDialog by remember { mutableStateOf(false) }
-    var folderMenuOpen by remember { mutableStateOf(false) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title), Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+
+    SettingsPage(entries, onBack)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsPage(entries: List<SettingsEntry>, onBack: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val allSettingsScroll = rememberLazyListState()
+    val searchScroll = rememberLazyListState()
+    val back = {
+        if (query.isNotEmpty()) {
+            query = ""
+            focus.clearFocus()
+        } else {
+            onBack()
+        }
+    }
+    BackHandler(enabled = query.isNotEmpty(), onBack = back)
+
+    val terms = remember(query) { settingsSearchTerms(query) }
+    val sections = remember(entries, terms) {
+        entries.mapNotNull { entry -> entry.text.match(terms)?.let { entry to it } }
+            .groupBy { (entry, _) -> entry.category }
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(stringResource(R.string.settings_title), Modifier.semantics { heading() }) },
+            navigationIcon = {
+                IconButton(onClick = back) {
+                    Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+                }
+            }
+        )
+    }) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets).imePadding()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    searchScroll.requestScrollToItem(0)
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                label = { Text(stringResource(R.string.settings_search_label)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.settings_search_clear))
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() })
+            )
+
+            LazyColumn(
+                state = if (terms.isEmpty()) allSettingsScroll else searchScroll,
+                contentPadding = PaddingValues(bottom = 24.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            ) {
+                if (sections.isEmpty()) {
+                    item(key = "empty", contentType = "status") {
+                        Text(
+                            stringResource(R.string.settings_search_empty),
+                            Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodyLarge
+                        )
                     }
                 }
-            )
-        }
-    ) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())) {
-            AccountSwitcher(accounts)
-            Box {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_folders)) },
-                    supportingContent = { Text(stringResource((position ?: FolderPosition.default).label)) },
-                    trailingContent = { Icon(painterResource(R.drawable.ic_down), null) },
-                    modifier = Modifier.clickable { folderMenuOpen = true }
-                )
-                DropdownMenu(expanded = folderMenuOpen, onDismissRequest = { folderMenuOpen = false }) {
-                    for (choice in FolderPosition.entries) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(choice.label)) },
-                            onClick = {
-                                preferences.setFolderPosition(choice)
-                                folderMenuOpen = false
+                for (category in SettingsCategory.entries) {
+                    val rows = sections[category] ?: continue
+                    item(key = category.name, contentType = "heading") {
+                        Text(
+                            stringResource(category.title).uppercase(),
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)
+                                .semantics { heading() },
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    itemsIndexed(rows, key = { _, (entry, _) -> entry.id }, contentType = { _, _ -> "setting" }) {
+                            index, (entry, match) ->
+                        Column {
+                            if (index > 0) {
+                                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             }
-                        )
+                            val colors = MaterialTheme.colorScheme
+                            val labels = remember(entry.text, match, colors.primaryContainer, colors.onPrimaryContainer) {
+                                val highlight = SpanStyle(
+                                    background = colors.primaryContainer,
+                                    color = colors.onPrimaryContainer
+                                )
+                                SettingsLabels(
+                                    highlighted(entry.text.title, match.title, highlight),
+                                    entry.text.summary?.let { highlighted(it, match.summary, highlight) }
+                                )
+                            }
+                            entry.content(labels)
+                        }
                     }
                 }
             }
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.accessibility_title)) },
-                modifier = Modifier.clickable { accessibilityOpen = true }
-            )
-            SelectionPanelSetting(preferences)
-            if (onDemoLogout == null) {
-                val connected by connection.enabled.collectAsStateWithLifecycle()
-                SettingsSwitch(R.string.notification_background_connection, connected, onChange = connection::setEnabled)
-                if (connected) ListItem(
-                    headlineContent = { Text(stringResource(R.string.notification_background_hide)) },
-                    supportingContent = { Text(stringResource(R.string.notification_background_hide_hint)) },
-                    modifier = Modifier.clickable {
-                        context.startActivity(
-                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                .putExtra(Settings.EXTRA_CHANNEL_ID, BACKGROUND_CONNECTION_CHANNEL)
-                        )
-                    }
-                )
-            }
-            SettingsSwitch(R.string.archive_keep_messages, keepDeleted) { keep ->
-                if (keep) archive.setEnabled(true) else archiveDialog = true
-            }
-            ListItem(
-                headlineContent = {
-                    Text(size?.let { stringResource(R.string.archive_size, Formatter.formatFileSize(context, it.total)) }
-                        ?: stringResource(R.string.archive_loading))
-                },
-                supportingContent = {
-                    size?.let { Text(stringResource(R.string.archive_media_size, Formatter.formatFileSize(context, it.media))) }
-                }
-            )
-            LocalDatabaseStatus(auth, archive)
-            MediaStorageSettings(storagePreferences, channelMediaCache, demo = onDemoLogout != null)
-            PlaybackSpeedSettings(playback)
-            val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
-            SettingsSwitch(R.string.stickers_autoplay, autoplay != false, onChange = preferences::setAutoplayStickers)
-            VideoNoteFrameRateSetting(preferences, videoNoteCamera)
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.disclaimer_title)) },
-                modifier = Modifier.clickable(onClick = onDisclaimer)
-            )
-            if (onDemoLogout != null) {
-                val hideDemoBadge by storagePreferences.hideDemoBadge.collectAsStateWithLifecycle()
-                SettingsSwitch(R.string.demo_hide_badge, hideDemoBadge == true, onChange = storagePreferences::setHideDemoBadge)
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.demo_log_out)) },
-                    modifier = Modifier.clickable(onClick = onDemoLogout)
-                )
-            }
-            ListItem(
-                headlineContent = {
-                    Text(stringResource(R.string.account_delete_title), color = MaterialTheme.colorScheme.error)
-                },
-                modifier = Modifier.clickable(onClick = onDeleteAccount)
-            )
-        }
-    }
-    if (archiveDialog) {
-        AlertDialog(
-            onDismissRequest = { archiveDialog = false },
-            title = { Text(stringResource(R.string.storage_archive_dialog_title)) },
-            text = { Text(stringResource(R.string.storage_archive_dialog_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    archive.setEnabled(false, deleteMedia = true)
-                    archiveDialog = false
-                }) {
-                    val tint = MaterialTheme.colorScheme.error
-                    Icon(painterResource(R.drawable.ic_archive_trash), null, tint = tint)
-                    Text(stringResource(R.string.storage_archive_delete), Modifier.padding(start = 6.dp), color = tint)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    archive.setEnabled(false)
-                    archiveDialog = false
-                }) { Text(stringResource(R.string.storage_archive_keep)) }
-            }
-        )
-    }
-}
-
-@Composable
-private fun PlaybackSpeedSettings(playback: MediaPlaybackController) {
-    val options by playback.speedOptions.collectAsStateWithLifecycle()
-    ChoiceSetting(R.string.settings_speed_step, options.step, SpeedStep.entries, { speedNumber(it.value) }, playback::setSpeedStep)
-    ChoiceSetting(R.string.settings_maximum_speed, options.maximum, PlaybackSpeedOptions.maximumChoices, { speedLabel(it) }, playback::setMaximumSpeed)
-}
-
-@Composable
-private fun VideoNoteFrameRateSetting(preferences: SettingsPreferences, camera: VideoNoteCamera) {
-    val supported by produceState(false, camera) { value = camera.supports60() }
-    if (!supported) return
-    val rate by preferences.videoNoteFrameRate.collectAsStateWithLifecycle()
-    ChoiceSetting(
-        R.string.settings_video_note_frame_rate, rate ?: VideoNoteFrameRate.Smooth, VideoNoteFrameRate.entries,
-        { stringResource(R.string.settings_video_note_fps, it.fps) }, preferences::setVideoNoteFrameRate
-    )
-}
-
-@Composable
-internal fun <T> ChoiceSetting(
-    title: Int,
-    current: T,
-    choices: List<T>,
-    label: @Composable (T) -> String,
-    onChange: (T) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        ListItem(
-            headlineContent = { Text(stringResource(title)) },
-            supportingContent = { Text(label(current)) },
-            trailingContent = { Icon(painterResource(R.drawable.ic_down), null) },
-            modifier = Modifier.clickable { expanded = true }
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            for (choice in choices) {
-                DropdownMenuItem(
-                    text = { Text(label(choice)) },
-                    trailingIcon = if (choice == current) {
-                        { Icon(painterResource(R.drawable.ic_tick), null) }
-                    } else null,
-                    modifier = Modifier.semantics { selected = choice == current },
-                    onClick = {
-                        onChange(choice)
-                        expanded = false
-                    }
-                )
-            }
         }
     }
 }
 
-@Composable
-private fun LocalDatabaseStatus(auth: AuthRepository, archive: MessageArchive) {
-    val td by auth.databaseEncryption.collectAsStateWithLifecycle()
-    val local by archive.databaseEncryption.collectAsStateWithLifecycle()
-    val label = when {
-        td == DatabaseEncryption.Demo -> R.string.local_database_demo
-        local == DatabaseEncryption.Unavailable -> R.string.local_database_archive_unavailable
-        local == DatabaseEncryption.MigrationFailed -> R.string.local_database_archive_deferred
-        td == DatabaseEncryption.MigrationFailed -> R.string.local_database_td_deferred
-        local == DatabaseEncryption.Opening || td == DatabaseEncryption.Opening -> R.string.local_database_migrating
-        td == DatabaseEncryption.RestartRequired -> R.string.local_database_restart
-        else -> R.string.local_database_encrypted
+private fun highlighted(text: String, ranges: List<IntRange>, style: SpanStyle): AnnotatedString =
+    if (ranges.isEmpty()) AnnotatedString(text) else buildAnnotatedString {
+        append(text)
+        for (range in ranges) addStyle(style, range.first, range.last + 1)
     }
-    ListItem(headlineContent = { Text(stringResource(label)) })
-}
-
-@Composable
-private fun MediaStorageSettings(preferences: AccountStoragePreferences, cache: ChannelMediaCache, demo: Boolean) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val gallery by preferences.savePrivateMedia.collectAsStateWithLifecycle()
-    val retention by preferences.channelCache.collectAsStateWithLifecycle()
-    var cacheMenuOpen by remember { mutableStateOf(false) }
-    var clearing by remember { mutableStateOf(false) }
-    var clearFailed by remember { mutableStateOf(false) }
-    val cacheRevision by cache.revision.collectAsStateWithLifecycle()
-    val storage by produceState<Long?>(null, cache, cacheRevision) { value = cache.storageUsed() }
-
-    SettingsSwitch(R.string.storage_save_private_gallery, gallery != false, onChange = preferences::setSavePrivateMedia)
-    Box {
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.storage_channel_cache)) },
-            supportingContent = { Text(stringResource((retention ?: ChannelCache.TwoDays).label)) },
-            trailingContent = { Icon(painterResource(R.drawable.ic_down), null) },
-            modifier = Modifier.clickable { cacheMenuOpen = true }
-        )
-        DropdownMenu(expanded = cacheMenuOpen, onDismissRequest = { cacheMenuOpen = false }) {
-            for (choice in ChannelCache.entries) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(choice.label)) },
-                    onClick = {
-                        preferences.setChannelCache(choice)
-                        cacheMenuOpen = false
-                    }
-                )
-            }
-        }
-    }
-    ListItem(
-        headlineContent = {
-            val label = if (demo) R.string.demo_storage_used else R.string.storage_tdlib_used
-            val unavailable = if (demo) R.string.demo_storage_unavailable else R.string.storage_tdlib_unavailable
-            Text(storage?.let { stringResource(label, Formatter.formatFileSize(context, it)) }
-                ?: stringResource(unavailable))
-        }
-    )
-    ListItem(
-        headlineContent = {
-            Text(stringResource(if (clearing) R.string.storage_channel_clearing else R.string.storage_channel_clear))
-        },
-        supportingContent = if (clearFailed) {
-            { Text(stringResource(R.string.storage_channel_clear_failed)) }
-        } else null,
-        modifier = Modifier.clickable(enabled = !clearing) {
-            clearing = true
-            clearFailed = false
-            scope.launch {
-                try {
-                    cache.clearNow()
-                } catch (_: TdException) {
-                    clearFailed = true
-                } catch (_: android.database.sqlite.SQLiteException) {
-                    clearFailed = true
-                } finally {
-                    clearing = false
-                }
-            }
-        }
-    )
-}
-
-@Composable
-internal fun SettingsSwitch(
-    label: Int, checked: Boolean, supporting: Int? = null, onChange: (Boolean) -> Unit
-) {
-    ListItem(
-        headlineContent = { Text(stringResource(label)) },
-        supportingContent = supporting?.let { { Text(stringResource(it)) } },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-        modifier = Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange)
-    )
-}

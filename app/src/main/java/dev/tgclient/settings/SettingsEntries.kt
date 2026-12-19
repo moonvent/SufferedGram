@@ -1,0 +1,293 @@
+package dev.tgclient.settings
+
+import android.content.Intent
+import android.database.sqlite.SQLiteException
+import android.provider.Settings
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.tgclient.R
+import dev.tgclient.archive.MessageArchive
+import dev.tgclient.auth.AuthRepository
+import dev.tgclient.crypto.DatabaseEncryption
+import dev.tgclient.files.ChannelMediaCache
+import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.PlaybackSpeedOptions
+import dev.tgclient.media.SpeedStep
+import dev.tgclient.media.VideoNoteCamera
+import dev.tgclient.media.VideoNoteFrameRate
+import dev.tgclient.media.speedLabel
+import dev.tgclient.media.speedNumber
+import dev.tgclient.notifications.BACKGROUND_CONNECTION_CHANNEL
+import dev.tgclient.notifications.BackgroundConnection
+import dev.tgclient.td.TdException
+import dev.tgclient.ui.ReadingScale
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun chatSettings(preferences: SettingsPreferences): List<SettingsEntry> {
+    val position by preferences.folderPosition.collectAsStateWithLifecycle()
+    val side by preferences.selectionPanelSide.collectAsStateWithLifecycle()
+    return listOf(
+        choiceSetting(
+            "folders", SettingsCategory.Chats, R.string.settings_folders, R.string.settings_search_folders,
+            position ?: FolderPosition.default, FolderPosition.entries, { stringResource(it.label) },
+            onChange = preferences::setFolderPosition
+        ),
+        choiceSetting(
+            "selection_panel", SettingsCategory.Chats, R.string.selection_panel_setting, R.string.settings_search_selection,
+            side ?: SelectionPanelSide.Right, SelectionPanelSide.entries, { stringResource(it.label) },
+            onChange = preferences::setSelectionPanelSide
+        )
+    )
+}
+
+@Composable
+internal fun mediaSettings(
+    preferences: SettingsPreferences,
+    storage: AccountStoragePreferences,
+    playback: MediaPlaybackController,
+    camera: VideoNoteCamera
+): List<SettingsEntry> {
+    val speed by playback.speedOptions.collectAsStateWithLifecycle()
+    val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
+    val gallery by storage.savePrivateMedia.collectAsStateWithLifecycle()
+    val supportsSmooth by produceState(false, camera) { value = camera.supports60() }
+    return listOfNotNull(
+        choiceSetting(
+            "speed_step", SettingsCategory.Media, R.string.settings_speed_step, R.string.settings_search_speed,
+            speed.step, SpeedStep.entries, { speedNumber(it.value) }, onChange = playback::setSpeedStep
+        ),
+        choiceSetting(
+            "maximum_speed", SettingsCategory.Media, R.string.settings_maximum_speed, R.string.settings_search_speed,
+            speed.maximum, PlaybackSpeedOptions.maximumChoices, { speedLabel(it) }, onChange = playback::setMaximumSpeed
+        ),
+        switchSetting(
+            "stickers", SettingsCategory.Media, R.string.stickers_autoplay, R.string.settings_search_stickers,
+            autoplay != false, onChange = preferences::setAutoplayStickers
+        ),
+        if (supportsSmooth) {
+            val rate by preferences.videoNoteFrameRate.collectAsStateWithLifecycle()
+            choiceSetting(
+                "video_frame_rate", SettingsCategory.Media, R.string.settings_video_note_frame_rate,
+                R.string.settings_search_frame_rate, rate ?: VideoNoteFrameRate.Smooth, VideoNoteFrameRate.entries,
+                { stringResource(R.string.settings_video_note_fps, it.fps) },
+                onChange = preferences::setVideoNoteFrameRate
+            )
+        } else null,
+        switchSetting(
+            "gallery", SettingsCategory.Media, R.string.storage_save_private_gallery, R.string.settings_search_gallery,
+            gallery != false, onChange = storage::setSavePrivateMedia
+        )
+    )
+}
+
+@Composable
+internal fun notificationSettings(connection: BackgroundConnection): List<SettingsEntry> {
+    val context = LocalContext.current
+    val connected by connection.enabled.collectAsStateWithLifecycle()
+    return listOfNotNull(
+        switchSetting(
+            "background_connection", SettingsCategory.Notifications, R.string.notification_background_connection,
+            R.string.settings_search_connection, connected, onChange = connection::setEnabled
+        ),
+        if (connected) setting(
+            "hide_connection", SettingsCategory.Notifications, R.string.notification_background_hide,
+            R.string.settings_search_hide_connection, stringResource(R.string.notification_background_hide_hint)
+        ) {
+            ActionSettingRow(it) {
+                context.startActivity(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, BACKGROUND_CONNECTION_CHANNEL)
+                )
+            }
+        } else null
+    )
+}
+
+@Composable
+internal fun storageSettings(
+    preferences: AccountStoragePreferences,
+    archive: MessageArchive,
+    cache: ChannelMediaCache,
+    demo: Boolean
+): List<SettingsEntry> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val keepDeleted by archive.enabled.collectAsStateWithLifecycle()
+    val archiveSize by produceState<MessageArchive.StorageSize?>(null, archive) {
+        archive.storageRevision.collectLatest { value = archive.sizeOnDisk() }
+    }
+    val retention by preferences.channelCache.collectAsStateWithLifecycle()
+    val storage by produceState<Long?>(null, cache) {
+        cache.revision.collectLatest { value = cache.storageUsed() }
+    }
+    var archiveDialog by rememberSaveable { mutableStateOf(false) }
+    var clearing by remember(cache) { mutableStateOf(false) }
+    var clearFailed by remember(cache) { mutableStateOf(false) }
+
+    if (archiveDialog) ArchiveRetentionDialog(archive) { archiveDialog = false }
+
+    val size = archiveSize
+    return listOf(
+        switchSetting(
+            "keep_deleted", SettingsCategory.Storage, R.string.archive_keep_messages, R.string.settings_search_archive,
+            keepDeleted
+        ) { keep ->
+            if (keep) archive.setEnabled(true) else archiveDialog = true
+        },
+        setting(
+            "archive_size", SettingsCategory.Storage,
+            if (size == null) R.string.settings_archive_size else R.string.archive_size,
+            R.string.settings_search_archive_size,
+            summary = size?.let { stringResource(R.string.archive_media_size, Formatter.formatFileSize(context, it.media)) }
+                ?: stringResource(R.string.archive_loading),
+            titleArgument = size?.let { Formatter.formatFileSize(context, it.total) }
+        ),
+        choiceSetting(
+            "cache_retention", SettingsCategory.Storage, R.string.storage_channel_cache, R.string.settings_search_cache,
+            retention ?: ChannelCache.TwoDays, ChannelCache.entries, { stringResource(it.label) },
+            onChange = preferences::setChannelCache
+        ),
+        setting(
+            "storage_used", SettingsCategory.Storage,
+            when {
+                demo && storage != null -> R.string.demo_storage_used
+                demo -> R.string.demo_storage_unavailable
+                storage != null -> R.string.storage_tdlib_used
+                else -> R.string.storage_tdlib_unavailable
+            },
+            R.string.settings_search_cache_size,
+            titleArgument = storage?.let { Formatter.formatFileSize(context, it) }
+        ),
+        setting(
+            "clear_cache", SettingsCategory.Storage,
+            if (clearing) R.string.storage_channel_clearing else R.string.storage_channel_clear,
+            R.string.settings_search_clear_cache,
+            if (clearFailed) stringResource(R.string.storage_channel_clear_failed) else null
+        ) {
+            ActionSettingRow(it, enabled = !clearing) {
+                if (!clearing) {
+                    clearing = true
+                    clearFailed = false
+                    scope.launch {
+                        try {
+                            cache.clearNow()
+                        } catch (_: TdException) {
+                            clearFailed = true
+                        } catch (_: SQLiteException) {
+                            clearFailed = true
+                        } finally {
+                            clearing = false
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ArchiveRetentionDialog(archive: MessageArchive, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.storage_archive_dialog_title)) },
+        text = { Text(stringResource(R.string.storage_archive_dialog_body)) },
+        confirmButton = {
+            TextButton(onClick = {
+                archive.setEnabled(false, deleteMedia = true)
+                onDismiss()
+            }) {
+                val tint = MaterialTheme.colorScheme.error
+                Icon(painterResource(R.drawable.ic_archive_trash), null, tint = tint)
+                Text(stringResource(R.string.storage_archive_delete), Modifier.padding(start = 6.dp), color = tint)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                archive.setEnabled(false)
+                onDismiss()
+            }) { Text(stringResource(R.string.storage_archive_keep)) }
+        }
+    )
+}
+
+@Composable
+internal fun databaseSetting(auth: AuthRepository, archive: MessageArchive): SettingsEntry {
+    val td by auth.databaseEncryption.collectAsStateWithLifecycle()
+    val local by archive.databaseEncryption.collectAsStateWithLifecycle()
+    val status = when {
+        td == DatabaseEncryption.Demo -> R.string.local_database_demo
+        local == DatabaseEncryption.Unavailable -> R.string.local_database_archive_unavailable
+        local == DatabaseEncryption.MigrationFailed -> R.string.local_database_archive_deferred
+        td == DatabaseEncryption.MigrationFailed -> R.string.local_database_td_deferred
+        local == DatabaseEncryption.Opening || td == DatabaseEncryption.Opening -> R.string.local_database_migrating
+        td == DatabaseEncryption.RestartRequired -> R.string.local_database_restart
+        else -> R.string.local_database_encrypted
+    }
+    return setting(
+        "database", SettingsCategory.Privacy, status, R.string.settings_search_database
+    )
+}
+
+@Composable
+internal fun accessibilitySettings(preferences: SettingsPreferences): List<SettingsEntry> {
+    val options by preferences.accessibility.collectAsStateWithLifecycle()
+    val current = options ?: return emptyList()
+    return listOf(
+        choiceSetting(
+            "font", SettingsCategory.Accessibility, R.string.accessibility_font, R.string.settings_search_font,
+            current.font, ReadingFont.entries, { stringResource(it.label) },
+            preview = {
+                ReadingScale {
+                    Text(stringResource(R.string.accessibility_font_preview), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        ) { preferences.updateAccessibility { copy(font = it) } },
+        choiceSetting(
+            "text_size", SettingsCategory.Accessibility, R.string.accessibility_text_size, R.string.settings_search_text_size,
+            current.textScale, textScales, { stringResource(R.string.accessibility_percent, it) }
+        ) { preferences.updateAccessibility { copy(textScale = it) } },
+        switchSetting(
+            "spacing", SettingsCategory.Accessibility, R.string.accessibility_spacing, R.string.settings_search_spacing,
+            current.spacing
+        ) { preferences.updateAccessibility { copy(spacing = it) } },
+        switchSetting(
+            "motion", SettingsCategory.Accessibility, R.string.accessibility_reduce_motion, R.string.settings_search_motion,
+            current.reduceMotion,
+            if (LocalSystemReduceMotion.current) stringResource(R.string.accessibility_system_motion) else null
+        ) { preferences.updateAccessibility { copy(reduceMotion = it) } },
+        choiceSetting(
+            "palette", SettingsCategory.Accessibility, R.string.accessibility_palette, R.string.settings_search_palette,
+            current.palette, ColourPalette.entries, { stringResource(it.label) }
+        ) { preferences.updateAccessibility { copy(palette = it) } },
+        switchSetting(
+            "haptics", SettingsCategory.Accessibility, R.string.accessibility_haptics, R.string.settings_search_haptics,
+            current.haptics
+        ) { preferences.updateAccessibility { copy(haptics = it) } }
+    )
+}
+
+private inline fun SettingsPreferences.updateAccessibility(change: AccessibilityOptions.() -> AccessibilityOptions) {
+    accessibility.value?.let { setAccessibility(it.change()) }
+}

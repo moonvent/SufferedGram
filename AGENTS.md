@@ -140,7 +140,7 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
-- 2026-12-19 (Codex, sent media originals): Real accounts keep up to 5,000 original URI
+- 2026-12-19 (Codex, sent media originals): Real accounts keep up to 500 original URI
   references per slot under no-backup storage. Upload success links the final TDLib file's
   unique ID to the URI. Full-size viewing, playback, and export prefer the TDLib copy, then a
   readable, size-matched original, then a download. Chat exports embed photos from the same
@@ -166,6 +166,13 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
   audio playback controls expose both steps to TalkBack. All 189 unit tests and the release
   build passed with zero Kotlin warnings. Phone checks remain for both send paths and playback
   resume, draft and chip behavior, tap and hold seeking at the bounds, and TalkBack.
+
+- 2026-12-18 (Codex, Settings): Settings now uses one lazy list with category headings,
+  dividers, and a persistent search field. Search matches word prefixes in titles, current
+  summaries, and keywords, ignoring case and accents. Accessibility controls and the font
+  preview are inline. Accounts uses the existing switcher sheet, and About opens font licenses.
+  All 190 unit tests and the release build passed with zero Kotlin warnings. Phone checks remain
+  for layout, TalkBack, search and Back, and the existing setting actions.
 
 - 2026-12-18 (Codex, startup speed): TDLib key preparation overlaps active graph construction
   and JNI startup on IO. The first chat-list draw releases queued archive and notification work,

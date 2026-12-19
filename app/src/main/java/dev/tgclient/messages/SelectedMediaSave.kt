@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import android.content.Context
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Snackbar
@@ -126,7 +127,7 @@ internal class SelectedMediaSave {
         Snackbar(modifier = Modifier.padding(12.dp), action = {
             TextButton(onClick = ::cancel) { Text(stringResource(R.string.save_selected_media_cancel)) }
         }) {
-            Text(stringResource(R.string.save_selected_media_progress, current.processed, current.total))
+            Text(stringResource(R.string.save_selected_media_progress, current.processed.grouped(), current.total.grouped()))
         }
     }
 
@@ -157,12 +158,12 @@ internal class SelectedMediaSave {
         }.joinAll()
         val result = if (saved == 0 && failed == 0 && alreadyInGallery == 1) {
             context.getString(R.string.original_already_in_gallery)
-        } else if (failed > 0) context.getString(R.string.save_selected_media_failed, saved, failed)
-            else context.resources.getQuantityString(R.plurals.save_selected_media_saved, saved, saved)
+        } else if (failed > 0) context.getString(R.string.save_selected_media_failed, saved.grouped(), failed.grouped())
+            else context.resources.getQuantityString(R.plurals.save_selected_media_saved, saved, saved.grouped())
         val withExisting = if (alreadyInGallery > 0 && (saved > 0 || failed > 0 || alreadyInGallery > 1)) {
-            context.getString(R.string.original_gallery_save_result, result, alreadyInGallery)
+            context.getString(R.string.original_gallery_save_result, result, alreadyInGallery.grouped())
         } else result
-        if (protectedCount > 0) context.getString(R.string.save_selected_media_protected, withExisting, protectedCount)
+        if (protectedCount > 0) context.getString(R.string.save_selected_media_protected, withExisting, protectedCount.grouped())
         else withExisting
     }
 

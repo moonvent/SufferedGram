@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import dev.tgclient.settings.LocalReduceMotion
 import dev.tgclient.ui.LocalSemanticColours
 import androidx.compose.animation.core.snap
@@ -167,7 +168,7 @@ internal fun PollBubble(
                         )
                         Box(Modifier.weight(1f)) { PollText(option.blocks, foreground, session, files) }
                         if (poll.showResults) Text(
-                            stringResource(R.string.poll_result, option.percent, option.voters),
+                            stringResource(R.string.poll_result, option.percent, option.voters.grouped()),
                             style = MaterialTheme.typography.labelMedium, color = tint
                         )
                     }
@@ -191,7 +192,7 @@ internal fun PollBubble(
         ) { Text(stringResource(R.string.poll_vote)) }
         if (poll.voting) CircularProgressIndicator(Modifier.size(18.dp))
         Text(
-            pluralStringResource(R.plurals.poll_voters, poll.totalVoters, poll.totalVoters),
+            pluralStringResource(R.plurals.poll_voters, poll.totalVoters, poll.totalVoters.grouped()),
             style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant
         )
         if (canOpenVotes || row.actionable && poll.canAddOption) FlowRow {
@@ -383,7 +384,7 @@ internal fun PollField(
         value = text, onValueChange = onChange, enabled = enabled,
         label = { Text(stringResource(label)) },
         supportingText = {
-            Text(if (supportingError == null) stringResource(R.string.poll_character_count, length, limit)
+            Text(if (supportingError == null) stringResource(R.string.poll_character_count, length.grouped(), limit.grouped())
                 else stringResource(supportingError))
         },
         modifier = Modifier.fillMaxWidth(), isError = length > limit || supportingError != null,

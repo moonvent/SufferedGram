@@ -1,5 +1,6 @@
 package dev.tgclient.chats
 
+import dev.tgclient.ui.grouped
 import dev.tgclient.settings.LocalReduceMotion
 import dev.tgclient.settings.LocalHighContrast
 import androidx.compose.animation.core.Spring
@@ -239,7 +240,7 @@ private fun ChatFolderItem(
             if (tab.unread > 0) {
                 val accented = tab.unreadUnmuted > 0
                 Text(
-                    text = tab.unread.toString(),
+                    text = tab.unread.grouped(),
                     modifier = Modifier.align(Alignment.TopEnd).padding(end = 3.dp)
                         .background(if (accented) colors.primary else colors.surfaceVariant, CircleShape)
                         .widthIn(min = 17.dp).padding(horizontal = 4.dp, vertical = 1.dp)

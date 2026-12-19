@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import dev.tgclient.settings.LocalSpokenFeedback
 import dev.tgclient.ui.LocalSemanticColours
 import dev.tgclient.settings.LocalReduceMotion
@@ -976,7 +977,7 @@ private fun JumpToUnreadReaction(count: Int, onClick: () -> Unit, onMarkRead: ()
             Icon(painterResource(R.drawable.ic_unread_reaction), description, tint = colors.onErrorContainer)
         }
         Text(
-            stringResource(R.string.message_count, count),
+            stringResource(R.string.message_count, count.grouped()),
             modifier = Modifier.clearAndSetSemantics {}
                 .background(LocalSemanticColours.current.reaction, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
             color = LocalSemanticColours.current.onReaction, style = MaterialTheme.typography.labelSmall

@@ -1,5 +1,6 @@
 package dev.tgclient.profile
 
+import dev.tgclient.ui.grouped
 import dev.tgclient.settings.LocalReduceMotion
 import dev.tgclient.ui.LocalSemanticColours
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -128,9 +129,9 @@ internal fun profileStatus(profile: ProfileSession, state: ProfileState): String
     if (chat.isChannel || chat.isGroup) {
         val members = state.memberCount ?: return null
         return when {
-            chat.isChannel -> pluralStringResource(R.plurals.profile_subscribers, members, members)
-            state.onlineCount > 0 -> pluralStringResource(R.plurals.profile_members_online, members, members, state.onlineCount)
-            else -> pluralStringResource(R.plurals.profile_members, members, members)
+            chat.isChannel -> pluralStringResource(R.plurals.profile_subscribers, members, members.grouped())
+            state.onlineCount > 0 -> pluralStringResource(R.plurals.profile_members_online, members, members.grouped(), state.onlineCount.grouped())
+            else -> pluralStringResource(R.plurals.profile_members, members, members.grouped())
         }
     }
     val myId by profile.repository.actions.myId.collectAsStateWithLifecycle()

@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import org.drinkless.tdlib.TdApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -339,7 +340,7 @@ private fun ViewerHeader(
             Text(sender, Modifier.semantics { heading() }, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.date, color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
         }
-        Text(stringResource(R.string.media_counter, index + 1, count), Modifier.padding(horizontal = 8.dp), color = Color.White)
+        Text(stringResource(R.string.media_counter, (index + 1).grouped(), count.grouped()), Modifier.padding(horizontal = 8.dp), color = Color.White)
         Box {
             val task = exportTask
             if (task != null) {

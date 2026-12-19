@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -101,7 +102,7 @@ internal fun StagedAttachmentsRow(
     Column(Modifier.fillMaxWidth().padding(start = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val count = selection.sources.size
-            Text(pluralStringResource(R.plurals.attachment_selected, count, count), Modifier.weight(1f))
+            Text(pluralStringResource(R.plurals.attachment_selected, count, count.grouped()), Modifier.weight(1f))
             IconButton(onClick = onRemove, enabled = !state.sending) {
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.attachment_remove_selection))
             }

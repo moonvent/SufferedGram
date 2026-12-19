@@ -1,5 +1,6 @@
 package dev.tgclient
 
+import dev.tgclient.ui.grouped
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -50,6 +51,7 @@ import dev.tgclient.sharing.ShareRequest
 import dev.tgclient.sharing.ShareViewModel
 import dev.tgclient.sharing.isShareIntent
 import dev.tgclient.td.TdEnvironment
+import dev.tgclient.ui.rememberGuardedUriHandler
 import dev.tgclient.ui.TgTheme
 
 private val DefaultAccessibility = AccessibilityOptions()
@@ -157,7 +159,7 @@ class MainActivity : ComponentActivity() {
         }
         val failures = share?.draft?.failed ?: 0
         if (share?.destination != null && share.shortcut != null && failures > 0) {
-            val warning = pluralStringResource(R.plurals.incoming_share_files_failed, failures, failures)
+            val warning = pluralStringResource(R.plurals.incoming_share_files_failed, failures, failures.grouped())
             LaunchedEffect(share.id) { Toast.makeText(this@MainActivity, warning, Toast.LENGTH_SHORT).show() }
         }
         val defaultUriHandler = LocalUriHandler.current
@@ -169,7 +171,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        } else defaultUriHandler
+        } else rememberGuardedUriHandler(defaultUriHandler)
         CompositionLocalProvider(
             LocalUriHandler provides uriHandler,
             LocalMessageArchive provides graph.archive,

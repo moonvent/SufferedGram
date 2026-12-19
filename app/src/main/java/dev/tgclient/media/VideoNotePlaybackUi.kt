@@ -10,6 +10,16 @@ import androidx.compose.animation.core.spring
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -79,7 +89,9 @@ internal fun VideoNoteBubble(
     queue: () -> List<PlaybackItem>,
     onLongClick: (() -> Unit)?,
     onDoubleClick: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // In channels the circle takes the full width of a post instead of a fixed size.
+    fill: Boolean = false
 ) {
     val flow = remember(playback, item.key) {
         playback.controls.map { it.takeIf { state -> state.item?.key == item.key } }.distinctUntilChanged()
@@ -87,9 +99,11 @@ internal fun VideoNoteBubble(
     val controls by flow.collectAsStateWithLifecycle(playback.controls.value.takeIf { it.item?.key == item.key })
     val current = controls
     val expanded = current?.phase == PlaybackPhase.Ready || current?.phase == PlaybackPhase.Buffering
-    val maxDiameter = minOf(260.dp, availableWidth)
+    val maxDiameter = if (fill) availableWidth else minOf(260.dp, availableWidth)
+    var fullscreen by remember(item.key) { mutableStateOf(false) }
+    if (fullscreen && !expanded) fullscreen = false
     val diameter = animateDpAsState(
-        if (expanded) maxDiameter else minOf(220.dp, availableWidth),
+        if (expanded || fill) maxDiameter else minOf(220.dp, availableWidth),
         animationSpec = if (LocalReduceMotion.current) snap() else spring(),
         label = "video note size"
     )
@@ -120,12 +134,27 @@ internal fun VideoNoteBubble(
         MessageImage(note.thumbnail, maxDiameter, files, circle = true, modifier = Modifier.matchParentSize())
         if (expanded) {
             val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-            if (lifecycle == Lifecycle.State.RESUMED) VideoNoteSurface(playback)
+            // One surface at a time: the full-screen view takes the player while it is open.
+            if (lifecycle == Lifecycle.State.RESUMED && !fullscreen) VideoNoteSurface(playback)
             VideoNoteProgress(playback, item, queue)
             Box(Modifier.align(Alignment.TopCenter).padding(top = 20.dp)) {
                 SpeedButton(current.speed, playback)
             }
+            Box(
+                Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).size(36.dp)
+                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.video_note_fullscreen)) {
+                        fullscreen = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_fullscreen), stringResource(R.string.video_note_fullscreen),
+                    Modifier.size(22.dp), tint = Color.White
+                )
+            }
         }
+        if (fullscreen) VideoNoteFullscreen(item, note, outgoing, files, playback, queue) { fullscreen = false }
         if (!expanded || current.phase == PlaybackPhase.Buffering) {
             Box(
                 Modifier.size(42.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape),
@@ -136,6 +165,66 @@ internal fun VideoNoteBubble(
             item, playback, expanded, !outgoing && !note.viewed && current?.started != true,
             Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)
         )
+    }
+}
+
+@Composable
+private fun VideoNoteFullscreen(
+    item: PlaybackItem,
+    note: VideoNoteContent,
+    outgoing: Boolean,
+    files: FileRepository,
+    playback: MediaPlaybackController,
+    queue: () -> List<PlaybackItem>,
+    onClose: () -> Unit
+) {
+    val controls by playback.controls.collectAsStateWithLifecycle()
+    val current = controls.takeIf { it.item?.key == item.key }
+    if (current == null) {
+        // The queue moved on to another message or playback stopped.
+        LaunchedEffect(Unit) { onClose() }
+        return
+    }
+    val action = stringResource(if (current.playRequested) R.string.media_pause else R.string.media_play)
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.94f))
+                .clickable(interactionSource = null, indication = null, onClick = onClose),
+            contentAlignment = Alignment.Center
+        ) {
+            val diameter = minOf(maxWidth, maxHeight) - 24.dp
+            Box(
+                Modifier.size(diameter).clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = action, onClick = playback::toggle)
+                    .then(playbackSeekActions(current, item, playback)),
+                contentAlignment = Alignment.Center
+            ) {
+                MessageImage(note.thumbnail, diameter, files, circle = true, modifier = Modifier.matchParentSize())
+                val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+                if (lifecycle == Lifecycle.State.RESUMED) VideoNoteSurface(playback)
+                VideoNoteProgress(playback, item, queue)
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 28.dp)) {
+                    SpeedButton(current.speed, playback)
+                }
+                if (!current.playRequested || current.phase == PlaybackPhase.Buffering) {
+                    Box(
+                        Modifier.size(56.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { PlaybackIcon(current, video = true, color = Color.White) }
+                }
+                VideoNoteBadge(
+                    item, playback, true, !outgoing && !note.viewed && !current.started,
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
+                )
+            }
+            Box(
+                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)
+                    .size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.video_note_fullscreen_close), tint = Color.White)
+            }
+        }
     }
 }
 

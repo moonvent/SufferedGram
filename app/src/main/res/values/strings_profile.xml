@@ -12,25 +12,25 @@
     <string name="profile_within_month">last seen within a month</string>
     <string name="profile_long_ago">last seen a long time ago</string>
     <plurals name="profile_members">
-        <item quantity="one">%1$d member</item>
-        <item quantity="other">%1$d members</item>
+        <item quantity="one">%1$s member</item>
+        <item quantity="other">%1$s members</item>
     </plurals>
     <plurals name="profile_members_online">
-        <item quantity="one">%1$d member, %2$d online</item>
-        <item quantity="other">%1$d members, %2$d online</item>
+        <item quantity="one">%1$s member, %2$s online</item>
+        <item quantity="other">%1$s members, %2$s online</item>
     </plurals>
     <plurals name="profile_subscribers">
-        <item quantity="one">%1$d subscriber</item>
-        <item quantity="other">%1$d subscribers</item>
+        <item quantity="one">%1$s subscriber</item>
+        <item quantity="other">%1$s subscribers</item>
     </plurals>
     <plurals name="profile_common_groups">
-        <item quantity="one">%1$d group in common</item>
-        <item quantity="other">%1$d groups in common</item>
+        <item quantity="one">%1$s group in common</item>
+        <item quantity="other">%1$s groups in common</item>
     </plurals>
     <string name="profile_action_one">%1$s is %2$s</string>
     <string name="profile_action_two">%1$s and %2$s are %3$s</string>
     <string name="profile_action_someone">Someone is %1$s</string>
-    <string name="profile_action_many">%1$d people are %2$s</string>
+    <string name="profile_action_many">%1$s people are %2$s</string>
     <string name="profile_action_typing">typing</string>
     <string name="profile_action_record_video">recording a video message</string>
     <string name="profile_action_record_voice">recording a voice message</string>
@@ -73,7 +73,7 @@
     <string name="profile_share_sent">Contact shared</string>
     <string name="profile_photo_open">View profile photos</string>
     <string name="profile_photo">Profile photo</string>
-    <string name="profile_photo_count">%1$d / %2$d</string>
+    <string name="profile_photo_count">%1$s / %2$s</string>
     <string name="profile_photo_error">Couldn’t load more photos.</string>
     <string name="profile_mention_error">Couldn’t open this mention.</string>
 </resources>

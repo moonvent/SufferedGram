@@ -1,5 +1,6 @@
 package dev.tgclient.settings
 
+import dev.tgclient.ui.grouped
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -89,7 +90,7 @@ internal fun AccountSwitcher(accounts: AccountManager, readyOnly: Boolean = fals
                     active -> { { Text(stringResource(R.string.accounts_active)) } }
                     count > 0 -> { {
                         val label = pluralStringResource(R.plurals.accounts_unread, count, count)
-                        Badge(Modifier.semantics { contentDescription = label }) { Text(count.toString()) }
+                        Badge(Modifier.semantics { contentDescription = label }) { Text(count.grouped()) }
                     } }
                     else -> null
                 }

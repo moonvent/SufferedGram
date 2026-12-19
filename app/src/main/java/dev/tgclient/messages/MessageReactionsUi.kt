@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import androidx.compose.foundation.layout.widthIn
 import dev.tgclient.settings.LocalReduceMotion
 import android.os.SystemClock
@@ -100,7 +101,7 @@ internal fun MessageReactionChips(
                 ReactionSymbol(chip.type, session, files)
                 if (chip.chosen) Icon(painterResource(R.drawable.ic_tick), null, Modifier.size(12.dp))
                 Text(
-                    "%d".format(chip.count),
+                    chip.count.grouped(),
                     color = if (chip.chosen) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium
                 )

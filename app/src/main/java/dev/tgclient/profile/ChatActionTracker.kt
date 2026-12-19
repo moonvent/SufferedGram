@@ -1,5 +1,6 @@
 package dev.tgclient.profile
 
+import dev.tgclient.ui.grouped
 import android.content.Context
 import android.os.SystemClock
 import dev.tgclient.R
@@ -136,7 +137,7 @@ internal class ChatActionTracker(
                     actors.size == 2 && first != null && names[actors[1]] != null ->
                         context.getString(R.string.profile_action_two, first, names[actors[1]], action)
                     actors.size == 1 -> context.getString(R.string.profile_action_someone, action)
-                    else -> context.getString(R.string.profile_action_many, actors.size, action)
+                    else -> context.getString(R.string.profile_action_many, actors.size.grouped(), action)
                 }
             }
         }

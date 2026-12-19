@@ -1,5 +1,6 @@
 package dev.tgclient.profile
 
+import dev.tgclient.ui.grouped
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,7 @@ internal fun ProfilePhotos(profile: ProfileSession, state: ProfileState, files: 
         }
     }
 
-    val title = if (images.size > 1) stringResource(R.string.profile_photo_count, pager.currentPage + 1, images.size)
+    val title = if (images.size > 1) stringResource(R.string.profile_photo_count, (pager.currentPage + 1).grouped(), images.size.grouped())
     else stringResource(R.string.profile_photo)
     Scaffold(topBar = { ProfileTopBar(title, onBack) }) { insets ->
         Box(Modifier.fillMaxSize().padding(insets).background(MaterialTheme.colorScheme.surfaceContainerLow)) {

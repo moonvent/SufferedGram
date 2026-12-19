@@ -53,7 +53,16 @@ internal class MiniImage(data: ByteArray) {
 }
 
 @Immutable
-internal data class WebPreview(val site: String, val title: String, val url: String?)
+internal data class WebPreview(
+    val site: String,
+    val title: String,
+    val url: String?,
+    val description: String = "",
+    val image: MediaImage? = null,
+    // Large media spans the preview's width; otherwise it is a small square beside the text.
+    val largeImage: Boolean = false,
+    val imageAbove: Boolean = false
+)
 
 @Immutable
 internal data class VoiceContent(

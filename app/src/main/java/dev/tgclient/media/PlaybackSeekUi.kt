@@ -1,6 +1,10 @@
 package dev.tgclient.media
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -8,9 +12,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +22,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -39,8 +40,7 @@ internal fun PlaybackSeekButton(
     forward: Boolean,
     enabled: Boolean,
     playbackKey: Any,
-    onSeek: (Long) -> Unit,
-    color: Color = LocalContentColor.current
+    onSeek: (Long) -> Unit
 ) {
     val label = stringResource(if (forward) R.string.playback_seek_forward else R.string.playback_seek_back)
     val step = if (forward) SEEK_STEP_MS else -SEEK_STEP_MS
@@ -74,20 +74,29 @@ internal fun PlaybackSeekButton(
             }
         }
     } else Modifier
+    // A pill like the speed button; the touch area keeps the full 48 dp height of the row.
+    val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.size(48.dp).clip(CircleShape)
+        Modifier.height(48.dp)
             // Handle keyboard and accessibility clicks through clickable, and touch holds below.
-            .clickable(interactions, LocalIndication.current, enabled, role = Role.Button) { seek(step) }
+            .clickable(interactions, null, enabled, role = Role.Button) { seek(step) }
             .semantics { contentDescription = label }
             .then(hold),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            stringResource(if (forward) R.string.playback_seek_forward_short else R.string.playback_seek_back_short),
-            Modifier.clearAndSetSemantics {}, color = color.copy(alpha = if (enabled) color.alpha else color.alpha * 0.38f),
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1
-        )
+        Box(
+            Modifier.height(30.dp).clip(CircleShape).background(colors.secondaryContainer)
+                .indication(interactions, LocalIndication.current).padding(horizontal = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val color = colors.onSecondaryContainer
+            Text(
+                stringResource(if (forward) R.string.playback_seek_forward_short else R.string.playback_seek_back_short),
+                Modifier.clearAndSetSemantics {}, color = if (enabled) color else color.copy(alpha = 0.38f),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1
+            )
+        }
     }
 }
 

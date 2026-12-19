@@ -1,5 +1,6 @@
 package dev.tgclient.export
 
+import dev.tgclient.ui.grouped
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import android.content.ActivityNotFoundException
@@ -117,7 +118,7 @@ internal fun ChatExportDialog(onDismiss: () -> Unit, export: suspend (ExportOpti
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    Text(stringResource(R.string.export_progress, count))
+                    Text(stringResource(R.string.export_progress, count.grouped()))
                 }
             },
             confirmButton = {

@@ -1,5 +1,6 @@
 package dev.tgclient.profile
 
+import dev.tgclient.ui.grouped
 import androidx.compose.ui.semantics.heading
 import android.content.ClipData
 import android.content.Context
@@ -270,7 +271,7 @@ private fun ProfileOverview(
             info?.businessInfo?.openingHours?.let { BusinessHours(it) }
             info?.groupInCommonCount?.takeIf { it > 0 }?.let { count ->
                 ProfileRow(R.drawable.ic_profile_groups, null, Modifier.clickable(onClick = onCommonGroups)) {
-                    Text(pluralStringResource(R.plurals.profile_common_groups, count, count))
+                    Text(pluralStringResource(R.plurals.profile_common_groups, count, count.grouped()))
                 }
             }
             if (state.chat?.userId != null && user?.type !is TdApi.UserTypeDeleted) {

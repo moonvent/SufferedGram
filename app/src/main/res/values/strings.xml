@@ -4,7 +4,7 @@
     <string name="phone_placeholder">+&lt;country code&gt; &lt;number&gt;</string>
     <string name="phone_with_destination">%1$s (+%2$s)</string>
     <string name="author_preview">%1$s: %2$s</string>
-    <string name="mention_count">@ %1$d</string>
+    <string name="mention_count">@ %1$s</string>
     <string name="mention_badge">@</string>
     <string name="unread_badge">•</string>
     <string name="avatar_unknown">?</string>
@@ -131,7 +131,7 @@
     <string name="message_send">Send</string>
     <string name="message_send_error">Could not send the message (error %1$d).</string>
     <string name="message_jump_latest">Jump to latest</string>
-    <string name="message_count">%d</string>
+    <string name="message_count">%s</string>
     <string name="message_edited">Edited</string>
     <string name="message_sending">Sending</string>
     <string name="message_sent">Sent</string>

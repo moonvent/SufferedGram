@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,8 +31,8 @@ import dev.tgclient.files.FileRepository
 internal fun MessageThreadFooter(footer: ThreadFooter, files: FileRepository, onClick: () -> Unit) {
     val label = when (footer.label) {
         ThreadFooterLabel.LeaveComment -> stringResource(R.string.comments_leave)
-        ThreadFooterLabel.Comments -> pluralStringResource(R.plurals.comments_count, footer.count, footer.count)
-        ThreadFooterLabel.Replies -> pluralStringResource(R.plurals.comments_replies_count, footer.count, footer.count)
+        ThreadFooterLabel.Comments -> pluralStringResource(R.plurals.comments_count, footer.count, footer.count.grouped())
+        ThreadFooterLabel.Replies -> pluralStringResource(R.plurals.comments_replies_count, footer.count, footer.count.grouped())
     }
     val unread = if (footer.unread) stringResource(R.string.comments_unread) else null
     val accent = MaterialTheme.colorScheme.primary

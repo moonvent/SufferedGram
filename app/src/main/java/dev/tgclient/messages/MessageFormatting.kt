@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import dev.tgclient.td.toFormattedText
 import android.content.Context
 import dev.tgclient.R
@@ -79,10 +80,7 @@ internal class MessageFormatting(
         val blocks = formatMessageText(formatted, spoilerMask, revealed, timestampSourceId = messageId, reveal = reveal)
         return when (content) {
             is TdApi.MessageText -> MessageBody(
-                MessageKind.Text, blocks, web = content.linkPreview?.let {
-                    WebPreview(singleLine(it.siteName), singleLine(it.title), browserUrl(it.url))
-                        .takeIf { preview -> preview.site.isNotEmpty() || preview.title.isNotEmpty() }
-                }, copyText = copy
+                MessageKind.Text, blocks, web = content.linkPreview?.let(::webPreview), copyText = copy
             )
             is TdApi.MessagePhoto -> MessageBody(
                 MessageKind.Photo, blocks, image = viewerImage(content, album), copyText = copy
@@ -183,7 +181,7 @@ internal class MessageFormatting(
             )
             val blocks = formatMessageText(text, spoilerMask, revealed, reveal = reveal).toPersistentList().builder()
             for (option in content.pollOptions) {
-                val label = option.voters?.let { context.getString(R.string.poll_export_option, option.text, it) }
+                val label = option.voters?.let { context.getString(R.string.poll_export_option, option.text, it.grouped()) }
                     ?: option.text
                 blocks.addAll(formatMessageText(TdApi.FormattedText(label, emptyArray()), spoilerMask, revealed, reveal = reveal))
             }
@@ -270,6 +268,42 @@ internal class MessageFormatting(
                 ?: minithumbnail?.let { image(it.width, it.height, null, it, R.string.file) }
         }
         else -> null
+    }
+
+    private fun webPreview(preview: TdApi.LinkPreview): WebPreview? {
+        val image = when (val type = preview.type) {
+            is TdApi.LinkPreviewTypeArticle -> type.photo?.let { photo(it, album = false, spoiler = false, secret = false) }
+            is TdApi.LinkPreviewTypePhoto -> photo(type.photo, album = false, spoiler = false, secret = false)
+            is TdApi.LinkPreviewTypeApp -> photo(type.photo, album = false, spoiler = false, secret = false)
+            is TdApi.LinkPreviewTypeVideo -> type.cover?.let { photo(it, album = false, spoiler = false, secret = false) }
+                ?: type.video.thumbnail?.let { thumbnail(it, type.video.minithumbnail) }
+            is TdApi.LinkPreviewTypeAnimation -> type.animation.thumbnail?.let { thumbnail(it, type.animation.minithumbnail) }
+            is TdApi.LinkPreviewTypeEmbeddedVideoPlayer ->
+                type.thumbnail?.let { photo(it, album = false, spoiler = false, secret = false) }
+            is TdApi.LinkPreviewTypeEmbeddedAnimationPlayer ->
+                type.thumbnail?.let { photo(it, album = false, spoiler = false, secret = false) }
+            is TdApi.LinkPreviewTypeChat -> type.photo?.let { chatPhoto(it) }
+            is TdApi.LinkPreviewTypeUser -> type.photo?.let { chatPhoto(it) }
+            else -> null
+        }
+        val description = preview.description?.text.orEmpty().trim()
+        val result = WebPreview(
+            singleLine(preview.siteName), singleLine(preview.title), browserUrl(preview.url), description, image,
+            largeImage = image != null && preview.hasLargeMedia && preview.showLargeMedia,
+            imageAbove = preview.showMediaAboveDescription
+        )
+        return result.takeIf { it.site.isNotEmpty() || it.title.isNotEmpty() || it.description.isNotEmpty() || image != null }
+    }
+
+    private fun thumbnail(thumbnail: TdApi.Thumbnail, mini: TdApi.Minithumbnail?): MediaImage? = when (thumbnail.format) {
+        is TdApi.ThumbnailFormatJpeg, is TdApi.ThumbnailFormatPng, is TdApi.ThumbnailFormatWebp ->
+            image(thumbnail.width, thumbnail.height, thumbnail.file, mini, R.string.photo)
+        else -> null // Video and animated thumbnails are not decoded here.
+    }
+
+    private fun chatPhoto(photo: TdApi.ChatPhoto): MediaImage? {
+        val size = photo.sizes.maxByOrNull { it.width } ?: return null
+        return image(size.width, size.height, size.photo, photo.minithumbnail, R.string.photo)
     }
 
     private fun photo(photo: TdApi.Photo, album: Boolean, spoiler: Boolean, secret: Boolean): MediaImage {

@@ -8,7 +8,7 @@
     <string name="incoming_share_demo">Demo mode. You can share to demo chats.</string>
     <string name="incoming_share_shortcut_unavailable">That chat is unavailable. Choose a chat to continue.</string>
     <plurals name="incoming_share_files_failed">
-        <item quantity="one">%d shared file could not be opened.</item>
-        <item quantity="other">%d shared files could not be opened.</item>
+        <item quantity="one">%s shared file could not be opened.</item>
+        <item quantity="other">%s shared files could not be opened.</item>
     </plurals>
 </resources>

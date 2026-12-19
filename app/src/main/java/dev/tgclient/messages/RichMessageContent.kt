@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -207,7 +208,7 @@ private class RichBlockRenderer(
             }
             if (children.size > 1) {
                 Text(
-                    stringResource(R.string.media_counter, pager.settledPage + 1, children.size),
+                    stringResource(R.string.media_counter, (pager.settledPage + 1).grouped(), children.size.grouped()),
                     Modifier.width(width), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall
                 )
             }

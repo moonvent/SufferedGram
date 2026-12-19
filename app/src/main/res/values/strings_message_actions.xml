@@ -2,8 +2,8 @@
 <resources>
     <string name="message_selection_close">Clear selection</string>
     <plurals name="message_selection_count">
-        <item quantity="one">%d selected</item>
-        <item quantity="other">%d selected</item>
+        <item quantity="one">%s selected</item>
+        <item quantity="other">%s selected</item>
     </plurals>
     <string name="message_reactions_expand">More reactions</string>
     <string name="message_reactions_title">Reactions</string>
@@ -24,7 +24,7 @@
     <string name="message_forward_error">Couldn’t forward the messages.</string>
     <string name="message_forward_restricted">The selection contains a message that can’t be forwarded.</string>
     <string name="message_forward_success">Forwarded</string>
-    <string name="message_forward_partial">Forwarded %1$d of %2$d messages across the selected chats.</string>
+    <string name="message_forward_partial">Forwarded %1$s of %2$s messages across the selected chats.</string>
     <string name="message_action_pin">Pin</string>
     <string name="message_action_unpin">Unpin</string>
     <string name="message_pin_for_both">Pin for both</string>

@@ -1,10 +1,10 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import android.content.Context
 import dev.tgclient.archive.ArchivedMessage
 import dev.tgclient.R
 import dev.tgclient.media.PlaybackItem
-import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.TreeMap
 import kotlinx.collections.immutable.ImmutableList
@@ -176,7 +176,6 @@ internal class MessageTimeline(
     private var unreadDivider: Long? = null
     private var outbox = 0L
     private var clock = MessageClock(context)
-    private var numbers = NumberFormat.getIntegerInstance()
     private val dates = mutableMapOf<LocalDate, String>()
     private val days = mutableMapOf<Int, LocalDate>()
     private val times = mutableMapOf<Int, String>()
@@ -352,7 +351,6 @@ internal class MessageTimeline(
 
     fun refreshClock() {
         clock = MessageClock(context)
-        numbers = NumberFormat.getIntegerInstance()
         dates.clear()
         days.clear()
         times.clear()
@@ -465,8 +463,9 @@ internal class MessageTimeline(
 
     private fun views(message: MessageItem, channel: Boolean): Pair<String, String>? =
         if (channel && message.archived == null) viewsLabels.getOrPut(message.views) {
-            val count = numbers.format(message.views)
-            count to context.resources.getQuantityString(R.plurals.message_view_count, message.views, count)
+            // The label shows grouped digits; the spoken description keeps plain digits for TalkBack.
+            message.views.grouped() to
+                context.resources.getQuantityString(R.plurals.message_view_count, message.views, message.views.toString())
         } else null
 
     private fun joins(older: MessageItem?, newer: MessageItem?): Boolean {

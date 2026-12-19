@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -80,9 +81,14 @@ internal fun MiniPlayer(
             val instance = controls.instance
             val seek: (Long) -> Unit = { if (playback.controls.value.instance == instance) playback.seekBy(it) }
             val seekEnabled = controls.phase != PlaybackPhase.Failed
+            Spacer(Modifier.width(4.dp))
             PlaybackSeekButton(false, seekEnabled, instance, seek)
-            IconButton(onClick = playback::toggle) { PlaybackIcon(controls) }
+            Box(
+                Modifier.size(width = 40.dp, height = 48.dp).clickable(role = Role.Button, onClick = playback::toggle),
+                contentAlignment = Alignment.Center
+            ) { PlaybackIcon(controls) }
             PlaybackSeekButton(true, seekEnabled, instance, seek)
+            Spacer(Modifier.width(8.dp))
             Text(
                 if (item.key.kind == PlaybackKind.VideoNote) stringResource(R.string.video_note) else item.sender,
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,

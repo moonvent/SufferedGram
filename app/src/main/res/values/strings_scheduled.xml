@@ -19,7 +19,7 @@
     <string name="message_was_scheduled">Scheduled</string>
     <string name="attachment_remove_selection">Remove selected attachments</string>
     <plurals name="attachment_selected">
-        <item quantity="one">%d attachment selected</item>
-        <item quantity="other">%d attachments selected</item>
+        <item quantity="one">%s attachment selected</item>
+        <item quantity="other">%s attachments selected</item>
     </plurals>
 </resources>

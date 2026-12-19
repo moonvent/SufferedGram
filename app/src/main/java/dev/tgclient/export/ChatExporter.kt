@@ -1,5 +1,6 @@
 package dev.tgclient.export
 
+import dev.tgclient.ui.grouped
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -100,7 +101,7 @@ internal class ChatExporter(
                             }
                             ExportFormat.Pdf -> writeChatPdf(
                                 output, heading, messages, { File(temp, it.fileName) },
-                                { context.getString(R.string.export_page, it) }, checkCancelled
+                                { context.getString(R.string.export_page, it.grouped()) }, checkCancelled
                             )
                         }
                     }
@@ -218,7 +219,7 @@ internal class ChatExporter(
             TdApi.ReactionTypePaid.CONSTRUCTOR -> context.getString(R.string.export_paid_reaction)
             else -> reaction.emoji
         }
-        context.getString(R.string.export_reaction_count, label, reaction.count)
+        context.getString(R.string.export_reaction_count, label, reaction.count.grouped())
     }
 
     private suspend fun putEarlierVersions(
@@ -243,13 +244,13 @@ internal class ChatExporter(
         if (content.kind == TdApi.MessagePoll.CONSTRUCTOR) {
             val question = content.text.toExportText()
             val prefix = context.getString(R.string.poll_preview, "")
-            val total = content.pollVoters?.let { context.resources.getQuantityString(R.plurals.poll_voters, it, it) }
+            val total = content.pollVoters?.let { context.resources.getQuantityString(R.plurals.poll_voters, it, it.grouped()) }
             return ExportBody(
                 text = ExportText(prefix + question.text, question.spans.map {
                     it.copy(start = it.start + prefix.length, end = it.end + prefix.length)
                 }),
                 pollOptions = content.pollOptions.map { option ->
-                    option.voters?.let { context.getString(R.string.poll_export_option, option.text, it) } ?: option.text
+                    option.voters?.let { context.getString(R.string.poll_export_option, option.text, it.grouped()) } ?: option.text
                 },
                 pollVoters = total
             )

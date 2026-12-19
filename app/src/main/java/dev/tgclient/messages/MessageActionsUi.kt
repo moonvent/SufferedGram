@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -181,7 +182,7 @@ internal fun MessageSelectionPanel(
                     Icon(painterResource(R.drawable.ic_close), stringResource(R.string.message_selection_close))
                 }
                 Text(
-                    pluralStringResource(R.plurals.message_selection_count, rows.size, rows.size),
+                    pluralStringResource(R.plurals.message_selection_count, rows.size, rows.size.grouped()),
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium
                 )
                 if (preparing || loading) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(20.dp))
@@ -431,7 +432,7 @@ internal fun MessageForwardPicker(
                                     if (result.sent == 0) failed = true else {
                                         val message = if (result.sent == result.attempted) {
                                             context.getString(R.string.message_forward_success)
-                                        } else context.getString(R.string.message_forward_partial, result.sent, result.attempted)
+                                        } else context.getString(R.string.message_forward_partial, result.sent.grouped(), result.attempted.grouped())
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                         onComplete()
                                     }

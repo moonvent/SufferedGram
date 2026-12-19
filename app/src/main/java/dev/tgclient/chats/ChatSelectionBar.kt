@@ -1,5 +1,6 @@
 package dev.tgclient.chats
 
+import dev.tgclient.ui.grouped
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
@@ -52,7 +53,7 @@ internal fun ChatSelectionBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             SelectionButton(R.drawable.ic_close, R.string.chat_clear_selection, true, onClear)
-            Text(count.toString(), Modifier.clearAndSetSemantics { contentDescription = description })
+            Text(count.grouped(), Modifier.clearAndSetSemantics { contentDescription = description })
             Box(Modifier.weight(1f), contentAlignment = (side ?: SelectionPanelSide.Right).selectionPanelAlignment) {
                 Row {
                     SelectionButton(

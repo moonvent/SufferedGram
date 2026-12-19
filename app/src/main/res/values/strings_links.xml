@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="external_link_title">Open an external link?</string>
+    <string name="external_link_warning">This link leads outside SufferedGram. Links can lead to fake login pages, scams or trackers, and the text of a link can hide its real address. Open it only if you trust this address:</string>
+    <string name="external_link_open">Open</string>
+    <string name="external_link_copy">Copy</string>
+    <string name="external_link_cancel">Cancel</string>
+</resources>

@@ -73,14 +73,66 @@ internal sealed interface MessageMention {
     data class UserId(val value: Long) : MessageMention
 }
 
+private const val shownTargetLimit = 80
+
+// A link whose text hides its address ("click here") gets the real address after it, as
+// "click here [https://example.org/page]", so the reader sees where it leads before tapping.
+// Links inside spoilers are left alone so the address does not give the spoiler away.
+internal fun withLinkTargets(formatted: TdApi.FormattedText): TdApi.FormattedText {
+    val raw = formatted.text
+    val spoilers = formatted.entities.filter { it.type is TdApi.TextEntityTypeSpoiler }
+    val inserts = formatted.entities.mapNotNull { entity ->
+        val type = entity.type as? TdApi.TextEntityTypeTextUrl ?: return@mapNotNull null
+        val start = entity.offset
+        val end = start + entity.length
+        if (start < 0 || entity.length <= 0 || end > raw.length) return@mapNotNull null
+        if (spoilers.any { it.offset < end && it.offset + it.length > start }) return@mapNotNull null
+        val target = type.url.trim()
+        val shown = raw.substring(start, end).trim()
+        if (target.isEmpty() || sameAddress(shown, target)) return@mapNotNull null
+        val label = if (target.length <= shownTargetLimit) target else target.take(shownTargetLimit - 1) + "…"
+        end to (target to label)
+    }.distinctBy { it.first }.sortedBy { it.first }
+    if (inserts.isEmpty()) return formatted
+    val text = StringBuilder()
+    val added = ArrayList<TdApi.TextEntity>()
+    var cursor = 0
+    val shifts = ArrayList<Pair<Int, Int>>() // (position in the original text, characters inserted there)
+    for ((at, link) in inserts) {
+        text.append(raw, cursor, at)
+        val (target, label) = link
+        text.append(" [")
+        added += TdApi.TextEntity(text.length, label.length, TdApi.TextEntityTypeTextUrl(target))
+        text.append(label).append(']')
+        shifts += at to label.length + 3
+        cursor = at
+    }
+    text.append(raw, cursor, raw.length)
+    fun moved(offset: Int, end: Boolean) =
+        offset + shifts.sumOf { (at, length) -> if (at < offset || !end && at == offset) length else 0 }
+    val entities = formatted.entities.map { entity ->
+        val start = moved(entity.offset, end = false)
+        val stop = moved(entity.offset + entity.length, end = true)
+        TdApi.TextEntity(start, stop - start, entity.type)
+    } + added
+    return TdApi.FormattedText(text.toString(), entities.sortedBy { it.offset }.toTypedArray())
+}
+
+private fun sameAddress(shown: String, target: String): Boolean {
+    fun bare(value: String) = value.lowercase().removePrefix("https://").removePrefix("http://")
+        .removePrefix("www.").trimEnd('/')
+    return bare(shown) == bare(target)
+}
+
 internal fun formatMessageText(
-    formatted: TdApi.FormattedText?,
+    original: TdApi.FormattedText?,
     mask: Char,
     revealed: Set<Int>,
     openMention: ((MessageMention) -> Unit)? = null,
     timestampSourceId: Long? = null,
     reveal: (Int) -> Unit
 ): ImmutableList<TextBlock> {
+    val formatted = original?.let(::withLinkTargets)
     val raw = formatted?.text.orEmpty()
     if (raw.isEmpty()) return persistentListOf()
     if (formatted?.entities.isNullOrEmpty() && '#' !in raw && '$' !in raw) {

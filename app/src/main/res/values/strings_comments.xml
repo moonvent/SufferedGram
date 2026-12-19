@@ -5,11 +5,11 @@
     <string name="comments_unread">Unread</string>
     <string name="comments_unavailable">Could not open this thread.</string>
     <plurals name="comments_count">
-        <item quantity="one">%d comment</item>
-        <item quantity="other">%d comments</item>
+        <item quantity="one">%s comment</item>
+        <item quantity="other">%s comments</item>
     </plurals>
     <plurals name="comments_replies_count">
-        <item quantity="one">%d reply</item>
-        <item quantity="other">%d replies</item>
+        <item quantity="one">%s reply</item>
+        <item quantity="other">%s replies</item>
     </plurals>
 </resources>

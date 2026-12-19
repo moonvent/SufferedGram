@@ -1,5 +1,6 @@
 package dev.tgclient.sharing
 
+import dev.tgclient.ui.grouped
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -102,7 +103,7 @@ internal fun IncomingSharePicker(
             header = {
                 if (graph.slot.environment == TdEnvironment.Demo) SharePickerNotice(stringResource(R.string.incoming_share_demo))
                 if (request.shortcutUnavailable) SharePickerNotice(stringResource(R.string.incoming_share_shortcut_unavailable))
-                if (draft.failed > 0) SharePickerNotice(pluralStringResource(R.plurals.incoming_share_files_failed, draft.failed, draft.failed))
+                if (draft.failed > 0) SharePickerNotice(pluralStringResource(R.plurals.incoming_share_files_failed, draft.failed, draft.failed.grouped()))
             },
             incoming = draft.requirements, topBarActions = accountAction, modifier = pickerModifier
         )
@@ -117,7 +118,7 @@ internal fun IncomingSharePicker(
                     when {
                         draft == null -> stringResource(R.string.incoming_share_copying)
                         !draft.isEmpty -> stringResource(R.string.incoming_share_opening)
-                        draft.failed > 0 -> pluralStringResource(R.plurals.incoming_share_files_failed, draft.failed, draft.failed)
+                        draft.failed > 0 -> pluralStringResource(R.plurals.incoming_share_files_failed, draft.failed, draft.failed.grouped())
                         else -> stringResource(R.string.incoming_share_empty)
                     }
                 )

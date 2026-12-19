@@ -150,6 +150,11 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-19 (Claude): visible counts use `grouped()` (1_234_567; TalkBack strings keep plain
+  digits); hidden link targets shown as "text [url]" (`withLinkTargets`); every external link
+  asks first (`rememberGuardedUriHandler`); rich link previews (`LinkPreviewCard`); channel video
+  notes fill the post width and open full screen; seek pills next to pause. Phone: installed as
+  dev.sufferedgram, needs a fresh sign-in; the features are not yet checked by the user.
 - 2026-12-19 (Claude): sponsored messages in channels (Telegram API terms 3.3): `ChannelAds`
   asks once after the history shows, waits for the media download, shows one card below the
   newest post, marks it viewed only when the whole text is on screen; click, About and report.

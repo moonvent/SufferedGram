@@ -37,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -356,7 +355,7 @@ private fun MessageBubble(
                     }
                     videoNote != null && playbackItem != null -> VideoNoteBubble(
                         playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
-                        onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance
+                        onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance, fill = channel
                     )
                     message.body.poll != null -> PollBubble(
                         message, message.body.poll, session, files, widthInside, foreground, onMenu,
@@ -474,31 +473,7 @@ internal fun BodyContent(
         )
     }
     MessageTextBlocks(body.blocks, foreground)
-    body.web?.let { preview ->
-        val uri = LocalUriHandler.current
-        val url = preview.url
-        val modifier = if (url == null) Modifier else Modifier.clickable {
-            try {
-                uri.openUri(url)
-            } catch (_: IllegalArgumentException) {
-                // There may be no browser available for this URL.
-            }
-        }
-        Column(modifier.padding(vertical = 2.dp)) {
-            if (preview.site.isNotBlank()) {
-                Text(
-                    preview.site, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (preview.title.isNotBlank()) {
-                Text(
-                    preview.title, style = MaterialTheme.typography.bodyMedium, color = foreground,
-                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    body.web?.let { LinkPreviewCard(it, width, foreground, files) }
 }
 
 @Composable

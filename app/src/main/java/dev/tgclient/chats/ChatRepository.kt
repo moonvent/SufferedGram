@@ -1,5 +1,6 @@
 package dev.tgclient.chats
 
+import dev.tgclient.ui.grouped
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.startupTrace
@@ -762,8 +763,8 @@ class ChatRepository(
             entry.reactions, reaction?.observedAt, entry.message?.date ?: 0, draft != null, reaction?.text
         )
         val unread = when {
-            entry.unread > 0 && entry.mentions > 0 -> context.getString(R.string.mention_count, entry.unread)
-            entry.unread > 0 -> entry.unread.toString()
+            entry.unread > 0 && entry.mentions > 0 -> context.getString(R.string.mention_count, entry.unread.grouped())
+            entry.unread > 0 -> entry.unread.grouped()
             entry.mentions > 0 -> context.getString(R.string.mention_badge)
             entry.markedUnread -> context.getString(R.string.unread_badge)
             else -> null

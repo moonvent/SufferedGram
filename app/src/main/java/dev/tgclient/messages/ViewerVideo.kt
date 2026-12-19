@@ -210,7 +210,7 @@ private fun ViewerVideoControls(
                     position = player.currentPosition
                 }
             }
-            PlaybackSeekButton(false, duration > 0L, player, step, Color.White)
+            PlaybackSeekButton(false, duration > 0L, player, step)
             IconButton(onClick = {
                 pausedForReply = false
                 if (playing) {
@@ -226,7 +226,7 @@ private fun ViewerVideoControls(
                     stringResource(if (playing) R.string.viewer_pause else R.string.viewer_play), tint = Color.White
                 )
             }
-            PlaybackSeekButton(true, duration > 0L, player, step, Color.White)
+            PlaybackSeekButton(true, duration > 0L, player, step)
             Slider(
                 value = dragging.takeUnless(Float::isNaN) ?: (position.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f),
                 onValueChange = { dragging = it },

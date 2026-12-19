@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.grouped
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Stable
@@ -2109,7 +2110,7 @@ internal class MessageSession(
         val count = maxOf(unreadCount, unseenLive.size)
         if (count == 0) return null
         return UnreadBadge(
-            context.getString(R.string.message_count, count),
+            context.getString(R.string.message_count, count.grouped()),
             context.resources.getQuantityString(R.plurals.message_jump_unread, count, count)
         )
     }

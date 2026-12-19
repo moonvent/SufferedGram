@@ -1,13 +1,13 @@
 <resources>
     <string name="save_selected_media">Save media</string>
     <string name="save_selected_media_cancel">Cancel</string>
-    <string name="save_selected_media_progress">Saving %1$d of %2$d…</string>
+    <string name="save_selected_media_progress">Saving %1$s of %2$s…</string>
     <plurals name="save_selected_media_saved">
-        <item quantity="one">Saved %d file</item>
-        <item quantity="other">Saved %d files</item>
+        <item quantity="one">Saved %s file</item>
+        <item quantity="other">Saved %s files</item>
     </plurals>
-    <string name="save_selected_media_failed">Saved %1$d, %2$d failed</string>
-    <string name="save_selected_media_protected">%1$s, %2$d protected</string>
+    <string name="save_selected_media_failed">Saved %1$s, %2$s failed</string>
+    <string name="save_selected_media_protected">%1$s, %2$s protected</string>
     <string name="album_actions">Album actions</string>
     <string name="album_select">Select album</string>
 </resources>

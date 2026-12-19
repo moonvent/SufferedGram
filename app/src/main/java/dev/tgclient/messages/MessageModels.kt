@@ -39,7 +39,8 @@ internal data class MediaImage(
     val wideFileId: Int? = null,
     val archivedPath: String? = null,
     val viewerMessageId: Long? = null,
-    val originalAspectRatio: Float = aspectRatio
+    val originalAspectRatio: Float = aspectRatio,
+    val fullSizeFileId: Int? = null
 )
 
 // TDLib's JPEG data is copied once and is only passed to Coil for decoding.

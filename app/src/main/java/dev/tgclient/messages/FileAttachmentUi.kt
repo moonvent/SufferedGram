@@ -79,13 +79,20 @@ internal fun FileAttachmentRow(
     val icon = remember(attachment) { attachment.icon }
     var menu by remember(attachment) { mutableStateOf(false) }
     var busy by remember(attachment) { mutableStateOf(false) }
-    fun perform(action: FileAction) {
+    fun perform(action: FileAction, downloadOnTap: Boolean = false) {
         if (busy) return
         busy = true
         menu = false
         scope.launch {
-            var source = path
+            var source = attachment.path
             try {
+                if (downloadOnTap && id != null) {
+                    source = files.availableMedia(id)
+                    if (source == null) {
+                        files.downloadAttachment(id)
+                        return@launch
+                    }
+                }
                 if (!attachment.canExport) {
                     Toast.makeText(context, R.string.file_restricted, Toast.LENGTH_SHORT).show()
                     return@launch
@@ -127,7 +134,7 @@ internal fun FileAttachmentRow(
                     when {
                         path != null -> perform(FileAction.Open)
                         id != null && progress != null -> files.cancelAttachmentDownload(id)
-                        id != null -> files.downloadAttachment(id)
+                        id != null -> perform(FileAction.Open, downloadOnTap = true)
                     }
                 },
                 onLongClick = onSelect,

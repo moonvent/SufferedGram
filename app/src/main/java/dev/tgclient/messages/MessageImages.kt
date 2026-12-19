@@ -48,7 +48,8 @@ import coil3.request.crossfade
 import coil3.size.Scale
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
-import java.io.File
+import dev.tgclient.files.coilMediaData
+import dev.tgclient.files.originalUri
 import kotlinx.collections.immutable.ImmutableList
 
 @Composable
@@ -106,8 +107,18 @@ internal fun MessageImage(
     val path = if (fileId != null && revealed && visible) {
         val flow = remember(files, fileId) { files.localPath(fileId) }
         val local by flow.collectAsStateWithLifecycle()
-        if (local == null) LaunchedEffect(files, fileId) { files.loadVisible(fileId) }
-        local
+        if (fileId == image.fullSizeFileId) {
+            var original by remember(files, fileId) { mutableStateOf<String?>(null) }
+            if (local == null) LaunchedEffect(files, fileId) {
+                val available = files.availableMedia(fileId)
+                original = available?.takeIf { it.originalUri() != null }
+                if (available == null) files.loadVisible(fileId)
+            }
+            local ?: original
+        } else {
+            if (local == null) LaunchedEffect(files, fileId) { files.loadVisible(fileId) }
+            local
+        }
     } else image.archivedPath.takeIf { revealed }
     val interaction = when {
         !revealed -> Modifier.clickable(onClickLabel = stringResource(R.string.message_media_spoiler)) { revealed = true }
@@ -144,7 +155,7 @@ internal fun MessageImage(
         }
         if (visible && path != null) {
             val request = remember(context, path, pixelWidth, pixelHeight) {
-                ImageRequest.Builder(context).data(File(path)).size(pixelWidth, pixelHeight)
+                ImageRequest.Builder(context).data(path.coilMediaData()).size(pixelWidth, pixelHeight)
                     .scale(Scale.FILL).crossfade(false).build()
             }
             AsyncImage(

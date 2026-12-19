@@ -137,7 +137,7 @@ internal class ShareCache(private val context: Context, private val id: String) 
                 resolver.openInputStream(uri)?.use { source ->
                     file.outputStream().use { source.copyAttachmentTo(it) }
                 } ?: throw IOException("Shared file unavailable")
-                AttachmentSource.Copied(file, mime)
+                AttachmentSource.Copied(file, mime, uri)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: IOException) {

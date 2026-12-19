@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.staticCompositionLocalOf
 import dev.tgclient.files.FileRepository
+import dev.tgclient.messages.sentMediaFile
 import dev.tgclient.settings.AccountStoragePreferences
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
@@ -268,6 +269,16 @@ internal class MessageArchive(
                 resolveMediaChats(batch)
                 // A read receipt for a chat already known to TDLib can precede its NewChat update.
                 val resolved = resolvePrivateChats(batch)
+                for (work in batch) {
+                    val file = when (work) {
+                        is Work.Completed -> work.file
+                        is Work.Updates -> (work.update as? TdApi.UpdateMessageSendSucceeded)
+                            ?.message?.content?.sentMediaFile()
+                        else -> null
+                    }
+                    val uniqueId = file?.remote?.uniqueId
+                    if (!uniqueId.isNullOrBlank()) files.awaitSentMedia(uniqueId)
+                }
                 val db = database.writableDatabase
                 db.beginTransactionNonExclusive()
                 try {

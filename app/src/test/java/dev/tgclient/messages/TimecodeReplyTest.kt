@@ -40,6 +40,16 @@ class TimecodeReplyTest {
     }
 
     @Test
+    fun sendsAttachedReplyTextOrCaptionWithTheChosenPrefix() {
+        val current = reply.copy(seconds = 85)
+        assertEquals("nice point", timecodeText("nice point", current.secondsForSend(null)))
+        assertEquals("1:24 nice point", timecodeText("nice point", current.secondsForSend(reply)))
+        assertEquals("", timecodeText("", current.secondsForSend(null)))
+        assertEquals("1:24", timecodeText("", current.secondsForSend(reply)))
+        assertNull(current.secondsForSend(reply.copy(instance = 2L)))
+    }
+
+    @Test
     fun firstInputAttachesOnlyWhenThePlayingItemCanReplaceTheReply() {
         val composer = ComposerState(allowed = true)
         assertTrue(canAttachTimecode(true, composer, target, null, true))

@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -27,7 +28,12 @@ import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 @Stable
-class FileRepository(private val client: TdClient, private val scope: CoroutineScope) {
+class FileRepository internal constructor(
+    private val client: TdClient,
+    private val scope: CoroutineScope,
+    private val originals: SentOriginals,
+    private val awaitFinalization: suspend (String) -> Unit
+) {
     private class Entry {
         val path = MutableStateFlow<String?>(null)
         val localPath = path.asStateFlow()
@@ -37,6 +43,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         val uploadProgress = upload.asStateFlow()
         @Volatile var completedFile: TdApi.File? = null
 
+        var uniqueId: String? = null
         var revision = 0
         var receivedFile = false
         var download: Deferred<String?>? = null
@@ -91,15 +98,55 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
         }
     }
 
+    internal suspend fun awaitSentMedia(uniqueId: String) = awaitFinalization(uniqueId)
+
+    // Archive work already runs on IO.
+    internal fun hasOriginal(uniqueId: String): Boolean =
+        uniqueId.isNotBlank() && originals.hasMapping(uniqueId)
+
+    internal fun resolveOriginal(uniqueId: String): String? =
+        uniqueId.takeIf(String::isNotBlank)?.let(originals::resolve)
+
+    internal suspend fun availableMedia(fileId: Int): String? =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val entry = entries.computeIfAbsent(fileId) { Entry() }
+            availableMedia(fileId, entry)
+        }
+
+    private suspend fun refreshIfNeeded(fileId: Int, entry: Entry) {
+        if (!entry.receivedFile) {
+            val revision = entry.revision
+            try {
+                val file = client.send(TdApi.GetFile(fileId))
+                if (entry.revision == revision) entry.applyFile(file)
+            } catch (_: TdException) {
+                // A download can still provide the file state.
+            }
+        }
+    }
+
+    private suspend fun availableMedia(fileId: Int, entry: Entry): String? {
+        refreshIfNeeded(fileId, entry)
+        val uniqueId = entry.uniqueId
+        if (uniqueId != null) awaitFinalization(uniqueId)
+        val path = entry.path.value
+        val source = withContext(Dispatchers.IO) {
+            preferredMediaSource(
+                local = { entry.path.value?.takeIf { File(it).isFile } },
+                original = { uniqueId?.let(originals::resolve) }
+            )
+        }
+        if (path != null && source != path && entry.path.value == path) {
+            entry.path.value = null
+            entry.progress.value = null
+        }
+        return source
+    }
+
     internal suspend fun loadForPlayback(fileId: Int): String? =
         withContext(scope.coroutineContext.minusKey(Job)) {
             val entry = entries.computeIfAbsent(fileId) { Entry() }
-            val path = entry.path.value
-            if (path != null && File(path).isFile) return@withContext path
-            if (path != null) {
-                entry.path.value = null
-                entry.progress.value = null
-            }
+            availableMedia(fileId, entry)?.let { return@withContext it }
             val download = entry.download
             if (download != null && download.isActive && entry.priority == 32) download.await()
             else startDownload(fileId, entry, 32).await()
@@ -148,12 +195,15 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     internal fun track(file: TdApi.File) {
         val entry = entries.computeIfAbsent(file.id) { Entry() }
         if (!entry.receivedFile) entry.applyFile(file)
+        else if (entry.uniqueId == null) entry.uniqueId = file.remote?.uniqueId?.takeIf(String::isNotBlank)
     }
 
     internal fun invalidateMissing(fileId: Int, path: String) {
         scope.launch {
             val entry = entries[fileId] ?: return@launch
-            if (entry.path.value == path && !File(path).isFile) {
+            if (entry.path.value != path) return@launch
+            val missing = withContext(Dispatchers.IO) { !File(path).isFile }
+            if (missing && entry.path.value == path) {
                 entry.path.value = null
                 entry.progress.value = null
             }
@@ -198,7 +248,18 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
     // Offscreen rows stop waiting for a slot. Transfers already started fill the disk cache.
     suspend fun loadVisible(fileId: Int) = loadVisible(fileId, 16)
 
-    internal suspend fun prefetchMedia(fileId: Int) = loadVisible(fileId, 8)
+    internal suspend fun prefetchMedia(fileId: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
+        val entry = entries.computeIfAbsent(fileId) { Entry() }
+        if (entry.path.value != null || entry.download?.isActive == true) return@withContext
+        refreshIfNeeded(fileId, entry)
+        val uniqueId = entry.uniqueId
+        if (uniqueId != null) {
+            awaitFinalization(uniqueId)
+            // Opening a provider can be expensive. Validate it when the user opens the media.
+            if (withContext(Dispatchers.IO) { hasOriginal(uniqueId) }) return@withContext
+        }
+        loadVisible(fileId, 8)
+    }
 
     internal suspend fun loadChatListAvatar(fileId: Int) = loadVisible(fileId, 4, avatarDownloads)
 
@@ -208,8 +269,8 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
             val lock = entry.exportLock ?: Mutex().also { entry.exportLock = it }
             lock.withLock {
                 if (entries[fileId] !== entry) return@withLock null
+                availableMedia(fileId, entry)?.let { return@withLock it }
                 entry.download?.takeIf { it.isActive }?.join()
-                entry.path.value?.takeIf { File(it).isFile }?.let { return@withLock it }
 
                 val initial = client.send(TdApi.GetFile(fileId))
                 initial.downloadedPath()?.takeIf { File(it).isFile }?.let { return@withLock it }
@@ -293,6 +354,7 @@ class FileRepository(private val client: TdClient, private val scope: CoroutineS
 
     private fun Entry.applyFile(file: TdApi.File) {
         receivedFile = true
+        file.remote?.uniqueId?.takeIf(String::isNotBlank)?.let { uniqueId = it }
         revision++
         exportFile?.value = file
         val local = file.local

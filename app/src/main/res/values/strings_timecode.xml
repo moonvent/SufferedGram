@@ -6,8 +6,7 @@
     <string name="timecode_reply_video_note">Video message</string>
     <string name="timecode_reply_audio">Audio file</string>
     <string name="timecode_reply_detail">%1$s · %2$s</string>
-    <string name="timecode_reply_close">Remove timecode reply</string>
-    <string name="timecode_reply_send">Send timecode reply</string>
+    <string name="timecode_reply_send">Send with timecode %1$s</string>
     <string name="timecode_reply_sent">Sent</string>
     <string name="timecode_reply_failed">Could not send reply</string>
     <string name="timecode_reply_spoken">Reply at %1$s to %2$s from %3$s</string>

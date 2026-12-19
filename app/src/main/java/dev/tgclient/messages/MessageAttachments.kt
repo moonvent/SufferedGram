@@ -29,7 +29,7 @@ internal data class AttachmentThumbnail(val file: File, val width: Int, val heig
 
 internal sealed interface AttachmentSource {
     data class Picked(val uri: Uri) : AttachmentSource
-    data class Copied(val file: File, val mimeType: String) : AttachmentSource
+    data class Copied(val file: File, val mimeType: String, val original: Uri? = null) : AttachmentSource
 }
 
 internal data class Attachment(
@@ -88,7 +88,8 @@ internal suspend fun prepareAttachments(
                 val photo = asMedia && !video
                 val file = recordedFiles.newAttachmentFile(if (photo) name.substringBeforeLast('.') + ".jpg" else name)
                 copies += file
-                if (photo) {
+                var originalSize = (source as? AttachmentSource.Copied)?.file?.length()
+                val attachment = if (photo) {
                     val image = when (source) {
                         is AttachmentSource.Picked -> ImageDecoder.createSource(resolver, source.uri)
                         is AttachmentSource.Copied -> ImageDecoder.createSource(source.file)
@@ -101,9 +102,16 @@ internal suspend fun prepareAttachments(
                         } ?: throw IOException("Attachment cannot be opened")
                         is AttachmentSource.Copied -> linkOrCopy(source.file, file)
                     }
+                    originalSize = file.length()
                     if (asMedia) prepareVideo(context, recordedFiles, file, mime, copies)
                     else Attachment(file, mime, 0, 0, 0)
                 }
+                val original = when (source) {
+                    is AttachmentSource.Picked -> source.uri
+                    is AttachmentSource.Copied -> source.original
+                }
+                if (original != null) recordedFiles.rememberOriginal(attachment.file, original, originalSize)
+                attachment
             }
         }
     } catch (failure: Throwable) {
@@ -253,4 +261,12 @@ internal fun TdApi.MessageContent.uploadFile(): TdApi.File? = when (this) {
     is TdApi.MessageVideo -> video.video
     is TdApi.MessageDocument -> document.document
     else -> null
+}
+
+internal fun TdApi.MessageContent.sentMediaFile(): TdApi.File? = when (this) {
+    is TdApi.MessagePhoto -> photo.sizes.maxByOrNull { it.width.toLong() * it.height }?.photo
+    is TdApi.MessageAudio -> audio.audio
+    is TdApi.MessageVoiceNote -> voiceNote.voice
+    is TdApi.MessageVideoNote -> videoNote.video
+    else -> uploadFile()
 }

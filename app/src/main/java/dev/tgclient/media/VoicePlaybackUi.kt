@@ -77,7 +77,12 @@ internal fun MiniPlayer(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val instance = controls.instance
+            val seek: (Long) -> Unit = { if (playback.controls.value.instance == instance) playback.seekBy(it) }
+            val seekEnabled = controls.phase != PlaybackPhase.Failed
+            PlaybackSeekButton(false, seekEnabled, instance, seek)
             IconButton(onClick = playback::toggle) { PlaybackIcon(controls) }
+            PlaybackSeekButton(true, seekEnabled, instance, seek)
             Text(
                 if (item.key.kind == PlaybackKind.VideoNote) stringResource(R.string.video_note) else item.sender,
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -110,10 +115,14 @@ internal fun AudioPlayButton(item: PlaybackItem, playback: MediaPlaybackControll
         playback.controls.map { it.takeIf { state -> state.item?.key == item.key } }.distinctUntilChanged()
     }
     val controls by itemControls.collectAsStateWithLifecycle(playback.controls.value.takeIf { it.item?.key == item.key })
-    IconButton(onClick = {
-        if (playback.controls.value.item?.key == item.key) playback.toggle()
-        else playback.play(item, queue())
-    }) { PlaybackIcon(controls) }
+    val current = controls
+    IconButton(
+        onClick = {
+            if (playback.controls.value.item?.key == item.key) playback.toggle()
+            else playback.play(item, queue())
+        },
+        modifier = playbackSeekActions(current, item, playback)
+    ) { PlaybackIcon(current) }
 }
 
 @Composable
@@ -151,7 +160,7 @@ internal fun SoundBubble(
                     if (playback.controls.value.item?.key == item.key) playback.toggle()
                     else playback.play(item, voiceQueue())
                 }
-            ),
+            ).then(playbackSeekActions(current, item, playback)),
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.size(40.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {

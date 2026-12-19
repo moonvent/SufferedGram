@@ -265,10 +265,17 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
         writableDatabase.execSQL("INSERT OR REPLACE INTO archive_media VALUES (?, ?)", arrayOf(fileKey, path))
     }
 
-    fun mediaPaths(chatId: Long, id: Long): Map<String, String> = readableDatabase.rawQuery(
-        "SELECT remote_id, path FROM media_refs JOIN archive_media USING (file_key) WHERE chat_id = ? AND message_id = ?",
+    data class MediaLocation(val fileKey: String, val path: String?)
+
+    fun mediaPaths(chatId: Long, id: Long): Map<String, MediaLocation> = readableDatabase.rawQuery(
+        """SELECT remote_id, file_key, path FROM media_refs LEFT JOIN archive_media USING (file_key)
+            WHERE chat_id = ? AND message_id = ?""",
         key(chatId, id)
-    ).use { cursor -> buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1)) } }
+    ).use { cursor ->
+        buildMap {
+            while (cursor.moveToNext()) put(cursor.getString(0), MediaLocation(cursor.getString(1), cursor.getString(2)))
+        }
+    }
 
     fun channelMediaPaths(): Map<String, String> = readableDatabase.rawQuery(
         "SELECT file_key, path FROM archive_media WHERE file_key LIKE 'channel:%'", null

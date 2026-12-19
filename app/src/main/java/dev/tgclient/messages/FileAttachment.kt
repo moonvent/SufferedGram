@@ -9,6 +9,7 @@ import android.webkit.MimeTypeMap
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
 import dev.tgclient.R
+import dev.tgclient.files.originalUri
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -43,13 +44,15 @@ internal data class FileAttachment(
 
     suspend fun openOrShare(context: Context, path: String, share: Boolean) {
         val intent = withContext(Dispatchers.IO) {
-            val source = File(path)
-            if (!source.isFile) throw IOException("Attachment was removed")
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.viewer", source, exportName(source))
+            val uri = path.originalUri() ?: File(path).let { source ->
+                if (!source.isFile) throw IOException("Attachment was removed")
+                FileProvider.getUriForFile(context, "${context.packageName}.viewer", source, exportName(source))
+            }
+            val type = context.mediaSourceMime(path, mimeType)
             val intent = if (share) {
-                Intent(Intent.ACTION_SEND).setType(mimeType).putExtra(Intent.EXTRA_STREAM, uri)
+                Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
             } else {
-                Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType)
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
             }
             intent.clipData = ClipData.newRawUri(null, uri)
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

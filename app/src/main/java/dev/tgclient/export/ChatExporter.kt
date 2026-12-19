@@ -17,7 +17,9 @@ import dev.tgclient.archive.archiveContent
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.chats.messageContentLabel
 import dev.tgclient.chats.preview
+import dev.tgclient.files.FileRepository
 import dev.tgclient.files.downloadedPath
+import dev.tgclient.files.originalUri
 import dev.tgclient.messages.MessageClock
 import dev.tgclient.messages.SenderKey
 import dev.tgclient.messages.senderKey
@@ -56,6 +58,7 @@ internal class ChatExporter(
     private val context: Context,
     private val client: TdClient,
     private val archive: MessageArchive,
+    private val files: FileRepository,
     private val chatId: Long,
     private val title: String,
     private val options: ExportOptions
@@ -259,8 +262,12 @@ internal class ChatExporter(
             .distinct().joinToString(" · ").takeIf(String::isNotBlank)
         val image = if (options.media && permitPhoto && content.kind == TdApi.MessagePhoto.CONSTRUCTOR) {
             content.media?.let { media ->
-                val cached = listOfNotNull(media.localPath, media.sourcePath).firstOrNull { File(it).isFile }
-                val path = cached ?: if (!retained && media.fileId > 0) downloadPhoto(media.fileId) else null
+                val cached = listOfNotNull(media.localPath, media.sourcePath).firstOrNull {
+                    it.originalUri() != null || File(it).isFile
+                }
+                val path = cached ?: if (!retained && media.fileId > 0) {
+                    files.availableMedia(media.fileId) ?: downloadPhoto(media.fileId)
+                } else null
                 path?.let { preparePhoto(it, temp) }
             }
         } else null
@@ -276,7 +283,9 @@ internal class ChatExporter(
     private fun preparePhoto(path: String, temp: File): ExportPhoto? {
         val file = File(temp, "photo-${++photoNumber}.jpg")
         try {
-            val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(path))) { decoder, info, _ ->
+            val source = path.originalUri()?.let { ImageDecoder.createSource(context.contentResolver, it) }
+                ?: ImageDecoder.createSource(File(path))
+            val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val width = info.size.width
                 val height = info.size.height
@@ -296,6 +305,9 @@ internal class ChatExporter(
             file.delete()
             return null
         } catch (_: java.io.FileNotFoundException) {
+            file.delete()
+            return null
+        } catch (_: SecurityException) {
             file.delete()
             return null
         }

@@ -140,6 +140,33 @@ After that (optional): stickers (rlottie), reactions, search, media viewer, edit
 
 (Briefly: what is done, what is broken, what is next. Newest first.)
 
+- 2026-12-19 (Codex, sent media originals): Real accounts keep up to 5,000 original URI
+  references per slot under no-backup storage. Upload success links the final TDLib file's
+  unique ID to the URI. Full-size viewing, playback, and export prefer the TDLib copy, then a
+  readable, size-matched original, then a download. Chat exports embed photos from the same
+  source. Background prefetch skips mapped files and checks readability when a consumer opens
+  them. Eviction and account wipe release grants after the last reference. Voice and round-video
+  recordings move into TDLib's managed media folders before sending. All 199 unit tests and the
+  release build passed with zero Kotlin source warnings. Phone checks remain for picker and share
+  grants, restart and missing originals, gallery saves, playback, and cleanup.
+
+- 2026-12-19 (Codex, promotional demo): The offline demo seeds 14 chats with relative dates,
+  Personal, Work, and Channels folders, a playable 0:04 voice reply, a poll and quiz, a linked
+  comment thread, and an edit and deletion in the local archive. Bundled assets total 966,726
+  bytes. Demo Settings saves Hide demo badge per slot. Log out of the demo and use Try demo
+  from sign-in for a fresh seed. Reopening or switching to an existing demo preserves local
+  changes and the badge preference. All 199 unit tests and the release build passed with zero
+  Kotlin warnings. Phone checks remain for offline entry and reset, chat and folder rendering,
+  badge persistence, media and timestamp playback, voting, comments, and the archive examples.
+
+- 2026-12-18 (Codex, playback and timecode controls): The composer and video viewer offer
+  separate plain and timestamped replies. Both composer buttons support silent and scheduled
+  sends, including attachment captions. Closing the composer chip cancels the reply. The
+  mini-player and viewer step one second per tap and repeat on hold. Voice, round video, and
+  audio playback controls expose both steps to TalkBack. All 189 unit tests and the release
+  build passed with zero Kotlin warnings. Phone checks remain for both send paths and playback
+  resume, draft and chip behavior, tap and hold seeking at the bounds, and TalkBack.
+
 - 2026-12-18 (Codex, startup speed): TDLib key preparation overlaps active graph construction
   and JNI startup on IO. The first chat-list draw releases queued archive and notification work,
   album previews, folder icon lookups, and secondary notification sessions. Headless and slow

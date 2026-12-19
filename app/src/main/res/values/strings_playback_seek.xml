@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_seek_back">Back 1 second</string>
+    <string name="playback_seek_forward">Forward 1 second</string>
+    <string name="playback_seek_back_short">-1 s</string>
+    <string name="playback_seek_forward_short">+1 s</string>
+</resources>

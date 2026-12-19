@@ -273,18 +273,21 @@ internal class MessageFormatting(
     }
 
     private fun photo(photo: TdApi.Photo, album: Boolean, spoiler: Boolean, secret: Boolean): MediaImage {
-        val largest = photo.sizes.maxByOrNull { maxOf(it.width, it.height) }
+        val largest = photo.sizes.maxByOrNull { it.width.toLong() * it.height }
         val displayWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(1)
         fun fileForWidth(target: Int): TdApi.File? = photo.sizes.asSequence()
             .filter { it.width >= target }
             .minByOrNull { it.width }?.photo ?: largest?.photo
         val wide = fileForWidth(displayWidth * 82 / 100).takeUnless { secret }
         val tile = if (album) fileForWidth(displayWidth * 45 / 100).takeUnless { secret } else wide
+        val full = largest?.photo?.takeIf { it.id == tile?.id || it.id == wide?.id }
+        if (full != null) files.track(full)
         return image(
             largest?.width ?: photo.minithumbnail?.width ?: 1,
             largest?.height ?: photo.minithumbnail?.height ?: 1,
             tile, photo.minithumbnail, R.string.photo,
-            hasSpoiler = spoiler || secret, wideFileId = if (album) track(wide) else null
+            hasSpoiler = spoiler || secret, wideFileId = if (album) track(wide) else null,
+            fullSizeFileId = full?.id
         )
     }
 
@@ -317,12 +320,13 @@ internal class MessageFormatting(
         description: Int,
         duration: String? = null,
         hasSpoiler: Boolean = false,
-        wideFileId: Int? = null
+        wideFileId: Int? = null,
+        fullSizeFileId: Int? = null
     ): MediaImage {
         val ratio = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
         return MediaImage(
             track(file), mini?.let { MiniImage(it.data) }, ratio.coerceIn(0.65f, 1.9f),
-            description, duration, hasSpoiler, wideFileId, originalAspectRatio = ratio
+            description, duration, hasSpoiler, wideFileId, originalAspectRatio = ratio, fullSizeFileId = fullSizeFileId
         )
     }
 

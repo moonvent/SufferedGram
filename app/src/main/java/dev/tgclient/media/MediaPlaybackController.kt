@@ -1,7 +1,6 @@
 package dev.tgclient.media
 
 import android.content.Context
-import android.net.Uri
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Stable
@@ -12,9 +11,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import dev.tgclient.files.FileRepository
+import dev.tgclient.files.mediaUri
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -63,6 +62,15 @@ internal data class PlaybackState(
     val positionMs: Long,
     val durationMs: Long
 )
+
+internal fun seekPositionBy(positionMs: Long, durationMs: Long, deltaMs: Long): Long {
+    val duration = durationMs.coerceAtLeast(0)
+    return when {
+        deltaMs > 0 && positionMs > Long.MAX_VALUE - deltaMs -> duration
+        deltaMs < 0 && positionMs < Long.MIN_VALUE - deltaMs -> 0
+        else -> (positionMs + deltaMs).coerceIn(0, duration)
+    }
+}
 
 @MainThread
 @Stable
@@ -209,7 +217,7 @@ internal class MediaPlaybackController(
             loadSpeed.join()
             val requested = controls.value.playRequested
             publish(controls.value.copy(phase = PlaybackPhase.Buffering, downloadPercent = null))
-            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))), state.value.positionMs)
+            player.setMediaItem(MediaItem.fromUri(path.mediaUri()), state.value.positionMs)
             player.playWhenReady = requested
             prepared = true
             player.prepare()
@@ -264,6 +272,18 @@ internal class MediaPlaybackController(
             if (prepared) player.seekTo(position)
             else publish(current, position)
         }
+    }
+
+    fun seekBy(deltaMs: Long): Boolean {
+        val current = controls.value
+        if (recording || current.item == null || current.phase == PlaybackPhase.Failed) return false
+        val snapshot = timecodeSnapshot()
+        val position = seekPositionBy(snapshot.positionMs, snapshot.durationMs, deltaMs)
+        if (position != snapshot.positionMs) {
+            if (prepared) player.seekTo(position)
+            else publish(current, position)
+        }
+        return true
     }
 
     fun timecodeSnapshot(): PlaybackState =
@@ -341,7 +361,8 @@ internal class MediaPlaybackController(
             fail()
             return
         }
-        if (source.playbackState == Player.STATE_ENDED) {
+        // Keep the current item available when a paused seek reaches the end.
+        if (source.playbackState == Player.STATE_ENDED && source.playWhenReady) {
             val next = queue.firstOrNull {
                 it.key.chatId == item.key.chatId && it.key.messageId > item.key.messageId &&
                     (it.key.kind == PlaybackKind.Audio) == (item.key.kind == PlaybackKind.Audio)

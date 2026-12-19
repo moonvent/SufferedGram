@@ -20,9 +20,9 @@ class MessageRepository internal constructor(
     private val files: FileRepository,
     private val archive: MessageArchive,
     private val scope: CoroutineScope,
-    private val playback: MediaPlaybackController
+    private val playback: MediaPlaybackController,
+    private val recordedFiles: RecordedFiles
 ) {
-    private val recordedFiles = RecordedFiles(context, client, scope)
     private val active = mutableMapOf<Long, MessageSession>()
     private val closing = mutableMapOf<Long, Job>()
 

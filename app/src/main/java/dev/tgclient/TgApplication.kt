@@ -16,7 +16,9 @@ import dev.tgclient.accounts.AccountManager
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.files.FileRepository
+import dev.tgclient.files.SentOriginals
 import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.videoNoteCameraLimiter
 import dev.tgclient.messages.MessageRepository
@@ -151,7 +153,8 @@ internal class AccountGraph(
         createDemoBackend(context, slot, tdScope) { !backgroundConnection.foreground.value }
     } else null
     private val tdClient = demoBackend?.let { TdClient(slot, it) } ?: TdClient(slot)
-    val files = FileRepository(tdClient, tdScope)
+    private val recordedFiles = RecordedFiles(context, tdClient, tdScope)
+    val files = FileRepository(tdClient, tdScope, SentOriginals(context, slot), recordedFiles::awaitFinalization)
     val storageSettings = AccountStoragePreferences(context, slot, tdScope)
     val videoNoteCamera = VideoNoteCamera(context.applicationContext, slot, tdScope)
     private val archiveStartup = tdScope.async {
@@ -164,7 +167,7 @@ internal class AccountGraph(
     val chats = ChatRepository(context, tdClient, files, tdScope, graph.initialDisplay)
     val search = SearchRepository(context.applicationContext, tdClient, files, tdScope)
     val playback = MediaPlaybackController(context.applicationContext, files, tdClient, accountJob)
-    val messages = MessageRepository(context, tdClient, files, archive, tdScope, playback)
+    val messages = MessageRepository(context, tdClient, files, archive, tdScope, playback, recordedFiles)
     private val chatActions = ChatActionTracker(context, tdClient, tdScope)
     val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
     val notifications =
@@ -236,6 +239,7 @@ internal class AccountGraph(
         if (!prepared) {
             demoBackend?.prepare()
             archive.start()
+            demoBackend?.seedArchive(archive)
             prepared = true
         }
         return tdClient

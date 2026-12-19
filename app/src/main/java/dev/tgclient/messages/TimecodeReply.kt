@@ -19,6 +19,9 @@ internal fun timecodeText(text: String, seconds: Long?): String = when {
     else -> "${formatTimecode(seconds)} $text"
 }
 
+internal fun TimecodeReply?.secondsForSend(shown: TimecodeReply?): Long? =
+    shown?.takeIf { this != null && it.instance == instance }?.seconds
+
 internal data class TimecodeReply(
     val item: PlaybackItem,
     val instance: Long,

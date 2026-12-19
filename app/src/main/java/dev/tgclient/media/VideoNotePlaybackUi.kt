@@ -114,7 +114,7 @@ internal fun VideoNoteBubble(
                 if (playback.controls.value.item?.key == item.key) playback.toggle()
                 else playback.play(item, queue())
             }
-        ),
+        ).then(playbackSeekActions(current, item, playback)),
         contentAlignment = Alignment.Center
     ) {
         MessageImage(note.thumbnail, maxDiameter, files, circle = true, modifier = Modifier.matchParentSize())

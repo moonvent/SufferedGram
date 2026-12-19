@@ -1165,17 +1165,20 @@ private fun MessageComposer(
                 }
                 val showRegularSend = text.isNotBlank() || attachments != null
                 if (recording == null && (showRegularSend || state.canSendEmptyReply)) {
-                    SendOptionsButton(
-                        enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed),
-                        whenOnline = state.whenOnline,
-                        modifier = controlPadding
-                    ) { mode ->
+                    val enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed)
+                    val send: (SendMode, TimecodeReply?) -> Unit = { mode, shownTimecode ->
                         actions.stop()
                         submitted = text
                         val selection = attachments
-                        if (selection == null) session.send(text, mode, position.bounds())
-                        else session.sendAttachments(selection, text, mode)
+                        if (selection == null) session.send(text, mode, position.bounds(), shownTimecode)
+                        else session.sendAttachments(selection, text, mode, shownTimecode)
                     }
+                    ComposerTimecodeSendButton(session, enabled, state.whenOnline, controlPadding, send)
+                    SendOptionsButton(
+                        enabled = enabled,
+                        whenOnline = state.whenOnline,
+                        modifier = controlPadding
+                    ) { mode -> send(mode, null) }
                 }
                 if ((recording != null || !showRegularSend) &&
                     (state.voiceAllowed || state.videoNoteAllowed || recording != null)
@@ -1202,6 +1205,22 @@ private fun MessageComposer(
                 session.sendSticker(sticker, mode)
             }
         }
+    }
+}
+
+@Composable
+private fun ComposerTimecodeSendButton(
+    session: MessageSession,
+    enabled: Boolean,
+    whenOnline: Boolean,
+    modifier: Modifier,
+    send: (SendMode, TimecodeReply) -> Unit
+) {
+    val timecode by session.timecode.collectAsStateWithLifecycle()
+    val attached = timecode ?: return
+    val color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    SendOptionsTarget(enabled, whenOnline, modifier, { send(it, attached) }) { gestures ->
+        TimecodeSendContent(attached.seconds, color, gestures.size(48.dp))
     }
 }
 
@@ -1241,10 +1260,10 @@ private fun ComposerReplyBar(reply: ReplyPreview, session: MessageSession) {
                 }
             }
         }
-        IconButton(onClick = { if (attached == null) session.cancelReply() else session.removeTimecode() }) {
+        IconButton(onClick = { session.cancelReply() }) {
             Icon(
                 painterResource(R.drawable.ic_close),
-                stringResource(if (attached == null) R.string.message_reply_cancel else R.string.timecode_reply_close)
+                stringResource(R.string.message_reply_cancel)
             )
         }
     }

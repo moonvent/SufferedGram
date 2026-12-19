@@ -68,7 +68,9 @@ import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import dev.tgclient.R
 import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.PlaybackSeekButton
 import dev.tgclient.media.SpeedButton
+import dev.tgclient.media.seekPositionBy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -86,7 +88,7 @@ internal fun ViewerVideo(
     layer: Modifier,
     startPositionMs: Long,
     timestampSeek: ViewerTimestampSeek?,
-    onReply: (suspend (Long, String) -> Boolean)?,
+    onReply: (suspend (Long?, String) -> Boolean)?,
     onError: () -> Unit
 ) {
     val context = LocalContext.current
@@ -162,13 +164,19 @@ private fun ViewerVideoControls(
     speed: Float,
     playback: MediaPlaybackController,
     startPositionMs: Long,
-    onReply: (suspend (Long, String) -> Boolean)?,
+    onReply: (suspend (Long?, String) -> Boolean)?,
     modifier: Modifier
 ) {
     var position by remember(player) { mutableLongStateOf(startPositionMs) }
     var dragging by remember(player) { mutableFloatStateOf(Float.NaN) }
+    var pausedForReply by remember(player) { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) pausedForReply = false
+            }
+
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
             ) {
@@ -194,7 +202,17 @@ private fun ViewerVideoControls(
             .padding(horizontal = 8.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val step: (Long) -> Unit = { delta ->
+                val current = player.currentPosition
+                val requested = seekPositionBy(current, duration, delta)
+                if (requested != current) {
+                    player.seekTo(requested)
+                    position = player.currentPosition
+                }
+            }
+            PlaybackSeekButton(false, duration > 0L, player, step, Color.White)
             IconButton(onClick = {
+                pausedForReply = false
                 if (playing) {
                     player.pause()
                     position = player.currentPosition
@@ -208,6 +226,7 @@ private fun ViewerVideoControls(
                     stringResource(if (playing) R.string.viewer_pause else R.string.viewer_play), tint = Color.White
                 )
             }
+            PlaybackSeekButton(true, duration > 0L, player, step, Color.White)
             Slider(
                 value = dragging.takeUnless(Float::isNaN) ?: (position.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f),
                 onValueChange = { dragging = it },
@@ -229,8 +248,17 @@ private fun ViewerVideoControls(
             ViewerTimecodeRow(
                 player, seconds = { seconds.value },
                 onFirstInput = {
+                    pausedForReply = player.playWhenReady && player.playbackState != Player.STATE_ENDED
                     player.pause()
                     position = player.currentPosition
+                },
+                onAccepted = {
+                    val resume = pausedForReply && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    pausedForReply = false
+                    if (resume) {
+                        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+                        player.play()
+                    }
                 },
                 onReply = onReply
             )
@@ -243,12 +271,12 @@ private fun ViewerTimecodeRow(
     player: Player,
     seconds: () -> Long,
     onFirstInput: () -> Unit,
-    onReply: suspend (Long, String) -> Boolean
+    onAccepted: () -> Unit,
+    onReply: suspend (Long?, String) -> Boolean
 ) {
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var text by remember(player) { mutableStateOf("") }
     var attached by remember(player) { mutableStateOf(false) }
     var sending by remember(player) { mutableStateOf(false) }
@@ -302,11 +330,12 @@ private fun ViewerTimecodeRow(
                 }
             )
         }
-        IconButton(enabled = !sending && text.isNotBlank(), onClick = {
+        val canSend = !sending && text.isNotBlank()
+        val send: (Long?) -> Unit = { sentTimestamp ->
             sending = true
             status = null
             scope.launch {
-                val sent = onReply(timestamp, text)
+                val sent = onReply(sentTimestamp, text)
                 sending = false
                 if (sent) {
                     text = ""
@@ -314,16 +343,19 @@ private fun ViewerTimecodeRow(
                     status = R.string.timecode_reply_sent
                     focus.clearFocus()
                     keyboard?.hide()
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
-                        player.play()
-                    }
+                    onAccepted()
                 } else status = R.string.timecode_reply_failed
             }
-        }) {
+        }
+        val color = Color.White.copy(alpha = if (canSend) 1f else 0.38f)
+        if (attached) {
+            IconButton(enabled = canSend, onClick = { send(timestamp) }) {
+                TimecodeSendContent(timestamp, color)
+            }
+        }
+        IconButton(enabled = canSend, onClick = { send(null) }) {
             Icon(
-                painterResource(R.drawable.ic_send), stringResource(R.string.timecode_reply_send),
-                tint = Color.White.copy(alpha = if (!sending && text.isNotBlank()) 1f else 0.38f)
+                painterResource(R.drawable.ic_send), stringResource(R.string.message_send), tint = color
             )
         }
     }

@@ -9,6 +9,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import dev.tgclient.files.openMediaSource
+import dev.tgclient.files.originalUri
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -27,10 +29,14 @@ internal suspend fun ViewerMedia.saveToGallery(context: Context, path: String) =
 
 internal suspend fun saveMediaFile(context: Context, path: String, name: String, mime: String, gallery: Boolean) =
     withContext(Dispatchers.IO) {
-        val uri = if (gallery) createGalleryEntry(context, name, mime) else {
+        val original = path.originalUri()
+        if (gallery && original?.isGalleryItem() == true) return@withContext true
+        val sourceMime = context.mediaSourceMime(path, mime)
+        val sourceName = original?.let { context.contentResolver.attachmentName(it, sourceMime) } ?: name
+        val uri = if (gallery) createGalleryEntry(context, sourceName, sourceMime) else {
             createMediaEntry(
                 context, MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                "${Environment.DIRECTORY_DOWNLOADS}/TG Client/", name, mime
+                "${Environment.DIRECTORY_DOWNLOADS}/TG Client/", sourceName, sourceMime
             )
         }
         var saved = false
@@ -40,7 +46,19 @@ internal suspend fun saveMediaFile(context: Context, path: String, name: String,
         } finally {
             if (!saved) context.contentResolver.delete(uri, null, null)
         }
+        false
     }
+
+private fun Uri.isGalleryItem(): Boolean {
+    val segments = pathSegments
+    return authority == MediaStore.AUTHORITY && segments.size == 4 &&
+        (segments[1] == "images" || segments[1] == "video") && segments[2] == "media" &&
+        segments[3].toLongOrNull() != null
+}
+
+internal fun Context.mediaSourceMime(path: String, fallback: String): String =
+    path.originalUri()?.let { contentResolver.attachmentMimeType(it) }
+        ?.takeUnless { it.isBlank() || it == "application/octet-stream" } ?: fallback
 
 internal fun createGalleryEntry(context: Context, name: String, mime: String, testServer: Boolean = false): Uri {
     val video = mime.startsWith("video/")
@@ -84,7 +102,7 @@ private fun createMediaEntry(context: Context, table: Uri, directory: String, na
 internal fun publishGalleryEntry(context: Context, uri: Uri, path: String, checkActive: () -> Unit = {}) {
     val resolver = context.contentResolver
     resolver.openOutputStream(uri, "wt")?.use { output ->
-        File(path).inputStream().use { input ->
+        context.openMediaSource(path).use { input ->
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
             while (true) {
                 checkActive()
@@ -100,6 +118,7 @@ internal fun publishGalleryEntry(context: Context, uri: Uri, path: String, check
 }
 
 internal suspend fun ViewerMedia.shareUri(context: Context, path: String) = withContext(Dispatchers.IO) {
+    path.originalUri()?.let { return@withContext it }
     val root = File(context.cacheDir, "viewer-share")
     val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
     root.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import dev.tgclient.archive.deleteArchiveFiles
 import dev.tgclient.crypto.deleteDatabaseKeys
+import dev.tgclient.files.SentOriginals
 import dev.tgclient.media.recordingDirectory
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdEnvironment
@@ -42,6 +43,7 @@ internal fun accountDeletionFailure(message: String): AccountDeletionFailure = w
 
 // Run after the account's TDLib client and local writers have stopped.
 internal fun Context.wipeAccountData(slot: AccountSlot) {
+    SentOriginals.wipe(this, slot)
     val accountPaths = if (slot.environment == TdEnvironment.Demo) {
         listOf(slot.demoDirectory(filesDir), slot.demoMediaDirectory(filesDir), recordingDirectory(slot))
     } else listOf(
@@ -62,6 +64,7 @@ internal fun Context.wipeAccountData(slot: AccountSlot) {
     val storageCleared = getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
         .remove(slot.localName("save_private_media"))
         .remove(slot.localName("channel_cache_days"))
+        .remove(slot.localName("hide_demo_badge"))
         .commit()
     if (!pathsCleared || !preferencesCleared || !storageCleared) throw IOException("Could not remove local account data")
     if (slot.environment != TdEnvironment.Demo) {

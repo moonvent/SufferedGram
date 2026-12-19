@@ -43,6 +43,7 @@ internal class ArchiveMediaStore(
             if (remoteId.isBlank()) continue
             val fileKey = file.archiveFileKey().forChannel(channel)
             database.registerMedia(remoteId, chatId, id, fileKey)
+            if (files.hasOriginal(file.remote?.uniqueId.orEmpty())) continue
             if (database.mediaPath(fileKey)?.let { usable(it, channel) } == true) continue
             val source = current?.downloadedPath() ?: file.downloadedPath()
             if (source != null) preserve(fileKey, source, channel, batch)
@@ -57,6 +58,7 @@ internal class ArchiveMediaStore(
     }
 
     fun completed(file: TdApi.File, batch: Batch) {
+        if (files.hasOriginal(file.remote?.uniqueId.orEmpty())) return
         val fileKey = file.archiveFileKey()
         val path = file.downloadedPath() ?: return
         // Some earlier snapshots were supplied before TDLib knew the unique file ID.
@@ -71,11 +73,14 @@ internal class ArchiveMediaStore(
     fun resolve(message: ArchivedMessage): ArchivedMessage {
         val media = message.content.media ?: return message
         val paths = database.mediaPaths(message.chatId, message.id)
-        val path = sequence {
-            yield(paths[media.remoteId])
-            for (alternate in media.alternates) yield(paths[alternate.remoteId])
-            if (!message.channel) yield(media.localPath)
-        }.filterNotNull().firstOrNull { usable(it, message.channel) }
+        val primary = paths[media.remoteId]
+        val path = primary?.path?.takeIf { usable(it, message.channel) }
+            ?: primary?.fileKey?.removePrefix("channel:")?.takeIf { it.startsWith("unique:") }
+                ?.removePrefix("unique:")?.let(files::resolveOriginal)
+            ?: sequence {
+                for (alternate in media.alternates) yield(paths[alternate.remoteId]?.path)
+                if (!message.channel) yield(media.localPath)
+            }.filterNotNull().firstOrNull { usable(it, message.channel) }
         return if (path == media.localPath) message else {
             message.copy(content = message.content.copy(media = media.copy(localPath = path)))
         }

@@ -120,7 +120,7 @@ internal class MessageSession(
     private val recentMarks = LinkedHashMap<Long, Int>()
 
     suspend fun exportChat(title: String, options: ExportOptions, progress: (Int) -> Unit) =
-        ChatExporter(context, client, archive, chatId, title, options).export(progress)
+        ChatExporter(context, client, archive, files, chatId, title, options).export(progress)
 
     fun refreshScheduled() = scheduledMessages.refresh()
     fun sendScheduledNow(id: Long) = scheduledMessages.sendNow(id)
@@ -469,7 +469,7 @@ internal class MessageSession(
             playback.state.collect { position ->
                 val current = timecode.value ?: return@collect
                 val next = current.follow(position, draftText.isNotEmpty())
-                if (next == null) closeTimecode()
+                if (next == null) detachTimecode()
                 else {
                     mutableTimecode.value = next
                     if (!next.following) timecodeTracking?.cancel()
@@ -484,9 +484,7 @@ internal class MessageSession(
         mutableTimecode.value = null
     }
 
-    fun removeTimecode() = scope.launch { closeTimecode() }
-
-    private fun closeTimecode() {
+    private fun detachTimecode() {
         val current = timecode.value ?: return
         clearTimecode()
         if (current.addedReply) {
@@ -525,13 +523,14 @@ internal class MessageSession(
         updateReplyBar()
     }
 
-    fun send(text: String, mode: SendMode, origin: Rect?, shownTimecode: TimecodeReply? = timecode.value) = scope.launch {
+    fun send(text: String, mode: SendMode, origin: Rect?, shownTimecode: TimecodeReply? = null) = scope.launch {
         if (sendJob?.isActive == true) return@launch
         val outgoingText = mutableComposer.value.textToSend(text) ?: return@launch
         draftText = text
         draftChanged = true
+        val seconds = timecode.value.secondsForSend(shownTimecode)
         sendContent(
-            TdApi.InputMessageText(plainText(timecodeText(outgoingText, timecodeSecondsAtSend(shownTimecode))), null, false),
+            TdApi.InputMessageText(plainText(timecodeText(outgoingText, seconds)), null, false),
             text = text, mode = mode,
             entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Text, it) }
         )
@@ -620,7 +619,7 @@ internal class MessageSession(
     }
 
     fun sendAttachments(
-        selection: StagedAttachments, text: String, mode: SendMode, shownTimecode: TimecodeReply? = timecode.value
+        selection: StagedAttachments, text: String, mode: SendMode, shownTimecode: TimecodeReply? = null
     ) = scope.launch {
         val permissions = mutableComposer.value
         if (!active || selection.sources.isEmpty() || sendJob?.isActive == true || !selection.canSend(permissions)) return@launch
@@ -628,7 +627,7 @@ internal class MessageSession(
         val asMedia = selection.asMedia
         val reply = draftReply
         val timecode = timecode.value
-        val seconds = timecodeSecondsAtSend(shownTimecode)
+        val seconds = timecode.secondsForSend(shownTimecode)
         val topic = threadTopic ?: draftTopic
         val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
         mutableComposer.value = permissions.copy(sending = true, sendError = null)
@@ -693,11 +692,6 @@ internal class MessageSession(
                 }
             }
         }.also { job -> job.invokeOnCompletion { selection.shareCache?.release() } }
-    }
-
-    private fun timecodeSecondsAtSend(shown: TimecodeReply?): Long? {
-        val current = timecode.value ?: return null
-        return shown?.takeIf { it.instance == current.instance }?.seconds ?: current.seconds
     }
 
     suspend fun openMediaTimestamp(
@@ -820,7 +814,7 @@ internal class MessageSession(
         }
     }
 
-    suspend fun sendViewerReply(target: ViewerVideoReply, seconds: Long, text: String): Boolean = onSession {
+    suspend fun sendViewerReply(target: ViewerVideoReply, seconds: Long?, text: String): Boolean = onSession {
         if (!active || !mutableComposer.value.allowed || target.messageId in deleted || text.isBlank()) {
             return@onSession false
         }

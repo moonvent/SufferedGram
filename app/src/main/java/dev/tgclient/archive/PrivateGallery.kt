@@ -90,10 +90,12 @@ internal class PrivateGallery(
         pending.trySend(Work.Observe(media, mime))
     }
 
-    private fun remember(work: Work.Observe) {
+    private suspend fun remember(work: Work.Observe) {
         // Use the largest photo size as the identity of the photo, even when the feed downloads a smaller size.
         val mediaId = work.files.first().remote?.uniqueId.orEmpty()
         if (mediaId.isBlank() || database.galleryEntry(mediaId)?.second == true) return
+        files.awaitSentMedia(mediaId)
+        if (files.hasOriginal(mediaId)) return
         for (file in work.files) {
             val fileId = file.remote?.uniqueId.orEmpty()
             if (fileId.isNotBlank()) database.registerGalleryFile(fileId, mediaId, work.mime)
@@ -103,7 +105,7 @@ internal class PrivateGallery(
         }
     }
 
-    private fun save(file: TdApi.File): Boolean {
+    private suspend fun save(file: TdApi.File): Boolean {
         val download = file.downloadedPath() ?: return false
         val fileId = file.remote?.uniqueId.orEmpty()
         if (fileId.isBlank()) return false
@@ -111,6 +113,8 @@ internal class PrivateGallery(
             ?: database.mediaPath(file.archiveFileKey())?.takeIf { File(it).isFile }
             ?: return false
         val (mediaId, mime) = database.galleryCandidate(fileId) ?: return false
+        files.awaitSentMedia(mediaId)
+        if (files.hasOriginal(mediaId)) return true
         val entry = database.galleryEntry(mediaId)
         if (entry?.second == true) return true
         val previous = entry?.first?.let(Uri::parse)

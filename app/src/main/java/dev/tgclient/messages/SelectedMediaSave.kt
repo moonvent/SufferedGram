@@ -84,7 +84,7 @@ internal fun ArchivedMessage.selectedMediaFile(): SelectedMediaFile? {
 }
 
 private data class MediaSaveProgress(val processed: Int, val total: Int)
-private enum class MediaSaveOutcome { Saved, Failed, Protected }
+private enum class MediaSaveOutcome { Saved, Failed, Protected, AlreadyInGallery }
 
 internal class SelectedMediaSave {
     private var job: Job? = null
@@ -140,6 +140,7 @@ internal class SelectedMediaSave {
         var saved = 0
         var failed = 0
         var protectedCount = 0
+        var alreadyInGallery = 0
         // Workers resume on the screen scope. TDLib and MediaStore work use their own dispatchers.
         List(minOf(3, messages.size)) {
             launch {
@@ -148,15 +149,21 @@ internal class SelectedMediaSave {
                         MediaSaveOutcome.Saved -> saved++
                         MediaSaveOutcome.Failed -> failed++
                         MediaSaveOutcome.Protected -> protectedCount++
+                        MediaSaveOutcome.AlreadyInGallery -> alreadyInGallery++
                     }
-                    progress = MediaSaveProgress(saved + failed + protectedCount, messages.size)
+                    progress = MediaSaveProgress(saved + failed + protectedCount + alreadyInGallery, messages.size)
                 }
             }
         }.joinAll()
-        val result = if (failed > 0) context.getString(R.string.save_selected_media_failed, saved, failed)
+        val result = if (saved == 0 && failed == 0 && alreadyInGallery == 1) {
+            context.getString(R.string.original_already_in_gallery)
+        } else if (failed > 0) context.getString(R.string.save_selected_media_failed, saved, failed)
             else context.resources.getQuantityString(R.plurals.save_selected_media_saved, saved, saved)
-        if (protectedCount > 0) context.getString(R.string.save_selected_media_protected, result, protectedCount)
-        else result
+        val withExisting = if (alreadyInGallery > 0 && (saved > 0 || failed > 0 || alreadyInGallery > 1)) {
+            context.getString(R.string.original_gallery_save_result, result, alreadyInGallery)
+        } else result
+        if (protectedCount > 0) context.getString(R.string.save_selected_media_protected, withExisting, protectedCount)
+        else withExisting
     }
 
     private suspend fun saveOne(
@@ -170,12 +177,10 @@ internal class SelectedMediaSave {
                 val path = files.loadForExport(media.file.id)
                 if (path == null) MediaSaveOutcome.Failed else {
                     saveFile(context, path, media.name, media.mime, media.gallery)
-                    MediaSaveOutcome.Saved
                 }
             }
             is SelectedMediaFile.Retained -> {
                 saveFile(context, media.path, media.name, media.mime, media.gallery)
-                MediaSaveOutcome.Saved
             }
             SelectedMediaFile.Protected -> MediaSaveOutcome.Protected
             null -> MediaSaveOutcome.Failed
@@ -186,12 +191,14 @@ internal class SelectedMediaSave {
         MediaSaveOutcome.Failed
     }
 
-    private suspend fun saveFile(context: Context, path: String, name: String, mime: String, gallery: Boolean) {
-        if (gallery) {
+    private suspend fun saveFile(context: Context, path: String, name: String, mime: String, gallery: Boolean): MediaSaveOutcome {
+        val alreadyInGallery = if (gallery) {
             val displayName = safeFileName(name) ?: safeFileName(path) ?: "media"
             saveMediaFile(context, path, displayName, mime, gallery = true)
         } else {
             FileAttachment(name = name, mime = mime, path = path).saveToDownloads(context, path)
+            false
         }
+        return if (alreadyInGallery) MediaSaveOutcome.AlreadyInGallery else MediaSaveOutcome.Saved
     }
 }

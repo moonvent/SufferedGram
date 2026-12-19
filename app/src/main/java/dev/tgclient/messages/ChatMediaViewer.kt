@@ -90,14 +90,17 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.files.coilMediaData
+import dev.tgclient.files.mediaUri
 import dev.tgclient.files.TdVideoDataSource
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.td.TdException
-import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -294,19 +297,22 @@ private fun ViewerHeader(
                 }
                 when (action) {
                     ViewerExport.Save -> {
-                        item.saveToGallery(context, path)
-                        Toast.makeText(context, R.string.media_saved, Toast.LENGTH_SHORT).show()
+                        val alreadyInGallery = item.saveToGallery(context, path)
+                        val message = if (alreadyInGallery) R.string.original_already_in_gallery else R.string.media_saved
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     }
                     ViewerExport.Copy -> {
                         val uri = item.shareUri(context, path)
-                        val clip = ClipData(context.getString(R.string.media_photo_clip), arrayOf(item.mime), ClipData.Item(uri))
+                        val mime = withContext(Dispatchers.IO) { context.mediaSourceMime(path, item.mime) }
+                        val clip = ClipData(context.getString(R.string.media_photo_clip), arrayOf(mime), ClipData.Item(uri))
                         clipboard.setClipEntry(ClipEntry(clip))
                         Toast.makeText(context, R.string.media_photo_copied, Toast.LENGTH_SHORT).show()
                     }
                     ViewerExport.Share -> {
                         val uri = item.shareUri(context, path)
+                        val mime = withContext(Dispatchers.IO) { context.mediaSourceMime(path, item.mime) }
                         val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = item.mime
+                            type = mime
                             putExtra(Intent.EXTRA_STREAM, uri)
                             clipData = ClipData.newRawUri("", uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -431,21 +437,30 @@ private fun ViewerMediaPage(
     var attempt by remember { mutableIntStateOf(0) }
     var failed by remember(item.id, attempt) { mutableStateOf(false) }
     var streamFailed by remember(item.id, attempt) { mutableStateOf(false) }
-    val streaming = remember(files, fileId, item.streamSize, active, revealed, streamFailed) {
-        if (active && revealed && !streamFailed && fileId != null && item.streamSize != null &&
-            files.localPath(fileId).value == null
+    var checkedSource by remember(files, fileId, active, revealed, attempt) { mutableStateOf(false) }
+    var availablePath by remember(files, fileId, active, revealed, attempt) { mutableStateOf<String?>(null) }
+    val localPath = if (fileId != null && revealed && !item.previewOnly) {
+        remember(files, fileId) { files.localPath(fileId) }.collectAsStateWithLifecycle().value
+    } else null
+    if (active && revealed && fileId != null && !item.previewOnly) {
+        LaunchedEffect(files, fileId, attempt, streamFailed) {
+            if (item.streamSize != null && !streamFailed) {
+                availablePath = files.availableMedia(fileId)
+            } else {
+                availablePath = files.loadForPlayback(fileId)
+                if (availablePath == null) failed = true
+            }
+            checkedSource = true
+        }
+    }
+    val restorablePath = if (active && fileId != null && !checkedSource) null else localPath ?: availablePath ?: item.archivedPath
+    val streaming = remember(files, fileId, item.streamSize, active, checkedSource, streamFailed, availablePath) {
+        if (active && checkedSource && !streamFailed && availablePath == null &&
+            fileId != null && item.streamSize != null
         ) DataSource.Factory { TdVideoDataSource(files, fileId, item.streamSize) } else null
     }
     val showFull = revealed && streaming == null && !item.previewOnly && (active || !item.motion && !item.loop)
-    val fullPath = if (!showFull) null else if (fileId == null) item.archivedPath else {
-        val path by remember(files, fileId) { files.localPath(fileId) }.collectAsStateWithLifecycle()
-        if (active) {
-            LaunchedEffect(fileId, attempt) {
-                if (files.loadForPlayback(fileId) == null) failed = true
-            }
-        }
-        path
-    }
+    val fullPath = restorablePath.takeIf { showFull }
     var fitRatio by remember(item.id) { mutableFloatStateOf(item.image.originalAspectRatio) }
     val swipeThreshold = with(LocalDensity.current) { 110.dp.toPx() }
     LaunchedEffect(active) { if (active) zoomChanged(transform.scale > 1f) }
@@ -516,7 +531,7 @@ private fun ViewerMediaPage(
                     val pixelHeight = (constraints.maxHeight * 2).coerceIn(1, 4096)
                     val animate = active && (!manualAnimation || playingAnimation)
                     val request = remember(context, fullPath, pixelWidth, pixelHeight, attempt, animate, item.loop, manualAnimation) {
-                        ImageRequest.Builder(context).data(File(fullPath)).size(pixelWidth, pixelHeight)
+                        ImageRequest.Builder(context).data(fullPath.coilMediaData()).size(pixelWidth, pixelHeight)
                             .apply {
                                 if (animate || !item.loop) decoderFactory(AnimatedImageDecoder.Factory())
                                 else decoderFactory(BitmapFactoryDecoder.Factory())
@@ -555,7 +570,7 @@ private fun ViewerMediaPage(
             }
             if (playable && revealed && !failed && item.motion && (streaming != null || fullPath != null)) {
                 val uri = remember(streaming, fullPath, fileId) {
-                    if (streaming != null) Uri.fromParts("tdlib", fileId.toString(), null) else Uri.fromFile(File(fullPath!!))
+                    if (streaming != null) Uri.fromParts("tdlib", fileId.toString(), null) else fullPath!!.mediaUri()
                 }
                 key(attempt) {
                     ViewerVideo(
@@ -601,7 +616,7 @@ private fun ViewerThumbnail(image: MediaImage, path: String?, modifier: Modifier
         AsyncImage(mini, description, modifier, contentScale = ContentScale.Fit)
     }
     if (path != null) {
-        val file = remember(path) { File(path) }
+        val file = remember(path) { path.coilMediaData() }
         AsyncImage(file, description, modifier, contentScale = ContentScale.Fit, onSuccess = { loaded = true })
     }
 }

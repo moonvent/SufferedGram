@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ad_label">Ad</string>
+    <string name="ad_label_recommended">Recommended</string>
+    <string name="ad_menu">Ad options</string>
+    <string name="ad_about">About this ad</string>
+    <string name="ad_report">Report ad</string>
+    <string name="ad_about_text">Telegram shows sponsored messages in public channels with many subscribers. Telegram chooses them for the channel; SufferedGram only displays them and gets nothing from them.</string>
+    <string name="ad_about_ok">OK</string>
+    <string name="ad_report_cancel">Cancel</string>
+    <string name="ad_reported">Thanks, the ad was reported</string>
+    <string name="ad_hidden">Ads are hidden for you</string>
+    <string name="ad_premium_required">Hiding ads needs Telegram Premium</string>
+    <string name="ad_report_failed">Could not report the ad</string>
+</resources>

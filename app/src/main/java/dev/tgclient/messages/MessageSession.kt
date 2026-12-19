@@ -107,6 +107,17 @@ internal class MessageSession(
         mutableActionErrors.tryEmit(R.string.scheduled_action_error)
     }
     val scheduled = scheduledMessages.state
+    private val channelAds by lazy(LazyThreadSafetyMode.NONE) {
+        ChannelAds(chatId, client, files::loadForExport, scope, { formatting.body(it, album = false, revealed = emptySet()) {} }) {
+            mutableActionErrors.tryEmit(it)
+        }
+    }
+    val ad get() = channelAds.ad
+    val adReport get() = channelAds.report
+    fun adViewed() = channelAds.viewed()
+    fun adClicked(media: Boolean) = channelAds.clicked(media)
+    fun reportAd(option: AdReportOption? = null) = channelAds.report(option)
+    fun dismissAdReport() = channelAds.dismissReport()
     val stickers = StickerLibrary(client)
     private var defaultSilent = false
     private var markedUnread: Boolean? = null
@@ -1563,6 +1574,7 @@ internal class MessageSession(
                 mergeArchived()
                 initialized = true
                 if (!hasNewer) mergeTail()
+                if (kind == ChatKind.Channel && thread == null) channelAds.load()
             } catch (_: TdException) {
                 error = R.string.message_loading_error
                 retryLoad = request

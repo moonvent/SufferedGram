@@ -818,6 +818,10 @@ private fun MessageList(
     val playbackQueue = remember(session) { { session.feed.value.playbackQueue } }
     var historyIds by remember(session) { mutableStateOf<List<Long>?>(null) }
     val showHistory: (List<Long>) -> Unit = remember(session) { { historyIds = it } }
+    val channelAd by session.ad.collectAsStateWithLifecycle()
+    val adReport by session.adReport.collectAsStateWithLifecycle()
+    adReport?.let { AdReportDialog(it, session) }
+    val shownAd = channelAd.takeIf { feed.channel && !feed.hasNewer && session.threadTopic == null }
     historyIds?.let {
         EditHistorySheet(session, it, files, playback, { historyIds = null }, onMedia)
     }
@@ -881,22 +885,34 @@ private fun MessageList(
                         }
                         visible
                     } else false
-                    MessageItemRow(
-                        row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
-                        onJump = jump, onPollVotes = onPollVotes, onAddPollOption = onAddPollOption,
-                        onHistory = showHistory, onMedia = onMedia,
-                        animateEntrance = foreground && !reduceMotion, playSticker = playing, onStickerSet = onStickerSet,
-                        onAlbumActions = onAlbumActions,
-                        spokenActions = spokenActions,
-                        incomingRead = spokenActions != null && row.messageIds.first() <= feed.lastReadInbox,
-                        atEntranceDestination = atEntranceDestination,
-                        onOpenThread = openThreadMessage,
-                        modifier = Modifier.drawBehind {
-                            if (highlightedMessage in row.messageIds) {
-                                drawRect(flashColor.copy(alpha = 0.25f * highlight.value))
-                            }
-                        }.padding(horizontal = 10.dp)
-                    )
+                    val content = @Composable {
+                        MessageItemRow(
+                            row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
+                            onJump = jump, onPollVotes = onPollVotes, onAddPollOption = onAddPollOption,
+                            onHistory = showHistory, onMedia = onMedia,
+                            animateEntrance = foreground && !reduceMotion, playSticker = playing, onStickerSet = onStickerSet,
+                            onAlbumActions = onAlbumActions,
+                            spokenActions = spokenActions,
+                            incomingRead = spokenActions != null && row.messageIds.first() <= feed.lastReadInbox,
+                            atEntranceDestination = atEntranceDestination,
+                            onOpenThread = openThreadMessage,
+                            modifier = Modifier.drawBehind {
+                                if (highlightedMessage in row.messageIds) {
+                                    drawRect(flashColor.copy(alpha = 0.25f * highlight.value))
+                                }
+                            }.padding(horizontal = 10.dp)
+                        )
+                    }
+                    // In channels the newest post always sits in this column, so the ad's arrival
+                    // does not recreate it.
+                    if (feed.channel && session.threadTopic == null && row.id == feed.rows.first().id) Column {
+                        content()
+                        shownAd?.let {
+                            ChannelAdCard(
+                                it, session, files, availableWidth, foreground, Modifier.padding(horizontal = 10.dp)
+                            )
+                        }
+                    } else content()
                 }
             }
         }

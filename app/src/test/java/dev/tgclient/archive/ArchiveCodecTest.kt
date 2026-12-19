@@ -34,7 +34,7 @@ class ArchiveCodecTest {
     fun roundTripsTextEntitiesAndMedia() {
         val text = "🎬 café https://example.com"
         val entities = arrayOf(
-            TdApi.TextEntity(0, 2, TdApi.TextEntityTypeCustomEmoji(1234567890123L)),
+            TdApi.TextEntity(0, 2, TdApi.TextEntityTypeCustomEmoji(1_234_567_890_123L)),
             TdApi.TextEntity(3, 4, TdApi.TextEntityTypeBold()),
             TdApi.TextEntity(8, 19, TdApi.TextEntityTypeTextUrl("https://example.com/target")),
             TdApi.TextEntity(3, 4, TdApi.TextEntityTypePreCode("kotlin")),
@@ -55,7 +55,7 @@ class ArchiveCodecTest {
         val decodedText = checkNotNull(decoded.text)
         assertEquals(text, decodedText.text)
         assertEquals(2, decodedText.entities.first().length)
-        assertEquals(1234567890123L, (decodedText.entities.first().type as TdApi.TextEntityTypeCustomEmoji).customEmojiId)
+        assertEquals(1_234_567_890_123L, (decodedText.entities.first().type as TdApi.TextEntityTypeCustomEmoji).customEmojiId)
         assertEquals("https://example.com/target", (decodedText.entities[2].type as TdApi.TextEntityTypeTextUrl).url)
         assertArrayEquals(original.media?.minithumbnail, decoded.media?.minithumbnail)
         assertEquals("/archive/video", decoded.media?.localPath)

@@ -10,7 +10,7 @@ class ChannelMediaCacheTest {
     private val ordinaryChats = mapOf(
         12L to TdApi.ChatTypePrivate(12L),
         -24L to TdApi.ChatTypeBasicGroup(24L),
-        -1000000000036L to TdApi.ChatTypeSupergroup(36L, false)
+        -1_000_000_000_036L to TdApi.ChatTypeSupergroup(36L, false)
     )
 
     @Test
@@ -21,7 +21,7 @@ class ChannelMediaCacheTest {
 
     @Test
     fun cleanupAndClearBothOnlyTargetChannels() {
-        val channelId = -1000000000048L
+        val channelId = -1_000_000_000_048L
         val chats = ordinaryChats + (channelId to TdApi.ChatTypeSupergroup(48L, true))
         val periodic = checkNotNull(channelCacheRequest(chats, 172_800))
         val clear = checkNotNull(channelCacheRequest(chats, 0))

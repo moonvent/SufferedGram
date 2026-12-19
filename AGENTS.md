@@ -20,6 +20,8 @@ All UI text lives in `res/values/strings.xml` (no hard-coded strings in Kotlin),
 can be added later as `values-xx/` resources.
 Never use country-specific defaults or examples (no "+7" or any other specific phone code, no
 locale assumptions): use neutral placeholders such as `+<country code> <number>`.
+Numeric literals of five or more digits are grouped with underscores, as in Python (`86_400`,
+`1_234_567L`; the user's request, 2026-12-19). On screen, numbers use the locale's grouping.
 
 ## Decisions (do not revisit without the user)
 

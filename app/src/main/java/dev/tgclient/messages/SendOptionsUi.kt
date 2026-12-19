@@ -185,7 +185,7 @@ private fun SchedulePicker(
         val time = rememberTimePickerState(initial.hour, initial.minute, DateFormat.is24HourFormat(context))
         val instant = checkNotNull(date).atTime(LocalTime.of(time.hour, time.minute)).atZone(now.zone).toInstant()
         val current = Instant.now()
-        val valid = instant > current && instant < current.plusSeconds(367L * 86400) &&
+        val valid = instant > current && instant < current.plusSeconds(367L * 86_400) &&
             instant.epochSecond <= Int.MAX_VALUE
         AlertDialog(
             onDismissRequest = dismiss,

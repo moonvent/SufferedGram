@@ -31,7 +31,7 @@ class ChatMuteTest {
             assertEquals(original.disableMentionNotifications, result.disableMentionNotifications)
         }
 
-        assertEquals(listOf(900, 1800, 3600, 28800, Int.MAX_VALUE), MuteDuration.entries.map { it.seconds })
+        assertEquals(listOf(900, 1800, 3600, 28_800, Int.MAX_VALUE), MuteDuration.entries.map { it.seconds })
     }
 
     @Test

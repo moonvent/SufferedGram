@@ -94,7 +94,7 @@ class RichMessageBlocksTest {
         assertEquals("1.", item.label)
         val sound = (item.children.single().content as RichContent.Quote).children.single().content as RichContent.Sound
         assertEquals("Track - Artist", sound.title)
-        assertEquals(14000L, sound.durationMs)
+        assertEquals(14_000L, sound.durationMs)
         assertNull(sound.waveform)
         val note = page.blocks[1].content as RichContent.Sound
         assertEquals(3000L, note.durationMs)

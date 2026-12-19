@@ -89,7 +89,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
             description = description(id)
             creatorUserId = DemoMe
             this.members = members.map {
-                ChatMember(MessageSenderUser(it), "", DemoMe, now - 86400 * 10, ChatMemberStatusMember())
+                ChatMember(MessageSenderUser(it), "", DemoMe, now - 86_400 * 10, ChatMemberStatusMember())
             }.toTypedArray()
             botCommands = emptyArray()
         }
@@ -98,7 +98,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
         Supergroup().apply {
             this.id = id
             usernames = demoUsernames(title(id))
-            date = now - 86400 * 90
+            date = now - 86_400 * 90
             memberCount = audience
             status = ChatMemberStatusMember()
             isChannel = true
@@ -172,9 +172,9 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
             }
         })
         seed(4L, ago = 4320, senders = listOf(4L, 1L)) { index, _, msg -> msg.copy(pinned = index == 4) }
-        seed(5L, ago = 2 * 86400, senders = listOf(5L, 1L))
+        seed(5L, ago = 2 * 86_400, senders = listOf(5L, 1L))
         seed(6L, ago = 360, unread = 1, senders = listOf(1L, 6L))
-        seed(7L, ago = 86400, senders = listOf(7L, 1L))
+        seed(7L, ago = 86_400, senders = listOf(7L, 1L))
 
         seed(DemoTrip, ago = 120, unread = 5, senders = listOf(2L, 3L, 4L, 1L)) { index, line, msg ->
             when (index) {
@@ -280,7 +280,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
 
     private fun dateOf(chat: Long, index: Int, ago: Int): Int {
         val count = text.conversations.getValue(chat).size
-        val interval = if (chat == DemoNews) 86400 else minOf(86400 * 3 / count, 5400)
+        val interval = if (chat == DemoNews) 86_400 else minOf(86_400 * 3 / count, 5400)
         return now - ago - (count - 1 - index) * interval
     }
 

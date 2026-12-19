@@ -28,19 +28,13 @@ internal class DemoStorage(directory: DiskFile) {
                 Triple(data, chat, chat.getJSONArray("messages").objects().map { readMessage(it, files) })
             }
             for ((chat, json, messages) in chats) {
-                val draft = json.optJSONObject("draft")
                 chat.archived = json.getBoolean("archived")
                 chat.folderPins = json.getJSONArray("pins").longs().map(Long::toInt).toMutableSet()
                 chat.manualUnread = json.getBoolean("unread")
                 chat.readInbox = json.getLong("read")
                 chat.muteUntil = json.getLong("muteUntil")
-                chat.draft = draft?.let {
-                    val replyId = it.optLong("reply")
-                    DraftMessage(
-                        replyId.takeIf { id -> id != 0L }?.let { id -> InputMessageReplyToMessage(id, null, 0, "") },
-                        it.getInt("date"), DraftMessageContentText(decodeText(it.getString("text")), null), 0, null
-                    )
-                }
+                chat.draft = readDraft(json.optJSONObject("draft"))
+                chat.threadDraft = readDraft(json.optJSONObject("threadDraft"))
                 chat.messages.clear()
                 chat.messages.addAll(messages)
             }
@@ -65,12 +59,8 @@ internal class DemoStorage(directory: DiskFile) {
                 .put("pins", JSONArray(chat.folderPins)).put("unread", chat.manualUnread)
                 .put("read", chat.readInbox).put("muteUntil", chat.muteUntil)
                 .put("messages", JSONArray(chat.messages.map(::writeMessage)))
-            val draft = chat.draft
-            val content = draft?.content as? DraftMessageContentText
-            if (content != null) {
-                json.put("draft", JSONObject().put("text", encodeText(content.text)).put("date", draft.date)
-                    .put("reply", (draft.replyTo as? InputMessageReplyToMessage)?.messageId ?: 0))
-            }
+            writeDraft(chat.draft)?.let { json.put("draft", it) }
+            writeDraft(chat.threadDraft)?.let { json.put("threadDraft", it) }
             json
         }))
         val output = snapshot.startWrite()
@@ -83,10 +73,25 @@ internal class DemoStorage(directory: DiskFile) {
         }
     }
 
+    private fun readDraft(json: JSONObject?): DraftMessage? = json?.let {
+        val replyId = it.optLong("reply")
+        DraftMessage(
+            replyId.takeIf { id -> id != 0L }?.let { id -> InputMessageReplyToMessage(id, null, 0, "") },
+            it.getInt("date"), DraftMessageContentText(decodeText(it.getString("text")), null), 0, null
+        )
+    }
+
+    private fun writeDraft(draft: DraftMessage?): JSONObject? {
+        val content = draft?.content as? DraftMessageContentText ?: return null
+        return JSONObject().put("text", encodeText(content.text)).put("date", draft.date)
+            .put("reply", (draft.replyTo as? InputMessageReplyToMessage)?.messageId ?: 0)
+    }
+
     private fun writeMessage(message: DemoMessage): JSONObject = with(message) {
         JSONObject().put("id", id).put("sender", sender).put("date", date).put("reply", reply)
             .put("album", album).put("edited", editDate).put("views", views).put("mention", mention)
             .put("pinned", pinned).put("schedule", schedule).put("content", writeContent(content))
+            .put("thread", thread).put("unreadReaction", unreadReaction)
             .put("reactions", JSONArray(reactions.map { (emoji, people) -> JSONObject().put("emoji", emoji).put("people", JSONArray(people)) }))
             .apply {
                 forward?.let {
@@ -105,7 +110,7 @@ internal class DemoStorage(directory: DiskFile) {
             reply = getLong("reply"), forward = forward, album = getLong("album"), editDate = getInt("edited"),
             views = getInt("views"), mention = getBoolean("mention"), pinned = getBoolean("pinned"),
             reactions = getJSONArray("reactions").objects().associate { it.getString("emoji") to it.getJSONArray("people").longs() },
-            schedule = optInt("schedule")
+            schedule = optInt("schedule"), thread = optLong("thread"), unreadReaction = optBoolean("unreadReaction")
         )
     }
 

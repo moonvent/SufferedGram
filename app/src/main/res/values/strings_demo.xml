@@ -7,67 +7,219 @@
     <string name="demo_external_link">External links are unavailable in demo mode.</string>
     <string name="demo_storage_used">Demo media storage used: %1$s</string>
     <string name="demo_storage_unavailable">Demo media storage unavailable</string>
+    <string name="demo_hide_badge">Hide demo badge</string>
     <string-array name="demo_people">
-        <item>Demo Reviewer</item>
-        <item>Alex Morgan</item>
-        <item>Sam Lee</item>
-        <item>Jordan Diaz</item>
-        <item>Taylor Quinn</item>
+        <item>Avery Linden</item>
+        <item>Alex Vale</item>
+        <item>Sam Reed</item>
+        <item>Jordan Finch</item>
+        <item>Taylor Ash</item>
+        <item>Rowan Bell</item>
+        <item>Casey Moss</item>
     </string-array>
     <string-array name="demo_chat_titles">
-        <item>Weekend Trip</item>
-        <item>Product Updates</item>
-        <item>Daily Photos</item>
+        <item>Weekend Walks</item>
+        <item>Notebook Changelog</item>
+        <item>Light Studies</item>
+        <item>The Local Bulletin</item>
+        <item>Studio Table</item>
+        <item>Reading Room</item>
+        <item>Community Desk</item>
     </string-array>
     <string-array name="demo_folder_names">
-        <item>Private</item>
-        <item>Groups</item>
+        <item>Personal</item>
+        <item>Work</item>
         <item>Channels</item>
     </string-array>
-    <string-array name="demo_conversation">
-        <item>Does Saturday still work for you?</item>
-        <item>Yes, I kept the afternoon free.</item>
-        <item>I found a quiet path near the water.</item>
-        <item>Let’s take the shorter route if it rains.</item>
-        <item>I can bring a thermos and some snacks.</item>
-        <item>I’ll check what time the trail opens.</item>
-        <item>Meet by the notice board?</item>
-        <item>That works. I’ll bring the map.</item>
-        <item>The forecast looks clear now.</item>
-        <item>We should take a group photo at the lookout.</item>
-        <item>Can you send your packing list?</item>
-        <item>Water, a light jacket, and comfortable shoes.</item>
-        <item>Good idea. I nearly forgot the jacket.</item>
-        <item>I’ll leave a little early.</item>
-        <item>See you there.</item>
-        <item>Thanks for planning this!</item>
+    <string-array name="demo_saved">
+        <item>A few things to practice with the camera this week.</item>
+        <item>Try one frame from the same spot every evening.</item>
     </string-array>
-    <string-array name="demo_posts">
-        <item>This week’s update includes a faster gallery and clearer captions.</item>
-        <item>You can now pin a note to keep it easy to find.</item>
-        <item>Our next preview will focus on media playback.</item>
-        <item>Here’s a quick look at the new layout.</item>
-        <item>Try the improved search in a conversation with a long history.</item>
+    <string-array name="demo_alex">
+        <item>Are you still taking the long way home?</item>
+        <item>Yes. The light is better by the water.</item>
+        <item>Take the footbridge. The railing is low enough to lean over with a camera.</item>
+        <item>I brought the small lens.</item>
+        <item>Did you find the ridge path in the end?</item>
+        <item>The view from the ridge</item>
+        <item>Found it just before the clouds came in.</item>
+        <item>That is going straight on the photo wall.</item>
+        <item>The water was so still on the way back.</item>
+        <item>I saved the spot for next time.</item>
+        <item>Did you record the sound under the bridge?</item>
+        <item>Only a few seconds. I can dig it out.</item>
+        <item>A quiet corner of the day.</item>
+        <item>I wish the lights stayed on a little longer.</item>
+        <item>We can go earlier next time.</item>
+        <item>Here is the recording I mentioned.</item>
+        <item>Recording by the water</item>
+        <item>0:04 this part</item>
+        <item>That little splash was a bird taking off.</item>
+        <item>I thought it was the first drops of rain.</item>
+        <item>The wind picked up right after that.</item>
+        <item>Good thing we stayed for one more minute.</item>
+        <item>I made a little loop with the evening colors.</item>
+        <item>An evening color loop</item>
+    </string-array>
+    <string-array name="demo_sam">
+        <item>I left a little room on the photo wall.</item>
+        <item>Try a pair with the same colors but different shapes.</item>
+        <item>I have a few from the coast that might work.</item>
+        <item>Let’s leave the center clear.</item>
+        <item>I can bring the prints when we next meet.</item>
+        <item>The courtyard exchange opens this weekend.</item>
+        <item>That sounds like a good place to find a frame.</item>
+        <item>I’ll pull two options for you.</item>
+        <item>Two directions for the photo wall</item>
+        <item>Abstract study</item>
+        <item>The colors tie together better than I expected.</item>
+        <item>I like the second one next to the window.</item>
+        <item>The light is softer there in the morning.</item>
+        <item>A quick thought about the arrangement</item>
+        <item>I can shift the smaller frame down a little.</item>
+        <item>How much space should we leave between them?</item>
+        <item>The wall layout and dimensions</item>
+        <item>I’ll mark the corners before we hang anything.</item>
+        <item>Good idea. It is easier to adjust on paper.</item>
+        <item>I’ll check the spacing once more.</item>
+        <item>The layout is ready to share.</item>
+    </string-array>
+    <string-array name="demo_jordan">
+        <item>I found the lighter tripod.</item>
+        <item>That will fit in the side pocket.</item>
+        <item>Remember to bring a cloth for the lens.</item>
+        <item>Already in the bag.</item>
+        <item>Meet by the notice board at noon.</item>
+        <item>I’ll bring the trail map.</item>
+        <item>I drew in the path that stays near the water.</item>
+    </string-array>
+    <string-array name="demo_taylor">
+        <item>I saved a seat for the reading group.</item>
+        <item>Thank you. I’m bringing a spare copy.</item>
+        <item>We’ll be at the table near the window.</item>
+    </string-array>
+    <string-array name="demo_rowan">
+        <item>The layout feels calmer with the wider margins.</item>
+        <item>I moved the small illustrations out of the header.</item>
+        <item>Could you send a proof before the next review?</item>
+        <item>I’ll send the proof after lunch.</item>
+    </string-array>
+    <string-array name="demo_casey">
+        <item>There’s a little seed swap in the courtyard.</item>
+        <item>I have spare basil seeds.</item>
+        <item>Save me an envelope if you stop by.</item>
+    </string-array>
+    <string-array name="demo_walks">
+        <item>What about a short walk this weekend?</item>
+        <item>I’m free after breakfast.</item>
+        <item>There’s a route that follows the water.</item>
+        <item>The trail forks just before the ridge.</item>
+        <item>Let’s choose the quiet side if it gets busy.</item>
+        <item>That route has somewhere to stop for lunch.</item>
+        <item>I’ll add the path to my saved notes.</item>
+        <item>Should we bring a camera?</item>
+        <item>Yes, but I’m keeping my bag light.</item>
+        <item>I have room for a small tripod.</item>
+        <item>We should stop at the lookout if the sky is clear.</item>
+        <item>The forecast is looking good so far.</item>
+        <item>I’ll bring water and a few snacks.</item>
+        <item>Here’s the lookout from last time.</item>
+        <item>The view from the ridge</item>
+        <item>That would be a lovely place to stop.</item>
+        <item>How long is the loop?</item>
+        <item>A little under two hours at an easy pace.</item>
+        <item>That works for me.</item>
+        <item>We can always turn back at the bridge.</item>
+        <item>I’ll check where the benches are.</item>
+        <item>There’s one just beyond the bend.</item>
+        <item>We can meet at the notice board.</item>
+        <item>The little sign beside the gate?</item>
+        <item>Yes, that’s the one.</item>
+        <item>I saved a picture of the entrance.</item>
+        <item>The gate should be open by then.</item>
+        <item>I can get there a few minutes early.</item>
+        <item>A short animation using colors from the trail</item>
+        <item>That blue reminds me of the water there.</item>
+        <item>I checked the route again this morning.</item>
+        <item>The ridge is open from both sides.</item>
+        <item>We should decide before packing.</item>
+        <item>Let’s take a quick vote.</item>
+        <item>I added an option for a shorter day.</item>
+        <item>Where should we go this weekend?</item>
+        <item>\@avery_linden can you bring the little map?</item>
+        <item>I can bring spare water.</item>
+    </string-array>
+    <string-array name="demo_updates">
+        <item>Version 1.4 is out. The gallery opens faster and retains your place when you return.</item>
+        <item>A small improvement for collection covers: crop position now carries across sizes.</item>
+        <item>Version 1.4.1 fixes a jump when you reopen a long note from search.</item>
+        <item>Drafts now keep their line breaks when you move a note to another collection.</item>
+        <item>We’re testing a quieter way to show upload progress.</item>
+        <item>New cover layout, with more room for photographs.</item>
+        <item>Version 1.5 adds an index for long notebooks.</item>
         <item>Release notes · #Design</item>
     </string-array>
+    <string-array name="demo_photos">
+        <item>A study in warm and cool shapes.</item>
+        <item>Heavy clouds on the far side of the ridge.</item>
+        <item>Patterns left behind by the tide.</item>
+        <item>A small color study for a cloudy afternoon.</item>
+        <item>Layered ridges just before dusk.</item>
+        <item>The shore before the wind picked up.</item>
+    </string-array>
+    <string-array name="demo_news">
+        <item>The courtyard exchange opens this weekend. Bring a book, a plant cutting, or a few seeds to trade.</item>
+        <item>The community garden has added a shelf for spare pots beside the gate.</item>
+        <item>The reading room is staying open an hour later this week.</item>
+        <item>The repair table returns this weekend. Volunteers can help with small household repairs.</item>
+    </string-array>
+    <string-array name="demo_studio">
+        <item>I pinned the layout notes before our review.</item>
+        <item>Working layout</item>
+        <item>Keep captions under two lines.</item>
+        <item>grid-12</item>
+        <item>The draft cover is still a surprise.</item>
+        <item>Let the photographs set the pace.</item>
+        <item>Use the crop guide for the smaller preview.</item>
+        <item>Review moved to the bright room.</item>
+        <item>I added the four sample spreads.</item>
+        <item>The captions are in the shared proof.</item>
+        <item>The final proof is ready for review.</item>
+    </string-array>
+    <string-array name="demo_reading">
+        <item>I finished the last chapter over breakfast.</item>
+        <item>The ending felt different when I read it a second time.</item>
+        <item>Quick quiz before we meet.</item>
+        <item>That question sent me back to the first chapter.</item>
+        <item>I’ll bring the spare copy we discussed.</item>
+    </string-array>
+    <string-array name="demo_discussion">
+        <item>We put the spare tools by the entrance.</item>
+        <item>Does the repair table have room for lamps?</item>
+        <item>Yes, bring the lamp and its plug if you have both.</item>
+        <item>I have a small sewing kit I can lend.</item>
+        <item>Thanks. We could use that for the fabric table.</item>
+    </string-array>
     <string-array name="demo_details">
-        <item>Ideas for our next walk</item>
-        <item>Pack water and charge the camera.</item>
-        <item>The view from the ridge</item>
-        <item>Two ideas for the photo wall</item>
-        <item>The packing list is ready to share.</item>
-        <item>Meet by the notice board at noon.</item>
-        <item>A short look at the trail</item>
-        <item>Where do we go?</item>
+        <item>I keep a camera in my bag for walks home.</item>
+        <item>Routes, photos, and plans for the next walk.</item>
+        <item>Release notes for a small field journal.</item>
+        <item>Photographs organized around light, color, and texture.</item>
+        <item>Local notices and weekend events.</item>
+        <item>A place to share proofs and work in progress.</item>
+        <item>A small reading group with a spare copy to lend.</item>
+        <item>Questions and updates from the neighborhood.</item>
         <item>Mountain trail</item>
         <item>Beach walk</item>
         <item>Lakeside picnic</item>
-        <item>Our latest poster</item>
-        <item>Light and color</item>
-        <item>I like taking photos on long walks.</item>
-        <item>Plans, photos, and packing lists for the weekend.</item>
-        <item>Release notes and previews.</item>
-        <item>A small photo collection.</item>
+        <item>What was tucked inside the borrowed book?</item>
+        <item>A pressed leaf</item>
+        <item>A ticket stub</item>
+        <item>A handwritten map</item>
+        <item>The pressed leaf falls out when the book is first opened.</item>
+        <item>The captions still need a pass.</item>
+        <item>Duplicate proof link. Use the version in the next message.</item>
+        <item>I can bring a spare copy of the map if</item>
     </string-array>
     <string-array name="demo_replies">
         <item>Thanks! I’ll take a look.</item>

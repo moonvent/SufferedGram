@@ -59,6 +59,7 @@ internal fun ChatListHeader(
     accountRegistry: StateFlow<AccountRegistry?>,
     accountId: Int,
     files: FileRepository,
+    hideDemoBadge: StateFlow<Boolean?>,
     accountsEnabled: Boolean,
     onAccounts: () -> Unit
 ) {
@@ -69,6 +70,7 @@ internal fun ChatListHeader(
     val demo by remember(registry, accountId) {
         derivedStateOf { registry.value?.entry(accountId)?.slot?.environment == TdEnvironment.Demo }
     }
+    val badgeHidden by hideDemoBadge.collectAsStateWithLifecycle()
     val switcherLabel = stringResource(R.string.accounts_title)
     val openAccounts by rememberUpdatedState(onAccounts)
     val titleGesture = if (accountsEnabled) {
@@ -84,7 +86,7 @@ internal fun ChatListHeader(
     val title = FolderTitle(chatFolderLabel(id, folder?.label.orEmpty()), folder?.icon ?: id.builtInFolderIcon())
     Column(titleGesture) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (demo) {
+            if (demo && badgeHidden == false) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.secondaryContainer

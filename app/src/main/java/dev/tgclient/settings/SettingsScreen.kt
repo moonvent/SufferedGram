@@ -165,6 +165,8 @@ internal fun SettingsScreen(
                 modifier = Modifier.clickable(onClick = onDisclaimer)
             )
             if (onDemoLogout != null) {
+                val hideDemoBadge by storagePreferences.hideDemoBadge.collectAsStateWithLifecycle()
+                SettingsSwitch(R.string.demo_hide_badge, hideDemoBadge == true, onChange = storagePreferences::setHideDemoBadge)
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.demo_log_out)) },
                     modifier = Modifier.clickable(onClick = onDemoLogout)

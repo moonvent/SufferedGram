@@ -1,5 +1,6 @@
 package dev.tgclient.demo
 
+import dev.tgclient.archive.MessageArchive
 import dev.tgclient.td.TdBackend
 import dev.tgclient.td.TdException
 import java.io.File as DiskFile
@@ -44,13 +45,23 @@ internal class DemoBackend(
         nextId = maxOf(nextFromHistory, saved?.nextId ?: 0L)
     }
 
+    fun seedArchive(archive: MessageArchive) {
+        val chat = model.chats.getValue(DemoStudio)
+        val previous = model.previousEdit
+        chat.history.firstOrNull { it.id == previous.id }?.let {
+            archive.seen(arrayOf(chat.message(previous.copy(date = it.date)), chat.message(it)))
+        }
+        val deleted = chat.message(model.deletedExample)
+        archive.seenDeletion(deleted, deleted.content, deleted.editDate)
+    }
+
     override fun start(update: (Update) -> Unit) {
         emit = update
         emit(UpdateAuthorizationState(AuthorizationStateReady()))
         emit(UpdateOption("my_id", OptionValueInteger(DemoMe)))
         emit(UpdateConnectionState(ConnectionStateReady()))
         for (user in model.users.values) emit(UpdateUser(user))
-        emit(UpdateBasicGroup(model.group))
+        for (group in model.groups.values) emit(UpdateBasicGroup(group))
         for (channel in model.channels.values) emit(UpdateSupergroup(channel))
         for (chat in model.chats.values) {
             emit(UpdateNewChat(chat.toTd(now())))
@@ -102,14 +113,14 @@ internal class DemoBackend(
         is GetUser -> user(function.userId)
         is GetChat -> chat(function.chatId).toTd(now())
         is CreatePrivateChat -> chat(function.userId).toTd(now())
-        is GetBasicGroup -> model.group.takeIf { it.id == function.basicGroupId } ?: missing()
-        is GetBasicGroupFullInfo -> model.groupInfo.takeIf { function.basicGroupId == DemoTrip } ?: missing()
+        is GetBasicGroup -> model.groups[function.basicGroupId] ?: missing()
+        is GetBasicGroupFullInfo -> model.groupInfo[function.basicGroupId] ?: missing()
         is GetSupergroup -> model.channels[function.supergroupId] ?: missing()
         is GetSupergroupFullInfo -> channelInfo(function.supergroupId)
         is GetUserFullInfo -> userInfo(function.userId)
         is GetUserProfilePhotos -> userPhotos(function.userId, function.offset, function.limit)
         is GetGroupsInCommon -> {
-            val ids = if (function.userId in 2L..4L && function.offsetChatId == 0L) listOf(DemoTrip) else emptyList()
+            val ids = commonGroups(function.userId).dropWhile { it <= function.offsetChatId }
             chatIds(ids, function.limit)
         }
         is CanSendMessageToUser -> CanSendMessageToUserResultOk()
@@ -121,7 +132,11 @@ internal class DemoBackend(
             "poll_open_period_max" -> OptionValueInteger(600)
             else -> OptionValueEmpty()
         }
-        is SetOption, is OpenChat, is CloseChat, is SendChatAction, is CancelDownloadFile -> Ok()
+        is OpenChat -> {
+            if (function.chatId == DemoAlex) emit(UpdateChatAction(DemoAlex, null, MessageSenderUser(DemoAlex), ChatActionTyping()))
+            Ok()
+        }
+        is SetOption, is CloseChat, is SendChatAction, is CancelDownloadFile -> Ok()
         is GetScopeNotificationSettings -> ScopeNotificationSettings().apply { showPreview = true }
         is GetChatFolder -> folder(function.chatFolderId)
         is GetChatFolderDefaultIconName -> function.folder.icon
@@ -135,15 +150,24 @@ internal class DemoBackend(
             chatIds(chats.map { it.id }, function.limit)
         }
         is GetChatHistory -> with(chat(function.chatId)) {
-            val limit = function.limit.coerceAtMost(100)
-            if (limit < 1 || function.offset !in maxOf(-99, -limit)..0 || function.fromMessageId < 0) invalid()
-            val history = history
-            Messages(history.size, demoHistory(history, function.fromMessageId, function.offset, limit).map(::message).toTypedArray())
+            historyPage(history, function.fromMessageId, function.offset, function.limit)
+        }
+        is GetMessageThread -> {
+            val thread = model.commentThread
+            val record = chat(function.chatId).record(function.messageId)
+            if (!thread.isRoot(function.chatId, record.id) || thread.root == null) missing()
+            thread.info()
+        }
+        is GetMessageThreadHistory -> {
+            val thread = requireThread(function.chatId, function.messageId)
+            thread.discussion.historyPage(
+                listOf(checkNotNull(thread.root)) + thread.replies, function.fromMessageId, function.offset, function.limit
+            )
         }
         is GetMessage -> with(chat(function.chatId)) { message(record(function.messageId)) }
         is GetChatPinnedMessage -> with(chat(function.chatId)) { message(history.lastOrNull { it.pinned } ?: missing()) }
         is GetRepliedMessage -> with(chat(function.chatId)) { message(record(record(function.messageId).reply)) }
-        is GetMessageProperties -> properties(chat(function.chatId).record(function.messageId))
+        is GetMessageProperties -> properties(function.chatId, chat(function.chatId).record(function.messageId))
         is GetChatScheduledMessages -> with(chat(function.chatId)) { messagesResult(messages.filter { it.schedule != 0 }) }
         is SearchChatMessages -> searchInChat(function)
         is SearchMessages -> searchMessages(function)
@@ -201,12 +225,14 @@ internal class DemoBackend(
         is SendMessage -> {
             val chat = writable(function.chatId)
             val content = inputContent(function.inputMessageContent)
-            enqueue(chat, listOf(content), function.replyTo, function.options).messages.single()
+            enqueue(chat, listOf(content), function.replyTo, function.options,
+                thread = threadId(chat.id, function.topicId)).messages.single()
         }
         is SendMessageAlbum -> {
             val chat = writable(function.chatId)
             if (function.inputMessageContents.isEmpty()) invalid()
-            enqueue(chat, function.inputMessageContents.map { inputContent(it) }, function.replyTo, function.options, asAlbum = true)
+            enqueue(chat, function.inputMessageContents.map { inputContent(it) }, function.replyTo, function.options,
+                asAlbum = true, thread = threadId(chat.id, function.topicId))
         }
         is ForwardMessages -> forward(function)
         is EditMessageText -> {
@@ -226,7 +252,7 @@ internal class DemoBackend(
         is AddPollOption -> addPollOption(function)
         is ViewMessages -> if (!function.forceRead && inBackground()) Ok() else view(function.chatId, function.messageIds)
         is ReadAllChatMentions -> clearMentions(chat(function.chatId))
-        is ReadAllChatReactions -> Ok()
+        is ReadAllChatReactions -> clearReactions(chat(function.chatId)) { true }
         is OpenMessageContent -> {
             chat(function.chatId).record(function.messageId)
             emit(UpdateMessageContentOpened(function.chatId, function.messageId))
@@ -250,8 +276,11 @@ internal class DemoBackend(
         is SetChatNotificationSettings -> mute(chat(function.chatId), function.notificationSettings)
         is SetChatDraftMessage -> {
             val chat = chat(function.chatId)
-            chat.draft = function.draftMessage
-            emit(UpdateChatDraftMessage(chat.id, chat.draft, chat.positions()))
+            if (threadId(chat.id, function.topicId) != 0L) chat.threadDraft = function.draftMessage
+            else {
+                chat.draft = function.draftMessage
+                emit(UpdateChatDraftMessage(chat.id, chat.draft, chat.positions()))
+            }
             changed()
         }
         is RemoveNotificationGroup -> {
@@ -270,6 +299,28 @@ internal class DemoBackend(
 
     private fun DemoChat.messagesResult(items: List<DemoMessage>) = Messages(items.size, items.map(::message).toTypedArray())
 
+    private fun DemoChat.historyPage(items: List<DemoMessage>, from: Long, offset: Int, limit: Int): Messages {
+        val size = limit.coerceAtMost(100)
+        if (size < 1 || offset !in maxOf(-99, -size)..0 || from < 0) invalid()
+        return Messages(items.size, demoHistory(items, from, offset, size).map(::message).toTypedArray())
+    }
+
+    private fun requireThread(chatId: Long, id: Long): DemoCommentThread =
+        model.commentThread.takeIf { it.discussion.id == chatId && it.rootId == id && it.root != null } ?: missing()
+
+    private fun threadId(chatId: Long, topic: MessageTopic?): Long =
+        (topic as? MessageTopicThread)?.let { requireThread(chatId, it.messageThreadId).rootId } ?: 0L
+
+    private fun publishThread(chat: DemoChat) {
+        val thread = model.commentThread
+        if (chat.id != thread.discussion.id) return
+        val root = thread.root
+        if (root != null) emit(UpdateMessageInteractionInfo(chat.id, root.id, chat.message(root).interactionInfo))
+        val channel = this.chat(thread.channelId)
+        val post = channel.history.firstOrNull { it.id == thread.postId } ?: return
+        emit(UpdateMessageInteractionInfo(channel.id, post.id, channel.message(post).interactionInfo))
+    }
+
     private fun chatIds(ids: List<Long>, limit: Int) = Chats(ids.size, ids.take(limit.coerceAtLeast(0)).toLongArray())
 
     private fun folder(id: Int): ChatFolder {
@@ -278,21 +329,23 @@ internal class DemoBackend(
             name = info.name
             icon = info.icon
             colorId = info.colorId
-            pinnedChatIds = longArrayOf()
-            includedChatIds = longArrayOf()
+            val members = model.chats.values.filter { !it.archived && it.folder == id }
+            pinnedChatIds = members.filter { id in it.folderPins }.map { it.id }.toLongArray()
+            includedChatIds = members.filterNot { id in it.folderPins }.map { it.id }.toLongArray()
             excludedChatIds = longArrayOf()
             excludeArchived = true
-            includeContacts = id == 1
-            includeGroups = id == 2
-            includeChannels = id == 3
         }
     }
+
+    private fun commonGroups(userId: Long) = model.groupInfo.filterValues { group ->
+        group.members.any { (it.memberId as? MessageSenderUser)?.userId == userId }
+    }.keys.toList()
 
     private fun userInfo(id: Long): UserFullInfo {
         user(id)
         return UserFullInfo().apply {
-            bio = formatted(model.text.details[13])
-            groupInCommonCount = if (id in 2L..4L) 1 else 0
+            bio = formatted(model.text.details[0])
+            groupInCommonCount = commonGroups(id).size
         }
     }
 
@@ -306,14 +359,17 @@ internal class DemoBackend(
     private fun channelInfo(id: Long): SupergroupFullInfo {
         val channel = model.channels[id] ?: missing()
         return SupergroupFullInfo().apply {
-            description = model.text.details[if (id == DemoUpdates) 15 else 16]
+            description = model.description(id)
+            linkedChatId = if (id == DemoNews) DemoDiscussion else 0
             memberCount = channel.memberCount
             botCommands = emptyArray()
             isAllHistoryAvailable = true
         }
     }
 
-    private fun properties(message: DemoMessage) = MessageProperties().apply {
+    private fun properties(chatId: Long, message: DemoMessage) = MessageProperties().apply {
+        val thread = model.commentThread
+        canGetMessageThread = thread.isRoot(chatId, message.id) && thread.root != null
         canBeReplied = true
         canBeForwarded = true
         canBeCopied = true
@@ -343,7 +399,9 @@ internal class DemoBackend(
     }
 
     private fun searchInChat(request: SearchChatMessages): FoundChatMessages = with(chat(request.chatId)) {
+        val thread = threadId(id, request.topicId)
         val all = history.filter { record ->
+            if (thread != 0L && record.thread != thread && record.id != thread) return@filter false
             val sender = request.senderId as? MessageSenderUser
             (sender == null || sender.userId == record.sender) && matches(record, request.query, request.filter, readInbox)
         }
@@ -386,6 +444,7 @@ internal class DemoBackend(
             is SearchMessagesFilterPhotoAndVideo -> content is MessagePhoto || content is MessageVideo
             is SearchMessagesFilterPinned -> record.pinned
             is SearchMessagesFilterUnreadMention -> record.mention && record.id > readInbox
+            is SearchMessagesFilterUnreadReaction -> record.unreadReaction
             else -> false
         }
     }
@@ -437,18 +496,21 @@ internal class DemoBackend(
         replyTo: InputMessageReplyTo?,
         options: MessageSendOptions?,
         asAlbum: Boolean = false,
-        forwards: List<DemoForward?> = List(contents.size) { null }
+        forwards: List<DemoForward?> = List(contents.size) { null },
+        thread: Long = 0
     ): Messages {
-        val reply = (replyTo as? InputMessageReplyToMessage)?.messageId ?: 0
+        val reply = (replyTo as? InputMessageReplyToMessage)?.messageId ?: thread
         val album = if (asAlbum && contents.size > 1) allocateId() else 0
         val schedule = scheduleTime(options?.schedulingState)
         val messages = contents.mapIndexed { index, content ->
             val id = allocateId()
             DemoMessage(id, DemoMe, now(), content, reply, forwards[index], album,
-                pendingId = if (schedule == 0) id - 1 else 0L, sendingId = options?.sendingId ?: 0, schedule = schedule)
+                pendingId = if (schedule == 0) id - 1 else 0L, sendingId = options?.sendingId ?: 0,
+                schedule = schedule, thread = thread)
         }
         chat.messages.addAll(messages)
-        if (chat.draft != null) {
+        if (thread != 0L) chat.threadDraft = null
+        else if (chat.draft != null) {
             chat.draft = null
             emit(UpdateChatDraftMessage(chat.id, null, chat.positions()))
         }
@@ -466,6 +528,7 @@ internal class DemoBackend(
                         emit(UpdateMessageSendSucceeded(chat.message(sent), message.pendingId))
                     }
                     publishLast(chat)
+                    if (thread != 0L) publishThread(chat)
                     emit(UpdateChatReadOutbox(chat.id, chat.last?.id ?: 0))
                 }
             }
@@ -487,7 +550,8 @@ internal class DemoBackend(
         val album = messages.firstOrNull()?.album ?: 0
         return enqueue(
             writable(request.chatId), messages.map { it.content }, null, request.options,
-            asAlbum = album != 0L && messages.all { it.album == album }, forwards = forwards
+            asAlbum = album != 0L && messages.all { it.album == album }, forwards = forwards,
+            thread = threadId(request.chatId, request.topicId)
         )
     }
 
@@ -512,6 +576,7 @@ internal class DemoBackend(
                 emit(UpdateMessageSendSucceeded(chat.message(sent), message.id))
                 emit(UpdateChatHasScheduledMessages(chat.id, chat.messages.any { it.schedule != 0 }))
                 publishLast(chat)
+                if (sent.thread != 0L) publishThread(chat)
                 if (chatId == DemoAlex) reply()
             }
         }
@@ -567,6 +632,8 @@ internal class DemoBackend(
         emit(UpdateChatHasScheduledMessages(chat.id, chat.messages.any { it.schedule != 0 }))
         publishLast(chat)
         publishRead(chat)
+        publishThread(chat)
+        emit(UpdateChatUnreadReactionCount(chat.id, chat.unreadReactions))
         if (chat.id == DemoAlex) clearNotifications { notifications[it] in ids }
         return changed()
     }
@@ -589,7 +656,7 @@ internal class DemoBackend(
         if (senders.isEmpty()) reactions.remove(emoji) else reactions[emoji] = senders.toList()
         val updated = record.copy(reactions = reactions)
         replace(chat, updated)
-        emit(UpdateMessageInteractionInfo(chatId, id, updated.interactions()))
+        emit(UpdateMessageInteractionInfo(chatId, id, chat.message(updated).interactionInfo))
         return changed()
     }
 
@@ -620,7 +687,10 @@ internal class DemoBackend(
 
     private fun vote(request: SetPollAnswer) = changePoll(request.chatId, request.messageId) { content ->
         val poll = content.poll
-        if (poll.isClosed || request.optionIds.any { it !in poll.options.indices }) invalid()
+        if (poll.isClosed || request.optionIds.any { it !in poll.options.indices } ||
+            (!poll.allowsMultipleAnswers && request.optionIds.size > 1) ||
+            (!poll.allowsRevoting && poll.options.any { it.isChosen })
+        ) invalid()
         val choices = poll.options.mapIndexed { index, option ->
             val voters = option.recentVoterIds.map { (it as MessageSenderUser).userId }.filterNot { it == DemoMe }
             demoPollOption(option.id.toInt(), option.text, if (index in request.optionIds) voters + DemoMe else voters)
@@ -644,13 +714,25 @@ internal class DemoBackend(
 
     private fun view(chatId: Long, ids: LongArray): Ok {
         val chat = chat(chatId)
+        if (chat.unreadReactions > 0) clearReactions(chat) { it.id in ids }
         val max = ids.maxOrNull() ?: return Ok()
         if (max <= chat.readInbox) return Ok()
         val read = chat.messages.lastOrNull { it.schedule == 0 && it.pendingId == 0L && it.id <= max }?.id ?: return Ok()
         if (read <= chat.readInbox) return Ok()
         chat.readInbox = read
         publishRead(chat)
+        publishThread(chat)
         if (chatId == DemoAlex) clearNotifications { (notifications[it] ?: 0) <= read }
+        return changed()
+    }
+
+    private fun clearReactions(chat: DemoChat, seen: (DemoMessage) -> Boolean): Ok {
+        val cleared = chat.messages.indices.filter { chat.messages[it].unreadReaction && seen(chat.messages[it]) }
+        if (cleared.isEmpty()) return Ok()
+        for (index in cleared) chat.messages[index] = chat.messages[index].copy(unreadReaction = false)
+        val count = chat.unreadReactions
+        for (index in cleared) emit(UpdateMessageUnreadReactions(chat.id, chat.messages[index].id, emptyArray(), count))
+        emit(UpdateChatUnreadReactionCount(chat.id, count))
         return changed()
     }
 

@@ -63,8 +63,10 @@ internal fun demoVoice(file: File, duration: Int, waveform: ByteArray, caption: 
 internal fun demoVideoNote(file: File, duration: Int, length: Int, thumbnail: Thumbnail? = null) =
     MessageVideoNote(VideoNote(duration, byteArrayOf(), length, null, thumbnail, null, file), true, false)
 
-internal fun demoDocument(file: File, name: String, caption: FormattedText) =
-    MessageDocument(Document(name, "", null, null, file), caption)
+internal fun demoDocument(file: File, name: String, caption: FormattedText): MessageDocument {
+    val mimeType = if (name.endsWith(".pdf", ignoreCase = true)) "application/pdf" else ""
+    return MessageDocument(Document(name, mimeType, null, null, file), caption)
+}
 
 internal fun demoPoll(
     id: Long, question: FormattedText, options: List<PollOption>, description: FormattedText = formatted(),

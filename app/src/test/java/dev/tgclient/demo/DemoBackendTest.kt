@@ -1,5 +1,6 @@
 package dev.tgclient.demo
 
+import dev.tgclient.R
 import dev.tgclient.messages.timecodeText
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdClient
@@ -42,13 +43,13 @@ class DemoBackendTest {
             val startup = withTimeout(2_000) { ready.await() }
             assertTrue((startup.first() as TdApi.UpdateAuthorizationState).authorizationState is TdApi.AuthorizationStateReady)
             assertEquals(DemoMe, client.myUserId)
-            assertEquals(5, startup.filterIsInstance<TdApi.UpdateUser>().size)
-            assertEquals(8, startup.filterIsInstance<TdApi.UpdateNewChat>().size)
+            assertEquals(7, startup.filterIsInstance<TdApi.UpdateUser>().size)
+            assertEquals(14, startup.filterIsInstance<TdApi.UpdateNewChat>().size)
             assertTrue(startup.any { it is TdApi.UpdateChatPosition && it.position.list is TdApi.ChatListArchive })
-            assertEquals(listOf("Private", "Groups", "Channels"),
+            assertEquals(listOf("Personal", "Work", "Channels"),
                 startup.filterIsInstance<TdApi.UpdateChatFolders>().single().chatFolders.map { it.name.text.text })
             val channels = startup.filterIsInstance<TdApi.UpdateUnreadMessageCount>().last()
-            assertEquals(7, channels.unreadCount)
+            assertEquals(5, channels.unreadCount)
             val avatar = client.send(TdApi.GetMe()).profilePhoto.small
             assertEquals(avatar.local.path, client.send(TdApi.DownloadFile(avatar.id, 1, 0, 0, true)).local.path)
             assertTrue(avatar.local.isDownloadingCompleted && File(avatar.local.path).isFile)
@@ -58,6 +59,116 @@ class DemoBackendTest {
         } finally {
             listener.cancelAndJoin()
         }
+    }
+
+    @Test
+    fun demoFoldersResolveTheirChatsAndPreviewStates() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val all = client.send(TdApi.GetChats(TdApi.ChatListMain(), 30)).chatIds.toList()
+        assertEquals(13, all.size)
+        assertEquals(listOf(5L), client.send(TdApi.GetChats(TdApi.ChatListArchive(), 30)).chatIds.toList())
+        val folders = listOf(
+            setOf(DemoMe, DemoAlex, 3L, 4L, 7L),
+            setOf(DemoTrip, DemoStudio, DemoReading, DemoDiscussion, 6L),
+            setOf(DemoNews, DemoUpdates, DemoPhotos)
+        )
+        folders.forEachIndexed { index, expected ->
+            val id = index + 1
+            val chatIds = client.send(TdApi.GetChats(TdApi.ChatListFolder(id), 30)).chatIds
+            val folder = client.send(TdApi.GetChatFolder(id))
+            assertEquals(expected, chatIds.toSet())
+            assertEquals(expected, (folder.includedChatIds + folder.pinnedChatIds).toSet())
+        }
+        assertEquals(all.toSet(), folders.flatten().toSet())
+        val alex = client.send(TdApi.GetChat(DemoAlex))
+        assertTrue(alex.positions.first { it.list is TdApi.ChatListMain }.isPinned)
+        assertEquals(1, alex.unreadReactionCount)
+        assertEquals(2, alex.unreadCount)
+        assertEquals(1, client.send(TdApi.GetChat(DemoTrip)).unreadMentionCount)
+        assertTrue(client.send(TdApi.GetChat(4L)).notificationSettings.muteFor > 0)
+        assertNotNull(client.send(TdApi.GetChat(7L)).draftMessage)
+        assertTrue(client.send(TdApi.GetUser(DemoAlex)).status is TdApi.UserStatusOnline)
+        assertTrue(client.send(TdApi.GetUser(4L)).status is TdApi.UserStatusOffline)
+        assertTrue(File("src/main/assets/demo").walkTopDown().filter(File::isFile).sumOf(File::length) < 1_500_000L)
+    }
+
+    @Test
+    fun seededPollAndQuizAcceptVotes() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        suspend fun poll(chatId: Long) = client.send(TdApi.GetChatHistory(chatId, 0, 0, 100, true))
+            .messages.single { it.content is TdApi.MessagePoll }
+        val trail = poll(DemoTrip)
+        val quiz = poll(DemoReading)
+        assertTrue((trail.content as TdApi.MessagePoll).poll.type is TdApi.PollTypeRegular)
+        assertTrue((quiz.content as TdApi.MessagePoll).poll.type is TdApi.PollTypeQuiz)
+        for (message in listOf(trail, quiz)) {
+            client.send(TdApi.SetPollAnswer(message.chatId, message.id, intArrayOf(0)))
+            val updated = client.send(TdApi.GetMessage(message.chatId, message.id)).content as TdApi.MessagePoll
+            assertTrue(updated.poll.options.first().isChosen)
+            if (updated.poll.type is TdApi.PollTypeQuiz) {
+                val type = updated.poll.type as TdApi.PollTypeQuiz
+                assertArrayEquals(intArrayOf(0), type.correctOptionIds)
+                assertTrue(type.explanation.text.isNotBlank())
+            }
+        }
+    }
+
+    @Test
+    fun channelCommentsResolveInDiscussionAndAcceptReplies() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val post = client.send(TdApi.GetChat(DemoNews)).lastMessage
+        assertTrue(client.send(TdApi.GetMessageProperties(DemoNews, post.id)).canGetMessageThread)
+        assertEquals(3, post.interactionInfo.replyInfo.replyCount)
+        val thread = client.send(TdApi.GetMessageThread(DemoNews, post.id))
+        assertEquals(DemoDiscussion, thread.chatId)
+        val root = thread.messages.single()
+        assertEquals(thread.messageThreadId, root.id)
+        assertEquals(post.id, (root.forwardInfo.origin as TdApi.MessageOriginChannel).messageId)
+
+        suspend fun comments() = client.send(TdApi.GetMessageThreadHistory(DemoDiscussion, root.id, 0, 0, 20)).messages
+        assertEquals(4, comments().size)
+        assertTrue(comments().filter { it.id != root.id }.all {
+            (it.topicId as TdApi.MessageTopicThread).messageThreadId == root.id &&
+                (it.replyTo as TdApi.MessageReplyToMessage).messageId == root.id
+        })
+        val topic = TdApi.MessageTopicThread(root.id)
+        val draft = TdApi.DraftMessage(null, 1_800_000_000, TdApi.DraftMessageContentText(formatted("A comment"), null), 0, null)
+        client.send(TdApi.SetChatDraftMessage(DemoDiscussion, topic, draft))
+        assertNull(client.send(TdApi.GetChat(DemoDiscussion)).draftMessage)
+        assertEquals(draft, client.send(TdApi.GetMessageThread(DemoNews, post.id)).draftMessage)
+        val comment = client.send(TdApi.SendMessage(DemoDiscussion, topic, null, null, null,
+            TdApi.InputMessageText(formatted("I can bring thread and needles."), null, false)))
+        assertEquals(root.id, (comment.topicId as TdApi.MessageTopicThread).messageThreadId)
+        assertEquals(5, comments().size)
+        assertEquals(4, client.send(TdApi.GetMessage(DemoNews, post.id)).interactionInfo.replyInfo.replyCount)
+        assertNull(client.send(TdApi.GetMessageThread(DemoNews, post.id)).draftMessage)
+        client.send(TdApi.AddMessageReaction(DemoNews, post.id, TdApi.ReactionTypeEmoji("👍"), false, false))
+        val updated = client.send(TdApi.GetMessage(DemoNews, post.id)).interactionInfo
+        assertEquals(4, updated.replyInfo.replyCount)
+        assertTrue(updated.reactions.reactions.first().isChosen)
+    }
+
+    @Test
+    fun seededTimecodeTargetsTheVoiceAtFourSeconds() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val history = client.send(TdApi.GetChatHistory(DemoAlex, 0, 0, 100, true)).messages
+        val reply = history.single { (it.content as? TdApi.MessageText)?.text?.text == "0:04 this part" }
+        val (offset, length, timestamp) = (reply.content as TdApi.MessageText).text.entities.single().let {
+            Triple(it.offset, it.length, it.type as TdApi.TextEntityTypeMediaTimestamp)
+        }
+        assertEquals(0, offset)
+        assertEquals(4, length)
+        assertEquals(4, timestamp.mediaTimestamp)
+        val voice = client.send(TdApi.GetRepliedMessage(DemoAlex, reply.id))
+        assertTrue((voice.content as TdApi.MessageVoiceNote).voiceNote.duration > timestamp.mediaTimestamp)
+        assertEquals(1, reply.unreadReactions.size)
+        client.send(TdApi.ReadAllChatReactions(DemoAlex))
+        assertEquals(0, client.send(TdApi.GetChat(DemoAlex)).unreadReactionCount)
+        assertTrue(client.send(TdApi.GetMessage(DemoAlex, reply.id)).unreadReactions.isEmpty())
     }
 
     @Test
@@ -181,17 +292,14 @@ class DemoBackendTest {
         val resources = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(File("src/main/res/values/strings_demo.xml"))
         val arrays = resources.getElementsByTagName("string-array")
-        fun strings(name: String): List<String> {
-            val element = (0 until arrays.length).map { arrays.item(it) as Element }
-                .single { it.getAttribute("name") == name }
+        val values = (0 until arrays.length).associate { index ->
+            val element = arrays.item(index) as Element
+            val id = R.array::class.java.getField(element.getAttribute("name")).getInt(null)
             val items = element.getElementsByTagName("item")
-            return List(items.length) { items.item(it).textContent }
+            id to List(items.length) { items.item(it).textContent.replace("\\@", "@") }
         }
         return DemoBackend(this, DemoFiles(directory), now = { 1_800_000_000 }, inBackground = inBackground, log = log) {
-            DemoText(
-                strings("demo_people"), strings("demo_chat_titles"), strings("demo_folder_names"),
-                strings("demo_conversation"), strings("demo_posts"), strings("demo_details"), strings("demo_replies")
-            )
+            DemoText(values::getValue)
         }.also { it.prepare() }
     }
 }

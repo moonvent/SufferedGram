@@ -7,12 +7,17 @@ internal const val DemoAlex = 2L
 internal const val DemoTrip = 101L
 internal const val DemoUpdates = 102L
 internal const val DemoPhotos = 103L
+internal const val DemoNews = 104L
+internal const val DemoStudio = 105L
+internal const val DemoReading = 106L
+internal const val DemoDiscussion = 107L
 
 internal class DemoChat(
     val id: Long,
     val type: ChatType,
     val title: String,
     val avatar: File?,
+    val folder: Int,
     val messages: MutableList<DemoMessage> = mutableListOf()
 ) {
     var archived = false
@@ -26,11 +31,9 @@ internal class DemoChat(
     val last get() = messages.lastOrNull { it.schedule == 0 }
     val unread get() = history.count { !it.outgoing && it.id > readInbox }
     val unreadMentions get() = history.count { it.mention && it.id > readInbox }
-    val folder get() = when (type) {
-        is ChatTypePrivate -> 1
-        is ChatTypeBasicGroup -> 2
-        else -> 3
-    }
+    val unreadReactions get() = history.count { it.unreadReaction }
+    var commentThread: DemoCommentThread? = null
+    var threadDraft: DraftMessage? = null
 
     fun lists(): Array<ChatList> = if (archived) arrayOf(ChatListArchive()) else arrayOf(ChatListMain(), ChatListFolder(folder))
 
@@ -38,7 +41,7 @@ internal class DemoChat(
 
     fun position(list: ChatList): ChatPosition {
         val pinned = list.key() in folderPins
-        val order = last?.id ?: id
+        val order = maxOf(last?.date ?: 0, draft?.date ?: 0) * 1_000_000L + id
         return ChatPosition(list, if (pinned) order + (1L shl 60) else order, pinned, null)
     }
 
@@ -73,6 +76,7 @@ internal class DemoChat(
         chat.isMarkedAsUnread = manualUnread
         chat.unreadCount = unread
         chat.unreadMentionCount = unreadMentions
+        chat.unreadReactionCount = unreadReactions
         chat.lastReadInboxMessageId = readInbox
         chat.lastReadOutboxMessageId = last?.id ?: 0L
         chat.hasScheduledMessages = messages.any { it.schedule != 0 }
@@ -82,7 +86,42 @@ internal class DemoChat(
         chat.clientData = ""
     }
 
-    fun message(record: DemoMessage): Message = record.toTd(id, type is ChatTypeSupergroup)
+    fun message(record: DemoMessage): Message = record.toTd(id, type is ChatTypeSupergroup).also { message ->
+        val thread = commentThread?.takeIf { it.isRoot(id, record.id) && it.root != null }
+        if (thread != null) {
+            val info = message.interactionInfo ?: MessageInteractionInfo(0, 0, null, null)
+            info.replyInfo = thread.replyInfo()
+            message.interactionInfo = info
+        }
+    }
+}
+
+internal class DemoCommentThread(
+    val channelId: Long,
+    val postId: Long,
+    val discussion: DemoChat,
+    val rootId: Long
+) {
+    val root get() = discussion.history.firstOrNull { it.id == rootId }
+    val replies get() = discussion.history.filter { it.thread == rootId }
+
+    fun isRoot(chatId: Long, id: Long): Boolean =
+        chatId == channelId && id == postId || chatId == discussion.id && id == rootId
+
+    fun replyInfo(): MessageReplyInfo {
+        val history = replies
+        return MessageReplyInfo(
+            history.size, history.asReversed().distinctBy { it.sender }.take(3)
+                .map { MessageSenderUser(it.sender) }.toTypedArray(),
+            discussion.readInbox, history.lastOrNull { it.outgoing }?.id ?: 0L,
+            history.lastOrNull()?.id ?: rootId
+        )
+    }
+
+    fun info(): MessageThreadInfo = MessageThreadInfo(
+        discussion.id, rootId, replyInfo(), replies.count { !it.outgoing && it.id > discussion.readInbox },
+        arrayOf(discussion.message(checkNotNull(root))), discussion.threadDraft
+    )
 }
 
 internal data class DemoMessage(
@@ -100,7 +139,9 @@ internal data class DemoMessage(
     val reactions: Map<String, List<Long>> = emptyMap(),
     val pendingId: Long = 0,
     val sendingId: Int = 0,
-    val schedule: Int = 0
+    val schedule: Int = 0,
+    val thread: Long = 0,
+    val unreadReaction: Boolean = false
 ) {
     val outgoing get() = sender == DemoMe
 
@@ -116,7 +157,12 @@ internal data class DemoMessage(
         message.containsUnreadMention = mention
         message.isChannelPost = channel
         message.canBeSaved = true
-        message.unreadReactions = emptyArray()
+        message.topicId = thread.takeIf { it != 0L }?.let(::MessageTopicThread)
+        message.unreadReactions = if (unreadReaction) {
+            reactions.flatMap { (emoji, senders) ->
+                senders.filter { it != DemoMe }.map { UnreadReaction(ReactionTypeEmoji(emoji), MessageSenderUser(it), false) }
+            }.toTypedArray()
+        } else emptyArray()
         message.authorSignature = ""
         message.senderTag = ""
         message.summaryLanguageCode = ""

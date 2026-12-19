@@ -1,3 +1,7 @@
-Demo notes
+PHOTO WALL - LAYOUT NOTES
 
-This file is part of the offline demo of TG Client.
+Leave a hand's width between the two frames.
+Hang the coastline print nearest the window.
+Line up the centers before marking the hooks.
+
+Check the spacing in daylight before fixing both hooks.

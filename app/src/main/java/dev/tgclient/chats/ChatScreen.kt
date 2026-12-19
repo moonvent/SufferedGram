@@ -197,6 +197,7 @@ internal fun ChatNavigation(
                 avatarsVisible = browsing && !profileOpen && share == null,
                 accountRegistry = graph.accounts.registry,
                 accountId = graph.slot.id,
+                hideDemoBadge = graph.storageSettings.hideDemoBadge,
                 onSelectFolder = graph.chats::select,
                 onShowPages = graph.chats::showPages,
                 onRetry = graph.chats::retry,
@@ -385,6 +386,7 @@ private fun ChatListScreen(
     avatarsVisible: Boolean,
     accountRegistry: StateFlow<AccountRegistry?>,
     accountId: Int,
+    hideDemoBadge: StateFlow<Boolean?>,
     onSelectFolder: (ChatListId) -> Unit,
     onShowPages: (Set<ChatListId>) -> Unit,
     onRetry: (ChatListId) -> Unit,
@@ -467,6 +469,7 @@ private fun ChatListScreen(
                         ?: state.folders.firstOrNull { it.id == state.selected }
                     ChatListHeader(
                         folder, state.selected, state.connectionStatus, accountRegistry, accountId, files,
+                        hideDemoBadge = hideDemoBadge,
                         accountsEnabled = browsing && !logoutBusy, onAccounts = onAccounts
                     )
                 },

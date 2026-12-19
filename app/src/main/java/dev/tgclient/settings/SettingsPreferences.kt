@@ -152,6 +152,9 @@ internal class AccountStoragePreferences(context: Context, slot: AccountSlot, pr
     private val preferences by lazy { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     private val galleryKey = slot.localName("save_private_media")
     private val channelCacheKey = slot.localName("channel_cache_days")
+    private val demoBadgeKey = slot.localName("hide_demo_badge")
+    private val mutableHideDemoBadge = MutableStateFlow<Boolean?>(null)
+    val hideDemoBadge = mutableHideDemoBadge.asStateFlow()
     private val mutableSavePrivateMedia = MutableStateFlow<Boolean?>(null)
     val savePrivateMedia = mutableSavePrivateMedia.asStateFlow()
     private val mutableChannelCache = MutableStateFlow<ChannelCache?>(null)
@@ -160,6 +163,9 @@ internal class AccountStoragePreferences(context: Context, slot: AccountSlot, pr
     init {
         scope.launch(io) {
             mutableSavePrivateMedia.compareAndSet(null, preferences.getBoolean(galleryKey, slot.environment != dev.tgclient.td.TdEnvironment.Demo))
+            if (slot.environment == dev.tgclient.td.TdEnvironment.Demo) {
+                mutableHideDemoBadge.compareAndSet(null, preferences.getBoolean(demoBadgeKey, false))
+            }
             val days = preferences.getInt(channelCacheKey, ChannelCache.TwoDays.days)
             mutableChannelCache.compareAndSet(null, ChannelCache.entries.firstOrNull { it.days == days } ?: ChannelCache.TwoDays)
         }
@@ -168,6 +174,11 @@ internal class AccountStoragePreferences(context: Context, slot: AccountSlot, pr
     fun setSavePrivateMedia(save: Boolean) {
         mutableSavePrivateMedia.value = save
         scope.launch(io) { preferences.edit().putBoolean(galleryKey, save).apply() }
+    }
+
+    fun setHideDemoBadge(hide: Boolean) {
+        mutableHideDemoBadge.value = hide
+        scope.launch(io) { preferences.edit().putBoolean(demoBadgeKey, hide).apply() }
     }
 
     fun setChannelCache(cache: ChannelCache) {

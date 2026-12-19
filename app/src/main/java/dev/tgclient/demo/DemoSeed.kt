@@ -8,15 +8,29 @@ import java.io.File as DiskFile
 import java.io.IOException
 import org.drinkless.tdlib.TdApi.*
 
-internal data class DemoText(
-    val people: List<String>,
-    val titles: List<String>,
-    val folders: List<String>,
-    val conversation: List<String>,
-    val posts: List<String>,
-    val details: List<String>,
-    val replies: List<String>
-)
+internal class DemoText(strings: (Int) -> List<String>) {
+    val people = strings(R.array.demo_people)
+    val titles = strings(R.array.demo_chat_titles)
+    val folders = strings(R.array.demo_folder_names)
+    val details = strings(R.array.demo_details)
+    val replies = strings(R.array.demo_replies)
+    val conversations = listOf(
+        DemoMe to R.array.demo_saved,
+        DemoAlex to R.array.demo_alex,
+        3L to R.array.demo_sam,
+        4L to R.array.demo_jordan,
+        5L to R.array.demo_taylor,
+        6L to R.array.demo_rowan,
+        7L to R.array.demo_casey,
+        DemoTrip to R.array.demo_walks,
+        DemoUpdates to R.array.demo_updates,
+        DemoPhotos to R.array.demo_photos,
+        DemoNews to R.array.demo_news,
+        DemoStudio to R.array.demo_studio,
+        DemoReading to R.array.demo_reading,
+        DemoDiscussion to R.array.demo_discussion
+    ).associate { (id, resource) -> id to strings(resource) }
+}
 
 internal fun createDemoBackend(
     context: Context, slot: AccountSlot, scope: kotlinx.coroutines.CoroutineScope, inBackground: () -> Boolean
@@ -38,32 +52,21 @@ internal fun createDemoBackend(
             assets.open("demo/$name").use { input -> temporary.outputStream().use { input.copyTo(it) } }
             if (!temporary.renameTo(file)) throw IOException("Could not unpack demo asset")
         }
-        fun strings(id: Int) = context.resources.getStringArray(id).toList()
-        DemoText(
-            strings(R.array.demo_people), strings(R.array.demo_chat_titles), strings(R.array.demo_folder_names),
-            strings(R.array.demo_conversation), strings(R.array.demo_posts), strings(R.array.demo_details),
-            strings(R.array.demo_replies)
-        )
+        DemoText { context.resources.getStringArray(it).toList() }
     }
 }
 
-internal class DemoSeed(private val files: DemoFiles, val text: DemoText, now: Int) {
-    val users: Map<Long, User> = text.people.mapIndexed { index, name ->
+internal class DemoSeed(private val files: DemoFiles, val text: DemoText, private val now: Int) {
+    val users = text.people.mapIndexed { index, name ->
         val id = index + 1L
-        val avatarNumber = when (id) {
-            DemoMe -> 7
-            5L -> 3
-            else -> index
-        }
-        val avatar = files.asset(avatarNumber, "avatar_$avatarNumber.jpg")
-        val (first, last) = name.split(' ', limit = 2)
+        val avatar = files.asset(index + 1, "avatar_${index + 1}.jpg")
         id to User().apply {
             this.id = id
-            firstName = first
-            lastName = last
-            phoneNumber = "999000000$id"
-            usernames = demoUsernames(first, last)
-            status = UserStatusOffline(now - index * 1900)
+            firstName = name.substringBefore(' ')
+            lastName = name.substringAfter(' ')
+            phoneNumber = ""
+            usernames = demoUsernames(name)
+            status = if (id in 1L..3L) UserStatusOnline(now + 3600) else UserStatusOffline(now - index * 1900)
             profilePhoto = ProfilePhoto(id, avatar, avatar, null, false, false)
             isContact = id != DemoMe
             isMutualContact = isContact
@@ -72,156 +75,220 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, now: I
             languageCode = "en"
         }
     }.toMap()
-    val chats: Map<Long, DemoChat>
-    val folders = text.folders.mapIndexed { index, name ->
-        ChatFolderInfo(index + 1, ChatFolderName(formatted(name), false), ChatFolderIcon(listOf("Private", "Groups", "Channels")[index]), -1, false, false)
-    }.toTypedArray()
-    val group = BasicGroup(DemoTrip, 4, ChatMemberStatusMember(), true, 0)
-    val groupInfo = BasicGroupFullInfo().apply {
-        description = text.details[14]
-        creatorUserId = DemoMe
-        members = (DemoMe..4L).map { ChatMember(MessageSenderUser(it), "", DemoMe, now - 86400 * 10, ChatMemberStatusMember()) }.toTypedArray()
-        botCommands = emptyArray()
+    private val groupMembers = mapOf(
+        DemoTrip to listOf(1L, 2L, 3L, 4L),
+        DemoStudio to listOf(1L, 3L, 4L, 6L),
+        DemoReading to listOf(1L, 2L, 5L, 7L),
+        DemoDiscussion to listOf(1L, 2L, 6L, 7L)
+    )
+    val groups = groupMembers.mapValues { (id, members) ->
+        BasicGroup(id, members.size, ChatMemberStatusMember(), true, 0)
     }
-    val channels = (DemoUpdates..DemoPhotos).associateWith { channel ->
+    val groupInfo = groupMembers.mapValues { (id, members) ->
+        BasicGroupFullInfo().apply {
+            description = description(id)
+            creatorUserId = DemoMe
+            this.members = members.map {
+                ChatMember(MessageSenderUser(it), "", DemoMe, now - 86400 * 10, ChatMemberStatusMember())
+            }.toTypedArray()
+            botCommands = emptyArray()
+        }
+    }
+    val channels = mapOf(DemoUpdates to 348, DemoPhotos to 126, DemoNews to 582).mapValues { (id, audience) ->
         Supergroup().apply {
-            id = channel
-            usernames = demoUsernames(text.titles[(channel - DemoTrip).toInt()])
+            this.id = id
+            usernames = demoUsernames(title(id))
             date = now - 86400 * 90
-            memberCount = if (channel == DemoUpdates) 348 else 85
+            memberCount = audience
             status = ChatMemberStatusMember()
             isChannel = true
+            hasLinkedChat = id == DemoNews
+        }
+    }
+    val folders = text.folders.zip(listOf("Private", "Work", "Channels")).mapIndexed { index, (name, icon) ->
+        ChatFolderInfo(index + 1, ChatFolderName(formatted(name), false), ChatFolderIcon(icon), -1, false, false)
+    }.toTypedArray()
+    val chats: Map<Long, DemoChat> = buildMap {
+        for (user in users.values) {
+            val folder = if (user.id == 6L) 2 else 1
+            put(user.id, DemoChat(user.id, ChatTypePrivate(user.id), title(user.id), user.profilePhoto.small, folder))
+        }
+        for (id in DemoTrip..DemoDiscussion) {
+            val type = if (id in channels) ChatTypeSupergroup(id, true) else ChatTypeBasicGroup(id)
+            val index = (id - DemoTrip).toInt() + 1
+            put(id, DemoChat(id, type, title(id), files.asset(index + 30, "chat_$index.jpg"), if (id in channels) 3 else 2))
         }
     }
 
+    private val mountains = files.asset(11, "photo_mountains.jpg")
+    private val beach = files.asset(12, "photo_beach.jpg")
+    private val abstract = files.asset(13, "photo_abstract.jpg")
+    private val poster = files.asset(14, "photo_poster.jpg")
+    private val clip = files.asset(15, "video_clip.mp4")
+    private val videoNote = files.asset(16, "video_note.mp4")
+    private val voice = files.asset(17, "voice.ogg")
+    private val voice2 = files.asset(18, "voice2.ogg")
+    private val clipThumbnail = Thumbnail(ThumbnailFormatJpeg(), 256, 144, files.asset(20, "video_clip_thumbnail.jpg"))
+    private val noteThumbnail = Thumbnail(ThumbnailFormatJpeg(), 192, 192, files.asset(21, "video_note_thumbnail.jpg"))
+    private val dusk = files.asset(22, "photo_dusk.jpg")
+    private val shore = files.asset(23, "photo_shore.jpg")
+    private val notes = files.asset(24, "layout-notes.pdf")
+    private val gallery = listOf(abstract, mountains, beach, abstract, dusk, shore)
+    private val waveform = VoiceWaveform.encode(IntArray(96) { index -> 4 + (index * 17 + index / 3 * 11) % 25 })
+    private val walks = text.conversations.getValue(DemoTrip)
+
+    val commentThread: DemoCommentThread
+    val previousEdit: DemoMessage
+    val deletedExample: DemoMessage
+
     init {
-        val mountains = files.asset(11, "photo_mountains.jpg")
-        val beach = files.asset(12, "photo_beach.jpg")
-        val abstract = files.asset(13, "photo_abstract.jpg")
-        val poster = files.asset(14, "photo_poster.jpg")
-        val clip = files.asset(15, "video_clip.mp4")
-        val videoNote = files.asset(16, "video_note.mp4")
-        val voice = files.asset(17, "voice.ogg")
-        val voice2 = files.asset(18, "voice2.ogg")
-        val notes = files.asset(19, "notes.txt")
-        val clipThumbnail = Thumbnail(ThumbnailFormatJpeg(), 256, 144, files.asset(20, "video_clip_thumbnail.jpg"))
-        val noteThumbnail = Thumbnail(ThumbnailFormatJpeg(), 192, 192, files.asset(21, "video_note_thumbnail.jpg"))
-        val tripVideo = demoVideo(clip, 8, 640, 360, formatted(text.details[6]), thumbnail = clipThumbnail, streaming = true)
-        val waveform = VoiceWaveform.encode(IntArray(96) { index -> 4 + (index * 17 + index / 3 * 11) % 25 })
-        val privateChats = users.values.map { user ->
-            DemoChat(user.id, ChatTypePrivate(user.id), "${user.firstName} ${user.lastName}", user.profilePhoto.small)
-        }
-        val publicChats = text.titles.mapIndexed { index, title ->
-            val id = DemoTrip + index
-            val avatar = files.asset(index + 4, "avatar_${index + 4}.jpg")
-            DemoChat(id, if (index == 0) ChatTypeBasicGroup(id) else ChatTypeSupergroup(id, true), title, avatar)
-        }
-        chats = (privateChats + publicChats).associateBy { it.id }
-
-        fun seed(chat: Long, count: Int, unread: Int = 0, message: (index: Int, date: Int) -> DemoMessage) {
-            val target = chats.getValue(chat)
-            repeat(count) { index ->
-                val date = now - (count - index - 1) * (86400 * 4 / count) - (chat % 10).toInt() * 210
-                target.messages += message(index, date).copy(id = seedId(chat, index), date = date)
+        // File ID 19 remains available to snapshots from the original demo.
+        files.asset(19, "notes.txt")
+        seed(DemoMe, ago = 7200, senders = listOf(DemoMe))
+        seed(DemoAlex, ago = 240, unread = 2, senders = listOf(2L, 1L), overrides = { index, line, msg ->
+            when (index) {
+                5 -> msg.copy(sender = DemoAlex, content = demoPhoto(mountains, 1280, 960, formatted(line)))
+                7 -> msg.copy(reply = seedId(DemoAlex, 5))
+                16 -> msg.copy(content = demoVoice(voice, 8, waveform, formatted()))
+                17 -> msg.copy(
+                    reply = seedId(DemoAlex, 16),
+                    content = MessageText(FormattedText(line, arrayOf(TextEntity(0, 4, TextEntityTypeMediaTimestamp(4)))), null, null),
+                    reactions = mapOf("❤" to listOf(DemoAlex)), unreadReaction = true
+                )
+                22 -> msg.copy(sender = DemoAlex)
+                23 -> msg.copy(sender = DemoAlex, content = demoVideoNote(videoNote, 6, 384, noteThumbnail))
+                else -> msg
             }
-            target.readInbox = target.messages[count - unread - 1].id
-        }
-
-        seed(DemoMe, 2) { index, _ ->
-            DemoMessage(0, DemoMe, 0, textMessage(text.details[index]))
-        }
-        seed(DemoAlex, 24, 2) { index, _ ->
-            val line = text.conversation[index % text.conversation.size]
-            val content = when (index) {
-                5 -> demoPhoto(mountains, 1280, 960, formatted(text.details[2]))
-                12 -> textMessage("☀️ 🥾")
-                16 -> demoVoice(voice, 8, waveform, formatted()) // 8.156 s in the bundled Opus stream.
-                23 -> demoVideoNote(videoNote, 6, 384, noteThumbnail)
-                else -> textMessage(line)
+        })
+        seed(3L, ago = 840, senders = listOf(3L, 1L), overrides = { index, line, msg ->
+            when (index) {
+                5 -> msg.copy(content = textMessage(text.conversations.getValue(DemoNews).first()), forward =
+                    DemoForward(DemoNews, seedId(DemoNews, 0), 0, dateOf(DemoNews, 0, 540), true))
+                8 -> msg.copy(content = demoPhoto(beach, 1280, 960, formatted(line)), album = msg.id)
+                9 -> msg.copy(sender = 3L, content = demoPhoto(abstract, 960, 1280, formatted()), album = seedId(3L, 8))
+                13 -> msg.copy(content = demoVoice(voice2, 4, waveform, formatted()))
+                16 -> msg.copy(content = demoDocument(notes, "layout-notes.pdf", formatted(line)))
+                else -> msg
             }
-            DemoMessage(
-                0, if (index % 2 == 0 && index !in setOf(16, 22)) DemoMe else DemoAlex, 0, content,
-                reply = if (index == 7) seedId(DemoAlex, 5) else 0,
-                reactions = when (index) {
-                    5 -> mapOf("👍" to listOf(DemoMe))
-                    12 -> mapOf("❤" to listOf(DemoAlex))
-                    else -> emptyMap()
-                }
-            )
-        }
-        seed(3, 21) { index, date ->
-            val content = when (index) {
-                8 -> demoPhoto(beach, 1280, 960, formatted(text.details[3]))
-                9 -> demoPhoto(abstract, 960, 1280, formatted())
-                13 -> demoVoice(voice2, 4, waveform, formatted()) // 4.412 s in the bundled Opus stream.
-                16 -> demoDocument(notes, "notes.txt", formatted())
-                20 -> textMessage(text.details[4])
-                else -> textMessage(if (index == 5) text.posts.first() else text.conversation[(index + 4) % text.conversation.size])
-            }
-            DemoMessage(
-                0, if (index % 2 == 0) DemoMe else 3, 0, content,
-                album = if (index in 8..9) seedId(3, 8) else 0,
-                editDate = if (index == 20) date + 30 else 0,
-                forward = if (index == 5) DemoForward(DemoUpdates, seedId(DemoUpdates, 0), 0, date, true) else null
-            )
-        }
-        seed(4, 15) { index, _ ->
-            DemoMessage(0, if (index % 2 == 0) 4 else DemoMe, 0,
-                textMessage(if (index == 11) text.details[5] else text.conversation[(index + 8) % text.conversation.size]), pinned = index == 11)
-        }
-        chats.getValue(4).muteUntil = Long.MAX_VALUE
-        seed(5, 5) { index, _ -> DemoMessage(0, 5, 0, textMessage(text.conversation[index])) }
-        chats.getValue(5).archived = true
+        })
+        seed(4L, ago = 4320, senders = listOf(4L, 1L)) { index, _, msg -> msg.copy(pinned = index == 4) }
+        seed(5L, ago = 2 * 86400, senders = listOf(5L, 1L))
+        seed(6L, ago = 360, unread = 1, senders = listOf(1L, 6L))
+        seed(7L, ago = 86400, senders = listOf(7L, 1L))
 
-        seed(DemoTrip, 38, 5) { index, _ ->
-            val sender = if (index >= 33) 2L + index % 3 else 1L + index % 4
-            val content = when (index) {
-                14 -> demoPhoto(mountains, 1280, 960, formatted(text.details[2]))
-                28 -> tripVideo
-                35 -> demoPoll(seedId(DemoTrip, index), formatted(text.details[7]), listOf(
+        seed(DemoTrip, ago = 120, unread = 5, senders = listOf(2L, 3L, 4L, 1L)) { index, line, msg ->
+            when (index) {
+                14 -> msg.copy(content = demoPhoto(mountains, 1280, 960, formatted(line)))
+                15 -> msg.copy(reply = seedId(DemoTrip, 14))
+                28 -> msg.copy(content = demoVideo(clip, 8, 640, 360, formatted(line), thumbnail = clipThumbnail, streaming = true))
+                35 -> msg.copy(sender = DemoAlex, content = demoPoll(msg.id, formatted(line), listOf(
                     demoPollOption(0, formatted(text.details[8]), listOf(2L)),
                     demoPollOption(1, formatted(text.details[9]), listOf(3L, 4L)),
                     demoPollOption(2, formatted(text.details[10]))
-                ))
-                36 -> MessageText(FormattedText(
-                    "@demo_reviewer ${text.conversation[10]}",
-                    arrayOf(TextEntity(0, 14, TextEntityTypeMention()))
-                ), null, null)
-                else -> textMessage(text.conversation[(index * 5 + 2) % text.conversation.size])
+                )))
+                36 -> msg.copy(mention = true, content = styled(line, TextEntityTypeMention(), line.indexOf(' ')))
+                37 -> msg.copy(sender = 4L)
+                else -> msg
             }
-            DemoMessage(0, sender, 0, content, reply = if (index in listOf(8, 15, 26)) seedId(DemoTrip, index - 1) else 0,
-                mention = index == 36)
         }
-        seed(DemoUpdates, 20, 3) { index, _ ->
+        seed(DemoUpdates, ago = 1440, unread = 2, senders = listOf(0L)) { index, line, msg ->
             val content = when (index) {
-                10 -> demoPhoto(poster, 1280, 720, formatted(text.details[11]))
-                18 -> tripVideo
-                19 -> {
-                    val post = text.posts.last()
-                    val tag = post.indexOf('#')
-                    MessageText(FormattedText(post, arrayOf(
-                        TextEntity(0, 13, TextEntityTypeBold()),
-                        TextEntity(0, 13, TextEntityTypeTextUrl("https://example.invalid/release-notes")),
-                        TextEntity(tag, post.length - tag, TextEntityTypeHashtag())
-                    )), null, null)
-                }
-                else -> textMessage(text.posts[index % text.posts.size])
+                5 -> demoPhoto(poster, 1280, 720, formatted(line))
+                7 -> styled(line, TextEntityTypeTextUrl("https://example.invalid/release-notes"), line.indexOf(" ·"))
+                else -> textMessage(line)
             }
-            DemoMessage(0, 0, 0, content, views = 80 + index * 7,
-                reactions = if (index % 3 == 1) mapOf("👍" to listOf(2L, 3L), "❤" to listOf(4L)) else emptyMap())
+            msg.copy(content = content, views = 120 + index * 17, reactions = mapOf("👍" to listOf(2L, 3L), "❤" to listOf(4L)))
         }
-        seed(DemoPhotos, 12, 4) { index, _ ->
-            val photo = listOf(mountains, beach, abstract)[index % 3]
+        seed(DemoPhotos, ago = 1920, unread = 2, senders = listOf(0L)) { index, line, msg ->
+            val photo = gallery[index]
             val portrait = photo == abstract
-            DemoMessage(0, 0, 0, demoPhoto(photo, if (portrait) 960 else 1280, if (portrait) 1280 else 960,
-                formatted(text.details[12])), views = 40 + index * 3)
+            msg.copy(content = demoPhoto(photo, if (portrait) 960 else 1280, if (portrait) 1280 else 960, formatted(line)),
+                views = 70 + index * 9, reactions = mapOf("❤" to listOf(2L, 6L)))
         }
+        seed(DemoNews, ago = 540, unread = 1, senders = listOf(0L)) { index, _, msg ->
+            msg.copy(views = 210 + index * 35, reactions = mapOf("👍" to listOf(2L, 6L, 7L)))
+        }
+        seed(DemoStudio, ago = 2100, senders = listOf(6L, 3L, 4L, 1L)) { index, line, msg ->
+            when (index) {
+                1 -> msg.copy(content = styled(line, TextEntityTypeBold()), pinned = true)
+                2 -> msg.copy(content = styled(line, TextEntityTypeItalic()))
+                3 -> msg.copy(content = styled(line, TextEntityTypeCode()))
+                4 -> msg.copy(content = styled(line, TextEntityTypeSpoiler()))
+                5 -> msg.copy(content = styled(line, TextEntityTypeBlockQuote()))
+                6 -> msg.copy(content = styled(line, TextEntityTypeTextUrl("https://example.invalid/layout-guide")))
+                10 -> msg.copy(sender = DemoMe, editDate = msg.date + 120)
+                else -> msg
+            }
+        }
+        val studio = chats.getValue(DemoStudio)
+        val edited = studio.messages.last()
+        previousEdit = edited.copy(content = textMessage(text.details[16]), editDate = 0)
+        // Leave a gap between the last two live messages for the archive example.
+        deletedExample = studio.messages[9].copy(
+            id = studio.messages[9].id + 2, date = studio.messages[9].date + 30, content = textMessage(text.details[17])
+        )
+        seed(DemoReading, ago = 4680, senders = listOf(5L, 7L, 2L, 5L, 7L)) { index, _, msg ->
+            if (index != 2) msg else msg.copy(content = demoPoll(msg.id, formatted(text.details[11]),
+                (0..2).map { demoPollOption(it, formatted(text.details[12 + it])) },
+                revote = false, type = PollTypeQuiz(intArrayOf(0), formatted(text.details[15]), null)))
+        }
+
+        val news = chats.getValue(DemoNews)
+        val post = checkNotNull(news.last)
+        val discussion = chats.getValue(DemoDiscussion)
+        val root = seedId(DemoDiscussion, 1)
+        seed(DemoDiscussion, ago = 1020, senders = listOf(6L, 2L, 7L, 2L, 6L)) { index, _, msg ->
+            when (index) {
+                0 -> msg
+                1 -> msg.copy(content = post.content, forward = DemoForward(news.id, post.id, 0, post.date, true))
+                else -> msg.copy(thread = root, reply = root)
+            }
+        }
+        // The channel post precedes its linked copy and its replies.
+        for (index in 1 until discussion.messages.size) {
+            val msg = discussion.messages[index]
+            discussion.messages[index] = msg.copy(date = post.date + index * 80)
+        }
+        commentThread = DemoCommentThread(news.id, post.id, discussion, root)
+        news.commentThread = commentThread
+        discussion.commentThread = commentThread
+        discussion.readInbox = root
+
+        chats.getValue(DemoAlex).folderPins += listOf(0, 1)
+        chats.getValue(DemoTrip).folderPins += listOf(0, 2)
+        studio.folderPins += 2
+        chats.getValue(4L).muteUntil = Long.MAX_VALUE
+        chats.getValue(5L).archived = true
+        chats.getValue(7L).draft = DraftMessage(null, now - 710, DraftMessageContentText(formatted(text.details[18]), null), 0, null)
+    }
+
+    fun title(id: Long) = if (id < DemoTrip) text.people[(id - 1).toInt()] else text.titles[(id - DemoTrip).toInt()]
+    fun description(id: Long) = text.details[(id - DemoTrip).toInt() + 1]
+
+    private fun seed(
+        id: Long, ago: Int, senders: List<Long>, unread: Int = 0,
+        overrides: (Int, String, DemoMessage) -> DemoMessage = { _, _, message -> message }
+    ) {
+        val chat = chats.getValue(id)
+        text.conversations.getValue(id).forEachIndexed { index, line ->
+            chat.messages += overrides(index, line, DemoMessage(
+                seedId(id, index), senders[index % senders.size], dateOf(id, index, ago), textMessage(line)
+            ))
+        }
+        chat.readInbox = chat.messages[chat.messages.lastIndex - unread].id
+    }
+
+    private fun dateOf(chat: Long, index: Int, ago: Int): Int {
+        val count = text.conversations.getValue(chat).size
+        val interval = if (chat == DemoNews) 86400 else minOf(86400 * 3 / count, 5400)
+        return now - ago - (count - 1 - index) * interval
     }
 
     private fun seedId(chat: Long, index: Int) = (index + 1) * 1024L + chat * 2
+
+    private fun styled(line: String, type: TextEntityType, length: Int = line.length) =
+        MessageText(FormattedText(line, arrayOf(TextEntity(0, length, type))), null, null)
 }
 
-private fun demoUsernames(vararg names: String): Usernames {
-    val username = names.joinToString("_").lowercase().replace(' ', '_')
-    return Usernames(arrayOf(username), emptyArray(), "", emptyArray(), "")
-}
+private fun demoUsernames(name: String): Usernames =
+    Usernames(arrayOf(name.lowercase().replace(' ', '_')), emptyArray(), "", emptyArray(), "")

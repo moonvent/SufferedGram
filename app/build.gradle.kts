@@ -17,7 +17,7 @@ android {
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = "dev.tgclient"
+        applicationId = "dev.sufferedgram"
         minSdk = 31
         targetSdk = 36
         versionCode = 1

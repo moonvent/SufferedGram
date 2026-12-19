@@ -7,7 +7,7 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 
-internal const val APP_ID = "dev.tgclient"
+internal const val APP_ID = "dev.sufferedgram"
 internal const val CHAT_LIST = "chat_list"
 internal const val MESSAGE_FEED = "message_feed"
 internal const val FIRST_CHAT = "chat_row_first"

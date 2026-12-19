@@ -11,6 +11,13 @@ val secrets = Properties().apply {
     contents.orNull?.inputStream()?.use(::load)
 }
 
+// The Play upload key (signing.properties, kept out of git). Only a bundle for Play is signed with it
+// (-PplayUpload): builds for the phone keep the debug key, so they install over the app already there.
+val uploadSigning = Properties().apply {
+    val contents = providers.fileContents(rootProject.layout.projectDirectory.file("signing.properties")).asBytes
+    contents.orNull?.inputStream()?.use(::load)
+}.takeIf { it.isNotEmpty() && providers.gradleProperty("playUpload").isPresent }
+
 android {
     namespace = "dev.tgclient"
     compileSdk = 36
@@ -50,11 +57,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    if (uploadSigning != null) signingConfigs.create("upload") {
+        storeFile = file(uploadSigning.getProperty("storeFile"))
+        storePassword = uploadSigning.getProperty("storePassword")
+        keyAlias = uploadSigning.getProperty("keyAlias")
+        keyPassword = uploadSigning.getProperty("keyPassword")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (uploadSigning != null) "upload" else "debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }

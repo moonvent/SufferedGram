@@ -66,6 +66,12 @@ Without the file the project still builds and the app says the API keys are miss
 Never write the key values into code, notes, logs or commit messages.
 The keys are the same as in the user's other client, vimgram (`~/.config/vimgram/config.toml`).
 
+Play upload key (2026-12-19): `~/.config/sufferedgram/upload-keystore.jks` (alias `upload`, PKCS12), its passwords in
+`signing.properties` in the root (gitignored, chmod 600). Only `tools/build_play_bundle.sh` (`bundleRelease -PplayUpload`)
+signs with it and copies the bundle to `~/Downloads`; phone builds keep the debug key so they install over the
+app already there. Google re-signs with its own app signing key (Play App Signing). Upload certificate SHA-256
+`72:C8:1B:82:...:7B:CF:EB`. Never print the passwords.
+
 ## Local database encryption
 
 - Each real account and environment has independent random 256-bit TDLib and archive

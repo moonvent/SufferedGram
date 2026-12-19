@@ -1,5 +1,8 @@
 # Secrets
 secrets.properties
+signing.properties
+*.jks
+*.keystore
 local.properties
 
 # Gradle / build

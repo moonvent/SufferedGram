@@ -287,11 +287,9 @@ internal class MessageArchive(
                         is Work.ChannelViewport -> if (keepRecording) {
                             work.content.forEach { mediaStore.prefetch(it, media) }
                         }
-                        is Work.SeenDeletion -> if (keepRecording) {
+                        is Work.SeenDeletion -> if (keepRecording && !disappears(work.message)) {
                             val message = work.message
-                            if (message.selfDestructType == null) {
-                                trackArchiveMedia(message.chatId, message.id, work.content, media)
-                            }
+                            trackArchiveMedia(message.chatId, message.id, work.content, media)
                             val previous = database.current(message.chatId, message.id)
                             if (previous == null || previous.deletedAt == 0) {
                                 val snapshot = message.archivedMessage().copy(
@@ -518,9 +516,17 @@ internal class MessageArchive(
         return event?.let { (user, value) -> database.addActivity(user, value) } ?: actionEnded
     }
 
+    /**
+     * Telegram's API terms (1.4) forbid keeping self-destructing content from disappearing, so such
+     * messages never enter the archive: view-once media, auto-delete timers and secret chats.
+     */
+    private fun disappears(message: TdApi.Message): Boolean =
+        message.selfDestructType != null || message.autoDeleteIn > 0.0 || chatTypes[message.chatId] is TdApi.ChatTypeSecret
+
     private fun saveSeen(message: TdApi.Message, keep: Boolean, batch: ArchiveMediaStore.Batch) {
         if (message.schedulingState != null || message.sendingState is TdApi.MessageSendingStateFailed) return
-        if (message.sendingState == null && message.selfDestructType == null) {
+        if (disappears(message)) return
+        if (message.sendingState == null) {
             if (chatTypes[message.chatId] is TdApi.ChatTypePrivate && message.canBeSaved) gallery.observe(message.content)
             if (keep) trackArchiveMedia(message.chatId, message.id, message.content, batch)
         }

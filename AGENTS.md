@@ -40,7 +40,7 @@ Numeric literals of five or more digits are grouped with underscores, as in Pyth
 | minSdk / targetSdk | 31 (Android 12) / 36 (Android 16) |
 | ABI | arm64-v8a only |
 | Build | Gradle Kotlin DSL, version catalog, release with R8, Baseline Profile later |
-| applicationId | `dev.sufferedgram` since 2026-12-19, was `dev.tgclient`; Kotlin packages stay `dev.tgclient` (never use the name "Telegram" or its logo: Telegram API terms) |
+| applicationId | `com.murbenchik.sufferedgram` since 2026-12-20 (the package Play Console fixed), before that `dev.sufferedgram` and `dev.tgclient`; Kotlin packages stay `dev.tgclient` (never use the name "Telegram" or its logo: Telegram API terms) |
 
 ## Environment (the user's machine: Fedora, Hyprland)
 

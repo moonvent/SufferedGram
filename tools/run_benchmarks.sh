@@ -21,7 +21,7 @@ fi
 previous=$(adb shell settings get global stay_on_while_plugged_in | tr -d '\r')
 restore() {
     adb shell settings put global stay_on_while_plugged_in "${previous:-0}"
-    adb shell cmd package compile -m speed -f dev.sufferedgram > /dev/null
+    adb shell cmd package compile -m speed -f com.murbenchik.sufferedgram > /dev/null
 }
 trap restore EXIT
 adb shell svc power stayon usb

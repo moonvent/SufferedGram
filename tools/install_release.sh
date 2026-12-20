@@ -7,5 +7,5 @@ cd "$(dirname "$0")/.."
 serial=${1:-${ANDROID_SERIAL:-}}
 [[ -n "$serial" ]] && export ANDROID_SERIAL="$serial"
 ./gradlew -q :app:installRelease
-adb shell cmd package compile -m speed -f dev.sufferedgram
-adb shell dumpsys package dexopt | grep -A2 "\[dev.sufferedgram\]" | grep -o "status=[a-z-]*"
+adb shell cmd package compile -m speed -f com.murbenchik.sufferedgram
+adb shell dumpsys package dexopt | grep -A2 "\[com.murbenchik.sufferedgram\]" | grep -o "status=[a-z-]*"

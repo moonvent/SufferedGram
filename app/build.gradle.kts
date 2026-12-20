@@ -32,7 +32,7 @@ android {
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = "dev.sufferedgram"
+        applicationId = "com.murbenchik.sufferedgram"
         minSdk = 31
         targetSdk = 36
         versionCode = 2

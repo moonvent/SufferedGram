@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -66,6 +67,9 @@ private val dialHeight = 156.dp
 
 private enum class Press { Tap, Moved, Held }
 
+/** How far past the halfway point between two steps the finger must go, in steps, before the value changes. */
+private const val HYSTERESIS = 0.25f
+
 /**
  * Tap runs [onTap]; holding opens a dial (iPhone camera zoom style): the finger then drags the arc sideways
  * and [onChange] gets the value under the centre mark, [onRelease] the final one.
@@ -103,13 +107,22 @@ internal fun Modifier.holdForDial(
             Press.Held -> {
                 val start = scale.index(current())
                 var index = start
+                // The finger's own travel, summed from per-event deltas: the button may resize and move under it
+                // when its label changes ("1x" to "1.25x"), and positions relative to the button would then
+                // jump although the finger stays still.
+                var travel = 0f
                 onOpen(scale.value(index))
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                     change.consume()
                     if (!change.pressed) break
+                    travel += change.positionChange().x
                     // The arc follows the finger: dragging left brings bigger values under the mark.
-                    val next = (start - ((change.position.x - down.position.x) / perStep).roundToInt()).coerceIn(0, scale.steps)
+                    val position = start - travel / perStep
+                    // Hysteresis: a step changes only once the finger is well past the halfway point, so a finger
+                    // resting near a boundary does not flicker between two values.
+                    if (abs(position - index) < 0.5f + HYSTERESIS) continue
+                    val next = position.roundToInt().coerceIn(0, scale.steps)
                     if (next != index) {
                         index = next
                         onChange(scale.value(index))
@@ -127,6 +140,8 @@ internal fun Modifier.holdForDial(
  */
 @Composable
 internal fun ArcDial(anchor: IntRect, scale: DialScale, value: Float, title: String) {
+    // Where the button was when the dial opened: the button resizes with its label, the dial stays put.
+    @Suppress("NAME_SHADOWING") val anchor = remember { anchor }
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val index = scale.index(value)
@@ -144,9 +159,9 @@ internal fun ArcDial(anchor: IntRect, scale: DialScale, value: Float, title: Str
             override fun calculatePosition(
                 anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize
             ): IntOffset {
-                val x = (anchorBounds.center.x - popupContentSize.width / 2)
+                val x = (anchor.center.x - popupContentSize.width / 2)
                     .coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width))
-                val y = if (below) anchorBounds.bottom else anchorBounds.top - popupContentSize.height
+                val y = if (below) anchor.bottom else anchor.top - popupContentSize.height
                 return IntOffset(x, y)
             }
         }

@@ -75,7 +75,7 @@
             </intent-filter>
         </activity>
         <activity-alias
-            android:name=".notifications.OpenChat"
+            android:name="${applicationId}.notifications.OpenChat"
             android:exported="false"
             android:targetActivity=".MainActivity" />
     </application>

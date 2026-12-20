@@ -53,7 +53,7 @@ internal fun mediaCaption(
     return MediaCaption(label, caption)
 }
 
-private fun TdApi.MessageContent.mediaCaption(): TdApi.FormattedText? = when (this) {
+internal fun TdApi.MessageContent.mediaCaption(): TdApi.FormattedText? = when (this) {
     is TdApi.MessagePhoto -> caption
     is TdApi.MessageVideo -> caption
     is TdApi.MessageAnimation -> caption

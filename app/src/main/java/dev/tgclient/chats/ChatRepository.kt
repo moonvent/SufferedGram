@@ -55,7 +55,8 @@ class ChatRepository(
         val observedAt: Long,
         var reactions: Set<UnreadReactionKey>,
         val key: UnreadReactionKey,
-        val sender: TdApi.MessageSender
+        val sender: TdApi.MessageSender,
+        val type: TdApi.ReactionType
     ) {
         var text: String? = null
     }
@@ -613,7 +614,9 @@ class ChatRepository(
             else entry.reactionPreview = null
             return
         }
-        val candidate = ReactionPreview(update.messageId, System.currentTimeMillis(), byKey.keys, latest.key, latest.value.senderId)
+        val candidate = ReactionPreview(
+            update.messageId, System.currentTimeMillis(), byKey.keys, latest.key, latest.value.senderId, latest.value.type
+        )
         entry.reactionPreview = candidate
         scope.launch {
             try {
@@ -630,12 +633,11 @@ class ChatRepository(
                 val message = entry.message?.takeIf { it.id == candidate.messageId }
                     ?: client.send(TdApi.GetMessage(entry.id, candidate.messageId))
                 if (chats[entry.id] !== entry || entry.reactionPreview !== candidate) return@launch
-                val content = if (message.id == entry.message?.id) entry.content else message.content
-                val preview = content?.preview(context).orEmpty()
-                if (preview.isNotBlank()) {
-                    candidate.text = context.getString(R.string.unread_reaction_preview, name, preview)
-                    invalidate(entry)
-                }
+                val content = (if (message.id == entry.message?.id) entry.content else message.content) ?: return@launch
+                val emoji = ReactionText.emoji(client, candidate.type)
+                if (chats[entry.id] !== entry || entry.reactionPreview !== candidate) return@launch
+                candidate.text = ReactionText.describe(context, name, emoji, content)
+                invalidate(entry)
             } catch (_: TdException) {
                 // Keep the normal preview if the reactor or message cannot be resolved.
             }

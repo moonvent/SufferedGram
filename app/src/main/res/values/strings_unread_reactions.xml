@@ -1,11 +1,24 @@
 <resources>
-    <string name="unread_reaction_preview">❤ %1$s reacted to: %2$s</string>
     <string name="unread_reactions_mark_read">Mark reactions as read</string>
     <string name="unread_reactions_error">Could not load unread reactions</string>
     <string name="unread_reactions_mark_error">Could not mark reactions as read</string>
     <string name="notification_reactions">Reactions</string>
     <string name="notification_new_reaction">New reaction</string>
-    <string name="notification_reaction_preview">%1$s reacted to: %2$s</string>
+    <!-- %1$s: who reacted, %2$s: the reaction emoji. Reactions are always to the user's own messages. -->
+    <string name="reaction_to_text">%1$s reacted %2$s to “%3$s”</string>
+    <string name="reaction_to_poll">%1$s reacted %2$s to your poll “%3$s”</string>
+    <string name="reaction_to_photo">%1$s reacted %2$s to your photo</string>
+    <string name="reaction_to_video">%1$s reacted %2$s to your video</string>
+    <string name="reaction_to_gif">%1$s reacted %2$s to your GIF</string>
+    <string name="reaction_to_voice">%1$s reacted %2$s to your voice message</string>
+    <string name="reaction_to_video_note">%1$s reacted %2$s to your video message</string>
+    <string name="reaction_to_sticker">%1$s reacted %2$s to your sticker</string>
+    <string name="reaction_to_sticker_emoji">%1$s reacted %2$s to your %3$s sticker</string>
+    <string name="reaction_to_audio">%1$s reacted %2$s to your audio</string>
+    <string name="reaction_to_file">%1$s reacted %2$s to your file</string>
+    <string name="reaction_to_location">%1$s reacted %2$s to your location</string>
+    <string name="reaction_to_contact">%1$s reacted %2$s to your contact</string>
+    <string name="reaction_to_message">%1$s reacted %2$s to your message</string>
     <plurals name="unread_reactions_badge">
         <item quantity="one">%d message with unread reactions</item>
         <item quantity="other">%d messages with unread reactions</item>

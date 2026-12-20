@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import dev.tgclient.R
-import dev.tgclient.chats.preview
+import dev.tgclient.chats.ReactionText
 import dev.tgclient.messages.MessageRef
 import dev.tgclient.messages.UnreadReactionKey
 import dev.tgclient.messages.forEachUnreadReactionMessage
@@ -144,7 +144,8 @@ internal class ReactionNotifications(
             val message = lookup { client.send(TdApi.GetMessage(target.chatId, target.id)) } ?: return
             val sender = people.sender(reaction.value.senderId, chat, null)
             title = chat.title.ifBlank { generic }
-            text = context.getString(R.string.notification_reaction_preview, sender.name, message.content.preview(context)).take(512)
+            val emoji = ReactionText.emoji(client, reaction.value.type)
+            text = ReactionText.describe(context, sender.name, emoji, message.content).take(512)
         }
         if (settings !== preferences || reaction.key !in unread[target].orEmpty() || !canPost(target.chatId)) return
         val tag = tag(target)

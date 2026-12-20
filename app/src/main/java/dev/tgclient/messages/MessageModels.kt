@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.bots.InlineBotKeyboard
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
 import dev.tgclient.chats.ChatAvatar
@@ -163,6 +164,7 @@ internal data class MessageRow(
     val playbackItem: PlaybackItem?,
     val entrance: MessageEntrance? = null,
     val mediaAlbumId: Long = 0L,
+    val botKeyboard: InlineBotKeyboard? = null,
     val threadFooter: ThreadFooter? = null,
     val albumPlaybackItems: ImmutableList<PlaybackItem> = persistentListOf()
 )
@@ -204,6 +206,7 @@ internal data class ComposerState(
     val channelPoll: Boolean = false,
     val maxPollOptions: Int = defaultPollOptionCount,
     val maxPollPeriod: Int = 730 * 3600,
+    val replyPlaceholder: String? = null,
     val initialText: String = "",
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,

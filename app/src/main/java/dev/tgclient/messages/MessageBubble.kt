@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.collections.immutable.persistentListOf
+import dev.tgclient.bots.InlineKeyboard
 import dev.tgclient.R
 import dev.tgclient.archive.SCHEDULED_MARK
 import dev.tgclient.archive.SILENT_MARK
@@ -140,7 +142,7 @@ internal fun MessageItemRow(
                     onWho, onJump, onHistory, onMedia,
                     entrance, playSticker, stickerSet, onPollVotes, onAddPollOption,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier,
-                    onOpenThread.takeUnless { selecting }
+                    onOpenThread.takeUnless { selecting }, keyboardEnabled = !selecting
                 )
             }
             if (selecting) {
@@ -224,7 +226,8 @@ private fun MessageBubble(
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
     modifier: Modifier,
-    onOpenThread: ((Long) -> Unit)?
+    onOpenThread: ((Long) -> Unit)?,
+    keyboardEnabled: Boolean
 ) {
     val outgoing = message.outgoing
     val channel = message.channel
@@ -391,6 +394,7 @@ private fun MessageBubble(
                 if (sticker == null) MessageMeta(message, Modifier.align(Alignment.End), onHistory)
             }
 
+            message.botKeyboard?.let { InlineKeyboard(it, width, keyboardEnabled) }
             MessageReactionChips(message.reactions, session, files, onWho)
             if (onOpenThread != null) message.threadFooter?.let { footer ->
                 MessageThreadFooter(footer, files) { onOpenThread(footer.messageId) }
@@ -484,14 +488,18 @@ internal fun MessageTextBlocks(
 ) {
     for (block in blocks) {
         if (block.isCode) {
+            val copy = rememberTextCopy()
             Text(
                 block.text,
                 Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = stringResource(R.string.message_copy)) {
+                        copy(block.text.text)
+                    }
                     .horizontalScroll(rememberScrollState()).padding(8.dp),
                 color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
             )
         } else {
-            Text(block.withMediaTimestampLinks().withMessageTagLinks(), color = foreground, style = style)
+            Text(block.withMediaTimestampLinks().withCopyLinks().withMessageTagLinks(), color = foreground, style = style)
         }
     }
 }

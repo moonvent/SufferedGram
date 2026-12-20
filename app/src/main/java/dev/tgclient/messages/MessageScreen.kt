@@ -1,6 +1,7 @@
 package dev.tgclient.messages
 
 import dev.tgclient.calls.CallsFeature
+import dev.tgclient.ui.rememberGuardedUriHandler
 import dev.tgclient.ui.grouped
 import dev.tgclient.settings.LocalSpokenFeedback
 import dev.tgclient.ui.LocalSemanticColours
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -104,6 +106,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -111,10 +114,27 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import dev.tgclient.bots.BotActions
+import dev.tgclient.bots.BotChatType
+import dev.tgclient.bots.BotCommandList
+import dev.tgclient.bots.BotDialogs
+import dev.tgclient.bots.BotStartButton
+import dev.tgclient.bots.LocalBotActions
+import dev.tgclient.bots.ReplyKeyboardPanel
+import dev.tgclient.bots.filterBotCommands
+import dev.tgclient.profile.displayName
 import dev.tgclient.R
 import dev.tgclient.chats.ChatListState
 import dev.tgclient.chats.ChatRow
 import dev.tgclient.export.ChatExportDialog
+import dev.tgclient.td.TdEnvironment
 import dev.tgclient.td.TdException
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
@@ -257,6 +277,7 @@ internal fun MessageScreen(
     var headerMenu by remember(session) { mutableStateOf(false) }
     var scheduledOpen by remember(session) { mutableStateOf(false) }
     var pollComposer by remember(session) { mutableStateOf(false) }
+    var forcedPollQuiz by remember(session) { mutableStateOf<Boolean?>(null) }
     var stopPoll by remember(session) { mutableStateOf<Long?>(null) }
     var addPollOption by remember(session) { mutableStateOf<Long?>(null) }
     var pollVotes by remember(session) { mutableStateOf<PollVotesTarget?>(null) }
@@ -397,10 +418,38 @@ internal fun MessageScreen(
         }
     } else null
     val searchTag = LocalMessageTagSearch.current
+    val accountLinks = LocalUriHandler.current
+    val linkHandler = if (session.slot.environment == TdEnvironment.Demo) rememberGuardedUriHandler(accountLinks) else accountLinks
+    val openBotProfile by rememberUpdatedState<suspend (Long) -> Unit> { userId ->
+        val id = profiles.mentionChat(MessageMention.UserId(userId))
+        if (id != null) {
+            val name = session.botUser(userId)?.displayName().orEmpty()
+            actions.stop()
+            openProfile(ProfileDestination(profiles.session(id), name, searchTag) { target ->
+                onOpenMessage(MessageRef(target, 0L))
+            })
+        }
+    }
+    val botActions = remember(session, screenScope, clipboard, linkHandler) {
+        BotActions(
+            session, context, screenScope, clipboard, linkHandler, { openBotProfile(it) },
+            { snackbar.showSnackbar(context.getString(it)) }
+        ) { quiz ->
+            if (!session.composer.value.pollsAllowed) false else {
+                forcedPollQuiz = quiz
+                pollComposer = true
+                true
+            }
+        }
+    }
+    val botInfo by session.bots.info.collectAsStateWithLifecycle()
+    val startBot = botInfo.privateBot?.takeIf {
+        thread == null && (it.blocked || botInfo.empty && !feed.loading && feed.error == null)
+    }
     val overlay = allPinned || forward != null || media != null
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
         stickerSetRow != null || pollComposer || stopPoll != null ||
-        addPollOption != null || pollVotes != null || albumActions != null || deletePrompt != null
+        addPollOption != null || pollVotes != null || albumActions != null || deletePrompt != null || botActions.dialog != null
     val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
     val reduceMotion = LocalReduceMotion.current
     val animateStickers = !reduceMotion && autoplayStickers == true && foreground && !modalOpen && video.state == null
@@ -505,11 +554,16 @@ internal fun MessageScreen(
                         )
                     }
                     if (!selection.active && composer.ready) {
-                        if (canCompose || composer.edit != null) {
+                        if (startBot != null) {
+                            BotStartButton(startBot, botActions)
+                        } else if (canCompose || composer.edit != null) {
                             MessageComposer(
                                 session, composer, voice, video, playback, actions, composerPosition, scheduledAvailable,
                                 files, recordGesture, lifecycle == Lifecycle.State.RESUMED,
-                                stickerPanelOpen, { stickerPanel = it }, { pollComposer = true }, shareDraft
+                                stickerPanelOpen, { stickerPanel = it }, {
+                                    forcedPollQuiz = null
+                                    pollComposer = true
+                                }, shareDraft, botActions
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
@@ -528,7 +582,15 @@ internal fun MessageScreen(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
                         feed.loading -> CircularProgressIndicator(Modifier.size(28.dp))
-                        feed.rows.isNotEmpty() || error == null -> CompositionLocalProvider(LocalMediaTimestamp provides openTimestamp) {
+                        feed.rows.isEmpty() && startBot != null && botInfo.empty -> {
+                            if (startBot.description.isNotBlank()) Text(
+                                startBot.description, Modifier.padding(24.dp), textAlign = TextAlign.Center
+                            )
+                        }
+                        feed.rows.isNotEmpty() || error == null -> CompositionLocalProvider(
+                            LocalMediaTimestamp provides openTimestamp, LocalBotActions provides botActions,
+                            LocalUriHandler provides linkHandler
+                        ) {
                             MessageList(
                                 session, feed, files, playback, foreground, animateStickers, showStickerSet,
                                 channelPullEnabled = swipeBackEnabled,
@@ -614,7 +676,8 @@ internal fun MessageScreen(
     }
     who?.let { MessageReactorsSheet(it, session, files) { who = null } }
     pinPrompt?.let { PinMessageDialog(it, session) { pinPrompt = null } }
-    if (pollComposer) PollComposerSheet(session, composer) { pollComposer = false }
+    BotDialogs(botActions)
+    if (pollComposer) PollComposerSheet(session, composer, forcedQuiz = forcedPollQuiz) { pollComposer = false }
     stopPoll?.let { id ->
         AlertDialog(
             onDismissRequest = { stopPoll = null },
@@ -1031,11 +1094,14 @@ private fun MessageComposer(
     playback: MediaPlaybackController, actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
     files: FileRepository, recordGesture: NoteRecordGesture, resumed: Boolean,
     stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
-    openPoll: () -> Unit, shareDraft: ShareDraft?, openScheduled: () -> Unit
+    openPoll: () -> Unit, shareDraft: ShareDraft?, botActions: BotActions, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
-    var text by if (shareDraft == null) remember(session) { mutableStateOf(state.initialText) }
-        else rememberSaveable { mutableStateOf(shareDraft.text.ifBlank { state.initialText }) }
+    var input by rememberSaveable(session, shareDraft, stateSaver = TextFieldValue.Saver) {
+        val initial = shareDraft?.text.orEmpty().ifBlank { state.initialText }
+        mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+    }
+    val text = input.text
     var multiline by remember(session) { mutableStateOf(false) }
     val inputPause = rememberInputPlaybackPause(session.chatId, playback)
     var pickedAttachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
@@ -1067,12 +1133,73 @@ private fun MessageComposer(
     }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
+    val focusRequester = remember(session) { FocusRequester() }
+    val replyKeyboard by session.bots.keyboard.collectAsStateWithLifecycle()
+    val commandGroups by session.bots.info.collectAsStateWithLifecycle()
+    val botKeyboard = replyKeyboard.keyboard
+    val showBotKeyboard = replyKeyboard.open && !stickerPanelOpen && state.edit == null && recording == null
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    val navigationBars = WindowInsets.navigationBars
+    val imeHidden by remember(ime, density) { derivedStateOf { ime.getBottom(density) == 0 } }
+    var lastImeHeight by remember { mutableStateOf(0) }
+    LaunchedEffect(ime, navigationBars, density) {
+        snapshotFlow {
+            ime.getBottom(density) - navigationBars.getBottom(density)
+        }.collectLatest { height ->
+            if (height > 0) {
+                kotlinx.coroutines.delay(100)
+                lastImeHeight = height
+            }
+        }
+    }
+    var commandMenu by remember(session) { mutableStateOf(false) }
+    var dismissSuggestions by remember(session) { mutableStateOf(false) }
+    val suggest = text.startsWith('/') && text.none(Char::isWhitespace) && !dismissSuggestions
+    val matches = remember(commandGroups.commands, text, commandMenu, suggest) {
+        when {
+            commandMenu -> commandGroups.commands
+            suggest -> filterBotCommands(commandGroups.commands, text)
+            else -> emptyList()
+        }
+    }
+    val showCommands = matches.isNotEmpty() && state.allowed && state.edit == null && recording == null
+    BackHandler(enabled = showCommands || showBotKeyboard) {
+        if (showCommands) {
+            commandMenu = false
+            dismissSuggestions = true
+        } else if (botKeyboard != null) session.setBotKeyboardOpen(botKeyboard.messageId, false)
+    }
+    LaunchedEffect(replyKeyboard.open, botKeyboard?.messageId) {
+        if (replyKeyboard.open) {
+            setStickerPanel(false)
+            focus.clearFocus()
+            keyboard?.hide()
+        }
+    }
+    fun insertBotDraft(value: String) {
+        commandMenu = false
+        dismissSuggestions = true
+        input = TextFieldValue(value, TextRange(value.length))
+        session.type(value, null)
+        actions.edit(value)
+        botKeyboard?.let { session.setBotKeyboardOpen(it.messageId, false) }
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+    val inlineDraft = botActions.inlineDraft
+    LaunchedEffect(inlineDraft, state.allowed, state.edit, recording == null) {
+        if (inlineDraft != null && state.allowed && state.edit == null && recording == null) {
+            insertBotDraft(inlineDraft)
+            botActions.inlineDraftUsed()
+        }
+    }
     val centerControls = recording == null && (text.isEmpty() || !multiline)
     val topPadding = if (centerControls) 4.dp else 0.dp
     val controlPadding = Modifier.padding(top = topPadding, bottom = 4.dp)
     LaunchedEffect(state.accepted) {
         if (submitted != null) {
-            if (text == submitted) text = ""
+            if (text == submitted) input = TextFieldValue()
             pickedAttachments = null
             includeShared = false
         }
@@ -1088,6 +1215,20 @@ private fun MessageComposer(
             .navigationBarsPadding().imePadding()
     ) {
         AccessibleDivider(color = colors.outlineVariant)
+        if (showCommands) BotCommandList(
+            matches, commandGroups.commands.size > 1, session.bots.chatType == BotChatType.Group,
+            send = {
+                commandMenu = false
+                dismissSuggestions = true
+                if (suggest) {
+                    input = TextFieldValue()
+                    session.type("", null)
+                    actions.stop()
+                }
+                botActions.command(it)
+            },
+            insert = ::insertBotDraft
+        )
         state.reply?.let { ComposerReplyBar(it, session) }
         attachments?.let { selection ->
             StagedAttachmentsRow(selection, state, onModeChange = {
@@ -1125,20 +1266,42 @@ private fun MessageComposer(
                         }
                     }
                     if (hasScheduled) Box(controlPadding) { ScheduledButton(openScheduled) }
+                    if (state.allowed && commandGroups.commands.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                if (showCommands) {
+                                    commandMenu = false
+                                    dismissSuggestions = true
+                                } else commandMenu = true
+                            },
+                            modifier = controlPadding.semantics {
+                                contentDescription = context.getString(R.string.bot_commands)
+                            }
+                        ) {
+                            Text(stringResource(R.string.bot_command_menu_symbol), style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
                     val enabled = state.allowed || text.isNotEmpty()
                     val style = MaterialTheme.typography.bodyLarge
                     BasicTextField(
-                        value = text,
+                        value = input,
                         onValueChange = { value ->
-                            val start = if (text.isEmpty() && value.isNotEmpty()) playback.timecodeSnapshot() else null
-                            text = value
-                            session.type(value, start)
-                            if (state.allowed) actions.edit(value)
+                            input = value
+                            if (value.text != text) {
+                                val start = if (text.isEmpty() && value.text.isNotEmpty()) playback.timecodeSnapshot() else null
+                                commandMenu = false
+                                dismissSuggestions = false
+                                session.type(value.text, start)
+                                if (state.allowed) actions.edit(value.text)
+                            }
                         },
                         enabled = enabled,
                         interactionSource = inputPause.interactions,
-                        modifier = Modifier.weight(1f).onFocusChanged {
-                            if (it.isFocused && stickerPanelOpen) setStickerPanel(false)
+                        modifier = Modifier.weight(1f).focusRequester(focusRequester).onFocusChanged {
+                            if (it.isFocused) {
+                                if (stickerPanelOpen) setStickerPanel(false)
+                                if (replyKeyboard.open && botKeyboard != null) session.setBotKeyboardOpen(botKeyboard.messageId, false)
+                            }
                             inputPause.focusChanged(it.isFocused)
                         },
                         textStyle = style.copy(color = colors.onSurface),
@@ -1155,11 +1318,12 @@ private fun MessageComposer(
                                 input()
                                 if (text.isEmpty()) {
                                     Text(
-                                        stringResource(when {
-                                            state.allowed -> R.string.message_compose
-                                            videoMode -> R.string.video_note
-                                            else -> R.string.voice_note
-                                        }),
+                                        (state.replyPlaceholder ?: botKeyboard?.placeholder?.takeIf(String::isNotBlank))
+                                            ?.takeIf { state.allowed } ?: stringResource(when {
+                                                state.allowed -> R.string.message_compose
+                                                videoMode -> R.string.video_note
+                                                else -> R.string.voice_note
+                                            }),
                                         Modifier.matchParentSize().wrapContentHeight(Alignment.CenterVertically),
                                         color = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
                                         style = style, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -1169,7 +1333,24 @@ private fun MessageComposer(
                         }
                     )
                 }
-                if (stickerButton) {
+                if (state.allowed && recording == null && botKeyboard != null && replyKeyboard.toggleVisible) {
+                    IconButton(onClick = {
+                        if (showBotKeyboard) {
+                            session.setBotKeyboardOpen(botKeyboard.messageId, false)
+                            focusRequester.requestFocus()
+                            keyboard?.show()
+                        } else {
+                            setStickerPanel(false)
+                            session.setBotKeyboardOpen(botKeyboard.messageId, true)
+                        }
+                    }, modifier = controlPadding) {
+                        Icon(
+                            painterResource(if (showBotKeyboard) R.drawable.ic_bot_keyboard else R.drawable.ic_bot_grid),
+                            stringResource(if (showBotKeyboard) R.string.bot_show_ime else R.string.bot_show_keyboard)
+                        )
+                    }
+                }
+                if (stickerButton && !showBotKeyboard) {
                     IconButton(
                         onClick = {
                             if (!stickerPanelOpen) {
@@ -1221,7 +1402,12 @@ private fun MessageComposer(
                 RecordingContent(it, {}, Modifier)
             }
         }
-        if (stickerButton && stickerPanelOpen && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+        if (showBotKeyboard && botKeyboard != null && imeHidden) {
+            val height = if (lastImeHeight > 0) with(density) { lastImeHeight.toDp() } else 240.dp
+            val panel = if (botKeyboard.resize) Modifier.heightIn(max = height) else Modifier.height(height)
+            ReplyKeyboardPanel(botKeyboard, panel, botActions)
+        }
+        if (stickerButton && stickerPanelOpen && imeHidden) {
             AccessibleDivider(color = colors.outlineVariant)
             StickerPicker(session.stickers, files, !state.sending, state.whenOnline) { sticker, mode ->
                 actions.stop()

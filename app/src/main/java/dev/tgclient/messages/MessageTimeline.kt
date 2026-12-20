@@ -3,6 +3,7 @@ package dev.tgclient.messages
 import dev.tgclient.ui.grouped
 import android.content.Context
 import dev.tgclient.archive.ArchivedMessage
+import dev.tgclient.bots.inlineKeyboard
 import dev.tgclient.R
 import dev.tgclient.media.PlaybackItem
 import java.time.LocalDate
@@ -18,6 +19,7 @@ internal enum class ChatKind { Private, Group, Channel }
 internal class MessagePatch {
     var content: TdApi.MessageContent? = null
     var editDate: Int? = null
+    var replyMarkup: TdApi.ReplyMarkup? = null
     var views: Int? = null
     var replyInfo: TdApi.MessageReplyInfo? = null
     var interactionChanged = false
@@ -46,6 +48,8 @@ internal class MessageItem(
     val singleId = persistentListOf(id)
     var entrance: MessageEntrance? = null
     var content = message.content
+        private set
+    var keyboard = message.inlineKeyboard().takeIf { archived == null }
         private set
     var editDate = message.editDate
         private set
@@ -128,7 +132,10 @@ internal class MessageItem(
             cachedPreview = null
             revealed.clear()
         }
-        patch.editDate?.let { editDate = it }
+        patch.editDate?.let {
+            editDate = it
+            if (archived == null) keyboard = message.inlineKeyboard(patch.replyMarkup)
+        }
         patch.views?.let { views = it }
         if (patch.interactionChanged) replyInfo = patch.replyInfo
         patch.reactions?.let { reactions = it }
@@ -559,6 +566,7 @@ internal class MessageTimeline(
             playbackItem = playbackItem, albumPlaybackItems = albumPlaybackItems.toImmutableList(),
             entrance = newest.entrance,
             mediaAlbumId = first.album,
+            botKeyboard = first.keyboard ?: albumItems?.firstNotNullOfOrNull(MessageItem::keyboard),
             threadFooter = if (commenterAvatars == null || albumItems == null && first.replyInfo == null) null
                 else threadFooter(channel, albumItems?.asReversed() ?: listOf(first))
         )

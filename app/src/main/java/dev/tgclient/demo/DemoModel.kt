@@ -4,6 +4,7 @@ import org.drinkless.tdlib.TdApi.*
 
 internal const val DemoMe = 1L
 internal const val DemoAlex = 2L
+internal const val DemoBot = 8L
 internal const val DemoTrip = 101L
 internal const val DemoUpdates = 102L
 internal const val DemoPhotos = 103L
@@ -34,6 +35,9 @@ internal class DemoChat(
     val unreadReactions get() = history.count { it.unreadReaction }
     var commentThread: DemoCommentThread? = null
     var threadDraft: DraftMessage? = null
+    var replyMarkups: Map<Long, ReplyMarkup> = emptyMap()
+
+    val replyKeyboardMessage get() = messages.lastOrNull { replyMarkups[it.id] is ReplyMarkupShowKeyboard }
 
     fun lists(): Array<ChatList> = if (archived) arrayOf(ChatListArchive()) else arrayOf(ChatListMain(), ChatListFolder(folder))
 
@@ -82,11 +86,13 @@ internal class DemoChat(
         chat.hasScheduledMessages = messages.any { it.schedule != 0 }
         chat.notificationSettings = settings(now)
         chat.availableReactions = ChatAvailableReactionsAll(3)
+        chat.replyMarkupMessageId = replyKeyboardMessage?.id ?: 0L
         chat.draftMessage = draft
         chat.clientData = ""
     }
 
     fun message(record: DemoMessage): Message = record.toTd(id, type is ChatTypeSupergroup).also { message ->
+        message.replyMarkup = replyMarkups[record.id]
         val thread = commentThread?.takeIf { it.isRoot(id, record.id) && it.root != null }
         if (thread != null) {
             val info = message.interactionInfo ?: MessageInteractionInfo(0, 0, null, null)

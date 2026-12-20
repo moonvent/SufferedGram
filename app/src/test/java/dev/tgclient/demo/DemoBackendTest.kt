@@ -43,8 +43,8 @@ class DemoBackendTest {
             val startup = withTimeout(2_000) { ready.await() }
             assertTrue((startup.first() as TdApi.UpdateAuthorizationState).authorizationState is TdApi.AuthorizationStateReady)
             assertEquals(DemoMe, client.myUserId)
-            assertEquals(7, startup.filterIsInstance<TdApi.UpdateUser>().size)
-            assertEquals(14, startup.filterIsInstance<TdApi.UpdateNewChat>().size)
+            assertEquals(8, startup.filterIsInstance<TdApi.UpdateUser>().size)
+            assertEquals(15, startup.filterIsInstance<TdApi.UpdateNewChat>().size)
             assertTrue(startup.any { it is TdApi.UpdateChatPosition && it.position.list is TdApi.ChatListArchive })
             assertEquals(listOf("Personal", "Work", "Channels"),
                 startup.filterIsInstance<TdApi.UpdateChatFolders>().single().chatFolders.map { it.name.text.text })
@@ -62,14 +62,54 @@ class DemoBackendTest {
     }
 
     @Test
+    fun demoBotServesCommandsKeyboardsAndReplies() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        val reply = CompletableDeferred<TdApi.Message>()
+        val observer = launch(start = CoroutineStart.UNDISPATCHED) {
+            client.updates.collect { update ->
+                val message = (update as? TdApi.UpdateNewMessage)?.message ?: return@collect
+                if (message.chatId == DemoBot && !message.isOutgoing) reply.complete(message)
+            }
+        }
+        try {
+            client.start()
+            val bot = client.send(TdApi.GetUser(DemoBot))
+            assertTrue(bot.type is TdApi.UserTypeBot)
+            assertEquals("demo_bot", bot.usernames.activeUsernames.single())
+            val commands = client.send(TdApi.GetUserFullInfo(DemoBot)).botInfo.commands
+            assertEquals(listOf("start", "help", "menu"), commands.map { it.command })
+            val chat = client.send(TdApi.GetChat(DemoBot))
+            val keyboard = client.send(TdApi.GetMessage(DemoBot, chat.replyMarkupMessageId)).replyMarkup
+                as TdApi.ReplyMarkupShowKeyboard
+            assertEquals(listOf(2, 2), keyboard.rows.map { it.size })
+            val inline = client.send(TdApi.GetChatHistory(DemoBot, 0, 0, 10, true)).messages
+                .single { it.replyMarkup is TdApi.ReplyMarkupInlineKeyboard }
+            val buttons = (inline.replyMarkup as TdApi.ReplyMarkupInlineKeyboard).rows.first()
+            val first = buttons[0].type as TdApi.InlineKeyboardButtonTypeCallback
+            val second = buttons[1].type as TdApi.InlineKeyboardButtonTypeCallback
+            suspend fun callback(data: ByteArray) = client.send(
+                TdApi.GetCallbackQueryAnswer(DemoBot, inline.id, TdApi.CallbackQueryPayloadData(data))
+            )
+            assertFalse(callback(first.data).showAlert)
+            assertTrue(callback(second.data).showAlert)
+            client.send(TdApi.SendMessage(DemoBot, null, null, null, null,
+                TdApi.InputMessageText(TdApi.FormattedText("/menu", emptyArray()), null, false)))
+            val answer = withTimeout(2_000) { reply.await() }
+            assertTrue((answer.content as TdApi.MessageText).text.text.contains("/menu"))
+        } finally {
+            observer.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun demoFoldersResolveTheirChatsAndPreviewStates() = runBlocking {
         val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
         client.start()
         val all = client.send(TdApi.GetChats(TdApi.ChatListMain(), 30)).chatIds.toList()
-        assertEquals(13, all.size)
+        assertEquals(14, all.size)
         assertEquals(listOf(5L), client.send(TdApi.GetChats(TdApi.ChatListArchive(), 30)).chatIds.toList())
         val folders = listOf(
-            setOf(DemoMe, DemoAlex, 3L, 4L, 7L),
+            setOf(DemoMe, DemoAlex, DemoBot, 3L, 4L, 7L),
             setOf(DemoTrip, DemoStudio, DemoReading, DemoDiscussion, 6L),
             setOf(DemoNews, DemoUpdates, DemoPhotos)
         )
@@ -289,15 +329,16 @@ class DemoBackendTest {
         val assets = File("src/main/assets/demo")
         val directory = folder.newFolder()
         assets.copyRecursively(directory, overwrite = true)
-        val resources = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(File("src/main/res/values/strings_demo.xml"))
-        val arrays = resources.getElementsByTagName("string-array")
-        val values = (0 until arrays.length).associate { index ->
-            val element = arrays.item(index) as Element
-            val id = R.array::class.java.getField(element.getAttribute("name")).getInt(null)
-            val items = element.getElementsByTagName("item")
-            id to List(items.length) { items.item(it).textContent.replace("\\@", "@") }
-        }
+        val builder = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        val values = listOf("strings_demo.xml", "strings_bots.xml").flatMap { name ->
+            val arrays = builder.parse(File("src/main/res/values", name)).getElementsByTagName("string-array")
+            (0 until arrays.length).map { index ->
+                val element = arrays.item(index) as Element
+                val id = R.array::class.java.getField(element.getAttribute("name")).getInt(null)
+                val items = element.getElementsByTagName("item")
+                id to List(items.length) { items.item(it).textContent.replace("\\@", "@") }
+            }
+        }.toMap()
         return DemoBackend(this, DemoFiles(directory), now = { 1_800_000_000 }, inBackground = inBackground, log = log) {
             DemoText(values::getValue)
         }.also { it.prepare() }

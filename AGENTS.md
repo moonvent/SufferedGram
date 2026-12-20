@@ -157,6 +157,18 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 ## State and notes
 
+- 2026-12-20 (Codex, bot support phase 1): Inline keyboards follow message edits and route
+  button actions through the chat. The composer supports reply keyboards, force replies, and bot
+  commands in private chats and groups. Empty bot chats show Start and blocked bots show Restart.
+  Mini app buttons share one unsupported action. The offline demo includes Demo Bot with inline
+  and reply keyboards, commands, and canned answers. All 244 unit tests and the release build
+  passed with zero Kotlin warnings. Phone checks remain for live bot actions, keyboard and IME
+  transitions, command interactions, Start and Restart, and TalkBack.
+  Claude, same day: a tap on a /command or on monospace text in a message copies it (the user's
+  choice; commands are sent from the "/" menu and suggestions). Reply keyboards open by themselves
+  only when TDLib marks them isPersonal; a used one-time keyboard stays behind the toggle. Reply
+  with several messages selected forwards them into the same chat.
+
 - 2026-12-19 (Codex, voice call audio): Phone builds can use the tgcalls reference engine
   for protocol versions 11.0.0 and 10.0.0, with WebRTC's Android audio device module.
   The account controller serializes native operations on IO and displays the media connection

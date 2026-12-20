@@ -119,6 +119,7 @@ internal class DemoBackend(
         is GetSupergroup -> model.channels[function.supergroupId] ?: missing()
         is GetSupergroupFullInfo -> channelInfo(function.supergroupId)
         is GetUserFullInfo -> userInfo(function.userId)
+        is GetCallbackQueryAnswer -> demoCallback(function)
         is GetUserProfilePhotos -> userPhotos(function.userId, function.offset, function.limit)
         is GetGroupsInCommon -> {
             val ids = commonGroups(function.userId).dropWhile { it <= function.offsetChatId }
@@ -347,11 +348,30 @@ internal class DemoBackend(
         return UserFullInfo().apply {
             bio = formatted(model.text.details[0])
             groupInCommonCount = commonGroups(id).size
+            if (id == DemoBot) botInfo = BotInfo().apply {
+                description = model.text.botDescription
+                shortDescription = description
+                commands = listOf("start", "help", "menu").zip(model.text.botCommandDescriptions)
+                    .map { (command, label) -> BotCommand(command, label, false) }.toTypedArray()
+            }
         }
     }
 
+    private fun demoCallback(request: GetCallbackQueryAnswer): CallbackQueryAnswer {
+        if (request.chatId != DemoBot) invalid()
+        val message = chat(DemoBot).let { it.message(it.record(request.messageId)) }
+        val payload = request.payload as? CallbackQueryPayloadData ?: invalid()
+        val keyboard = message.replyMarkup as? ReplyMarkupInlineKeyboard ?: invalid()
+        val matches = keyboard.rows.any { row ->
+            row.any { (it.type as? InlineKeyboardButtonTypeCallback)?.data?.contentEquals(payload.data) == true }
+        }
+        if (!matches) invalid()
+        val alert = payload.data.contentEquals(byteArrayOf(2))
+        return CallbackQueryAnswer(if (alert) model.text.botAlert else model.text.botCallback, alert, "")
+    }
+
     private fun userPhotos(id: Long, offset: Int, limit: Int): ChatPhotos {
-        val photo = user(id).profilePhoto
+        val photo = user(id).profilePhoto ?: return ChatPhotos(0, emptyArray())
         val sizes = arrayOf(PhotoSize("x", photo.big, 320, 320, intArrayOf()))
         val photos = if (offset == 0 && limit > 0) arrayOf(ChatPhoto(photo.id, 0, null, sizes, null, null, null)) else emptyArray()
         return ChatPhotos(1, photos)
@@ -541,6 +561,7 @@ internal class DemoBackend(
                     publishLast(chat)
                     if (thread != 0L) publishThread(chat)
                     emit(UpdateChatReadOutbox(chat.id, chat.last?.id ?: 0))
+                    if (chat.id == DemoBot && contents.any { it is MessageText }) replyFromBot(chat)
                 }
             }
             if (chat.id == DemoAlex) reply()
@@ -638,7 +659,11 @@ internal class DemoBackend(
     private fun delete(request: DeleteMessages): Ok {
         val chat = chat(request.chatId)
         val ids = request.messageIds.toSet()
+        val oldKeyboard = chat.replyKeyboardMessage
         chat.messages.removeAll { it.id in ids || it.pendingId in ids }
+        if (oldKeyboard != chat.replyKeyboardMessage) {
+            emit(UpdateChatReplyMarkup(chat.id, chat.replyKeyboardMessage?.let(chat::message)))
+        }
         emit(UpdateDeleteMessages(chat.id, request.messageIds, true, false))
         emit(UpdateChatHasScheduledMessages(chat.id, chat.messages.any { it.schedule != 0 }))
         publishLast(chat)
@@ -819,6 +844,14 @@ internal class DemoBackend(
                 marked.size, marked.count { !it.muted(time) }))
             emit(UpdateUnreadMessageCount(list, unread.sumOf { it.unread }, unread.filterNot { it.muted(time) }.sumOf { it.unread }))
         }
+    }
+
+    private fun replyFromBot(chat: DemoChat) {
+        val message = DemoMessage(allocateId(), DemoBot, now(), textMessage(model.text.botReply))
+        chat.messages.add(message)
+        emit(UpdateNewMessage(chat.message(message)))
+        publishLast(chat)
+        publishRead(chat)
     }
 
     private fun reply() {

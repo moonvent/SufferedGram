@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -160,9 +161,19 @@ internal fun MessageSelectionPanel(
             batchDeletionFailed = true
         }
     }
-    val deletion = if (useSingleDeletion) actions?.deletion else batchDeletion
+    val freshDeletion = if (useSingleDeletion) actions?.deletion else batchDeletion
     val loading = (loadActions && actions == null && selectionActions == null && !failed) ||
         (loadBatchDeletion && !batchDeletionLoaded && !batchDeletionFailed)
+    // While a changed selection loads, keep the previous reactions and delete buttons in place (disabled), so
+    // the panel does not collapse and grow again on every tap.
+    var lastReactions by remember(session) { mutableStateOf(emptyList<ReactionChoice>()) }
+    var lastDeletion by remember(session) { mutableStateOf<MessageDeletionOptions?>(null) }
+    val freshReactions = actions?.reactions ?: selectionActions?.reactions
+    if (freshReactions != null && freshReactions != lastReactions) SideEffect { lastReactions = freshReactions }
+    if (freshDeletion != null && freshDeletion != lastDeletion) SideEffect { lastDeletion = freshDeletion }
+    val stale = loading && freshReactions == null
+    val deletion = freshDeletion ?: lastDeletion.takeIf { loading }
+    val deletionReady = freshDeletion != null
     val pinOptions = actions?.pinOptions ?: selectionActions?.pinOptions?.takeIf { rows.all(MessageRow::actionable) }
 
     val side by settings.selectionPanelSide.collectAsStateWithLifecycle()
@@ -191,7 +202,7 @@ internal fun MessageSelectionPanel(
                 Modifier.fillMaxWidth().heightIn(max = 192.dp).verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
-                val available = actions?.reactions ?: selectionActions?.reactions.orEmpty()
+                val available = freshReactions ?: if (stale) lastReactions else emptyList()
                 if (available.isNotEmpty()) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp, alignment)) {
                         for (choice in if (expanded) available else available.take(7)) key(choice.type) {
@@ -204,7 +215,7 @@ internal fun MessageSelectionPanel(
                                     else session.react(actionIds, choice.type)
                                     onClear()
                                 },
-                                enabled = chosen || !choice.needsPremium,
+                                enabled = !stale && (chosen || !choice.needsPremium),
                                 modifier = Modifier.size(42.dp)
                             ) {
                                 ReactionSymbol(choice.type, session, files, large = true)
@@ -224,11 +235,16 @@ internal fun MessageSelectionPanel(
                 }
                 if (failed || batchDeletionFailed) MessageActionRetry(R.string.message_action_load_error) { retry++ }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, alignment)) {
-                    val canReply = canCompose && row != null && !row.deleted && row.kind != MessageKind.Service &&
+                    // With several messages selected, Reply forwards them all into this chat at once.
+                    val forwardHere = multiple && canCompose && !preparing && rows.all { it.actionable && !it.deleted }
+                    val canReply = forwardHere || canCompose && row != null && !row.deleted && row.kind != MessageKind.Service &&
                         (actions?.canReply == true || !row.actionable)
                     SelectionAction(R.string.message_reply, enabled = canReply) {
                         if (row != null) {
                             session.reply(row.actionId)
+                            onClear()
+                        } else if (forwardHere) {
+                            session.forwardHere(rows.flatMap(MessageRow::messageIds))
                             onClear()
                         }
                     }
@@ -259,11 +275,11 @@ internal fun MessageSelectionPanel(
                     SelectionAction(R.string.message_edit, enabled = edit != null) { edit?.let(onEdit) }
                     if (deletion?.forSelf == true) {
                         val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_self
-                        SelectionAction(label, enabled = !preparing, destructive = true) { onDelete(deletionIds, false) }
+                        SelectionAction(label, enabled = !preparing && deletionReady, destructive = true) { onDelete(deletionIds, false) }
                     }
                     if (deletion?.forEveryone == true) {
                         val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_all
-                        SelectionAction(label, enabled = !preparing, destructive = true) { onDelete(deletionIds, true) }
+                        SelectionAction(label, enabled = !preparing && deletionReady, destructive = true) { onDelete(deletionIds, true) }
                     }
                 }
             }

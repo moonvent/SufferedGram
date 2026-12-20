@@ -43,14 +43,16 @@ private data class DraftOption(val id: Int, val text: String = "")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PollComposerSheet(session: MessageSession, state: ComposerState, onDismiss: () -> Unit) {
+internal fun PollComposerSheet(
+    session: MessageSession, state: ComposerState, forcedQuiz: Boolean? = null, onDismiss: () -> Unit
+) {
     var question by remember { mutableStateOf("") }
     var options by remember { mutableStateOf(listOf(DraftOption(0), DraftOption(1))) }
     var nextId by remember { mutableIntStateOf(2) }
     var correct by remember { mutableStateOf<Int?>(null) }
     var anonymous by remember { mutableStateOf(true) }
     var multiple by remember { mutableStateOf(false) }
-    var quiz by remember { mutableStateOf(false) }
+    var quiz by remember(forcedQuiz) { mutableStateOf(forcedQuiz == true) }
     var explanation by remember { mutableStateOf("") }
     var timer by remember { mutableIntStateOf(0) }
     var addOptions by remember { mutableStateOf(false) }
@@ -117,7 +119,7 @@ internal fun PollComposerSheet(session: MessageSession, state: ComposerState, on
                 }) { Text(stringResource(R.string.poll_add_option)) }
                 if (!state.channelPoll) PollSwitch(R.string.poll_anonymous_setting, anonymous, enabled) { anonymous = it }
                 PollSwitch(R.string.poll_multiple, multiple && !quiz, enabled && !quiz) { multiple = it }
-                PollSwitch(R.string.poll_quiz, quiz, enabled) { quiz = it }
+                PollSwitch(R.string.poll_quiz, quiz, enabled && forcedQuiz == null) { quiz = it }
                 if (!state.channelPoll && !anonymous && !quiz) {
                     PollSwitch(R.string.poll_allow_adding, addOptions, enabled) { addOptions = it }
                 }

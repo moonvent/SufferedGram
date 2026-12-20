@@ -2,6 +2,7 @@ package dev.tgclient.messages
 
 import android.content.Context
 import dev.tgclient.archive.MessageArchive
+import dev.tgclient.bots.BotKeyboardHistory
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.RecordedFiles
@@ -26,6 +27,7 @@ class MessageRepository internal constructor(
     private val active = mutableMapOf<Long, MessageSession>()
     private val closing = mutableMapOf<Long, Job>()
 
+    private val botKeyboards = BotKeyboardHistory()
     private val commenterAvatars = CommenterAvatars(context, files)
 
     init {
@@ -33,7 +35,10 @@ class MessageRepository internal constructor(
     }
 
     internal fun session(id: Long, title: String, anchor: Long, fromNotification: Boolean, thread: MessageThread? = null) =
-        MessageSession(context, client, files, archive, recordedFiles, scope, id, title, anchor, fromNotification, thread, commenterAvatars, playback)
+        MessageSession(
+            context, client, files, archive, recordedFiles, scope, id, title, anchor, fromNotification,
+            thread, commenterAvatars, playback, botKeyboards
+        )
 
     internal suspend fun thread(chatId: Long, messageId: Long, title: String): MessageThread? =
         withContext(scope.coroutineContext.minusKey(Job)) {

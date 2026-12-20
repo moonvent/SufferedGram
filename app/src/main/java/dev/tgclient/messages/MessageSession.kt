@@ -5,6 +5,11 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Rect
+import dev.tgclient.bots.BotChatType
+import dev.tgclient.bots.BotKeyboardHistory
+import dev.tgclient.bots.BotSession
+import dev.tgclient.bots.PrivateBot
+import dev.tgclient.bots.botCommandText
 import dev.tgclient.R
 import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.archive.ArchivedMessage
@@ -75,7 +80,8 @@ internal class MessageSession(
     private val fromNotification: Boolean,
     private val thread: MessageThread?,
     commenterAvatars: CommenterAvatars,
-    private val playback: MediaPlaybackController
+    private val playback: MediaPlaybackController,
+    botKeyboards: BotKeyboardHistory
 ) {
     private sealed interface Load {
         data object Initial : Load
@@ -86,6 +92,7 @@ internal class MessageSession(
     }
 
     private val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
+    val bots = BotSession(chatId, client, scope, thread == null, botKeyboards, ::applyForceReply)
     val slot get() = client.slot
     val threadTopic = thread?.topic
     private val viewerClock by lazy(LazyThreadSafetyMode.NONE) { MessageClock(context) }
@@ -209,6 +216,10 @@ internal class MessageSession(
     private var draftReply: MessageRef? = null
     private var draftTopic: TdApi.MessageTopic? = null
     private var draftChanged = false
+    private var forceReplyId = 0L
+    private var lastForceReplyId = 0L
+    private var forceReplyPlaceholder: String? = null
+    private var queuedForceReply: TdApi.Message? = null
     private val mutableTimecode = MutableStateFlow<TimecodeReply?>(null)
     val timecode = mutableTimecode.asStateFlow()
     private var timecodeTracking: Job? = null
@@ -547,6 +558,84 @@ internal class MessageSession(
             entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Text, it) }
         )
     }
+
+    suspend fun <T : TdApi.Object> botRequest(request: TdApi.Function<T>): T = client.send(request)
+
+    suspend fun botUser(id: Long): TdApi.User? = onSession { bots.findUser(id) }
+
+    suspend fun sendBotCommand(command: String, senderId: Long? = null) = onSession {
+        val group = bots.chatType == BotChatType.Group
+        val sender = if (group && '@' !in command && senderId != null) bots.findUser(senderId) else null
+        val username = sender?.takeIf { it.type is TdApi.UserTypeBot }?.usernames?.activeUsernames?.firstOrNull()
+        sendBotContent(TdApi.InputMessageText(plainText(botCommandText(command, group, username)), null, false))
+    }
+
+    suspend fun startBot(bot: PrivateBot) = onSession {
+        val current = bots.info.value.privateBot?.takeIf { it.id == bot.id } ?: return@onSession
+        if (current.blocked) {
+            client.send(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(bot.id), null))
+            bots.setBlocked(false)
+        }
+        sendBotContent(TdApi.InputMessageText(plainText("/start"), null, false))
+    }
+
+    suspend fun sendBotButton(text: String, replyId: Long?, topic: TdApi.MessageTopic?) = onSession {
+        sendBotContent(TdApi.InputMessageText(plainText(text), null, false), replyId, topic)
+    }
+
+    suspend fun sendBotContact(replyId: Long?, topic: TdApi.MessageTopic?) = onSession {
+        val me = client.send(TdApi.GetMe())
+        if (me.phoneNumber.isNullOrBlank()) {
+            mutableActionErrors.tryEmit(R.string.bot_action_failed)
+            return@onSession
+        }
+        val contact = TdApi.Contact(me.phoneNumber, me.firstName, me.lastName, "", me.id)
+        sendBotContent(TdApi.InputMessageContact(contact), replyId, topic)
+    }
+
+    private suspend fun sendBotContent(
+        content: TdApi.InputMessageContent, replyId: Long? = null, topic: TdApi.MessageTopic? = null
+    ) {
+        if (!active || !composer.value.allowed) return
+        val mode = SendMode(silent = defaultSilent)
+        val message = client.send(TdApi.SendMessage(
+            chatId, threadTopic ?: topic, replyId?.let { MessageRef(chatId, it).toInputReply() },
+            mode.options(), null, content
+        ))
+        rememberSend(message, mode)
+        if (active) {
+            if (!timeline.contains(message.id) && message.id !in deleted && message.id !in liveTail) insertLive(message)
+            latest()
+        }
+    }
+
+    /** Forwards the selected messages into this same chat (and thread), as Reply does for several messages. */
+    fun forwardHere(ids: List<Long>) = scope.launch {
+        if (!active || !composer.value.allowed) return@launch
+        val mode = SendMode(silent = defaultSilent)
+        for (chunk in ids.distinct().sorted().chunked(100)) {
+            try {
+                val result = client.send(
+                    TdApi.ForwardMessages(chatId, threadTopic, chatId, chunk.toLongArray(), mode.options(), false, false)
+                )
+                for (message in result.messages) {
+                    if (message == null || message.sendingState is TdApi.MessageSendingStateFailed) continue
+                    rememberSend(message, mode)
+                    if (active && !timeline.contains(message.id) && message.id !in deleted && message.id !in liveTail) {
+                        insertLive(message)
+                    }
+                }
+            } catch (_: TdException) {
+                mutableActionErrors.tryEmit(R.string.message_forward_error)
+                break
+            }
+        }
+        if (active) latest()
+    }
+
+    fun setBotKeyboardOpen(id: Long, open: Boolean) = scope.launch { bots.setKeyboardOpen(id, open) }
+
+    suspend fun pressBotKeyboard(id: Long) = onSession { bots.pressKeyboard(id) }
 
     fun sendSticker(sticker: TdApi.Sticker, mode: SendMode) = scope.launch {
         val composer = mutableComposer.value
@@ -1463,7 +1552,10 @@ internal class MessageSession(
             channelPoll = channelId != null,
             initialText = draftText
         )
+        queuedForceReply?.let(::applyForceReply)
+        queuedForceReply = null
         updateReplyBar()
+        bots.initialize(chat)
         scope.launch {
             try {
                 basicPollGroupId?.let { applyBasicPollRights(client.send(TdApi.GetBasicGroup(it))) }
@@ -1480,6 +1572,7 @@ internal class MessageSession(
                 if (myId == 0L) myId = client.send(TdApi.GetMe()).id
                 if (myId != partner) {
                     val user = client.send(TdApi.GetUser(partner))
+                    bots.setPartner(user)
                     if (user.type is TdApi.UserTypeBot) {
                         privatePollsAllowed = client.send(TdApi.CanSendMessageToUser(partner, false)) is
                             TdApi.CanSendMessageToUserResultOk
@@ -1793,6 +1886,7 @@ internal class MessageSession(
         if (message.schedulingState != null || message.id in deleted || message.id in deletedDuringLoad ||
             thread != null && (!thread.key.contains(message) || message.id in thread.rootIds)
         ) return
+        bots.newMessage(message)
         val entrance = replacementEntrance ?: pendingEntrance?.match(message, SystemClock.uptimeMillis())?.also {
             pendingEntrance = null
         }
@@ -1857,7 +1951,13 @@ internal class MessageSession(
                 )
             )
         }
-        mutableComposer.value = mutableComposer.value.copy(reply = reply)
+        val placeholder = forceReplyPlaceholder.takeIf { draftReply?.id == forceReplyId }
+        if (forceReplyId != 0L && draftReply?.id != forceReplyId) {
+            bots.dismissReplyMarkup(forceReplyId)
+            forceReplyId = 0L
+            forceReplyPlaceholder = null
+        }
+        mutableComposer.value = mutableComposer.value.copy(reply = reply, replyPlaceholder = placeholder)
     }
 
     private fun replySource(target: MessageRef): ReplySource? =
@@ -1871,11 +1971,34 @@ internal class MessageSession(
         }
     }
 
+    private fun applyForceReply(message: TdApi.Message) {
+        val markup = message.replyMarkup as? TdApi.ReplyMarkupForceReply ?: return
+        if (message.isOutgoing || message.schedulingState != null || message.id <= lastForceReplyId ||
+            !markup.isPersonal || thread != null && !thread.key.contains(message)
+        ) return
+        if (!composer.value.ready) {
+            queuedForceReply = message
+            return
+        }
+        lastForceReplyId = message.id
+        if (!composer.value.allowed || draftReply != null || composer.value.edit != null) return
+        forceReplyId = message.id
+        forceReplyPlaceholder = markup.inputFieldPlaceholder?.takeIf { it.isNotBlank() }
+        val target = MessageRef(chatId, message.id)
+        draftReply = target
+        draftTopic = message.topicId
+        draftChanged = true
+        requestOriginal(target)
+        updateReplyBar()
+    }
+
     private fun handle(update: TdApi.Update) {
+        bots.handle(update)
         scheduledMessages.handle(update)
         when (update) {
             is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) {
                 insertLive(update.message)
+                applyForceReply(update.message)
                 if (update.message.content is TdApi.MessagePinMessage && thread?.key?.contains(update.message) != false) {
                     pinnedMessages.refresh(resetCurrent = true)
                 }
@@ -1886,7 +2009,10 @@ internal class MessageSession(
             }
             is TdApi.UpdatePoll -> if (timeline.updatePoll(update.poll)) publish()
             is TdApi.UpdateMessageContentOpened -> patch(update.chatId, update.messageId) { contentOpened = true }
-            is TdApi.UpdateMessageEdited -> patch(update.chatId, update.messageId) { editDate = update.editDate }
+            is TdApi.UpdateMessageEdited -> patch(update.chatId, update.messageId) {
+                editDate = update.editDate
+                replyMarkup = update.replyMarkup
+            }
             is TdApi.UpdateMessageInteractionInfo -> {
                 val replyInfo = update.interactionInfo?.replyInfo
                 patch(update.chatId, update.messageId) {

@@ -1,9 +1,16 @@
 package dev.tgclient.messages
 
+import android.content.ClipData
 import android.net.Uri
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -15,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.launch
+import dev.tgclient.R
 import org.drinkless.tdlib.TdApi
 
 private const val MEDIA_TIMESTAMP = "media-timestamp"
@@ -30,6 +39,36 @@ internal fun TextBlock.withMediaTimestampLinks(): AnnotatedString {
                 val seconds = timestamp.item.toInt()
                 addLink(LinkAnnotation.Clickable(timestamp.item, linkStyle) { open(source, seconds) },
                     timestamp.start, timestamp.end)
+            }
+        }.toAnnotatedString()
+    }
+}
+
+private const val COPY_TEXT = "copy-text"
+
+/** Copies text to the clipboard; Android 13+ confirms it itself, older versions get a toast. */
+@Composable
+internal fun rememberTextCopy(): (String) -> Unit {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember(clipboard, context, scope) {
+        { text ->
+            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(text, text))) }
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.bot_copied, Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/** Bot commands and inline monospace code copy themselves on tap. */
+@Composable
+internal fun AnnotatedString.withCopyLinks(): AnnotatedString {
+    if (!hasStringAnnotations(COPY_TEXT, 0, length)) return this
+    val copy = rememberTextCopy()
+    return remember(this, copy) {
+        AnnotatedString.Builder(this).apply {
+            for (target in getStringAnnotations(COPY_TEXT, 0, this@withCopyLinks.length)) {
+                addLink(LinkAnnotation.Clickable(target.item) { copy(target.item) }, target.start, target.end)
             }
         }.toAnnotatedString()
     }
@@ -179,7 +218,12 @@ internal fun formatMessageText(
                         addStyle(SpanStyle(textDecoration = TextDecoration.Underline), left, right)
                     is TdApi.TextEntityTypeStrikethrough ->
                         addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), left, right)
-                    is TdApi.TextEntityTypeCode -> addStyle(monospace, left, right)
+                    is TdApi.TextEntityTypeCode -> {
+                        addStyle(monospace, left, right)
+                        if (start >= from && end <= to && activeSpoilers.none { it.start < end && it.end > start }) {
+                            addStringAnnotation(COPY_TEXT, raw.substring(start, end), left, right)
+                        }
+                    }
                     is TdApi.TextEntityTypeCustomEmoji -> {
                         if (start >= from && end <= to && activeSpoilers.none { it.start < end && it.end > start }) {
                             addStringAnnotation(CUSTOM_EMOJI_ENTITY, type.customEmojiId.toString(), left, right)
@@ -192,6 +236,11 @@ internal fun formatMessageText(
                                 else MessageMention.Username(raw.substring(start, end).removePrefix("@"))
                             addLink(LinkAnnotation.Clickable(raw.substring(start, end), linkStyle) { openMention(mention) },
                                 left, right)
+                        }
+                    }
+                    is TdApi.TextEntityTypeBotCommand -> {
+                        if (start >= from && end <= to && activeSpoilers.none { it.start < end && it.end > start }) {
+                            addStringAnnotation(COPY_TEXT, raw.substring(start, end), left, right)
                         }
                     }
                     is TdApi.TextEntityTypeMediaTimestamp -> {

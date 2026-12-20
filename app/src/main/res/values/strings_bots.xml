@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_unsupported">Not supported yet.</string>
+    <string name="bot_web_app_unsupported">Mini apps are not supported yet.</string>
+    <string name="bot_action_failed">Couldn’t complete the bot action.</string>
+    <string name="bot_ok">OK</string>
+    <string name="bot_copy">Bot text</string>
+    <string name="bot_copied">Copied to clipboard.</string>
+    <string name="bot_login_question">Log in to %1$s as %2$s?</string>
+    <string name="bot_login_allow">Allow %1$s to send messages</string>
+    <string name="bot_login">Log in</string>
+    <string name="bot_share_phone_question">Share your phone number with %1$s?</string>
+    <string name="bot_share_phone">Share</string>
+    <string name="bot_name_fallback">the bot</string>
+    <string name="bot_show_keyboard">Show bot keyboard</string>
+    <string name="bot_show_ime">Show system keyboard</string>
+    <string name="bot_commands">Bot commands</string>
+    <string name="bot_start">Start</string>
+    <string name="bot_restart">Restart</string>
+    <string name="bot_command_menu_symbol">/</string>
+    <string-array name="demo_bot_text">
+        <item>Demo Bot</item>
+        <item>Try commands and keyboards with this offline bot.</item>
+        <item>Try a button below, or tap /help.</item>
+        <item>Pick a topic with the bot keyboard.</item>
+        <item>Pick a topic or type a command</item>
+        <item>Thanks for trying a button!</item>
+        <item>This is an alert from Demo Bot.</item>
+        <item>Hello from Demo Bot!</item>
+        <item>You can try /help, /menu, or any of the keyboard buttons.</item>
+    </string-array>
+    <string-array name="demo_bot_buttons">
+        <item>Say hello</item>
+        <item>Show alert</item>
+        <item>Visit website</item>
+        <item>Copy text</item>
+        <item>Open mini app</item>
+        <item>About</item>
+        <item>Tips</item>
+        <item>Examples</item>
+        <item>More</item>
+    </string-array>
+    <string-array name="demo_bot_command_descriptions">
+        <item>Start the bot</item>
+        <item>Get help</item>
+        <item>Show the menu</item>
+    </string-array>
+</resources>

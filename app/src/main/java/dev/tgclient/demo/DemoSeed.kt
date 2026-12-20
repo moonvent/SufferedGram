@@ -14,6 +14,18 @@ internal class DemoText(strings: (Int) -> List<String>) {
     val folders = strings(R.array.demo_folder_names)
     val details = strings(R.array.demo_details)
     val replies = strings(R.array.demo_replies)
+    private val bot = strings(R.array.demo_bot_text)
+    val botName = bot[0]
+    val botDescription = bot[1]
+    val botInlineMessage = bot[2]
+    val botReplyMessage = bot[3]
+    val botPlaceholder = bot[4]
+    val botCallback = bot[5]
+    val botAlert = bot[6]
+    val botCopy = bot[7]
+    val botReply = bot[8]
+    val botButtons = strings(R.array.demo_bot_buttons)
+    val botCommandDescriptions = strings(R.array.demo_bot_command_descriptions)
     val conversations = listOf(
         DemoMe to R.array.demo_saved,
         DemoAlex to R.array.demo_alex,
@@ -74,7 +86,17 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
             type = UserTypeRegular()
             languageCode = "en"
         }
-    }.toMap()
+    }.toMap() + (DemoBot to User().apply {
+        id = DemoBot
+        firstName = text.botName
+        lastName = ""
+        phoneNumber = ""
+        usernames = demoUsernames("demo_bot")
+        status = UserStatusEmpty()
+        haveAccess = true
+        type = UserTypeBot()
+        languageCode = "en"
+    })
     private val groupMembers = mapOf(
         DemoTrip to listOf(1L, 2L, 3L, 4L),
         DemoStudio to listOf(1L, 3L, 4L, 6L),
@@ -111,7 +133,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
     val chats: Map<Long, DemoChat> = buildMap {
         for (user in users.values) {
             val folder = if (user.id == 6L) 2 else 1
-            put(user.id, DemoChat(user.id, ChatTypePrivate(user.id), title(user.id), user.profilePhoto.small, folder))
+            put(user.id, DemoChat(user.id, ChatTypePrivate(user.id), title(user.id), user.profilePhoto?.small, folder))
         }
         for (id in DemoTrip..DemoDiscussion) {
             val type = if (id in channels) ChatTypeSupergroup(id, true) else ChatTypeBasicGroup(id)
@@ -144,6 +166,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
     init {
         // File ID 19 remains available to snapshots from the original demo.
         files.asset(19, "notes.txt")
+        seedBot()
         seed(DemoMe, ago = 7200, senders = listOf(DemoMe))
         seed(DemoAlex, ago = 240, unread = 2, senders = listOf(2L, 1L), overrides = { index, line, msg ->
             when (index) {
@@ -262,7 +285,40 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
         chats.getValue(7L).draft = DraftMessage(null, now - 710, DraftMessageContentText(formatted(text.details[18]), null), 0, null)
     }
 
-    fun title(id: Long) = if (id < DemoTrip) text.people[(id - 1).toInt()] else text.titles[(id - DemoTrip).toInt()]
+    fun title(id: Long) = when {
+        id == DemoBot -> text.botName
+        id < DemoTrip -> text.people[(id - 1).toInt()]
+        else -> text.titles[(id - DemoTrip).toInt()]
+    }
+
+    private fun seedBot() {
+        val chat = chats.getValue(DemoBot)
+        val inline = seedId(DemoBot, 0)
+        val reply = seedId(DemoBot, 1)
+        val labels = text.botButtons
+        fun button(index: Int, type: InlineKeyboardButtonType) = InlineKeyboardButton(labels[index], 0, null, type)
+        val website = "https://example.com/"
+        chat.replyMarkups = mapOf(
+            inline to ReplyMarkupInlineKeyboard(arrayOf(
+                arrayOf(button(0, InlineKeyboardButtonTypeCallback(byteArrayOf(1))),
+                    button(1, InlineKeyboardButtonTypeCallback(byteArrayOf(2)))),
+                arrayOf(button(2, InlineKeyboardButtonTypeUrl(website)), button(3, InlineKeyboardButtonTypeCopyText(text.botCopy))),
+                arrayOf(button(4, InlineKeyboardButtonTypeWebApp(website)))
+            ), false),
+            reply to ReplyMarkupShowKeyboard(
+                labels.drop(5).chunked(2).map { row ->
+                    row.map { KeyboardButton(it, 0, null, KeyboardButtonTypeText()) }.toTypedArray()
+                }.toTypedArray(), true, true, false, true, false, text.botPlaceholder
+            )
+        )
+        val line = text.botInlineMessage
+        val command = "/help"
+        val offset = line.indexOf(command)
+        val entities = if (offset >= 0) arrayOf(TextEntity(offset, command.length, TextEntityTypeBotCommand())) else emptyArray()
+        chat.messages += DemoMessage(inline, DemoBot, now - 480, MessageText(FormattedText(line, entities), null, null))
+        chat.messages += DemoMessage(reply, DemoBot, now - 450, textMessage(text.botReplyMessage))
+        chat.readInbox = reply
+    }
     fun description(id: Long) = text.details[(id - DemoTrip).toInt() + 1]
 
     private fun seed(

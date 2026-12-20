@@ -19,5 +19,6 @@ modified library, rebuild from the corresponding source, replace
 license texts and dependency notices are in `app/src/main/assets/licenses`.
 
 The app falls back to silent call signaling when the native engine is absent.
-The `-PplayUpload` build selects the stub and omits the native libraries and
-their Java audio device classes.
+Every build includes calls, the Play bundle too, and `tools/build_play_bundle.sh`
+refuses to build without these libraries. `-Pcalls=false` selects the stub and
+omits the native libraries and their Java audio device classes.

@@ -18,8 +18,8 @@ val uploadSigning = Properties().apply {
     contents.orNull?.inputStream()?.use(::load)
 }.takeIf { it.isNotEmpty() && providers.gradleProperty("playUpload").isPresent }
 
-val withCalls = !project.hasProperty("playUpload") &&
-    (providers.gradleProperty("calls").orNull?.toBooleanStrict() ?: true)
+// Voice calls go into every build, the Play bundle included; -Pcalls=false leaves them out.
+val withCalls = providers.gradleProperty("calls").orNull?.toBooleanStrict() ?: true
 val withCallAudio = withCalls && listOf(
     "src/calls/webrtcJava/org/webrtc/ContextUtils.java",
     "src/calls/jniLibs/arm64-v8a/libsuffered_call_audio.so",
@@ -35,8 +35,8 @@ android {
         applicationId = "dev.sufferedgram"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         ndk {
             abiFilters += "arm64-v8a"
         }

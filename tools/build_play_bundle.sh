@@ -4,6 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ -f signing.properties ]] || { echo "signing.properties is missing: the upload key is not set up" >&2; exit 1; }
+# Calls without their audio libraries would connect in silence: build them first.
+for lib in libsuffered_call_audio.so libsuffered_tgcalls.so; do
+    [[ -f app/src/calls/jniLibs/arm64-v8a/$lib ]] || { echo "$lib is missing: run tools/build_call_audio.sh" >&2; exit 1; }
+done
 ./gradlew -q :app:bundleRelease -PplayUpload
 bundle=app/build/outputs/bundle/release/app-release.aab
 version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)

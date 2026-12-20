@@ -11,8 +11,9 @@ A fast personal client for Android 12 through 16 (arm64), optimized for the user
 - the main requirement: everything must be fast (instant opening, smooth scrolling).
 
 Out of scope: secret chats, Android versions below 12 and other ABIs.
-One-to-one calls are available in phone test builds. Real audio uses optional native
-libraries built by `tools/build_call_audio.sh`. Live interoperability still needs phone testing.
+One-to-one voice calls are in every build, the Play bundle included (since 2026-12-20, 0.2.0).
+Their audio uses native libraries built by `tools/build_call_audio.sh` (not in git); the Play
+bundle script refuses to build without them. `-Pcalls=false` leaves calls out.
 Unsupported message types show a placeholder such as "[Sticker]".
 
 ## Language

@@ -567,6 +567,7 @@ internal fun MessageScreen(
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
+                            composer.premiumOnlyPartner?.let { PremiumOnlyNotice(it) }
                             if (thread == null) ChannelMuteBar(profile)
                         }
                     }
@@ -1384,6 +1385,11 @@ private fun MessageComposer(
                         modifier = controlPadding
                     ) { mode -> send(mode, null) }
                 }
+                if (recording == null && !showRegularSend && !state.voiceAllowed && !state.videoNoteAllowed &&
+                    state.notesRefusedBy != null
+                ) {
+                    RefusedNoteButton(state.notesRefusedBy, Modifier.padding(top = topPadding))
+                }
                 if ((recording != null || !showRegularSend) &&
                     (state.voiceAllowed || state.videoNoteAllowed || recording != null)
                 ) {
@@ -1482,6 +1488,35 @@ private fun ScheduledButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.scheduled_messages))
     }
+}
+
+/** The mic, dimmed, for a partner who refuses voice and video messages: a tap says so instead of recording. */
+@Composable
+private fun RefusedNoteButton(name: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val message = stringResource(R.string.notes_refused_by_user, name)
+    IconButton(
+        onClick = { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
+        modifier = modifier.padding(bottom = 4.dp).size(48.dp).semantics { contentDescription = message }
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_mic), null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+        )
+    }
+}
+
+/** In place of the composer when only Premium users may start a chat with the partner. */
+@Composable
+private fun PremiumOnlyNotice(name: String) {
+    Text(
+        stringResource(R.string.chat_premium_only, name),
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+            .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center
+    )
 }
 
 @Composable

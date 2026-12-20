@@ -134,6 +134,11 @@ internal class MessageSession(
     private var superPollGroupId: Long? = null
     private var pollMemberStatus: TdApi.ChatMemberStatus? = null
     private var pollGroupActive = true
+    private var defaultPermissions: TdApi.ChatPermissions? = null
+    private var basicGroupActive = true
+    private var partnerName: String? = null
+    private var partnerNotesRestricted = false
+    private var partnerRestrictsNewChats = false
     private var pollPermission = false
     private val pendingPollRequests = HashSet<Long>()
     private val recentMarks = LinkedHashMap<Long, Int>()
@@ -1539,15 +1544,17 @@ internal class MessageSession(
             draftReply = target
             requestOriginal(target)
         }
+        defaultPermissions = chat.permissions
+        val rights = if (channelId == null) SendRights.of(chat.permissions) else SendRights.None
         mutableComposer.value = ComposerState(
             ready = true,
-            allowed = channelId == null && chat.permissions.canSendBasicMessages,
-            voiceAllowed = channelId == null && chat.permissions.canSendVoiceNotes,
-            videoNoteAllowed = channelId == null && chat.permissions.canSendVideoNotes,
-            photosAllowed = channelId == null && chat.permissions.canSendPhotos,
-            videosAllowed = channelId == null && chat.permissions.canSendVideos,
-            documentsAllowed = channelId == null && chat.permissions.canSendDocuments,
-            stickersAllowed = channelId == null && chat.permissions.canSendOtherMessages,
+            allowed = rights.text,
+            voiceAllowed = rights.voice,
+            videoNoteAllowed = rights.videoNote,
+            photosAllowed = rights.photos,
+            videosAllowed = rights.videos,
+            documentsAllowed = rights.documents,
+            stickersAllowed = rights.stickers,
             pollsAllowed = privatePollsAllowed && pollPermission,
             channelPoll = channelId != null,
             initialText = draftText
@@ -1580,6 +1587,7 @@ internal class MessageSession(
                     }
                     partnerIsRegular = user.type is TdApi.UserTypeRegular
                     setPartnerStatus(user.status)
+                    if (partnerIsRegular) loadPartnerLimits(user)
                 }
             } catch (_: TdException) {
                 // A date can still be selected if the partner's status is unavailable.
@@ -1587,11 +1595,51 @@ internal class MessageSession(
         }
     }
 
+    /** A user may refuse voice and video messages, or new chats from anyone without Premium: check before sending. */
+    private suspend fun loadPartnerLimits(user: TdApi.User) {
+        partnerName = user.firstName.ifBlank { user.lastName }.ifBlank { null }
+        try {
+            partnerNotesRestricted = client.send(TdApi.GetUserFullInfo(user.id)).hasRestrictedVoiceAndVideoNoteMessages
+            partnerRestrictsNewChats = client.send(TdApi.CanSendMessageToUser(user.id, false)) is
+                TdApi.CanSendMessageToUserResultUserRestrictsNewChats
+        } catch (_: TdException) {
+            // Unknown limits leave the composer as the chat's permissions set it; a refused send still reports why.
+        }
+        refreshSendRights()
+    }
+
+    /** The composer's rights in a group or private chat, from everything known so far. */
+    private fun refreshSendRights() {
+        if (channelId != null) return
+        val defaults = defaultPermissions ?: return
+        val rights = when (kind) {
+            ChatKind.Group -> SendRights.inGroup(
+                defaults, pollMemberStatus, if (basicPollGroupId != null) basicGroupActive else true
+            )
+            ChatKind.Private -> SendRights.of(defaults).withPartnerLimits(partnerNotesRestricted, partnerRestrictsNewChats)
+            ChatKind.Channel -> return
+        }
+        val name = partnerName ?: title
+        mutableComposer.value = mutableComposer.value.copy(
+            allowed = rights.text,
+            voiceAllowed = rights.voice,
+            videoNoteAllowed = rights.videoNote,
+            photosAllowed = rights.photos,
+            videosAllowed = rights.videos,
+            documentsAllowed = rights.documents,
+            stickersAllowed = rights.stickers,
+            notesRefusedBy = name.takeIf { kind == ChatKind.Private && partnerNotesRestricted && !partnerRestrictsNewChats },
+            premiumOnlyPartner = name.takeIf { kind == ChatKind.Private && partnerRestrictsNewChats }
+        )
+    }
+
     private fun applyBasicPollRights(group: TdApi.BasicGroup) {
         if (group.id != basicPollGroupId) return
         pollMemberStatus = group.status
         pollGroupActive = group.isActive
+        basicGroupActive = group.isActive
         refreshPollRights()
+        refreshSendRights()
     }
 
     private fun refreshPollRights() {
@@ -1609,6 +1657,7 @@ internal class MessageSession(
             pollMemberStatus = group.status
             pollGroupActive = !group.isDirectMessagesGroup
             refreshPollRights()
+            refreshSendRights()
             return
         }
         val canPost = when (val status = group.status) {
@@ -2110,17 +2159,17 @@ internal class MessageSession(
             is TdApi.UpdateSupergroup -> applySupergroupRights(update.supergroup)
             is TdApi.UpdateBasicGroup -> applyBasicPollRights(update.basicGroup)
             is TdApi.UpdateChatPermissions -> if (update.chatId == chatId && channelId == null && chatLoaded) {
-                mutableComposer.value = mutableComposer.value.copy(
-                    allowed = update.permissions.canSendBasicMessages,
-                    voiceAllowed = update.permissions.canSendVoiceNotes,
-                    videoNoteAllowed = update.permissions.canSendVideoNotes,
-                    photosAllowed = update.permissions.canSendPhotos,
-                    videosAllowed = update.permissions.canSendVideos,
-                    documentsAllowed = update.permissions.canSendDocuments,
-                    stickersAllowed = update.permissions.canSendOtherMessages
-                )
+                defaultPermissions = update.permissions
+                refreshSendRights()
                 pollPermission = update.permissions.canSendPolls
                 refreshPollRights()
+            }
+            is TdApi.UpdateUserFullInfo -> if (update.userId == privatePartner && partnerIsRegular) {
+                val restricted = update.userFullInfo.hasRestrictedVoiceAndVideoNoteMessages
+                if (restricted != partnerNotesRestricted) {
+                    partnerNotesRestricted = restricted
+                    refreshSendRights()
+                }
             }
         }
     }

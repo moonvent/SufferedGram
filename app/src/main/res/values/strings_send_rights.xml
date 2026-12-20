@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_refused_by_user">%1$s doesn\'t accept voice and video messages</string>
+    <string name="chat_premium_only">Only Premium subscribers can message %1$s</string>
+</resources>

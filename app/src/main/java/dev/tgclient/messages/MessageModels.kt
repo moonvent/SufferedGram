@@ -213,7 +213,11 @@ internal data class ComposerState(
     val accepted: Int = 0,
     val edit: MessageEdit? = null,
     val editError: Boolean = false,
-    val sendError: String? = null
+    val sendError: String? = null,
+    /** The private chat partner's name when they refuse voice and video messages. */
+    val notesRefusedBy: String? = null,
+    /** The private chat partner's name when only Premium users may start a chat with them. */
+    val premiumOnlyPartner: String? = null
 ) {
     val attachmentsAllowed get() = photosAllowed || videosAllowed || documentsAllowed
     val canSendEmptyReply get() = allowed && edit == null && reply?.target != null

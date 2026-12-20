@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -41,7 +42,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A scale for [ArcDial]: values from [min] to [max] in [step]s, a longer tick every [majorEvery] steps.
- * [degreesPerStep] sets how far apart the ticks are on the arc, [label] names a major tick.
+ * [degreesPerStep] sets how far apart the ticks are on the arc, [dragPerStep] how far the finger moves per step,
+ * [label] names a major tick.
  */
 @Immutable
 internal class DialScale(
@@ -50,6 +52,7 @@ internal class DialScale(
     val step: Float,
     val majorEvery: Int,
     val degreesPerStep: Float,
+    val dragPerStep: Dp = 9.dp,
     val label: (Float) -> String
 ) {
     val steps = ((max - min) / step).roundToInt()
@@ -60,7 +63,6 @@ internal class DialScale(
 
 private val dialWidth = 300.dp
 private val dialHeight = 156.dp
-private val dragPerStep = 9.dp
 
 private enum class Press { Tap, Moved, Held }
 
@@ -76,7 +78,7 @@ internal fun Modifier.holdForDial(
     onChange: (Float) -> Unit,
     onRelease: (Float) -> Unit
 ): Modifier = pointerInput(scale) {
-    val perStep = dragPerStep.toPx()
+    val perStep = scale.dragPerStep.toPx()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val press = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {

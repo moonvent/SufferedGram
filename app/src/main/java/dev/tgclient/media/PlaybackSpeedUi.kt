@@ -70,7 +70,7 @@ internal fun SpeedButton(speed: Float, playback: MediaPlaybackController) {
     val locale = LocalConfiguration.current.locales[0]
     val scale = remember(options.maximum, locale, context) {
         val format = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
-        DialScale(0.5f, options.maximum, 0.05f, majorEvery = 10, degreesPerStep = 7f) {
+        DialScale(0.5f, options.maximum, 0.25f, majorEvery = 2, degreesPerStep = 18f, dragPerStep = 24.dp) {
             context.getString(R.string.media_speed_value, format.format(it.toDouble()))
         }
     }

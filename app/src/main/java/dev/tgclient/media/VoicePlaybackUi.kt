@@ -104,6 +104,7 @@ internal fun MiniPlayer(
                     Icon(painterResource(R.drawable.ic_fullscreen), stringResource(R.string.video_note_fullscreen))
                 }
             }
+            VolumeButton()
             SpeedButton(controls.shownSpeed, playback)
             IconButton(onClick = playback::stop) {
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.media_close))

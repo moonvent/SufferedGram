@@ -1,8 +1,13 @@
 <resources>
     <string name="media_speed_value">%1$sx</string>
-    <string name="media_speed_change">Playback speed %1$s. Change speed.</string>
+    <string name="media_speed_change">Playback speed %1$s. Tap to change, hold to fine-tune.</string>
     <string name="media_speed_picker">Playback speed</string>
     <string name="media_speed_close">Close</string>
     <string name="settings_speed_step">Speed step</string>
     <string name="settings_maximum_speed">Maximum speed</string>
+    <string name="media_volume">Media volume</string>
+    <string name="media_volume_state">Media volume %1$s. Hold to change.</string>
+    <string name="media_volume_muted">muted</string>
+    <string name="media_volume_mute">Mute</string>
+    <string name="media_volume_unmute">Unmute</string>
 </resources>

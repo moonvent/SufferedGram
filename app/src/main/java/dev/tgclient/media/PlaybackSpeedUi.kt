@@ -1,7 +1,6 @@
 package dev.tgclient.media
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,16 +22,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
 import java.text.NumberFormat
@@ -51,23 +59,50 @@ internal fun speedLabel(speed: Float): String = stringResource(R.string.media_sp
 @Composable
 internal fun SpeedButton(speed: Float, playback: MediaPlaybackController) {
     var pickerOpen by remember { mutableStateOf(false) }
-    val label = speedLabel(speed)
+    var dialSpeed by remember { mutableStateOf<Float?>(null) }
+    var anchor by remember { mutableStateOf(IntRect.Zero) }
+    val shown = dialSpeed ?: speed
+    val label = speedLabel(shown)
     val description = stringResource(R.string.media_speed_change, label)
     val pickerLabel = stringResource(R.string.media_speed_picker)
+    val options by playback.speedOptions.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val scale = remember(options.maximum, locale, context) {
+        val format = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
+        DialScale(0.5f, options.maximum, 0.05f, majorEvery = 10, degreesPerStep = 7f) {
+            context.getString(R.string.media_speed_value, format.format(it.toDouble()))
+        }
+    }
+    val current by rememberUpdatedState(speed)
     Box(
         Modifier.height(30.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
-            .semantics { contentDescription = description }
-            .combinedClickable(
-                role = Role.Button,
-                onClick = playback::cycleSpeed,
-                onLongClickLabel = pickerLabel,
-                onLongClick = { pickerOpen = true }
+            .onGloballyPositioned { anchor = it.boundsInWindow().roundToIntRect() }
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+                onClick { playback.cycleSpeed(); true }
+                onLongClick(pickerLabel) { pickerOpen = true; true }
+            }
+            .holdForDial(
+                scale, { current },
+                onTap = playback::cycleSpeed,
+                onOpen = { dialSpeed = it },
+                onChange = {
+                    dialSpeed = it
+                    playback.previewSpeed(it)
+                },
+                onRelease = {
+                    dialSpeed = null
+                    playback.setSpeed(it)
+                }
             )
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
+        dialSpeed?.let { ArcDial(anchor, scale, it, pickerLabel) }
     }
     if (pickerOpen) {
         val options by playback.speedOptions.collectAsStateWithLifecycle()

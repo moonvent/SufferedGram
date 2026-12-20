@@ -188,6 +188,15 @@ internal class MediaPlaybackController(
         }
     }
 
+    /** Plays at [speed] while the speed dial is turned, without saving it (setSpeed saves the final one). */
+    fun previewSpeed(speed: Float) {
+        if (speed !in PlaybackSpeedOptions.supportedRange) return
+        scope.launch {
+            loadSpeed.join()
+            applySpeed(speed)
+        }
+    }
+
     fun setSpeedStep(step: SpeedStep) {
         scope.launch {
             loadSpeed.join()

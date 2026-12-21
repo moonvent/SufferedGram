@@ -42,7 +42,9 @@ internal class TdVideoDataSource(
         if (length == 0) return 0
         if (position >= end) return C.RESULT_END_OF_INPUT
         if (position < chunkStart || position >= chunkStart + chunkLength) {
-            val size = minOf(end - position, chunk.size.toLong()).toInt()
+            // Fetch the container header and the first samples before reading ahead.
+            val capacity = if (position == 0L) 128 * 1024 else chunk.size
+            val size = minOf(end - position, capacity.toLong()).toInt()
             readChunk(size)
             chunkStart = position
             chunkLength = size

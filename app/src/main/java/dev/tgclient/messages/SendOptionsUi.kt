@@ -116,6 +116,7 @@ internal fun SendOptionsTarget(
     whenOnline: Boolean,
     modifier: Modifier = Modifier,
     onSend: (SendMode) -> Unit,
+    preview: (@Composable () -> Unit)? = null,
     content: @Composable (Modifier) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -128,6 +129,13 @@ internal fun SendOptionsTarget(
             onClick = { onSend(SendMode()) }
         ))
         if (menu) DropdownMenu(expanded = true, onDismissRequest = { menu = false }) {
+            if (preview != null) {
+                preview()
+                DropdownMenuItem(text = { Text(stringResource(R.string.message_send)) }, onClick = {
+                    menu = false
+                    onSend(SendMode())
+                })
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.send_without_sound)) }, onClick = {
                 menu = false
                 onSend(SendMode(silent = true))

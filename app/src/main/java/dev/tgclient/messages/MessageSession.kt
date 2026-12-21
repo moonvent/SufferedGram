@@ -81,7 +81,8 @@ internal class MessageSession(
     private val thread: MessageThread?,
     commenterAvatars: CommenterAvatars,
     private val playback: MediaPlaybackController,
-    botKeyboards: BotKeyboardHistory
+    botKeyboards: BotKeyboardHistory,
+    val stickers: StickerLibrary
 ) {
     private sealed interface Load {
         data object Initial : Load
@@ -126,7 +127,6 @@ internal class MessageSession(
     fun adClicked(media: Boolean) = channelAds.clicked(media)
     fun reportAd(option: AdReportOption? = null) = channelAds.report(option)
     fun dismissAdReport() = channelAds.dismissReport()
-    val stickers = StickerLibrary(client)
     private var defaultSilent = false
     private var markedUnread: Boolean? = null
     private var privatePollsAllowed = false
@@ -551,7 +551,10 @@ internal class MessageSession(
         updateReplyBar()
     }
 
-    fun send(text: String, mode: SendMode, origin: Rect?, shownTimecode: TimecodeReply? = null) = scope.launch {
+    fun send(
+        text: String, mode: SendMode, origin: Rect?,
+        shownTimecode: TimecodeReply? = null, standalone: Boolean = false
+    ) = scope.launch {
         if (sendJob?.isActive == true) return@launch
         val outgoingText = mutableComposer.value.textToSend(text) ?: return@launch
         draftText = text
@@ -559,7 +562,7 @@ internal class MessageSession(
         val seconds = timecode.value.secondsForSend(shownTimecode)
         sendContent(
             TdApi.InputMessageText(plainText(timecodeText(outgoingText, seconds)), null, false),
-            text = text, mode = mode,
+            text = text, mode = mode, standalone = standalone,
             entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Text, it) }
         )
     }
@@ -642,11 +645,11 @@ internal class MessageSession(
 
     suspend fun pressBotKeyboard(id: Long) = onSession { bots.pressKeyboard(id) }
 
-    fun sendSticker(sticker: TdApi.Sticker, mode: SendMode) = scope.launch {
+    fun sendSticker(sticker: TdApi.Sticker, mode: SendMode, suggestionText: String? = null) = scope.launch {
         val composer = mutableComposer.value
         if (!active || !composer.stickersAllowed || composer.edit != null || sendJob?.isActive == true) return@launch
         val input = TdApi.InputSticker(TdApi.InputFileId(sticker.sticker.id), null, sticker.width, sticker.height)
-        sendContent(TdApi.InputMessageSticker(input, sticker.emoji), mode = mode)
+        sendContent(TdApi.InputMessageSticker(input, sticker.emoji), text = suggestionText, mode = mode)
     }
 
     suspend fun loadPollLimits() = onSession {
@@ -725,7 +728,8 @@ internal class MessageSession(
     }
 
     fun sendAttachments(
-        selection: StagedAttachments, text: String, mode: SendMode, shownTimecode: TimecodeReply? = null
+        selection: StagedAttachments, text: String, mode: SendMode,
+        shownTimecode: TimecodeReply? = null, standalone: Boolean = false
     ) = scope.launch {
         val permissions = mutableComposer.value
         if (!active || selection.sources.isEmpty() || sendJob?.isActive == true || !selection.canSend(permissions)) return@launch
@@ -751,7 +755,7 @@ internal class MessageSession(
                         } else null
                         item.content(asMedia, caption)
                     }
-                    val inputReply = reply?.takeIf { accepted == 0 }?.toInputReply()
+                    val inputReply = reply?.takeIf { accepted == 0 && !standalone }?.toInputReply()
                     val messages = if (size == 1) {
                         val request = TdApi.SendMessage(chatId, topic, inputReply, effectiveMode.options(), null, contents.single())
                         listOf(recordedFiles.send(request, batch.single().cacheFiles()))
@@ -1079,7 +1083,7 @@ internal class MessageSession(
 
     private fun sendContent(
         content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList(), mode: SendMode,
-        entrance: MessageEntranceOrigin? = null
+        entrance: MessageEntranceOrigin? = null, standalone: Boolean = false
     ) {
         val reply = draftReply
         val timecode = timecode.value
@@ -1094,7 +1098,8 @@ internal class MessageSession(
             try {
                 // TDLib can keep reading InputFileLocal throughout the upload and any retry.
                 val request = TdApi.SendMessage(
-                    chatId, topic, reply?.toInputReply(), effectiveMode.options(animation?.sendingId ?: 0), null, content
+                    chatId, topic, reply?.takeUnless { standalone }?.toInputReply(),
+                    effectiveMode.options(animation?.sendingId ?: 0), null, content
                 )
                 val message = if (recordings.isEmpty()) client.send(request) else recordedFiles.send(request, recordings)
                 if (timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) resumeTimecode(timecode)

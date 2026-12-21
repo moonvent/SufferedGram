@@ -74,6 +74,20 @@ class ArchiveCodecTest {
     }
 
     @Test
+    fun largeRoundVideosAreRetainedUnlessSecret() {
+        val file = TdApi.File().apply {
+            local = TdApi.LocalFile().apply { canBeDownloaded = true }
+            size = 15L * 1024 * 1024
+        }
+        val note = TdApi.MessageVideoNote().apply { videoNote = TdApi.VideoNote().apply { video = file } }
+        assertEquals(file, note.archivePrefetchFile(note.retainedFiles()))
+        assertEquals(listOf(file), note.photoOrVideoFiles())
+        note.isSecret = true
+        assertTrue(note.photoOrVideoFiles().isEmpty())
+        assertNull(note.archivePrefetchFile(note.retainedFiles()))
+    }
+
+    @Test
     fun prefetchRequiresADownloadableFileWithAKnownSmallSize() {
         val file = TdApi.File().apply {
             local = TdApi.LocalFile().apply { canBeDownloaded = true }

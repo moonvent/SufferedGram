@@ -231,6 +231,11 @@ internal fun ChatNavigation(
                     },
                     onFontLicenses = { navigation.navigate(fontLicensesRoute) },
                     onWhatsNew = { navigation.navigate(whatsNewRoute) { launchSingleTop = true } },
+                    onContactDeveloper = if (graph.slot.environment != TdEnvironment.Production) null else { username ->
+                        val id = graph.profiles.botChat(username)
+                        if (id != null) navigation.navigate("chat/$id") { launchSingleTop = true }
+                        id != null
+                    },
                     onDemoLogout = if (graph.slot.environment == TdEnvironment.Demo) graph.auth::logout else null,
                     onBack = { navigation.popBackStack() }
                 )

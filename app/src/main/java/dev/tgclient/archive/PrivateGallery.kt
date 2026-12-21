@@ -84,9 +84,11 @@ internal class PrivateGallery(
         if (settings.savePrivateMedia.value == false) return
         val media = content.photoOrVideoFiles()
         if (media.isEmpty()) return
-        val mime = if (content is TdApi.MessageVideo) {
-            content.video.mimeType.takeIf { it.startsWith("video/") } ?: "video/mp4"
-        } else "image/jpeg"
+        val mime = when (content) {
+            is TdApi.MessageVideoNote -> "video/mp4"
+            is TdApi.MessageVideo -> content.video.mimeType.takeIf { it.startsWith("video/") } ?: "video/mp4"
+            else -> "image/jpeg"
+        }
         pending.trySend(Work.Observe(media, mime))
     }
 

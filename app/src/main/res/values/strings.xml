@@ -167,4 +167,23 @@
         <item quantity="one">Jump to latest, %d unread message</item>
         <item quantity="other">Jump to latest, %d unread messages</item>
     </plurals>
+    <string name="send_reply_plain">Reply without timestamp</string>
+    <string name="viewer_source_gone">The message is unavailable or has no viewable media.</string>
+    <string name="viewer_incomplete">The transfer ended before the file was complete.</string>
+    <string name="viewer_transfer_error">TDLib error %1$d - %2$s</string>
+    <string name="viewer_superseded">Another transfer interrupted playback. Retry after it finishes.</string>
+    <string name="viewer_image_error">Cannot decode this image. The file may be damaged or unsupported.</string>
+    <string name="viewer_missing">The file is missing or access was lost.</string>
+    <string name="viewer_player_error">Playback failed - %1$s</string>
+    <string name="viewer_codec_error">This device could not decode the video (%1$s).</string>
+    <string name="viewer_download_first">Download entire video and play</string>
+    <string name="viewer_retry_failed">Retry failed. %1$s</string>
+    <string name="stickers_recommended">Recommended</string>
+    <string name="sticker_preview">Preview sticker</string>
+    <string name="contact_developer">Contact developer</string>
+    <string name="developer_bot_username" translatable="false">objectivpythonbot</string>
+    <string name="developer_bot_summary">Report a bug or suggest a change via @%1$s</string>
+    <string name="developer_bot_opening">Opening support chat...</string>
+    <string name="developer_bot_error">Could not open the support bot. Please try again.</string>
+    <string name="settings_search_developer">feedback support bug report suggestion help bot</string>
 </resources>

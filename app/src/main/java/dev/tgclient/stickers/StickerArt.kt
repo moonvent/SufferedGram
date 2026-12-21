@@ -17,7 +17,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.onVisibilityChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.compose.ContentFrame
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +84,20 @@ private object StickerCompositions {
     }
 }
 
+// A lazy row can remain composed outside the window. Only count the artwork that
+// intersects the feed, even when a reply header or reactions are still on screen.
+internal class StickerViewport {
+    val bounds = LayoutBoundsHolder()
+    private val visible = mutableStateListOf<Any>()
+
+    fun visibility(token: Any, shown: Boolean) {
+        if (!shown) visible.remove(token)
+        else if (token !in visible) visible.add(token)
+    }
+
+    fun canPlay(token: Any) = visible.indexOf(token) in 0 until 6
+}
+
 @Composable
 internal fun StickerArt(
     sticker: StickerContent,
@@ -75,7 +106,8 @@ internal fun StickerArt(
     modifier: Modifier = Modifier,
     play: Boolean = false,
     thumbnailOnly: Boolean = false,
-    description: String? = null
+    description: String? = null,
+    viewport: StickerViewport? = null
 ) {
     val size = remember(sticker.width, sticker.height, maxSide) {
         fitSticker(sticker.width, sticker.height, maxSide.value)
@@ -87,13 +119,30 @@ internal fun StickerArt(
     }
     val asset = if (thumbnailOnly) sticker.thumbnail ?: sticker.asset else sticker.asset
     val preview = sticker.thumbnail.takeUnless { it == asset }
-    val manualPlayback = !thumbnailOnly && asset?.render == StickerRender.Lottie && LocalReduceMotion.current
+    val manualPlayback = !thumbnailOnly && asset?.render?.animated == true && LocalReduceMotion.current
     var manuallyPlaying by remember(asset, manualPlayback) { mutableStateOf(false) }
-    var ready by remember(asset) { mutableStateOf(false) }
+    val animated = asset?.render?.animated == true && !thumbnailOnly
+    val token = remember(asset) { Any() }
+    val visibility = if (animated && viewport != null) {
+        DisposableEffect(viewport, token) {
+            onDispose { viewport.visibility(token, false) }
+        }
+        Modifier.onVisibilityChanged(0L, 0.001f, viewport.bounds) { shown ->
+            viewport.visibility(token, shown)
+            if (!shown) manuallyPlaying = false
+        }
+    } else Modifier
+    val active = if (animated) {
+        val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+        lifecycle == Lifecycle.State.RESUMED && viewport?.canPlay(token) != false
+    } else false
+    val playing = active && if (manualPlayback) manuallyPlaying else play
+    val visibleAsset = asset?.takeUnless { it.render == StickerRender.Video && !playing }
+    var ready by remember(visibleAsset) { mutableStateOf(false) }
     var previewReady by remember(preview, ready) { mutableStateOf(false) }
     Box(
         modifier.then(if (manualPlayback) Modifier.defaultMinSize(48.dp, 48.dp) else Modifier)
-            .size(size.width.dp, size.height.dp).clipToBounds().semantics { contentDescription = label },
+            .size(size.width.dp, size.height.dp).then(visibility).clipToBounds().semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
         if (!ready && !previewReady) {
@@ -113,8 +162,8 @@ internal fun StickerArt(
         if (!ready && preview != null) {
             key(preview) { StickerLayer(preview, files, play = false) { previewReady = it } }
         }
-        asset?.let {
-            key(it) { StickerLayer(it, files, if (manualPlayback) manuallyPlaying else play, manualPlayback) { ready = it } }
+        visibleAsset?.let {
+            key(it) { StickerLayer(it, files, playing, manualPlayback) { ready = it } }
         }
         if (manualPlayback) {
             IconButton(onClick = { manuallyPlaying = !manuallyPlaying }, modifier = Modifier.align(Alignment.TopEnd)) {
@@ -170,6 +219,51 @@ private fun StickerLayer(
                 LottieAnimation(it, { progress?.value ?: 0f }, modifier = Modifier.fillMaxSize())
             }
         }
+        StickerRender.Video -> VideoSticker(local, onReady)
         StickerRender.Preview -> Unit
     }
+}
+
+@Composable
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun VideoSticker(path: String, onReady: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val player = remember(path) {
+        // Small VP9 stickers can exhaust hardware decoders while scrolling.
+        val renderers = DefaultRenderersFactory(context.applicationContext)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector { mime, secure, tunneling ->
+                MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedByDescending { it.softwareOnly }
+            }
+        ExoPlayer.Builder(context.applicationContext, renderers).build().apply {
+            volume = 0f
+        }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() = onReady(true)
+
+            // WEBM stickers can lack a duration or seek index. Finish each pass before
+            // starting another so the renderer never queues multiple copies at once.
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && player.playWhenReady) {
+                    player.seekTo(0)
+                    player.play()
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) = onReady(false)
+        }
+        player.addListener(listener)
+        player.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(File(path))))
+        player.prepare()
+        player.play()
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    ContentFrame(
+        player = player, modifier = Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
+        contentScale = ContentScale.Fit, shutter = {}
+    )
 }

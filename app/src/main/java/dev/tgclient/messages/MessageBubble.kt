@@ -69,6 +69,7 @@ import dev.tgclient.media.PlaybackKind
 import dev.tgclient.media.VideoNoteBubble
 import dev.tgclient.media.SoundBubble
 import dev.tgclient.stickers.StickerArt
+import dev.tgclient.stickers.StickerViewport
 
 @Composable
 internal fun MessageItemRow(
@@ -86,6 +87,7 @@ internal fun MessageItemRow(
     onMedia: (MediaTap) -> Unit,
     animateEntrance: Boolean,
     playSticker: Boolean,
+    stickerViewport: StickerViewport,
     onStickerSet: (MessageRow) -> Unit,
     onAlbumActions: (MessageRow) -> Unit,
     atEntranceDestination: () -> Boolean,
@@ -102,7 +104,8 @@ internal fun MessageItemRow(
         if (message.unread) FeedPill(stringResource(R.string.message_unread_divider), accent = true)
         val selecting = selection.active
         val selected by remember(selection, message.id) { derivedStateOf { selection.contains(message) } }
-        val selectable = message.actionable || message.canCopy || !message.deleted
+        val selectable = message.actionable || message.canCopy || !message.deleted ||
+            (message.hasMediaToSave && message.body.archivedPath != null)
         val select: (() -> Unit)? = if (selectable || selected) { { onSelect(message) } } else null
         val selectAction by rememberUpdatedState(select)
         val selectLabel = stringResource(R.string.message_select)
@@ -140,7 +143,7 @@ internal fun MessageItemRow(
                     if (selecting) (availableWidth - 28.dp).coerceAtLeast(0.dp) else availableWidth,
                     bubbleSelect, stickerSet ?: albumActions ?: bubbleSelect, quick,
                     onWho, onJump, onHistory, onMedia,
-                    entrance, playSticker, stickerSet, onPollVotes, onAddPollOption,
+                    entrance, playSticker, stickerViewport, stickerSet, onPollVotes, onAddPollOption,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier,
                     onOpenThread.takeUnless { selecting }, keyboardEnabled = !selecting
                 )
@@ -222,6 +225,7 @@ private fun MessageBubble(
     onMedia: (MediaTap) -> Unit,
     entrance: Modifier,
     playSticker: Boolean,
+    stickerViewport: StickerViewport,
     onStickerSet: (() -> Unit)?,
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
@@ -346,7 +350,7 @@ private fun MessageBubble(
                                 interactionSource = null, indication = null, onClickLabel = menuLabel,
                                 onClick = onStickerSet, onLongClick = onMenu, onDoubleClick = onQuickReaction
                             ),
-                            play = playSticker
+                            play = playSticker, viewport = stickerViewport
                         )
                         MessageMeta(
                             message,

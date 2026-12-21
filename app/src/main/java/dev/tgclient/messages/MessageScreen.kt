@@ -153,8 +153,10 @@ import dev.tgclient.media.VideoNoteRecorder
 import dev.tgclient.media.VideoRecordingOverlay
 import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.sharing.ShareDraft
+import androidx.compose.ui.layout.layoutBounds
+import dev.tgclient.stickers.StickerViewport
 import dev.tgclient.stickers.StickerPicker
-import dev.tgclient.stickers.StickerRender
+import dev.tgclient.stickers.StickerSuggestions
 import dev.tgclient.stickers.StickerSetSheet
 import dev.tgclient.media.VoiceRecorder
 import dev.tgclient.profile.ChatHeader
@@ -175,7 +177,6 @@ import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
 private const val pagingThreshold = 20
-private const val stickerAnimationLimit = 6
 
 private class ComposerPosition {
     var coordinates: LayoutCoordinates? = null
@@ -378,22 +379,25 @@ internal fun MessageScreen(
         }
     }
     var deletePrompt by remember(session) { mutableStateOf<Pair<MessageRow, MessageDeletionOptions>?>(null) }
+    val replyToRow: (MessageRow) -> Unit = remember(session, screenScope, context) {
+        { row ->
+            screenScope.launch {
+                try {
+                    if (!row.actionable || session.messageActions(row.actionId).canReply) session.reply(row.actionId)
+                    else Toast.makeText(context, R.string.message_reply_unavailable, Toast.LENGTH_SHORT).show()
+                } catch (_: TdException) {
+                    Toast.makeText(context, R.string.message_reply_unavailable, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
     val spokenActions = if (LocalSpokenFeedback.current) {
         val forwardAction by rememberUpdatedState(prepareForward)
         val replyAllowed by rememberUpdatedState(canCompose)
         remember(session, clipboard, clipLabel, screenScope) {
             SpokenMessageActions(
                 canReply = { replyAllowed },
-                reply = { row ->
-                    screenScope.launch {
-                        try {
-                            if (session.messageActions(row.actionId).canReply) session.reply(row.actionId)
-                            else Toast.makeText(context, R.string.message_reply_unavailable, Toast.LENGTH_SHORT).show()
-                        } catch (_: TdException) {
-                            Toast.makeText(context, R.string.message_reply_unavailable, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
+                reply = replyToRow,
                 forward = { forwardAction(it.messageIds) },
                 copy = { row ->
                     screenScope.launch {
@@ -596,7 +600,8 @@ internal fun MessageScreen(
                                 session, feed, files, playback, foreground, animateStickers, showStickerSet,
                                 channelPullEnabled = swipeBackEnabled,
                                 selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
-                                showPollVotes, showAddPollOption, showAlbumActions, spokenActions, onOpenThread
+                                showPollVotes, showAddPollOption, showAlbumActions, spokenActions, onOpenThread,
+                                replyToRow.takeIf { canCompose && composer.edit == null && !selection.active && !allPinned }
                             )
                         }
                         else -> MessageError(error, { session.retry() }, { session.dismissError() })
@@ -751,7 +756,8 @@ private fun MessageList(
     onAddPollOption: (Long) -> Unit,
     onAlbumActions: (MessageRow) -> Unit,
     spokenActions: SpokenMessageActions?,
-    onOpenThread: (Long, String) -> Unit
+    onOpenThread: (Long, String) -> Unit,
+    swipeReply: ((MessageRow) -> Unit)?
 ) {
     val reduceMotion = LocalReduceMotion.current
     val motionReduced by rememberUpdatedState(reduceMotion)
@@ -894,26 +900,8 @@ private fun MessageList(
         EditHistorySheet(session, it, files, playback, { historyIds = null }, onMedia)
     }
 
+    val stickerViewport = remember(list) { StickerViewport() }
     val stickerPlayback = animateStickers && historyIds == null
-    val playingStickers = remember(list) { mutableStateOf(emptySet<Long>()) }
-    LaunchedEffect(list, stickerPlayback) {
-        if (!stickerPlayback) {
-            playingStickers.value = emptySet()
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val layout = list.layoutInfo
-            val rows = latestFeed.rows
-            buildSet {
-                for (item in layout.visibleItemsInfo) {
-                    if (item.offset + item.size <= layout.viewportStartOffset || item.offset >= layout.viewportEndOffset) continue
-                    val row = rows.getOrNull(item.index) ?: continue
-                    if (row.id == item.key && row.body.sticker?.asset?.render == StickerRender.Lottie) add(row.id)
-                    if (size == stickerAnimationLimit) break
-                }
-            }
-        }.collect { playingStickers.value = it }
-    }
 
     val openReply by rememberUpdatedState(onOpenMessage)
     val jump: (MessageRef) -> Unit = remember(session) {
@@ -943,28 +931,23 @@ private fun MessageList(
                 state = list,
                 reverseLayout = true,
                 verticalArrangement = if (session.threadTopic == null) Arrangement.Bottom else Arrangement.Top,
-                modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed),
+                modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed).layoutBounds(stickerViewport.bounds),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
                 items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
-                    val playing = if (stickerPlayback && row.body.sticker?.asset?.render == StickerRender.Lottie) {
-                        val visible by remember(row.id, playingStickers) {
-                            derivedStateOf { row.id in playingStickers.value }
-                        }
-                        visible
-                    } else false
                     val content = @Composable {
                         MessageItemRow(
                             row, files, playback, playbackQueue, availableWidth, session, selection, onSelect, onWho,
                             onJump = jump, onPollVotes = onPollVotes, onAddPollOption = onAddPollOption,
                             onHistory = showHistory, onMedia = onMedia,
-                            animateEntrance = foreground && !reduceMotion, playSticker = playing, onStickerSet = onStickerSet,
+                            animateEntrance = foreground && !reduceMotion, playSticker = stickerPlayback,
+                            stickerViewport = stickerViewport, onStickerSet = onStickerSet,
                             onAlbumActions = onAlbumActions,
                             spokenActions = spokenActions,
                             incomingRead = spokenActions != null && row.messageIds.first() <= feed.lastReadInbox,
                             atEntranceDestination = atEntranceDestination,
                             onOpenThread = openThreadMessage,
-                            modifier = Modifier.drawBehind {
+                            modifier = Modifier.swipeToReply(row, swipeReply).drawBehind {
                                 if (highlightedMessage in row.messageIds) {
                                     drawRect(flashColor.copy(alpha = 0.25f * highlight.value))
                                 }
@@ -1231,6 +1214,13 @@ private fun MessageComposer(
             insert = ::insertBotDraft
         )
         state.reply?.let { ComposerReplyBar(it, session) }
+        if (state.stickersAllowed && recording == null && attachments == null && !showCommands && !showBotKeyboard) {
+            StickerSuggestions(text, session.chatId, session.stickers, files, !state.sending, state.whenOnline) { sticker, mode ->
+                actions.stop()
+                submitted = text
+                session.sendSticker(sticker, mode, text)
+            }
+        }
         attachments?.let { selection ->
             StagedAttachmentsRow(selection, state, onModeChange = {
                 if (pickedAttachments == null) sharedAsMedia = it
@@ -1371,19 +1361,30 @@ private fun MessageComposer(
                 val showRegularSend = text.isNotBlank() || attachments != null
                 if (recording == null && (showRegularSend || state.canSendEmptyReply)) {
                     val enabled = !state.sending && (attachments?.canSend(state) ?: state.allowed)
-                    val send: (SendMode, TimecodeReply?) -> Unit = { mode, shownTimecode ->
+                    val attached by session.timecode.collectAsStateWithLifecycle()
+                    val send: (SendMode, TimecodeReply?, Boolean) -> Unit = { mode, shownTimecode, standalone ->
                         actions.stop()
                         submitted = text
                         val selection = attachments
-                        if (selection == null) session.send(text, mode, position.bounds(), shownTimecode)
-                        else session.sendAttachments(selection, text, mode, shownTimecode)
+                        if (selection == null) session.send(text, mode, position.bounds(), shownTimecode, standalone)
+                        else session.sendAttachments(selection, text, mode, shownTimecode, standalone)
                     }
-                    ComposerTimecodeSendButton(session, enabled, state.whenOnline, controlPadding, send)
+                    attached?.let { target ->
+                        SendOptionsTarget(enabled, state.whenOnline, controlPadding, { send(it, target, false) }) {
+                            TimecodeSendPill(target.seconds, enabled, it)
+                        }
+                        SendOptionsTarget(enabled, state.whenOnline, controlPadding, { send(it, null, false) }) {
+                            Box(it.size(48.dp), contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.ic_reply), stringResource(R.string.send_reply_plain),
+                                    tint = if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f))
+                            }
+                        }
+                    }
                     SendOptionsButton(
-                        enabled = enabled,
+                        enabled = enabled && (attached == null || showRegularSend),
                         whenOnline = state.whenOnline,
                         modifier = controlPadding
-                    ) { mode -> send(mode, null) }
+                    ) { mode -> send(mode, null, attached != null) }
                 }
                 if (recording == null && !showRegularSend && !state.voiceAllowed && !state.videoNoteAllowed &&
                     state.notesRefusedBy != null
@@ -1420,21 +1421,6 @@ private fun MessageComposer(
                 session.sendSticker(sticker, mode)
             }
         }
-    }
-}
-
-@Composable
-private fun ComposerTimecodeSendButton(
-    session: MessageSession,
-    enabled: Boolean,
-    whenOnline: Boolean,
-    modifier: Modifier,
-    send: (SendMode, TimecodeReply) -> Unit
-) {
-    val timecode by session.timecode.collectAsStateWithLifecycle()
-    val attached = timecode ?: return
-    SendOptionsTarget(enabled, whenOnline, modifier, { send(it, attached) }) { gestures ->
-        TimecodeSendPill(attached.seconds, enabled, gestures)
     }
 }
 

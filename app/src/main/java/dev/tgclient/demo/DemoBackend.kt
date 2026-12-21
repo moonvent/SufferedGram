@@ -213,8 +213,10 @@ internal class DemoBackend(
         is GetStorageStatisticsFast -> StorageStatisticsFast(files.all().sumOf { it.size }, files.all().size, 0, 0, 0)
         is GetStorageStatistics -> StorageStatistics(files.all().sumOf { it.size }, files.all().size, emptyArray())
         is OptimizeStorage -> StorageStatistics(0, 0, emptyArray())
+        is GetTrendingStickerSets -> TrendingStickerSets(0, emptyArray(), false)
         is GetInstalledStickerSets -> StickerSets(0, emptyArray())
-        is GetRecentStickers, is GetCustomEmojiStickers -> Stickers(emptyArray())
+        is GetRecentStickers, is GetFavoriteStickers, is GetCustomEmojiStickers, is GetStickers, is SearchStickers ->
+            Stickers(emptyArray())
         is GetTextEntities -> TextEntities(demoEntities(function.text))
         is GetMessageAvailableReactions -> {
             chat(function.chatId).record(function.messageId)

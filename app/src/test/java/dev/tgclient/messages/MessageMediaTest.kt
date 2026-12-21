@@ -10,6 +10,24 @@ import org.junit.Test
 
 class MessageMediaTest {
     @Test
+    fun streamKnownSizesEvenWhenTheContainerNeedsASeek() {
+        val file = TdApi.File().apply { size = 5_000_000 }
+        val content = TdApi.MessageVideo().apply {
+            video = TdApi.Video(1, 200, 200, "clip.mp4", "video/mp4", false, false, null, null, file)
+        }
+        assertEquals(file.size, content.viewerSource()?.streamSize)
+        val document = TdApi.MessageDocument().apply {
+            document = TdApi.Document("video.mp4", "video/mp4", null, null, file)
+        }
+        assertEquals(file.size, document.viewerSource()?.streamSize)
+        file.expectedSize = file.size
+        file.size = 0
+        assertNull(content.viewerSource()?.streamSize)
+        content.isSecret = true
+        assertNull(content.viewerSource())
+    }
+
+    @Test
     fun viewerUsesTheLargestPhotoAndExcludesSecretMedia() {
         val small = TdApi.PhotoSize().apply {
             width = 300

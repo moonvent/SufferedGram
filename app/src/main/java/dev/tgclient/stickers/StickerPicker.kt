@@ -1,5 +1,10 @@
 package dev.tgclient.stickers
 
+import android.icu.lang.UCharacter
+import android.icu.lang.UProperty
+import android.icu.text.BreakIterator
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +47,8 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.messages.SendMode
 import dev.tgclient.messages.SendOptionsTarget
 import dev.tgclient.td.TdException
+import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
@@ -53,6 +60,8 @@ internal fun StickerPicker(
     whenOnline: Boolean,
     onSend: (TdApi.Sticker, SendMode) -> Unit
 ) {
+    var recommended by remember(library) { mutableStateOf(false) }
+    var browse by remember(library) { mutableStateOf<Long?>(null) }
     var selected by remember(library) { mutableLongStateOf(0L) }
     var installedChanges by remember(library) { mutableIntStateOf(0) }
     var recentChanges by remember(library) { mutableIntStateOf(0) }
@@ -77,21 +86,44 @@ internal fun StickerPicker(
             ) {
                 item(key = 0L) {
                     FilterChip(
-                        selected == 0L, { selected = 0L },
+                        !recommended && selected == 0L, { selected = 0L; recommended = false },
                         label = { Text(stringResource(R.string.stickers_recent)) }
                     )
                 }
+                item(key = "recommended") {
+                    FilterChip(recommended, { recommended = true }, label = { Text(stringResource(R.string.stickers_recommended)) })
+                }
                 items(sets, key = { it.id }) { set ->
                     FilterChip(
-                        selected == set.id, { selected = set.id },
+                        !recommended && selected == set.id, { selected = set.id; recommended = false },
                         label = { Text(set.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { StickerSetIcon(set, files) }
                     )
                 }
             }
         }
+        browse?.let { id ->
+            StickerSetSheet(library, files, id, onDismiss = { browse = null })
+        }
         val setId = selected
-        key(setId) {
+        if (recommended) {
+            StickerRequest(library, installedChanges, library::recommended) { sets ->
+                if (sets.isEmpty()) Text(stringResource(R.string.stickers_set_empty), Modifier.padding(16.dp))
+                LazyColumn(Modifier.weight(1f)) {
+                    items(sets, key = { it.id }) { set ->
+                        Column(Modifier.fillMaxWidth().clickable { browse = set.id }.padding(12.dp)) {
+                            Text(set.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (cover in set.covers.take(5)) {
+                                    val art = remember(cover, files) { cover.toStickerContent(files) }
+                                    StickerArt(art, files, 54.dp, thumbnailOnly = true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else key(setId) {
             StickerRequest(library, if (setId == 0L) recentChanges else setChanges, {
                 if (setId == 0L) library.recent() else library.set(setId).stickers
             }) { stickers ->
@@ -99,9 +131,7 @@ internal fun StickerPicker(
                     stickers, files, Modifier.weight(1f),
                     if (setId == 0L) R.string.stickers_recent_empty else R.string.stickers_set_empty
                 ) { sticker, art ->
-                    SendOptionsTarget(enabled, whenOnline, onSend = { onSend(sticker, it) }) { gestures ->
-                        Box(gestures.fillMaxSize(), contentAlignment = Alignment.Center) { art() }
-                    }
+                    StickerSendTile(sticker, files, enabled, whenOnline, onSend, art)
                 }
             }
         }
@@ -128,11 +158,11 @@ internal fun StickerSetSheet(
     files: FileRepository,
     setId: Long,
     onDismiss: () -> Unit,
-    onSelectMessage: () -> Unit
+    onSelectMessage: (() -> Unit)? = null
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().height(380.dp).padding(horizontal = 16.dp)) {
-            TextButton(onClick = onSelectMessage) { Text(stringResource(R.string.message_select)) }
+            if (onSelectMessage != null) TextButton(onClick = onSelectMessage) { Text(stringResource(R.string.message_select)) }
             StickerRequest(library, setId, { library.set(setId) }) { set ->
                 val scope = rememberCoroutineScope()
                 var installed by remember(set) { mutableStateOf(set.isInstalled && !set.isArchived) }
@@ -161,7 +191,19 @@ internal fun StickerSetSheet(
                     }
                 }
                 if (failed) Text(stringResource(R.string.stickers_change_error), color = MaterialTheme.colorScheme.error)
-                StickerGrid(set.stickers, files, Modifier.weight(1f), R.string.stickers_set_empty) { _, art -> art() }
+                var preview by remember(set) { mutableStateOf<TdApi.Sticker?>(null) }
+                preview?.let { sticker ->
+                    androidx.compose.ui.window.Dialog(onDismissRequest = { preview = null }) {
+                        Box(Modifier.size(280.dp).clickable { preview = null }, contentAlignment = Alignment.Center) {
+                            StickerArt(remember(sticker, files) { sticker.toStickerContent(files) }, files, 260.dp, play = true)
+                        }
+                    }
+                }
+                StickerGrid(set.stickers, files, Modifier.weight(1f), R.string.stickers_set_empty) { sticker, art ->
+                    Box(Modifier.fillMaxSize().clickable(onClickLabel = stringResource(R.string.sticker_preview)) {
+                        preview = sticker
+                    }, contentAlignment = Alignment.Center) { art() }
+                }
             }
         }
     }
@@ -218,5 +260,71 @@ private fun <T> StickerRequest(
         else -> Box(Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(22.dp))
         }
+    }
+}
+
+private fun singleEmoji(text: String): String? {
+    if (text.isEmpty() || text.length > 64) return null
+    val emoji = text.trim()
+    if (emoji.isEmpty() || !UCharacter.hasBinaryProperty(emoji.codePointAt(0), UProperty.EMOJI)) return null
+    // Digits, # and * only count as emoji as part of a keycap sequence.
+    if (emoji.first() in "0123456789#*" && !emoji.endsWith('\u20e3')) return null
+    val boundaries = BreakIterator.getCharacterInstance(Locale.ROOT)
+    boundaries.setText(emoji)
+    return emoji.takeIf { boundaries.next() == emoji.length }
+}
+
+@Composable
+internal fun StickerSuggestions(
+    text: String,
+    chatId: Long,
+    library: StickerLibrary,
+    files: FileRepository,
+    enabled: Boolean,
+    whenOnline: Boolean,
+    onSend: (TdApi.Sticker, SendMode) -> Unit
+) {
+    val emoji = remember(text) { singleEmoji(text) } ?: return
+    key(emoji, library, chatId) {
+        var stickers by remember { mutableStateOf(emptyList<TdApi.Sticker>()) }
+        LaunchedEffect(Unit) {
+            delay(150)
+            try {
+                stickers = library.suggestions(emoji, chatId)
+            } catch (_: TdException) {
+                // Suggestions are optional. The emoji can still be sent as text.
+            }
+        }
+        if (stickers.isNotEmpty()) LazyRow(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items(stickers, key = { it.sticker.id }) { sticker ->
+                Box(Modifier.size(76.dp)) {
+                    StickerSendTile(sticker, files, enabled, whenOnline, onSend) {
+                        val art = remember(sticker, files) { sticker.toStickerContent(files) }
+                        StickerArt(art, files, 66.dp, thumbnailOnly = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StickerSendTile(
+    sticker: TdApi.Sticker,
+    files: FileRepository,
+    enabled: Boolean,
+    whenOnline: Boolean,
+    onSend: (TdApi.Sticker, SendMode) -> Unit,
+    art: @Composable () -> Unit
+) {
+    SendOptionsTarget(enabled, whenOnline, onSend = { onSend(sticker, it) }, preview = {
+        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+            StickerArt(remember(sticker, files) { sticker.toStickerContent(files) }, files, 200.dp, play = true)
+        }
+    }) { gestures ->
+        Box(gestures.fillMaxSize(), contentAlignment = Alignment.Center) { art() }
     }
 }

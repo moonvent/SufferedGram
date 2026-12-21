@@ -4,12 +4,15 @@ import androidx.compose.runtime.Immutable
 import dev.tgclient.files.FileRepository
 import org.drinkless.tdlib.TdApi
 
-internal enum class StickerRender { Image, Lottie, Preview }
+internal enum class StickerRender { Image, Lottie, Video, Preview;
+
+    val animated get() = this == Lottie || this == Video
+}
 
 internal fun stickerRender(format: TdApi.StickerFormat): StickerRender = when (format) {
     is TdApi.StickerFormatWebp -> StickerRender.Image
     is TdApi.StickerFormatTgs -> StickerRender.Lottie
-    // Stock Media3 discards the VP9 alpha plane. Use the server thumbnail.
+    is TdApi.StickerFormatWebm -> StickerRender.Video
     else -> StickerRender.Preview
 }
 

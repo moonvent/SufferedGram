@@ -46,8 +46,9 @@ class FileRepository internal constructor(
         var uniqueId: String? = null
         var revision = 0
         var receivedFile = false
-        var download: Deferred<String?>? = null
+        var download: Deferred<Result<String?>>? = null
         var priority = 0
+        @Volatile var size = 0L
         var exportLock: Mutex? = null
         var exportFile: MutableStateFlow<TdApi.File?>? = null
     }
@@ -75,6 +76,8 @@ class FileRepository internal constructor(
             }
         }
     }
+
+    internal fun streamSize(fileId: Int): Long? = entries[fileId]?.size?.takeIf { it > 0 }
 
     internal fun completedFile(fileId: Int): TdApi.File? = entries[fileId]?.completedFile
 
@@ -113,12 +116,17 @@ class FileRepository internal constructor(
             availableMedia(fileId, entry)
         }
 
+    internal suspend fun refreshMedia(fileId: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
+        val entry = entries.computeIfAbsent(fileId) { Entry() }
+        val revision = entry.revision
+        val file = client.send(TdApi.GetFile(fileId))
+        if (entry.revision == revision) entry.applyFile(file)
+    }
+
     private suspend fun refreshIfNeeded(fileId: Int, entry: Entry) {
         if (!entry.receivedFile) {
-            val revision = entry.revision
             try {
-                val file = client.send(TdApi.GetFile(fileId))
-                if (entry.revision == revision) entry.applyFile(file)
+                refreshMedia(fileId)
             } catch (_: TdException) {
                 // A download can still provide the file state.
             }
@@ -143,13 +151,14 @@ class FileRepository internal constructor(
         return source
     }
 
-    internal suspend fun loadForPlayback(fileId: Int): String? =
+    internal suspend fun loadForPlayback(fileId: Int, reportFailure: Boolean = false): String? =
         withContext(scope.coroutineContext.minusKey(Job)) {
             val entry = entries.computeIfAbsent(fileId) { Entry() }
             availableMedia(fileId, entry)?.let { return@withContext it }
             val download = entry.download
-            if (download != null && download.isActive && entry.priority == 32) download.await()
-            else startDownload(fileId, entry, 32).await()
+            val result = if (download != null && download.isActive && entry.priority == 32) download.await()
+                else startDownload(fileId, entry, 32).await()
+            if (reportFailure) result.getOrThrow() else result.getOrNull()
         }
 
     // The viewer's loading thread reads only a range confirmed by TDLib.
@@ -157,30 +166,8 @@ class FileRepository internal constructor(
         withContext(scope.coroutineContext.minusKey(Job)) {
             val entry = entries.computeIfAbsent(fileId) { Entry() }
             entry.path.value?.let { return@withContext it }
-            suspend fun fullDownloadPath(): String? =
-                entry.path.value ?: entry.download?.takeIf { it.isActive }?.await()
-                    ?: entry.exportFile?.let { startDownload(fileId, entry, 32).await() }
-            fullDownloadPath()?.let { return@withContext it }
-            try {
-                val file = client.send(TdApi.GetFile(fileId))
-                file.downloadedPath()?.let { return@withContext it }
-                val local = file.local
-                if (local.path.isNotEmpty()) {
-                    val start = local.downloadOffset
-                    if (offset >= start && local.downloadedPrefixSize - (offset - start) >= length) {
-                        return@withContext local.path
-                    }
-                    if (client.send(TdApi.GetFileDownloadedPrefixSize(fileId, offset)).size >= length) {
-                        return@withContext local.path
-                    }
-                }
-                // A full download may have started while TDLib was answering the cache queries.
-                fullDownloadPath()?.let { return@withContext it }
-                client.send(TdApi.DownloadFile(fileId, 32, offset, length.toLong(), true)).local.path
-                    .takeIf(String::isNotEmpty) ?: throw IOException("TDLib returned no video path")
-            } catch (error: TdException) {
-                // An export may replace the range request with a full download.
-                fullDownloadPath() ?: throw IOException("Video range unavailable", error)
+            client.mediaRange(fileId, offset, length) {
+                entry.download?.isActive == true || entry.exportFile != null
             }
         }
 
@@ -326,7 +313,7 @@ class FileRepository internal constructor(
             }
         }
 
-    private fun startDownload(fileId: Int, entry: Entry, priority: Int): Deferred<String?> {
+    private fun startDownload(fileId: Int, entry: Entry, priority: Int): Deferred<Result<String?>> {
         entry.download?.cancel()
         entry.priority = priority
         if (entry.path.value == null) entry.progress.value = entry.progress.value ?: 0
@@ -337,10 +324,9 @@ class FileRepository internal constructor(
                     entry.applyFile(file)
                     completions.tryEmit(file)
                 }
-                entry.path.value
-            } catch (_: TdException) {
-                // A later request can retry.
-                null
+                Result.success(entry.path.value)
+            } catch (error: TdException) {
+                Result.failure(error)
             } finally {
                 if (entry.download === coroutineContext[Job] && entry.path.value == null) {
                     entry.progress.value = null
@@ -354,6 +340,7 @@ class FileRepository internal constructor(
 
     private fun Entry.applyFile(file: TdApi.File) {
         receivedFile = true
+        if (file.size > 0) size = file.size
         file.remote?.uniqueId?.takeIf(String::isNotBlank)?.let { uniqueId = it }
         revision++
         exportFile?.value = file
@@ -392,3 +379,29 @@ class FileRepository internal constructor(
 
 internal fun TdApi.File.downloadedPath(): String? =
     local?.takeIf { it.isDownloadingCompleted }?.path?.takeIf(String::isNotBlank)
+
+// TDLib cancels the previous DownloadFile when the offset or limit changes.
+// Read a growing full download as soon as the requested bytes are available.
+internal suspend fun TdClient.mediaRange(
+    fileId: Int, offset: Long, length: Int, saving: () -> Boolean
+): String {
+    try {
+        while (true) {
+            val file = send(TdApi.GetFile(fileId))
+            file.downloadedPath()?.let { return it }
+            val local = file.local
+            if (local.path.isNotEmpty()) {
+                val relative = offset - local.downloadOffset
+                if (relative >= 0 && local.downloadedPrefixSize - relative >= length ||
+                    send(TdApi.GetFileDownloadedPrefixSize(fileId, offset)).size >= length
+                ) return local.path
+            }
+            if (!saving()) break
+            kotlinx.coroutines.delay(100)
+        }
+        return send(TdApi.DownloadFile(fileId, 32, offset, length.toLong(), true)).local.path
+            .takeIf(String::isNotEmpty) ?: throw IOException("TDLib returned no media path")
+    } catch (error: TdException) {
+        throw IOException("Media range unavailable", error)
+    }
+}

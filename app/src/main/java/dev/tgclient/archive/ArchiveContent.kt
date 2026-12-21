@@ -131,13 +131,13 @@ private fun TdApi.Photo.archiveSizes() = sizes.sortedByDescending { it.width.toL
 
 internal fun TdApi.MessageContent.photoOrVideoFiles(): List<TdApi.File> = when (this) {
     is TdApi.MessagePhoto -> if (isSecret) emptyList() else photo.archiveSizes().map { it.photo }
+    is TdApi.MessageVideoNote -> if (isSecret) emptyList() else listOf(videoNote.video)
     is TdApi.MessageVideo -> if (isSecret) emptyList() else listOf(video.video)
     else -> emptyList()
 }
 
 internal fun TdApi.MessageContent.retainedFiles(): List<TdApi.File> = when (this) {
     is TdApi.MessageVoiceNote -> listOf(voiceNote.voice)
-    is TdApi.MessageVideoNote -> if (isSecret) emptyList() else listOf(videoNote.video)
     is TdApi.MessageDocument -> listOf(document.document)
     is TdApi.MessageAnimation -> if (isSecret) emptyList() else listOf(animation.animation)
     is TdApi.MessageAudio -> listOf(audio.audio)

@@ -98,6 +98,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.td.TdException
+import androidx.media3.common.PlaybackException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -139,7 +140,7 @@ internal fun ChatMediaViewer(
     val start = seed
     LaunchedEffect(start) {
         if (start?.isEmpty() == true) {
-            Toast.makeText(context, R.string.media_load_error, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, R.string.viewer_source_gone, Toast.LENGTH_LONG).show()
             currentClose()
         }
     }
@@ -263,7 +264,7 @@ private fun ViewerPager(
     }
     if (pagingError) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 74.dp)) {
-            ViewerRetry(R.string.media_nearby_error, Modifier.align(Alignment.BottomCenter)) { retry++ }
+            ViewerRetry(stringResource(R.string.media_nearby_error), Modifier.align(Alignment.BottomCenter)) { retry++ }
         }
     }
 }
@@ -430,33 +431,41 @@ private fun ViewerMediaPage(
     val fileId = item.fileId
     val thumbnailPath = if (thumbnailId == null || !revealed) immediatePath else {
         val path by remember(files, thumbnailId) { files.localPath(thumbnailId) }.collectAsStateWithLifecycle()
-        if (active && path == null && (thumbnailId != item.fileId || item.previewOnly)) {
+        if (active && path == null && thumbnailId != item.fileId && !item.previewOnly) {
             LaunchedEffect(files, thumbnailId) { files.loadVisible(thumbnailId) }
         }
         path ?: immediatePath
     }
-    var attempt by remember { mutableIntStateOf(0) }
-    var failed by remember(item.id, attempt) { mutableStateOf(false) }
-    var streamFailed by remember(item.id, attempt) { mutableStateOf(false) }
+    val context = LocalContext.current
+    var attempt by remember(item.id) { mutableIntStateOf(0) }
+    var failure by remember(item.id, attempt, active) { mutableStateOf<String?>(null) }
+    val failed = failure != null
+    var downloadFirst by remember(item.id) { mutableStateOf(false) }
     var checkedSource by remember(files, fileId, active, revealed, attempt) { mutableStateOf(false) }
     var availablePath by remember(files, fileId, active, revealed, attempt) { mutableStateOf<String?>(null) }
     val localPath = if (fileId != null && revealed && !item.previewOnly) {
         remember(files, fileId) { files.localPath(fileId) }.collectAsStateWithLifecycle().value
     } else null
-    if (active && revealed && fileId != null && !item.previewOnly) {
-        LaunchedEffect(files, fileId, attempt, streamFailed) {
-            if (item.streamSize != null && !streamFailed) {
-                availablePath = files.availableMedia(fileId)
-            } else {
-                availablePath = files.loadForPlayback(fileId)
-                if (availablePath == null) failed = true
+    val sourceId = if (item.previewOnly) thumbnailId else fileId
+    if (active && revealed && sourceId != null) {
+        LaunchedEffect(files, sourceId, attempt, downloadFirst) {
+            try {
+                if (attempt > 0) files.refreshMedia(sourceId)
+                if (item.streamSize != null && !downloadFirst) {
+                    availablePath = files.availableMedia(sourceId)
+                } else {
+                    availablePath = files.loadForPlayback(sourceId, reportFailure = true)
+                    if (availablePath == null) failure = context.getString(R.string.viewer_incomplete)
+                }
+            } catch (error: TdException) {
+                failure = context.viewerError(error)
             }
             checkedSource = true
         }
     }
     val restorablePath = if (active && fileId != null && !checkedSource) null else localPath ?: availablePath ?: item.archivedPath
-    val streaming = remember(files, fileId, item.streamSize, active, checkedSource, streamFailed, availablePath) {
-        if (active && checkedSource && !streamFailed && availablePath == null &&
+    val streaming = remember(files, fileId, item.streamSize, active, checkedSource, downloadFirst, availablePath) {
+        if (active && checkedSource && !downloadFirst && availablePath == null &&
             fileId != null && item.streamSize != null
         ) DataSource.Factory { TdVideoDataSource(files, fileId, item.streamSize) } else null
     }
@@ -525,9 +534,14 @@ private fun ViewerMediaPage(
                 translationY = transform.offset.y + transform.dismissOffset
             }
             if (revealed) {
-                ViewerThumbnail(item.image, thumbnailPath, layer)
-                if (fullPath != null && !item.motion) {
-                    val context = LocalContext.current
+                if (item.previewOnly && active && checkedSource && !failed) {
+                    key(attempt) {
+                        ViewerThumbnail(item.image, availablePath ?: thumbnailPath, layer) {
+                            failure = context.viewerError(it)
+                        }
+                    }
+                } else ViewerThumbnail(item.image, thumbnailPath, layer)
+                if (fullPath != null && !item.motion && !failed) {
                     val pixelWidth = (constraints.maxWidth * 2).coerceIn(1, 4096)
                     val pixelHeight = (constraints.maxHeight * 2).coerceIn(1, 4096)
                     val animate = active && (!manualAnimation || playingAnimation)
@@ -549,7 +563,7 @@ private fun ViewerMediaPage(
                         },
                         onError = {
                             if (fileId != null) files.invalidateMissing(fileId, fullPath)
-                            failed = true
+                            failure = context.viewerError(it.result.throwable)
                         }
                     )
                 }
@@ -571,7 +585,7 @@ private fun ViewerMediaPage(
             }
             if (playable && revealed && !failed && item.motion && (streaming != null || fullPath != null)) {
                 val uri = remember(streaming, fullPath, fileId) {
-                    if (streaming != null) Uri.fromParts("tdlib", fileId.toString(), null) else fullPath!!.mediaUri()
+                    if (streaming != null) Uri.parse("tdlib://media/$fileId") else fullPath!!.mediaUri()
                 }
                 key(attempt) {
                     ViewerVideo(
@@ -581,7 +595,10 @@ private fun ViewerMediaPage(
                         onReply = replyTarget?.takeIf { canReply }?.let { target ->
                             { seconds, text -> session.sendViewerReply(target, seconds, text) }
                         },
-                        onError = { if (streaming != null) streamFailed = true else failed = true }
+                        onError = { error ->
+                            if (fileId != null && fullPath != null) files.invalidateMissing(fileId, fullPath)
+                            failure = context.viewerError(error)
+                        }
                     )
                 }
             }
@@ -592,24 +609,35 @@ private fun ViewerMediaPage(
             if (loading != null) ViewerProgress(files, loading, Modifier.align(Alignment.Center))
         }
         if (active && failed) {
-            ViewerRetry(R.string.media_load_error, Modifier.align(Alignment.Center)) { attempt++ }
+            val reason = failure.orEmpty()
+            ViewerRetry(
+                if (attempt == 0) reason else stringResource(R.string.viewer_retry_failed, reason),
+                Modifier.align(Alignment.Center),
+                download = if (streaming == null) null else ({
+                    downloadFirst = true
+                    attempt++
+                })
+            ) { attempt++ }
         }
     }
 }
 
 @Composable
-private fun ViewerRetry(error: Int, modifier: Modifier, retry: () -> Unit) {
+private fun ViewerRetry(error: String, modifier: Modifier, download: (() -> Unit)? = null, retry: () -> Unit) {
     Column(
         modifier.background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(stringResource(error), color = Color.White)
+        Text(error, color = Color.White)
+        if (download != null) TextButton(onClick = download) {
+            Text(stringResource(R.string.viewer_download_first), color = Color.White)
+        }
         TextButton(onClick = retry) { Text(stringResource(R.string.retry), color = Color.White) }
     }
 }
 
 @Composable
-private fun ViewerThumbnail(image: MediaImage, path: String?, modifier: Modifier) {
+private fun ViewerThumbnail(image: MediaImage, path: String?, modifier: Modifier, onError: (Throwable) -> Unit = {}) {
     val description = stringResource(image.descriptionId)
     var loaded by remember(path) { mutableStateOf(false) }
     val mini = remember(image.minithumbnail) { image.minithumbnail?.coilData() }
@@ -618,7 +646,10 @@ private fun ViewerThumbnail(image: MediaImage, path: String?, modifier: Modifier
     }
     if (path != null) {
         val file = remember(path) { path.coilMediaData() }
-        AsyncImage(file, description, modifier, contentScale = ContentScale.Fit, onSuccess = { loaded = true })
+        AsyncImage(
+            file, description, modifier, contentScale = ContentScale.Fit,
+            onSuccess = { loaded = true }, onError = { onError(it.result.throwable) }
+        )
     }
 }
 
@@ -647,5 +678,20 @@ private class ViewerTransform {
         val y = ((height * next - viewport.height) / 2f).coerceAtLeast(0f)
         scale = next
         offset = Offset(moved.x.coerceIn(-x, x), moved.y.coerceIn(-y, y))
+    }
+}
+
+private fun android.content.Context.viewerError(error: Throwable): String {
+    val causes = generateSequence(error) { it.cause }.take(12).toList()
+    val td = causes.filterIsInstance<TdException>().firstOrNull()
+    return when {
+        td?.code == 200 && td.message.contains("another downloadFile") -> getString(R.string.viewer_superseded)
+        td != null -> getString(R.string.viewer_transfer_error, td.code, td.message.take(180))
+        causes.any { it is java.io.FileNotFoundException || it is SecurityException } -> getString(R.string.viewer_missing)
+        error is PlaybackException -> getString(
+            if (error.errorCode in 4000..4999) R.string.viewer_codec_error else R.string.viewer_player_error,
+            error.errorCodeName
+        )
+        else -> getString(R.string.viewer_image_error)
     }
 }

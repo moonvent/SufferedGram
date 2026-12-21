@@ -20,19 +20,23 @@ internal fun TdApi.MessageContent.viewerSource(): ViewerSource? = when (this) {
         video?.let { file ->
             ViewerSource(
                 file, mimeType.ifBlank { "video/mp4" }, fileName, motion = true,
-                streamSize = file.size.takeIf { supportsStreaming && it > 0 }
+                streamSize = file.size.takeIf { it > 0 }
             )
         }
     }
     is TdApi.MessageAnimation -> if (isSecret) null else with(animation) {
         val gif = mimeType == "image/gif" || fileName.endsWith(".gif", ignoreCase = true)
         animation?.let {
-            ViewerSource(it, if (gif) "image/gif" else mimeType.ifBlank { "video/mp4" }, fileName, !gif, loop = true)
+            ViewerSource(it, if (gif) "image/gif" else mimeType.ifBlank { "video/mp4" }, fileName, !gif, loop = true,
+                streamSize = it.size.takeIf { size -> !gif && size > 0 })
         }
     }
     is TdApi.MessageDocument -> with(document) {
         val image = mimeType.startsWith("image/")
-        if (!image && thumbnail == null && minithumbnail == null) null
+        if (mimeType.startsWith("video/")) ViewerSource(
+            document, mimeType, fileName, motion = true, streamSize = document.size.takeIf { it > 0 }
+        )
+        else if (!image && thumbnail == null && minithumbnail == null) null
         else ViewerSource(document, mimeType.ifBlank { "application/octet-stream" }, fileName, previewOnly = !image)
     }
     else -> null

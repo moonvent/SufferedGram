@@ -76,6 +76,14 @@ class SelectedMediaSaveTest {
             SelectedMediaFile.Retained("/archive/photo.jpg", "original.jpg", "image/jpeg", gallery = true),
             snapshot.selectedMediaFile()
         )
+        val circle = snapshot.copy(deletedAt = 9, content = ArchiveContent(
+            TdApi.MessageVideoNote.CONSTRUCTOR, media = media.copy(sourcePath = null, localPath = "/archive/note.mp4")
+        ))
+        assertEquals(
+            SelectedMediaFile.Retained("/archive/note.mp4", "", "video/mp4", gallery = true),
+            circle.selectedMediaFile()
+        )
+        assertEquals(SelectedMediaFile.Protected, circle.copy(canCopy = false).selectedMediaFile())
         assertEquals(SelectedMediaFile.Protected, snapshot.copy(canCopy = false).selectedMediaFile())
         assertNull(snapshot.copy(content = snapshot.content.copy(media = media.copy(localPath = null))).selectedMediaFile())
     }

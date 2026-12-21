@@ -10,7 +10,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import dev.tgclient.files.TdVideoDataSource
 import dev.tgclient.files.FileRepository
 import dev.tgclient.files.mediaUri
 import dev.tgclient.messages.MediaImage
@@ -112,6 +115,9 @@ internal class MediaPlaybackController(
 
     private val lazyPlayer = lazy(LazyThreadSafetyMode.NONE) {
         ExoPlayer.Builder(context)
+            .setLoadControl(DefaultLoadControl.Builder()
+                .setBufferDurationsMsForStreaming(4000, 12_000, 600, 1500)
+                .build())
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
                 true
@@ -244,15 +250,24 @@ internal class MediaPlaybackController(
         )
         loadSource(item.key.chatId)
         loading = scope.launch {
-            val path = item.archivedPath ?: loadMedia(item.fileId)
-            if (path == null) {
+            val local = item.archivedPath ?: files.availableMedia(item.fileId)
+            val size = if (local == null) files.streamSize(item.fileId) else null
+            val path = local ?: if (size == null) loadMedia(item.fileId) else null
+            if (path == null && size == null) {
                 fail()
                 return@launch
             }
             loadSpeed.join()
             val requested = controls.value.playRequested
             publish(controls.value.copy(phase = PlaybackPhase.Buffering, downloadPercent = null))
-            player.setMediaItem(MediaItem.fromUri(path.mediaUri()), state.value.positionMs)
+            if (size != null) {
+                val source = ProgressiveMediaSource.Factory {
+                    TdVideoDataSource(files, item.fileId, size)
+                }.createMediaSource(MediaItem.fromUri("tdlib://media/${item.fileId}"))
+                player.setMediaSource(source, state.value.positionMs)
+            } else {
+                player.setMediaItem(MediaItem.fromUri(checkNotNull(path).mediaUri()), state.value.positionMs)
+            }
             player.playWhenReady = requested
             prepared = true
             player.prepare()

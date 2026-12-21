@@ -62,6 +62,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.compose.ContentFrame
@@ -89,13 +90,16 @@ internal fun ViewerVideo(
     startPositionMs: Long,
     timestampSeek: ViewerTimestampSeek?,
     onReply: (suspend (Long?, String) -> Boolean)?,
-    onError: () -> Unit
+    onError: (PlaybackException) -> Unit
 ) {
     val context = LocalContext.current
     val error by rememberUpdatedState(onError)
     val controls by playback.controls.collectAsStateWithLifecycle()
     val player = remember(uri, stream, loop, silent) {
         ExoPlayer.Builder(context.applicationContext)
+            .setLoadControl(DefaultLoadControl.Builder()
+                .setBufferDurationsMsForStreaming(4000, 12_000, 600, 1500)
+                .build())
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 !silent
@@ -116,7 +120,7 @@ internal fun ViewerVideo(
                 duration = player.duration.coerceAtLeast(0L)
                 playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED
             }
-            override fun onPlayerError(failure: PlaybackException) { error() }
+            override fun onPlayerError(failure: PlaybackException) { error(failure) }
         }
         playback.stop()
         player.addListener(listener)

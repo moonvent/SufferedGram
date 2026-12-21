@@ -145,6 +145,11 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
    - ✅ notifications (foreground service keeping TDLib connected + TDLib notification API);
    - then: run step 7 benchmarks with the user present.
 
+9. ⬜ Make new reactions clearly visible on the messages they belong to in the chat.
+   Verify that viewing the message marks its reactions as read.
+
+10. ⬜ Let users contact the developer from the app to report bugs or suggest fixes.
+
 After that (optional): stickers (rlottie), reactions, search, media viewer, editing and deleting.
 
 ## Reference index
@@ -156,6 +161,60 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
   `tools/make_launcher_icon.py <artwork> app/src/main/res <play icon.png> [preview.png]`.
 
 ## State and notes
+
+- 2026-12-21 (Codex, Play build): Bumped the release to 0.2.2 (version code 4) and ran
+  `tools/build_play_bundle.sh`. The output is `~/Downloads/SufferedGram-0.2.2-4.aab`.
+  Bundletool validation and JAR signature verification passed. The upload certificate matched
+  the preceding Play bundle. The manifest has the Play package ID, and the arm64 bundle
+  contains TDLib and both call audio libraries. Play Console upload was not performed.
+  The phone still has the tested 0.2.1 build with the same feature changes.
+
+- 2026-12-21 (Codex, performance audit): Compared the previous commit and the current
+  release on the same Android 15 emulator in the offline demo, in two alternating runs per
+  version. Cold startup medians were 320 and 394 ms before, and 601 and 287 ms after.
+  Feed scroll frame time at the 95th percentile was 44-61 ms before and 48-61 ms after.
+  The runs did not establish a repeatable slowdown. The default archive can now prefetch
+  larger video notes using two low-priority workers. Multiple visible WEBM stickers can
+  use software decoders. CPU, battery, and live download costs for these cases were not
+  measured on the phone.
+
+- 2026-12-21 (Codex, sticker suggestion order): Known emoji matches rank TGS first, then
+  favorites and recently sent stickers within each format group, following the official
+  Android client's local sort. The account shares the rank index across chats and replaces
+  it from TDLib updates. The index is seeded lazily from TDLib's existing lists when needed.
+  Public fallback results keep TDLib's order and use its existing search cache. All 260 unit
+  tests and the release build passed. Installed on the Motorola. Live ordering on the phone
+  still needs a check.
+
+- 2026-12-21 (Codex, sticker playback): Feed playback tracks individual stickers inside the
+  list viewport and limits playback to six visible stickers. WEBM playback prefers software
+  decoding and restarts explicitly at the end in both the feed and preview. Android 15 emulator
+  checks covered repeated TGS and durationless WEBM playback, player release on scroll and
+  backgrounding, and restart on return. All 259 unit tests and both builds passed. Installed
+  the release on the Motorola. The original sticker still needs a check on that phone.
+
+- 2026-12-21 (Codex, feedback and sticker suggestions): Settings > About > Contact developer
+  resolves @objectivpythonbot on production accounts, checks for a private bot chat and opens
+  it without sending anything. Ticket IDs and forwarding replies need a bot backend.
+  A single emoji in the composer shows matching stickers after 150 ms. TDLib searches
+  public sets if there are no known matches. Tap to send or hold for a preview and send options.
+  All 258 unit tests and the release build passed. Installed on the razr. Live bot navigation
+  and emoji suggestions still need a phone check.
+
+- 2026-12-21 (Codex, media, stickers and replies): Known-size videos, video documents with
+  previews, MP4 animations, voice, round video and audio can play from TDLib ranges. A concurrent
+  save feeds the player from its growing file. Viewer errors show the TDLib or player reason.
+  Retry refreshes file state, and failed streams offer a separate full download. Retained
+  media without a caption can be selected for Save media. Round videos bypass the archive's
+  8 MiB prefetch limit and follow the private gallery setting. The sticker picker offers
+  Recommended sets and a long-press preview. Tap tiles in a set to preview them. WEBM uses
+  muted Media3 playback with thumbnail fallback. VP9 transparency may appear black.
+  Swipe left to reply. During a playback reply the buttons send a timed reply, a plain reply,
+  or a standalone message from left to right. The Android 15 review emulator in read-only
+  mode verified the swipe, all three sends and the Recommended tab in the offline demo.
+  All 256 unit tests, debug and release builds and release APK signature verification passed.
+  Phone checks remain for live streaming and seeking, retry, sticker playback and recommendations,
+  and deletion followed by gallery export.
 
 - 2026-12-20 (Codex, bot support phase 1): Inline keyboards follow message edits and route
   button actions through the chat. The composer supports reply keyboards, force replies, and bot

@@ -112,6 +112,13 @@ internal class ProfileRepository(
         }
     }
 
+    suspend fun botChat(username: String): Long? = tdResult {
+        val chat = client.send(TdApi.SearchPublicChat(username))
+        val peer = chat.type as? TdApi.ChatTypePrivate ?: return@tdResult null
+        val user = client.send(TdApi.GetUser(peer.userId))
+        chat.id.takeIf { user.type is TdApi.UserTypeBot }
+    }
+
     suspend fun mentionChat(mention: MessageMention): Long? = tdResult {
         when (mention) {
             is MessageMention.Username -> client.send(TdApi.SearchPublicChat(mention.value))

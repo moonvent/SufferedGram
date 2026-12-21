@@ -7,10 +7,25 @@ import org.junit.Test
 
 class StickerContentTest {
     @Test
+    fun leavingTheViewportStopsPlaybackAndFreesASlot() {
+        val viewport = StickerViewport()
+        val stickers = List(7) { Any() }
+        stickers.forEach { viewport.visibility(it, true) }
+        viewport.visibility(stickers.first(), true)
+        assertEquals(stickers.take(6), stickers.filter(viewport::canPlay))
+        viewport.visibility(stickers.first(), false)
+        assertEquals(stickers.drop(1), stickers.filter(viewport::canPlay))
+        stickers.forEach { viewport.visibility(it, false) }
+        assertEquals(emptyList<Any>(), stickers.filter(viewport::canPlay))
+        viewport.visibility(stickers.first(), true)
+        assertEquals(stickers.take(1), stickers.filter(viewport::canPlay))
+    }
+
+    @Test
     fun formatsChooseTheSupportedRenderer() {
         assertEquals(StickerRender.Image, stickerRender(TdApi.StickerFormatWebp()))
         assertEquals(StickerRender.Lottie, stickerRender(TdApi.StickerFormatTgs()))
-        assertEquals(StickerRender.Preview, stickerRender(TdApi.StickerFormatWebm()))
+        assertEquals(StickerRender.Video, stickerRender(TdApi.StickerFormatWebm()))
     }
 
     @Test

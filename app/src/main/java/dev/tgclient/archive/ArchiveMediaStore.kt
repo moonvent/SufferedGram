@@ -162,9 +162,10 @@ internal class ArchiveMediaStore(
     }
 }
 
-private fun TdApi.MessageContent.archivePrefetchFile(retained: List<TdApi.File>): TdApi.File? =
+internal fun TdApi.MessageContent.archivePrefetchFile(retained: List<TdApi.File>): TdApi.File? =
     when (this) {
-        is TdApi.MessagePhoto, is TdApi.MessageVoiceNote, is TdApi.MessageVideoNote ->
+        is TdApi.MessageVideoNote -> retained.firstOrNull { !isSecret && it.local?.canBeDownloaded == true }
+        is TdApi.MessagePhoto, is TdApi.MessageVoiceNote ->
             retained.firstOrNull { it.canPrefetchForArchive() }
         else -> null
     }

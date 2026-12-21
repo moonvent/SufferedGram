@@ -147,6 +147,7 @@ import dev.tgclient.media.NoteRecordButton
 import dev.tgclient.media.NoteRecordGesture
 import dev.tgclient.media.NoteRecordGestureOverlay
 import dev.tgclient.media.RecordingChipExit
+import dev.tgclient.media.LocalCallAudioBusy
 import dev.tgclient.media.NoteRecordingPreferences
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.VideoNoteRecorder
@@ -158,6 +159,7 @@ import dev.tgclient.stickers.StickerViewport
 import dev.tgclient.stickers.StickerPicker
 import dev.tgclient.stickers.StickerSuggestions
 import dev.tgclient.stickers.StickerSetSheet
+import dev.tgclient.media.VoiceMicrophone
 import dev.tgclient.media.VoiceRecorder
 import dev.tgclient.profile.ChatHeader
 import dev.tgclient.notifications.LocalOpenChatTracker
@@ -203,6 +205,7 @@ internal fun MessageScreen(
     chatLists: StateFlow<ChatListState>,
     onNextChannel: (ChatRow) -> Unit,
     onOpenThread: (Long, String) -> Unit,
+    showBotCommandButton: Boolean = true,
     shareDraft: ShareDraft? = null,
     thread: MessageThread? = null
 ) {
@@ -226,8 +229,10 @@ internal fun MessageScreen(
     val actions = remember(session, profile) { OutgoingChatActions(profiles.actions, chatId, senderScope, session.threadTopic) }
     val context = LocalContext.current.applicationContext
     val composerPosition = remember(session) { ComposerPosition() }
-    val voice = remember(session, playback, context) {
-        VoiceRecorder(context, session.slot, playback) { recording, mode ->
+    val callAudioBusy = LocalCallAudioBusy.current
+    var inCall by remember(callAudioBusy) { mutableStateOf(false) }
+    val voice = remember(session, playback, context, settings) {
+        VoiceRecorder(context, session.slot, playback, { settings.voiceMicrophone.value ?: VoiceMicrophone.Automatic }) { recording, mode ->
             session.sendVoice(recording, mode, composerPosition.bounds())
         }
     }
@@ -244,12 +249,22 @@ internal fun MessageScreen(
             video.closeCamera()
         }
     }
+    LaunchedEffect(callAudioBusy, voice, video) {
+        callAudioBusy.collect { busy ->
+            inCall = busy
+            if (busy) {
+                voice.interrupt()
+                video.interrupt()
+                if (playback.playingVoice) playback.pauseForRecording()
+            }
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         session.flushDeletion()
         actions.stop()
-        voice.cancel()
+        voice.interrupt()
         voice.clearWarmUp()
-        video.closeCamera()
+        video.interrupt()
     }
     val feed by session.feed.collectAsStateWithLifecycle()
     val composer by session.composer.collectAsStateWithLifecycle()
@@ -262,8 +277,8 @@ internal fun MessageScreen(
         if (!composer.voiceAllowed) voice.cancel()
         if (composer.videoNoteAllowed) video.warmUp() else video.closeCamera()
     }
-    val voiceRecording = voice.state?.finishing == false
-    val videoRecording = video.state?.finishing == false
+    val voiceRecording = voice.state?.let { !it.finishing && it.pausedAt == null } == true
+    val videoRecording = video.state?.let { !it.finishing && it.pausedAt == null } == true
     LaunchedEffect(actions, voiceRecording, videoRecording) {
         actions.record(when {
             voiceRecording -> TdApi.ChatActionRecordingVoiceNote()
@@ -567,7 +582,7 @@ internal fun MessageScreen(
                                 stickerPanelOpen, { stickerPanel = it }, {
                                     forcedPollQuiz = null
                                     pollComposer = true
-                                }, shareDraft, botActions
+                                }, shareDraft, botActions, showBotCommandButton, inCall
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
@@ -1078,7 +1093,8 @@ private fun MessageComposer(
     playback: MediaPlaybackController, actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
     files: FileRepository, recordGesture: NoteRecordGesture, resumed: Boolean,
     stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
-    openPoll: () -> Unit, shareDraft: ShareDraft?, botActions: BotActions, openScheduled: () -> Unit
+    openPoll: () -> Unit, shareDraft: ShareDraft?, botActions: BotActions,
+    showBotCommandButton: Boolean, inCall: Boolean, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var input by rememberSaveable(session, shareDraft, stateSaver = TextFieldValue.Saver) {
@@ -1089,6 +1105,11 @@ private fun MessageComposer(
     var multiline by remember(session) { mutableStateOf(false) }
     val inputPause = rememberInputPlaybackPause(session.chatId, playback)
     var pickedAttachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
+    var captureError by remember(session) { mutableStateOf<Int?>(null) }
+    val capture = rememberAttachmentCamera(onError = { captureError = it }) {
+        captureError = null
+        pickedAttachments = it
+    }
     var includeShared by rememberSaveable { mutableStateOf(true) }
     var sharedAsMedia by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val shared = remember(shareDraft) { shareDraft?.attachments() }?.takeIf { includeShared }
@@ -1221,6 +1242,9 @@ private fun MessageComposer(
                 session.sendSticker(sticker, mode, text)
             }
         }
+        captureError?.let {
+            Text(stringResource(it), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error)
+        }
         attachments?.let { selection ->
             StagedAttachmentsRow(selection, state, onModeChange = {
                 if (pickedAttachments == null) sharedAsMedia = it
@@ -1234,7 +1258,11 @@ private fun MessageComposer(
         }
         if (recorder.failed && (!recordGesture.tracking || recordGesture.visible)) {
             Text(
-                stringResource(if (videoMode) R.string.video_record_error else R.string.voice_record_error),
+                stringResource(when {
+                    videoMode -> R.string.video_record_error
+                    voice.microphoneUnavailable -> R.string.voice_microphone_unavailable
+                    else -> R.string.voice_record_error
+                }),
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error
             )
         }
@@ -1246,18 +1274,27 @@ private fun MessageComposer(
                 verticalAlignment = if (centerControls) Alignment.CenterVertically else Alignment.Bottom
             ) {
                 if (recording != null) {
-                    if (!recording.cancelled) RecordingContent(recording, recorder::cancel, Modifier.weight(1f))
+                    if (!recording.cancelled) RecordingContent(
+                        recording, recorder::cancel, Modifier.weight(1f), onPause = if (inCall || videoMode) null else voice::togglePause
+                    )
                     else Spacer(Modifier.weight(1f).height(56.dp))
                 } else {
                     if ((state.attachmentsAllowed || state.pollsAllowed) && attachments == null) {
                         Box(controlPadding) {
-                            AttachmentMenu(state, onPoll = { keyboard?.hide(); focus.clearFocus(); openPoll() }) {
+                            AttachmentMenu(
+                                state,
+                                onPoll = { keyboard?.hide(); focus.clearFocus(); openPoll() },
+                                onCapture = {
+                                    captureError = null
+                                    capture(it)
+                                }
+                            ) {
                                 pickedAttachments = it
                             }
                         }
                     }
                     if (hasScheduled) Box(controlPadding) { ScheduledButton(openScheduled) }
-                    if (state.allowed && commandGroups.commands.isNotEmpty()) {
+                    if (showBotCommandButton && state.allowed && commandGroups.commands.isNotEmpty()) {
                         IconButton(
                             onClick = {
                                 if (showCommands) {
@@ -1397,7 +1434,7 @@ private fun MessageComposer(
                     Box(Modifier.padding(top = topPadding)) {
                         NoteRecordButton(
                             recorder, videoMode,
-                            (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending,
+                            (if (videoMode) state.videoNoteAllowed else state.voiceAllowed) && !state.sending && !inCall,
                             recordGesture, preferences, state.whenOnline
                         ) {
                             if (state.voiceAllowed && state.videoNoteAllowed) preferences?.setVideoMode(!videoMode)

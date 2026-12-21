@@ -1,7 +1,6 @@
 package dev.tgclient.media
 
 import android.content.Context
-import android.os.SystemClock
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Stable
@@ -73,9 +72,6 @@ internal data class PlaybackSource(val chatId: Long, val title: String)
 internal data class VideoNoteFullscreen(val key: PlaybackKey, val thumbnail: MediaImage?)
 
 internal const val BOOST_SPEED = 2f
-// Rewinding while held moves back at twice real time.
-private const val REWIND_RATE = 2
-private const val REWIND_TICK_MS = 100L
 
 internal data class PlaybackState(
     val controls: PlaybackControls,
@@ -104,6 +100,9 @@ internal class MediaPlaybackController(
     private val scope = CoroutineScope(SupervisorJob(parent) + Dispatchers.Main.immediate)
     private val mutableControls = MutableStateFlow(PlaybackControls())
     val controls = mutableControls.asStateFlow()
+    val playingVoice: Boolean
+        get() = controls.value.let { it.item?.key?.kind == PlaybackKind.Voice && it.playRequested &&
+            (it.phase == PlaybackPhase.Ready || it.phase == PlaybackPhase.Buffering) }
     private val mutableSpeedOptions = MutableStateFlow(PlaybackSpeedOptions())
     val speedOptions = mutableSpeedOptions.asStateFlow()
     private val mutableState = MutableStateFlow(PlaybackState(controls.value, 0, 0))
@@ -326,17 +325,7 @@ internal class MediaPlaybackController(
         playAfterRewind = player.playWhenReady
         replyPauseOwner = null
         player.pause()
-        rewinding = scope.launch {
-            var last = SystemClock.uptimeMillis()
-            while (true) {
-                delay(REWIND_TICK_MS)
-                val now = SystemClock.uptimeMillis()
-                val position = (player.currentPosition - (now - last) * REWIND_RATE).coerceAtLeast(0)
-                last = now
-                player.seekTo(position)
-                if (position == 0L) break
-            }
-        }
+        rewinding = scope.launch { player.rewindWhileHeld() }
     }
 
     fun endRewind() {

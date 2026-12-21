@@ -37,11 +37,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val RECORDING_LINGER_MS = 5_000L
@@ -55,7 +52,7 @@ internal class VideoNoteRecorder(
     private val camera: VideoNoteCamera,
     private val preferences: SettingsPreferences,
     private val playback: MediaPlaybackController,
-    private val onSend: (RecordedVideoNote, SendMode, Rect?) -> Unit
+    private val onSend: (File, SendMode, Rect?) -> Unit
 ) : NoteRecorder {
     private class Capture(val pressedAt: Long) {
         var starting = false
@@ -69,6 +66,8 @@ internal class VideoNoteRecorder(
         var sendMode = SendMode()
         var sendOrigin: Rect? = null
         var recording: Recording? = null
+        var reviewing = false
+        var reviewFile: File? = null
     }
 
     private class OutputFiles(private val directory: File, private val prefix: UUID) {
@@ -91,8 +90,6 @@ internal class VideoNoteRecorder(
 
     // Finalize notifications and file cleanup can outlive the preview and the chat.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val exports = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val exportOrder = Mutex()
     private var capture: Capture? = null
     private var preparation: Job? = null
     private var prepared: PreparedCamera? = null
@@ -262,7 +259,7 @@ internal class VideoNoteRecorder(
                 if (capture !== current || current.finishing || binding !== active) return@launch
                 val file = files.nextFile()
                 raw = file
-                val output = FileOutputOptions.Builder(file).setDurationLimitMillis(VIDEO_NOTE_LIMIT_MS).build()
+                val output = FileOutputOptions.Builder(file).build()
                 current.recording = active.useCases.video.output.prepareRecording(context, output).withAudioEnabled()
                     .asPersistentRecording().start(context.mainExecutor) { event -> handle(current, file, event) }
                 raw = null
@@ -319,29 +316,51 @@ internal class VideoNoteRecorder(
         }
     }
 
+    fun interrupt() {
+        val current = capture ?: return
+        if (current.finishing) return
+        if (current.recording == null) {
+            discard()
+            return
+        }
+        lock()
+        current.reviewing = true
+        state = state?.copy(pausedAt = SystemClock.uptimeMillis())
+        finish(send = false)
+    }
+
     fun closeCamera() {
-        exports.coroutineContext.cancelChildren()
-        finish(send = false, silent = true)
+        if (capture?.send != true) finish(send = false, silent = true)
         stopPreview()
     }
 
     private fun finish(send: Boolean, mode: SendMode = SendMode(), silent: Boolean = false) {
         val current = capture ?: return
+        current.reviewFile?.let { raw ->
+            resetCapture(current)
+            if (send) onSend(raw, mode, null)
+            else scope.launch(Dispatchers.IO) { raw.delete() }
+            return
+        }
         if (silent) {
             current.silent = true
             state = null
             cancelledChip = null
         }
         if (current.finishing) {
-            if (!send) current.send = false
+            if (!send) {
+                current.send = false
+                current.reviewing = false
+            }
         } else {
             current.finishing = true
             current.send = send
             current.sendMode = mode
             if (send) current.sendOrigin = previewBounds()
             if (!silent) savePreviewFrame()
-            state = state?.copy(finishing = true, cancelled = !send)
-            if (!send && !silent) cancelledChip = state
+            val cancelled = !send && !current.reviewing
+            state = state?.copy(finishing = true, cancelled = cancelled)
+            if (cancelled && !silent) cancelledChip = state
             val recording = current.recording
             if (recording == null) {
                 resetCapture(current)
@@ -370,16 +389,26 @@ internal class VideoNoteRecorder(
             is VideoRecordEvent.Finalize -> {
                 check(capture === current)
                 val interrupted = !current.finishing
-                val atLimit = event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED
-                val shouldSend = current.send || (atLimit && interrupted)
-                if (interrupted) savePreviewFrame()
+                val wasRecorded = event.recordingStats.recordedDurationNanos >= 1_000_000_000L
+                val valid = wasRecorded && (!event.hasError() ||
+                    event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE)
+                val sourceStopped = interrupted && event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE
+                if ((current.reviewing || sourceStopped) && valid) {
+                    current.recording = null
+                    current.reviewFile = raw
+                    state = (state ?: RecordingState(current.pressedAt)).let {
+                        it.copy(locked = true, finishing = false, pausedAt = it.pausedAt ?: SystemClock.uptimeMillis())
+                    }
+                    stopPreview()
+                    return
+                }
                 resetCapture(current)
                 if (!current.silent && binding != null) lingerFor()
-                if (shouldSend && (!event.hasError() || atLimit)) {
-                    export(raw, current.sendMode, if (interrupted) previewBounds() else current.sendOrigin)
+                if (current.send && valid) {
+                    onSend(raw, current.sendMode, current.sendOrigin)
                 } else {
                     if (event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA &&
-                        (shouldSend || interrupted)
+                        (current.send || interrupted || current.reviewing)
                     ) {
                         failed = true
                         Log.w(CAMERA_TAG, "CameraX finalize error ${event.error}", event.cause)
@@ -402,38 +431,6 @@ internal class VideoNoteRecorder(
 
     private fun previewBounds(): Rect? =
         previewPosition?.takeIf { it.isAttached }?.unclippedBoundsInRoot()?.takeUnless { it.isEmpty }
-
-    private fun export(raw: File, mode: SendMode, origin: Rect?) {
-        exports.launch {
-            var cropped: File? = null
-            var thumbnail: File? = null
-            var note: RecordedVideoNote? = null
-            try {
-                exportOrder.withLock {
-                    withContext(Dispatchers.IO) {
-                        val outputDirectory = context.recordingDirectory(slot)
-                        cropped = outputDirectory.newRecordingFile("crop-", ".mp4")
-                        thumbnail = outputDirectory.newRecordingFile("thumb-", ".jpg")
-                    }
-                    val result = prepareVideoNote(context, raw, checkNotNull(cropped), checkNotNull(thumbnail))
-                    if (result != null) {
-                        onSend(result, mode, origin)
-                        note = result
-                    }
-                }
-            } catch (failure: Exception) {
-                if (failure is CancellationException) throw failure
-                failed = true
-                Log.w(CAMERA_TAG, "Could not prepare video note", failure)
-            } finally {
-                scope.launch(Dispatchers.IO) {
-                    if (raw != note?.file) raw.delete()
-                    if (cropped != note?.file) cropped?.delete()
-                    if (thumbnail != note?.thumbnail) thumbnail?.delete()
-                }
-            }
-        }
-    }
 
     private fun cameraFailed(failure: Exception) {
         Log.w(CAMERA_TAG, "Could not start video note camera", failure)

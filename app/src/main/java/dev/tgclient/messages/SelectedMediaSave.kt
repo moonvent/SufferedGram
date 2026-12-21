@@ -68,6 +68,11 @@ internal fun TdApi.MessageContent.selectedMediaFile(): SelectedMediaFile.Downloa
     else -> null
 }
 
+internal fun ArchivedMessage.recoverableVideoNoteId(): String? {
+    if (!canCopy || content.kind != TdApi.MessageVideoNote.CONSTRUCTOR) return null
+    return content.media?.remoteId?.takeIf { it.isNotBlank() && !it.startsWith("unique:") }
+}
+
 internal fun ArchivedMessage.selectedMediaFile(): SelectedMediaFile? {
     if (!canCopy) return SelectedMediaFile.Protected
     val media = content.media ?: return null

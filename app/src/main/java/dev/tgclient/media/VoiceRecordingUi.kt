@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,13 +67,15 @@ import dev.tgclient.messages.SendOptionsButton
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun RecordingContent(state: RecordingState, onCancel: () -> Unit, modifier: Modifier) {
+internal fun RecordingContent(
+    state: RecordingState, onCancel: () -> Unit, modifier: Modifier, onPause: (() -> Unit)? = null
+) {
     Row(
         modifier.heightIn(min = 56.dp).fillMaxWidth().padding(start = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val pulse = if (LocalReduceMotion.current) null else rememberInfiniteTransition(label = "recording pulse").animateFloat(
+        val pulse = if (state.pausedAt != null || LocalReduceMotion.current) null else rememberInfiniteTransition(label = "recording pulse").animateFloat(
             initialValue = 1f, targetValue = 0.35f,
             animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "recording dot"
         )
@@ -80,8 +83,17 @@ internal fun RecordingContent(state: RecordingState, onCancel: () -> Unit, modif
             Modifier.size(9.dp).graphicsLayer { alpha = pulse?.value ?: 1f }
                 .background(MaterialTheme.colorScheme.error, CircleShape)
         )
-        RecordingTimer(state.startedAt)
+        RecordingTimer(state)
         if (state.locked && !state.finishing) {
+            if (onPause != null) {
+                val paused = state.pausedAt != null
+                IconButton(onClick = onPause) {
+                    Icon(
+                        painterResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause),
+                        stringResource(if (paused) R.string.voice_record_resume else R.string.voice_record_pause)
+                    )
+                }
+            }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.voice_record_cancel)) }
             }
@@ -90,12 +102,14 @@ internal fun RecordingContent(state: RecordingState, onCancel: () -> Unit, modif
 }
 
 @Composable
-internal fun RecordingTimer(startedAt: Long) {
-    var seconds by remember(startedAt) { mutableIntStateOf(0) }
-    LaunchedEffect(startedAt) {
+internal fun RecordingTimer(state: RecordingState) {
+    var seconds by remember(state.startedAt) { mutableIntStateOf(0) }
+    LaunchedEffect(state.startedAt, state.pausedAt, state.pausedMillis) {
         while (true) {
-            val elapsed = (SystemClock.uptimeMillis() - startedAt).coerceAtLeast(0)
+            val now = state.pausedAt ?: SystemClock.uptimeMillis()
+            val elapsed = (now - state.startedAt - state.pausedMillis).coerceAtLeast(0)
             seconds = (elapsed / 1000).toInt()
+            if (state.pausedAt != null) break
             delay(1000 - elapsed % 1000)
         }
     }

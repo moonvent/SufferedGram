@@ -112,7 +112,7 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     TextButton(onClick = recorder::cancel) { Text(stringResource(R.string.voice_record_cancel)) }
-                                    if (recorder.canFlip) {
+                                    if (recorder.canFlip && state.pausedAt == null) {
                                         TextButton(onClick = recorder::flip) { Text(stringResource(R.string.video_record_flip)) }
                                     }
                                     SendOptionsButton(enabled = true, whenOnline = whenOnline, onSend = recorder::sendLocked)
@@ -129,7 +129,7 @@ internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Bool
 @Composable
 private fun VideoRecordingChip(state: RecordingState) {
     Surface(shape = CircleShape) {
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { RecordingTimer(state.startedAt) }
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { RecordingTimer(state) }
     }
 }
 

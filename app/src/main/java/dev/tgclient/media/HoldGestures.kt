@@ -4,6 +4,8 @@ import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.media3.common.Player
+import kotlinx.coroutines.delay
 
 internal enum class TapOrHold { Tap, Hold, Moved }
 
@@ -14,6 +16,7 @@ internal enum class TapOrHold { Tap, Hold, Moved }
  */
 internal suspend fun AwaitPointerEventScope.tapOrHold(
     down: PointerInputChange,
+    consumeTap: Boolean = true,
     onHold: (Boolean) -> Unit
 ): TapOrHold {
     // True for a lift, false for a move or a cancel, null while the finger is still down at the timeout.
@@ -24,7 +27,7 @@ internal suspend fun AwaitPointerEventScope.tapOrHold(
             result = when {
                 change == null || change.isConsumed -> false
                 !change.pressed -> {
-                    change.consume()
+                    if (consumeTap) change.consume()
                     true
                 }
                 (change.position - down.position).getDistance() > viewConfiguration.touchSlop -> false
@@ -35,8 +38,8 @@ internal suspend fun AwaitPointerEventScope.tapOrHold(
     }
     if (lifted == true) return TapOrHold.Tap
     if (lifted == false) return TapOrHold.Moved
-    onHold(true)
     try {
+        onHold(true)
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
             change.consume()
@@ -46,6 +49,18 @@ internal suspend fun AwaitPointerEventScope.tapOrHold(
         onHold(false)
     }
     return TapOrHold.Hold
+}
+
+internal suspend fun Player.rewindWhileHeld() {
+    var last = SystemClock.uptimeMillis()
+    while (true) {
+        delay(100)
+        val now = SystemClock.uptimeMillis()
+        val position = (currentPosition - (now - last) * 2).coerceAtLeast(0L)
+        last = now
+        seekTo(position)
+        if (position == 0L) return
+    }
 }
 
 /**

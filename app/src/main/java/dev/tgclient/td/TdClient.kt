@@ -31,13 +31,17 @@ class TdClient internal constructor(
     private val accountId = MutableStateFlow(0L)
     internal val ownUserId = accountId.asStateFlow()
     internal val myUserId get() = accountId.value
+    @Volatile
+    internal var repliesBotChatId = 0L
+        private set
 
     internal fun start() = backend.start(::onUpdate)
 
     internal fun onUpdate(update: TdApi.Update) {
         when (update) {
-            is TdApi.UpdateOption -> if (update.name == "my_id") {
-                accountId.value = (update.value as? TdApi.OptionValueInteger)?.value ?: 0L
+            is TdApi.UpdateOption -> when (update.name) {
+                "my_id" -> accountId.value = (update.value as? TdApi.OptionValueInteger)?.value ?: 0L
+                "replies_bot_chat_id" -> repliesBotChatId = (update.value as? TdApi.OptionValueInteger)?.value ?: 0L
             }
             is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                 is TdApi.AuthorizationStateLoggingOut -> accountId.value = 0L

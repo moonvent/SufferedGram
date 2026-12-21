@@ -1,5 +1,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="viewer" path="viewer-share/" />
+    <cache-path name="attachment_camera" path="attachment-camera/" />
     <files-path name="td_files" path="td_files/" />
     <files-path name="td_test_files" path="td_test_files/" />
     <files-path name="archive_media" path="archive_media/" />

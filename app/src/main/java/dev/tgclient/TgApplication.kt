@@ -13,6 +13,7 @@ import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.auth.AuthStep
 import dev.tgclient.calls.CallsFeature
+import dev.tgclient.media.systemCallAudioBusy
 import dev.tgclient.accounts.AccountManager
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.ChannelMediaCache
@@ -44,6 +45,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,6 +81,9 @@ class AppGraph(private val context: Context) {
         context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope, initialDisplay
     )
     internal val calls = CallsFeature(context.applicationContext, backgroundConnection.foreground, tdScope)
+    internal val callAudioBusy = combine(calls.audioBusy, systemCallAudioBusy(context.applicationContext)) { call, system ->
+        call || system
+    }.distinctUntilChanged()
     internal val shareShortcuts = ShareShortcuts(context.applicationContext, accounts, settings, tdScope)
     internal val whatsNew = WhatsNewStore(context.applicationContext, tdScope, initialDisplay)
 
@@ -152,6 +157,7 @@ internal class AccountGraph(
     private val tdScope = CoroutineScope(parentScope.coroutineContext + accountJob)
     val accounts = graph.accounts
     val settings = graph.settings
+    val callAudioBusy = graph.callAudioBusy
     val backgroundConnection = graph.backgroundConnection
     private val demoBackend = if (slot.environment == TdEnvironment.Demo) {
         createDemoBackend(context, slot, tdScope) { !backgroundConnection.foreground.value }
@@ -182,7 +188,11 @@ internal class AccountGraph(
                 foreground && active?.slot == slot
             },
             accountNames = accounts.notificationName(slot.id),
-            initialDisplay = graph.initialDisplay
+            initialDisplay = graph.initialDisplay,
+            quietForVoice = {
+                val active = accounts.active.value?.slot?.id?.let(accounts::graph)?.playback
+                settings.quietVoiceAlerts.value != false && (active ?: playback).playingVoice
+            }
         )
 
     private data class AccountProfile(val title: String, val phone: String, val avatarId: Int, val firstName: String)

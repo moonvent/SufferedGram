@@ -65,6 +65,7 @@ internal class MessageArchive(
         data class Page(val messages: Array<TdApi.Message>) : Work
         data class ChannelViewport(val content: List<TdApi.MessageContent>) : Work
         data class Completed(val file: TdApi.File) : Work
+        data class RecoveredVideoNote(val message: ArchivedMessage, val file: TdApi.File) : Work
         data class PruneChannels(val clear: CompletableDeferred<Unit>? = null) : Work
         data class SetEnabled(val keep: Boolean, val deleteMedia: Boolean) : Work
         data class SeenDeletion(val message: TdApi.Message, val content: TdApi.MessageContent, val editDate: Int) : Work
@@ -77,6 +78,8 @@ internal class MessageArchive(
     private val scheduledFetches = mutableSetOf<Long>()
     private val pending = Channel<Work>(Channel.UNLIMITED)
     private val prefetches = Channel<Int>(Channel.UNLIMITED)
+    private val videoNotes = Channel<Int>(Channel.UNLIMITED)
+    private val recovery = Channel<ArchivedMessage>(Channel.UNLIMITED)
     private val queuedPrefetches = ConcurrentHashMap.newKeySet<Int>()
     private val deletions = MutableSharedFlow<List<ArchivedMessage>>()
     val deletedMessages = deletions.asSharedFlow()
@@ -125,6 +128,26 @@ internal class MessageArchive(
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             files.completed.collect { pending.trySend(Work.Completed(it)) }
+        }
+        scope.launch(Dispatchers.IO) {
+            for (id in videoNotes) if (enabled.value) files.prefetchVideoNote(id)
+        }
+        scope.launch(Dispatchers.IO) {
+            val attempts = LinkedHashMap<Pair<Long, Long>, Long>()
+            for (message in recovery) {
+                val remoteId = message.content.media?.remoteId ?: continue
+                val key = message.chatId to message.id
+                val now = SystemClock.elapsedRealtime()
+                if (!enabled.value || now - (attempts[key] ?: -30_000L) < 30_000L) continue
+                attempts[key] = now
+                if (attempts.size > 1024) attempts.remove(attempts.keys.first())
+                try {
+                    val file = client.send(TdApi.GetRemoteFile(remoteId, TdApi.FileTypeVideoNote()))
+                    pending.trySend(Work.RecoveredVideoNote(message, file))
+                } catch (_: TdException) {
+                    // TDLib can only recover files still available to the account.
+                }
+            }
         }
         repeat(2) {
             scope.launch(Dispatchers.IO) {
@@ -199,7 +222,10 @@ internal class MessageArchive(
     suspend fun deleted(
         chatId: Long, first: Long, last: Long, threadId: Long? = null, rootIds: Set<Long> = emptySet()
     ): List<ArchivedMessage> = readArchive(emptyList()) {
-        database.messages(chatId, first, last, threadId, rootIds).map(mediaStore::resolve)
+        database.messages(chatId, first, last, threadId, rootIds).map { message ->
+            if (enabled.value && mediaStore.needsVideoNoteRecovery(message)) recovery.trySend(message)
+            mediaStore.resolve(message)
+        }
     }
 
     suspend fun versions(chatId: Long, id: Long): List<ArchivedMessage> =
@@ -246,6 +272,8 @@ internal class MessageArchive(
     fun close() {
         pending.cancel()
         prefetches.cancel()
+        videoNotes.cancel()
+        recovery.cancel()
         database.close()
     }
 
@@ -310,6 +338,7 @@ internal class MessageArchive(
                         is Work.Mark -> marks.record(work.chatId, work.id, work.flags)
                         is Work.Scheduled -> work.messages.forEach(marks::scheduled)
                         is Work.Completed -> if (keepRecording) mediaStore.completed(work.file, media)
+                        is Work.RecoveredVideoNote -> if (keepRecording) mediaStore.recoverVideoNote(work.message, work.file, media)
                         is Work.PruneChannels -> {
                             pruned = true
                             nextFromPrune = mediaStore.pruneChannels(work.clear != null, media)
@@ -331,6 +360,7 @@ internal class MessageArchive(
                 }
                 committed = true
                 media.replaced.forEach(File::delete)
+                if (keepRecording) media.videoNotes.forEach { videoNotes.trySend(it) }
                 if (keepRecording) for (id in media.downloads) {
                     if (queuedPrefetches.add(id)) prefetches.trySend(id)
                 }

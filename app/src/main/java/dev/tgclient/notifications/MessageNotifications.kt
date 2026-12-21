@@ -1,5 +1,6 @@
 package dev.tgclient.notifications
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -50,7 +51,8 @@ internal class MessageNotifications(
     private val scope: CoroutineScope,
     visible: Flow<Boolean>,
     accountNames: Flow<String?>,
-    initialDisplay: Deferred<Unit>
+    initialDisplay: Deferred<Unit>,
+    private val quietForVoice: () -> Boolean
 ) : OpenChatTracker {
     private class Group(val chatId: Long) {
         val messages = sortedMapOf<Int, TdApi.Notification>()
@@ -59,6 +61,10 @@ internal class MessageNotifications(
         var render: Job? = null
     }
 
+    private data class PostedMessage(
+        val channel: String, val title: CharSequence?, val text: CharSequence?, val time: Long
+    )
+
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val messageTag = client.slot.localName("tdlib_messages")
     private val androidGroup = client.slot.localName("incoming_messages")
@@ -66,7 +72,13 @@ internal class MessageNotifications(
     private val groups = mutableMapOf<Int, Group>()
     private val posted by lazy { manager.activeNotifications
         .filter { it.tag == messageTag && it.id != SUMMARY_ID }
-        .associate { it.id to it.notification.channelId }.toMutableMap()
+        .associate { entry ->
+            val notification = entry.notification
+            entry.id to PostedMessage(
+                notification.channelId, notification.extras.getCharSequence(Notification.EXTRA_TITLE),
+                notification.extras.getCharSequence(Notification.EXTRA_TEXT), notification.`when`
+            )
+        }.toMutableMap()
     }
     private var accountName: String? = null
     private var foreground = false
@@ -76,7 +88,7 @@ internal class MessageNotifications(
     private var nextBackgroundMessageLogAt = 0L
 
     private val reactions by lazy {
-        ReactionNotifications(context, manager, client, people, scope, { accountName }) { chatId ->
+        ReactionNotifications(context, manager, client, people, scope, { accountName }, quietForVoice) { chatId ->
             ready && chatId != suppressedChat() && manager.areNotificationsEnabled()
         }
     }
@@ -316,10 +328,23 @@ internal class MessageNotifications(
         }
         if (style.messages.isEmpty()) return
         val latest = snapshot.last()
+        val latestMessage = style.messages.last()
+        val senderName = latestMessage.person?.name?.toString()?.takeIf(String::isNotBlank)
+        val mirrorTitle = when {
+            senderName == null || senderName == title -> title
+            channel == PRIVATE_CHANNEL -> senderName
+            else -> context.getString(R.string.notification_sender_in_chat, senderName, title)
+        }
         val messageIds = snapshot.mapNotNull { it.type.messageId() }.filter { it != 0L }.distinct().toLongArray()
-        val builder = NotificationCompat.Builder(context, channel)
+        val originalChannel = manager.getNotificationChannel(channel)
+        val alert = group.audible.isNotEmpty()
+        val quiet = alert && quietForVoice()
+        val playbackChannel = if (quiet) manager.voicePlaybackChannel(context, originalChannel) else null
+        val builder = NotificationCompat.Builder(context, playbackChannel ?: channel)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
+            .setContentTitle(mirrorTitle)
+            .setContentText(latestMessage.text)
+            .setLargeIcon(if (saved) people.savedAvatar else people.appIcon)
             .setSubText(accountName)
             .setWhen(latest.date * 1000L)
             .setContentIntent(NotificationIntents.open(
@@ -333,7 +358,6 @@ internal class MessageNotifications(
             .setStyle(style)
             .setAllowSystemGeneratedContextualActions(false)
             .setDeleteIntent(NotificationIntents.action(context, client.slot.id, NotificationIntents.DISMISS, chat.id, groupId, latest.id))
-        if (saved) builder.setLargeIcon(people.savedAvatar)
         if (messageIds.isNotEmpty()) {
             if (channel != CHANNEL_CHANNEL && chat.permissions.canSendBasicMessages) {
                 val label = context.getString(R.string.notification_reply)
@@ -359,17 +383,16 @@ internal class MessageNotifications(
                     .build()
             )
         }
-        val alert = group.audible.isNotEmpty()
-        if (!alert) builder.setSilent(true).setOnlyAlertOnce(true)
+        if (!alert || quiet && playbackChannel == null) builder.setSilent(true).setOnlyAlertOnce(true)
         if (group.chatId == suppressedChat() || !manager.areNotificationsEnabled()) return
-        if (manager.getNotificationChannel(channel).importance == NotificationManager.IMPORTANCE_NONE) {
+        if (originalChannel.importance == NotificationManager.IMPORTANCE_NONE) {
             group.audible.clear()
             cancel(groupId)
             return
         }
         manager.notify(messageTag, groupId, builder.build())
         group.audible.clear()
-        posted[groupId] = channel
+        posted[groupId] = PostedMessage(channel, mirrorTitle, latestMessage.text, latest.date * 1000L)
         updateSummary()
 
         if (paths.isNotEmpty()) {
@@ -410,11 +433,16 @@ internal class MessageNotifications(
         if (posted.isEmpty()) {
             manager.cancel(messageTag, SUMMARY_ID)
         } else if (manager.areNotificationsEnabled()) {
+            val latest = posted.values.maxBy(PostedMessage::time)
             manager.notify(
                 messageTag, SUMMARY_ID,
-                NotificationCompat.Builder(context, posted.values.first())
+                NotificationCompat.Builder(context, latest.channel)
                     .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(context.getString(R.string.notification_new_messages))
+                    .setLargeIcon(people.appIcon)
+                    .setContentTitle(latest.title ?: context.getString(R.string.notification_new_messages))
+                    .setContentText(latest.text)
+                    .setWhen(latest.time)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setSubText(accountName)
                     .setContentIntent(NotificationIntents.open(context, slotId = client.slot.id))
                     .setGroup(androidGroup)

@@ -44,7 +44,10 @@ internal fun EditMessageComposer(session: MessageSession, state: ComposerState, 
         AccessibleDivider(color = colors.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.message_editing), color = colors.primary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_edit_hand), null, Modifier.padding(end = 6.dp), tint = colors.primary)
+                    Text(stringResource(R.string.message_editing), color = colors.primary)
+                }
                 if (previous.isNotBlank()) {
                     Text(previous, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

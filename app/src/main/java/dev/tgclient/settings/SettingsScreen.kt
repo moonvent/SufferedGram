@@ -1,10 +1,6 @@
 package dev.tgclient.settings
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,7 +66,6 @@ internal fun SettingsScreen(
     onDeleteAccount: () -> Unit,
     onFontLicenses: () -> Unit,
     onWhatsNew: () -> Unit,
-    onContactDeveloper: (suspend (String) -> Boolean)?,
     onDemoLogout: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
@@ -97,40 +92,13 @@ internal fun SettingsScreen(
         ) { ActionSettingRow(it, destructive = true, onClick = onDeleteAccount) })
         addAll(chatSettings(preferences))
         addAll(mediaSettings(preferences, storagePreferences, playback, videoNoteCamera))
-        if (onDemoLogout == null) addAll(notificationSettings(connection))
+        if (onDemoLogout == null) addAll(notificationSettings(connection, preferences))
         addAll(storageSettings(storagePreferences, archive, channelMediaCache, demo = onDemoLogout != null))
         add(databaseSetting(auth, archive))
         add(setting("disclaimer", SettingsCategory.Privacy, R.string.disclaimer_title, R.string.settings_search_disclaimer) {
             ActionSettingRow(it, onClick = onDisclaimer)
         })
         addAll(accessibilitySettings(preferences))
-        if (onContactDeveloper != null) {
-            val username = stringResource(R.string.developer_bot_username)
-            var opening by remember { mutableStateOf(false) }
-            val scope = rememberCoroutineScope()
-            val context = LocalContext.current
-            add(setting(
-                "contact_developer", SettingsCategory.About, R.string.contact_developer,
-                R.string.settings_search_developer,
-                if (opening) stringResource(R.string.developer_bot_opening)
-                else stringResource(R.string.developer_bot_summary, username)
-            ) { labels ->
-                ActionSettingRow(labels, enabled = !opening) {
-                    if (!opening) {
-                        opening = true
-                        scope.launch {
-                            try {
-                                if (!onContactDeveloper(username)) {
-                                    Toast.makeText(context, R.string.developer_bot_error, Toast.LENGTH_SHORT).show()
-                                }
-                            } finally {
-                                opening = false
-                            }
-                        }
-                    }
-                }
-            })
-        }
         add(setting("whats_new", SettingsCategory.About, R.string.whats_new_title, R.string.settings_search_whats_new) {
             ActionSettingRow(it, onClick = onWhatsNew)
         })

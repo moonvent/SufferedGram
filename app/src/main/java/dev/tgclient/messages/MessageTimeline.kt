@@ -167,7 +167,8 @@ internal class MessageTimeline(
     private val formatting: MessageFormatting,
     private val reveal: (Long, Int) -> Unit,
     private val commenterAvatars: CommenterAvatars?,
-    private val threadRoots: Set<Long>
+    private val threadRoots: Set<Long>,
+    private val isRepliesChat: (Long) -> Boolean = { false }
 ) {
     private val items = TreeMap<Long, MessageItem>()
     private val albumKeys = mutableMapOf<Long, Long>()
@@ -518,10 +519,16 @@ internal class MessageTimeline(
         val groupIncoming = chatKind == ChatKind.Group && !message.isOutgoing && !channel && base.kind != MessageKind.Service
         val person = if (groupIncoming && (!joinedAbove || !joinedBelow)) people.person(first.sender) else null
         val senderName = if (groupIncoming && (!joinedAbove || !joinedBelow)) person?.name ?: people.name(first.sender) else null
-        val reply = (message.replyTo as? TdApi.MessageReplyToMessage)?.let {
-            reply(it, people, replySource, replyUnavailable)
+        val forward = message.forwardInfo
+        val source = forward?.source?.takeIf {
+            isRepliesChat(message.chatId) && it.chatId != 0L && it.chatId != message.chatId && it.messageId != 0L
         }
-        val origin = people.name(message.forwardInfo?.origin)
+        val forwardedTarget = source?.let { MessageRef(it.chatId, it.messageId, openInThread = true) }
+        val reply = (message.replyTo as? TdApi.MessageReplyToMessage)?.let {
+            val preview = reply(it, people, replySource, replyUnavailable)
+            if (forwardedTarget != null) preview.copy(target = forwardedTarget) else preview
+        }
+        val origin = people.name(forward?.origin) ?: source?.senderName?.takeIf(String::isNotBlank)
         val outgoing = message.isOutgoing
         val delivery = if (!outgoing || newest.archived != null) null else when (newest.message.sendingState) {
             is TdApi.MessageSendingStatePending -> Delivery.Sending
@@ -546,6 +553,8 @@ internal class MessageTimeline(
                 person?.avatar ?: people.fallbackAvatar(first.sender, senderName.orEmpty())
             } else null,
             reply = reply, forwarded = origin?.let { context.getString(R.string.message_forwarded, it) },
+            forwardedTarget = forwardedTarget,
+            canRecoverVideoNote = newest.archived?.recoverableVideoNoteId() != null,
             time = times.getOrPut(newest.message.date) { clock.time(newest.message.date) },
             signature = message.authorSignature.takeIf { channel && it.isNotBlank() },
             editedIds = albumItems?.asReversed()?.filter(MessageItem::isEdited)?.map(MessageItem::id)?.toImmutableList()

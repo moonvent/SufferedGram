@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -145,19 +145,6 @@ internal fun VideoNoteBubble(
             Box(Modifier.align(Alignment.TopCenter).padding(top = 20.dp)) {
                 SpeedButton(current.shownSpeed, playback)
             }
-            Box(
-                Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).size(36.dp)
-                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.video_note_fullscreen)) {
-                        playback.openFullscreen(note.thumbnail)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_fullscreen), stringResource(R.string.video_note_fullscreen),
-                    Modifier.size(22.dp), tint = Color.White
-                )
-            }
         }
         if (!expanded || current.phase == PlaybackPhase.Buffering) {
             Box(
@@ -172,7 +159,7 @@ internal fun VideoNoteBubble(
     }
 }
 
-/** The playing video note over the whole screen, opened from its bubble or from the player bar. */
+/** The playing video note over the whole screen, opened from the player bar. */
 @Composable
 internal fun VideoNoteFullscreenHost(playback: MediaPlaybackController, files: FileRepository) {
     val request by playback.fullscreen.collectAsStateWithLifecycle()

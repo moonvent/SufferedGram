@@ -87,4 +87,19 @@ class SelectedMediaSaveTest {
         assertEquals(SelectedMediaFile.Protected, snapshot.copy(canCopy = false).selectedMediaFile())
         assertNull(snapshot.copy(content = snapshot.content.copy(media = media.copy(localPath = null))).selectedMediaFile())
     }
+
+    @Test
+    fun deletedRoundVideoRecoveryRequiresAnExportableRemoteFileId() {
+        val media = ArchiveMedia(384, 384, 6, 42, "remote-id", null, null)
+        val circle = ArchivedMessage(
+            chatId = 1, id = 2, senderId = 3, senderIsUser = true, date = 4, editDate = 0, contentAt = 0,
+            outgoing = false, channel = false, canCopy = true, signature = "", deletedAt = 9,
+            content = ArchiveContent(TdApi.MessageVideoNote.CONSTRUCTOR, media = media)
+        )
+        assertNull(circle.selectedMediaFile())
+        assertEquals("remote-id", circle.recoverableVideoNoteId())
+        assertNull(circle.copy(canCopy = false).recoverableVideoNoteId())
+        val uniqueOnly = circle.copy(content = circle.content.copy(media = media.copy(remoteId = "unique:id")))
+        assertNull(uniqueOnly.recoverableVideoNoteId())
+    }
 }

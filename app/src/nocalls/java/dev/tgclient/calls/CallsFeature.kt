@@ -9,10 +9,13 @@ import dev.tgclient.td.TdClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.drinkless.tdlib.TdApi
 
 @Suppress("UNUSED_PARAMETER", "NOTHING_TO_INLINE")
 internal class CallsFeature(context: Context, foreground: StateFlow<Boolean>, scope: CoroutineScope) {
+    val audioBusy: Flow<Boolean> = flowOf(false)
+
     object Account {
         fun close() = Unit
     }

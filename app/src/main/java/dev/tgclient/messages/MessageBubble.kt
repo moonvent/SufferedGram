@@ -105,7 +105,7 @@ internal fun MessageItemRow(
         val selecting = selection.active
         val selected by remember(selection, message.id) { derivedStateOf { selection.contains(message) } }
         val selectable = message.actionable || message.canCopy || !message.deleted ||
-            (message.hasMediaToSave && message.body.archivedPath != null)
+            message.canRecoverVideoNote || (message.hasMediaToSave && message.body.archivedPath != null)
         val select: (() -> Unit)? = if (selectable || selected) { { onSelect(message) } } else null
         val selectAction by rememberUpdatedState(select)
         val selectLabel = stringResource(R.string.message_select)
@@ -304,9 +304,13 @@ private fun MessageBubble(
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                message.forwarded?.let {
+                val forwardedTarget = message.forwardedTarget
+                val openComment = if (forwardedTarget != null) stringResource(R.string.message_open_comment) else null
+                (message.forwarded ?: openComment)?.let {
                     Text(
-                        it, color = colors.primary, style = MaterialTheme.typography.labelMedium,
+                        it, if (forwardedTarget == null) Modifier else
+                            Modifier.clickable(onClickLabel = openComment) { onJump(forwardedTarget) },
+                        color = colors.primary, style = MaterialTheme.typography.labelMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -354,7 +358,7 @@ private fun MessageBubble(
                         )
                         MessageMeta(
                             message,
-                            Modifier.align(Alignment.BottomEnd)
+                            Modifier.align(Alignment.BottomStart)
                                 .background(colors.surfaceContainerHigh.copy(alpha = 0.94f), CircleShape)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                             onHistory
@@ -395,7 +399,7 @@ private fun MessageBubble(
                 for (upload in message.uploads) {
                     key(upload.messageId) { AttachmentUpload(upload, files, session) }
                 }
-                if (sticker == null) MessageMeta(message, Modifier.align(Alignment.End), onHistory)
+                if (sticker == null) MessageMeta(message, Modifier.align(Alignment.Start), onHistory)
             }
 
             message.botKeyboard?.let { InlineKeyboard(it, width, keyboardEnabled) }
@@ -516,7 +520,7 @@ private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (Lis
     FlowRow(
         modifier,
         itemVerticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         message.signature?.let {
             Text(it, color = tint, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -529,16 +533,20 @@ private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (Lis
             Text(it, color = tint, style = style, maxLines = 1)
         }
         if (message.editedIds.isNotEmpty()) {
-            Text(
-                stringResource(R.string.message_edited),
+            Row(
                 Modifier.clickable(onClickLabel = stringResource(R.string.archive_edit_history)) { onHistory(message.editedIds) }
                     .padding(vertical = 3.dp, horizontal = 2.dp),
-                color = tint, style = style, maxLines = 1
-            )
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(13.dp), tint)
+                Text(stringResource(R.string.message_edited), color = tint, style = style, maxLines = 1)
+            }
         }
         if (message.deleted) {
-            Icon(painterResource(R.drawable.ic_archive_trash), null, Modifier.size(13.dp), tint)
-            Text(stringResource(R.string.archive_deleted), color = tint, style = style, maxLines = 1)
+            val deletedTint = lerp(tint, colors.error, 0.75f)
+            Icon(painterResource(R.drawable.ic_archive_trash), null, Modifier.size(13.dp), deletedTint)
+            Text(stringResource(R.string.archive_deleted), color = deletedTint, style = style, maxLines = 1)
         }
         if (message.sendMarks and SILENT_MARK != 0) {
             Icon(painterResource(R.drawable.ic_muted), stringResource(R.string.message_sent_silently), Modifier.size(13.dp), tint)
@@ -546,7 +554,7 @@ private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (Lis
         if (message.sendMarks and SCHEDULED_MARK != 0) {
             Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.message_was_scheduled), Modifier.size(13.dp), tint)
         }
-        Text(message.time, color = tint, style = style, maxLines = 1)
+        Text(message.time, color = tint, style = style.copy(fontSize = style.fontSize * 1.3f), maxLines = 1)
         val delivery = message.delivery
         if (delivery != null) {
             val icon = when (delivery) {
@@ -562,7 +570,7 @@ private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (Lis
                 Delivery.Failed -> R.string.message_failed
             }
             Icon(
-                painterResource(icon), stringResource(label), Modifier.size(15.dp),
+                painterResource(icon), stringResource(label), Modifier.size(19.5.dp),
                 if (delivery == Delivery.Failed) colors.error else if (delivery == Delivery.Read) colors.primary else tint
             )
         }

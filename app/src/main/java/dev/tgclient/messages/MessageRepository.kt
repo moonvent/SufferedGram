@@ -47,11 +47,15 @@ class MessageRepository internal constructor(
             thread, commenterAvatars, playback, botKeyboards, stickers
         )
 
-    internal suspend fun thread(chatId: Long, messageId: Long, title: String): MessageThread? =
+    internal suspend fun thread(chatId: Long, messageId: Long, title: String, fromReplies: Boolean = false): MessageThread? =
         withContext(scope.coroutineContext.minusKey(Job)) {
             try {
-                if (!client.send(TdApi.GetMessageProperties(chatId, messageId)).canGetMessageThread) return@withContext null
-                val info = client.send(TdApi.GetMessageThread(chatId, messageId))
+                val root = if (fromReplies) {
+                    val message = client.send(TdApi.GetMessage(chatId, messageId))
+                    (message.topicId as? TdApi.MessageTopicThread)?.messageThreadId ?: messageId
+                } else messageId
+                if (!client.send(TdApi.GetMessageProperties(chatId, root)).canGetMessageThread) return@withContext null
+                val info = client.send(TdApi.GetMessageThread(chatId, root))
                 if (info.messageThreadId == 0L || info.messages.none { it.chatId == info.chatId }) return@withContext null
                 MessageThread(info, threadSubtitle(info, chatId, title))
             } catch (_: TdException) {

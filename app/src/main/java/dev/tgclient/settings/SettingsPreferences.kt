@@ -3,6 +3,7 @@ package dev.tgclient.settings
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.media.VideoNoteFrameRate
+import dev.tgclient.media.VoiceMicrophone
 import dev.tgclient.td.AccountSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,12 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableSelectionPanelSide = MutableStateFlow<SelectionPanelSide?>(null)
     val selectionPanelSide = mutableSelectionPanelSide.asStateFlow()
 
+    private val mutableVoiceMicrophone = MutableStateFlow<VoiceMicrophone?>(null)
+    val voiceMicrophone = mutableVoiceMicrophone.asStateFlow()
+
+    private val mutableQuietVoiceAlerts = MutableStateFlow<Boolean?>(null)
+    val quietVoiceAlerts = mutableQuietVoiceAlerts.asStateFlow()
+
     private val mutableVideoNoteFrameRate = MutableStateFlow<VideoNoteFrameRate?>(null)
     val videoNoteFrameRate = mutableVideoNoteFrameRate.asStateFlow()
 
@@ -79,6 +86,10 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             val side = preferences.getString(SELECTION_PANEL_SIDE, null)
             mutableSelectionPanelSide.compareAndSet(null, SelectionPanelSide.entries.firstOrNull { it.name == side }
                 ?: SelectionPanelSide.Right)
+            val microphone = preferences.getString("voice_microphone", null)
+            mutableVoiceMicrophone.compareAndSet(null, VoiceMicrophone.entries.firstOrNull { it.name == microphone }
+                ?: VoiceMicrophone.Automatic)
+            mutableQuietVoiceAlerts.compareAndSet(null, preferences.getBoolean("quiet_voice_alerts", true))
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
             val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth
             mutableVideoNoteFrameRate.compareAndSet(null, frameRate)
@@ -107,6 +118,16 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setSelectionPanelSide(side: SelectionPanelSide) {
         mutableSelectionPanelSide.value = side
         scope.launch(io) { preferences.edit().putString(SELECTION_PANEL_SIDE, side.name).apply() }
+    }
+
+    fun setVoiceMicrophone(microphone: VoiceMicrophone) {
+        mutableVoiceMicrophone.value = microphone
+        scope.launch(io) { preferences.edit().putString("voice_microphone", microphone.name).apply() }
+    }
+
+    fun setQuietVoiceAlerts(enabled: Boolean) {
+        mutableQuietVoiceAlerts.value = enabled
+        scope.launch(io) { preferences.edit().putBoolean("quiet_voice_alerts", enabled).apply() }
     }
 
     fun setVideoNoteFrameRate(rate: VideoNoteFrameRate) {

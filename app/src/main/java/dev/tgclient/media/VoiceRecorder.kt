@@ -3,6 +3,7 @@ package dev.tgclient.media
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.MediaRecorder
 import android.os.SystemClock
 import android.util.Log
@@ -17,6 +18,8 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,7 +29,12 @@ internal const val RECORD_START_TAG = "RecordStart"
 internal data class RecordedVoice(val file: File, val duration: Int, val waveform: ByteArray)
 
 internal data class RecordingState(
-    val startedAt: Long, val locked: Boolean = false, val finishing: Boolean = false, val cancelled: Boolean = false
+    val startedAt: Long,
+    val locked: Boolean = false,
+    val finishing: Boolean = false,
+    val cancelled: Boolean = false,
+    val pausedAt: Long? = null,
+    val pausedMillis: Long = 0L
 )
 
 @Stable
@@ -47,11 +55,13 @@ internal class VoiceRecorder(
     private val context: Context,
     private val slot: AccountSlot,
     private val playback: MediaPlaybackController,
+    private val microphone: () -> VoiceMicrophone,
     private val onSend: (RecordedVoice, SendMode) -> Unit
 ) : NoteRecorder {
     private data class Finish(val send: Boolean, val time: Long, val mode: SendMode)
-    private class Capture(val pressedAt: Long) {
+    private class Capture(val pressedAt: Long, val microphone: VoiceMicrophone) {
         val finish = CompletableDeferred<Finish>()
+        val pauseChanges = Channel<Boolean>(Channel.CONFLATED)
         var discarded = false
         var ownsPlayback = true
     }
@@ -72,6 +82,8 @@ internal class VoiceRecorder(
     private var prepared: Prepared? = null
     private var capture: Capture? = null
     override var state by mutableStateOf<RecordingState?>(null)
+        private set
+    var microphoneUnavailable by mutableStateOf(false)
         private set
     override var failed by mutableStateOf(false)
         private set
@@ -107,13 +119,18 @@ internal class VoiceRecorder(
 
     override fun start(pressedAt: Long): Boolean {
         if (capture != null || !playback.beginRecording()) return false
-        val current = Capture(pressedAt)
+        val current = Capture(pressedAt, microphone())
         capture = current
         failed = false
+        microphoneUnavailable = false
         cancelledChip = null
         scope.launch {
             val result = try {
                 withContext(worker) { record(current) }
+            } catch (_: MicrophoneUnavailable) {
+                microphoneUnavailable = !current.discarded
+                failed = !current.discarded
+                null
             } catch (_: IOException) {
                 failed = !current.discarded
                 null
@@ -143,6 +160,26 @@ internal class VoiceRecorder(
     override fun lock() {
         reveal()
         state = state?.copy(locked = true)
+    }
+
+    fun interrupt() {
+        val current = capture ?: return
+        if (current.finish.isCompleted) return
+        lock()
+        setPaused(true)
+    }
+
+    fun togglePause() = setPaused(state?.pausedAt == null)
+
+    private fun setPaused(paused: Boolean) {
+        val current = capture ?: return
+        val recording = state?.takeIf { it.locked && !it.finishing } ?: return
+        if (paused == (recording.pausedAt != null)) return
+        val now = SystemClock.uptimeMillis()
+        state = if (paused) recording.copy(pausedAt = now) else {
+            recording.copy(pausedAt = null, pausedMillis = recording.pausedMillis + now - checkNotNull(recording.pausedAt))
+        }
+        current.pauseChanges.trySend(paused)
     }
 
     override fun release() {
@@ -207,6 +244,8 @@ internal class VoiceRecorder(
         }
     }
 
+    private class MicrophoneUnavailable : RuntimeException()
+
     private suspend fun record(current: Capture): RecordedVoice? {
         val signal = current.finish
         val warm = prepared
@@ -217,17 +256,42 @@ internal class VoiceRecorder(
         var keepFile = false
         try {
             if (signal.isCompleted) return null
+            if (current.microphone != VoiceMicrophone.Automatic) {
+                val audio = context.getSystemService(AudioManager::class.java)
+                val input = current.microphone.find(audio.getDevices(AudioManager.GET_DEVICES_INPUTS))
+                if (input == null || !recorder.setPreferredDevice(input)) throw MicrophoneUnavailable()
+            }
             recorder.start()
             val startedAt = SystemClock.uptimeMillis()
             Log.d(RECORD_START_TAG, "Voice down to recorder start: ${startedAt - current.pressedAt} ms (prepared=${warm != null})")
             val peaks = ArrayList<Int>()
-            var end = withTimeoutOrNull(50) { signal.await() }
-            while (end == null) {
-                peaks.add(recorder.maxAmplitude)
-                end = withTimeoutOrNull(50) { signal.await() }
+            var activeSince = startedAt
+            var elapsed = 0L
+            var paused = false
+            var end: Finish? = null
+            suspend fun nextCommand() = select {
+                signal.onAwait { end = it }
+                current.pauseChanges.onReceive { pause ->
+                    if (pause != paused) {
+                        val now = SystemClock.uptimeMillis()
+                        if (pause) {
+                            elapsed += now - activeSince
+                            recorder.pause()
+                        } else {
+                            recorder.resume()
+                            activeSince = now
+                        }
+                        paused = pause
+                    }
+                }
             }
-            val elapsed = end.time - startedAt
-            if (!end.send || elapsed < 1000) {
+            while (end == null) {
+                if (paused) nextCommand()
+                else if (withTimeoutOrNull(50) { nextCommand() } == null) peaks.add(recorder.maxAmplitude)
+            }
+            val finish = checkNotNull(end)
+            if (!paused) elapsed += (finish.time - activeSince).coerceAtLeast(0L)
+            if (!finish.send || elapsed < 1000) {
                 // Very short captures can throw from stop before any audio is encoded.
                 try {
                     recorder.stop()
@@ -236,7 +300,7 @@ internal class VoiceRecorder(
                 }
                 return null
             }
-            peaks.add(recorder.maxAmplitude)
+            if (!paused) peaks.add(recorder.maxAmplitude)
             recorder.stop()
             val result = RecordedVoice(output.file, (elapsed / 1000).toInt(), VoiceWaveform.fromAmplitudes(peaks.toIntArray()))
             keepFile = true

@@ -162,6 +162,35 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 ## State and notes
 
+- 2026-12-21 (Codex, recording interruptions and permanent round video archive): Observed
+  round videos start downloading immediately with their own priority. The archive retains them
+  locally after deletion, including in channels, independently of the gallery and channel cache.
+  The archive also tries to recover older deleted clips when the chat opens. Settings >
+  Notifications can mute message and reaction sounds during a voice message while preserving
+  channel vibration. The developer contact entry is hidden. Locked voice recordings can pause
+  and resume. An incoming call pauses voice recording and stops round video capture for review.
+  Recordings longer than a minute are split into consecutive round videos when sent.
+  All 263 unit tests passed, both APKs built, and the release signature verified. Installed
+  0.2.2 on the Motorola. On the Android 15 demo, a deleted round video played from the archive
+  with its original file removed. Manual voice pause and resume and simulated call interruptions
+  worked. A continuous recording produced two round videos of 59.5 and 21.8 seconds. Live
+  Telegram calls, notification vibration, and paired watch notifications remain unverified.
+
+- 2026-12-21 (Codex, recordings, Replies and notifications): The archive prefetches observed
+  round videos in channels as well as chats. Save media can request a deleted round video's
+  file again when TDLib still has access. Settings > Media selects the voice message microphone.
+  The attachment menu stages photos and videos from the system camera. Ordinary videos support
+  the round player's hold gestures, and the round bubble has no side fullscreen button. Replies
+  links target the original comment and hide the bot command button on that route. Message and
+  reaction alerts are silent while a voice message plays. Bridged message notifications include
+  sender details and app artwork. Message times and delivery icons are 30% larger at the lower
+  left, with revised editing and archive markers. All 261 unit tests and the debug and release
+  builds passed. Release APK signature verification passed. The Android 15 demo sent a captured
+  photo and video without captions, held video playback at 2x and restored 1.5x on release, and
+  saved a deleted round video to the gallery. The microphone selection survived an app restart.
+  Debug lint reports existing WebRTC and Compose errors. A physical phone, paired watch, and live
+  Replies navigation still need checks.
+
 - 2026-12-21 (Codex, Play build): Bumped the release to 0.2.2 (version code 4) and ran
   `tools/build_play_bundle.sh`. The output is `~/Downloads/SufferedGram-0.2.2-4.aab`.
   Bundletool validation and JAR signature verification passed. The upload certificate matched

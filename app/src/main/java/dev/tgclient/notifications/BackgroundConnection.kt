@@ -304,6 +304,7 @@ class BackgroundConnectionService : Service() {
             .setContentText(getString(R.string.notification_background_running))
             .setContentIntent(NotificationIntents.open(this))
             .setShowWhen(false)
+            .setLocalOnly(true)
             .setOngoing(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .build()

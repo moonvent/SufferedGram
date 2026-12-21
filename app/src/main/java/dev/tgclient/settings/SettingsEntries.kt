@@ -31,6 +31,7 @@ import dev.tgclient.crypto.DatabaseEncryption
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackSpeedOptions
+import dev.tgclient.media.VoiceMicrophone
 import dev.tgclient.media.SpeedStep
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.VideoNoteFrameRate
@@ -69,10 +70,16 @@ internal fun mediaSettings(
     camera: VideoNoteCamera
 ): List<SettingsEntry> {
     val speed by playback.speedOptions.collectAsStateWithLifecycle()
+    val microphone by preferences.voiceMicrophone.collectAsStateWithLifecycle()
     val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
     val gallery by storage.savePrivateMedia.collectAsStateWithLifecycle()
     val supportsSmooth by produceState(false, camera) { value = camera.supports60() }
     return listOfNotNull(
+        choiceSetting(
+            "voice_microphone", SettingsCategory.Media, R.string.settings_voice_microphone,
+            R.string.settings_search_voice_microphone, microphone ?: VoiceMicrophone.Automatic,
+            VoiceMicrophone.entries, { stringResource(it.label) }, onChange = preferences::setVoiceMicrophone
+        ),
         choiceSetting(
             "speed_step", SettingsCategory.Media, R.string.settings_speed_step, R.string.settings_search_speed,
             speed.step, SpeedStep.entries, { speedNumber(it.value) }, onChange = playback::setSpeedStep
@@ -102,10 +109,17 @@ internal fun mediaSettings(
 }
 
 @Composable
-internal fun notificationSettings(connection: BackgroundConnection): List<SettingsEntry> {
+internal fun notificationSettings(
+    connection: BackgroundConnection, preferences: SettingsPreferences
+): List<SettingsEntry> {
+    val quietVoiceAlerts by preferences.quietVoiceAlerts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val connected by connection.enabled.collectAsStateWithLifecycle()
     return listOfNotNull(
+        switchSetting(
+            "quiet_voice_alerts", SettingsCategory.Notifications, R.string.notification_quiet_voice,
+            R.string.settings_search_quiet_voice, quietVoiceAlerts != false, onChange = preferences::setQuietVoiceAlerts
+        ),
         switchSetting(
             "background_connection", SettingsCategory.Notifications, R.string.notification_background_connection,
             R.string.settings_search_connection, connected, onChange = connection::setEnabled

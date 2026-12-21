@@ -140,7 +140,7 @@ private const val whatsNewRoute = "whatsNew"
 private const val deleteAccountRoute = "deleteAccount"
 private const val searchRoute = "search"
 private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}&notification={notification}"
-private const val threadRoute = "thread/{id}/{message}?title={title}"
+private const val threadRoute = "thread/{id}/{message}?title={title}&anchor={anchor}"
 private const val shareRoute = "share/{id}?title={title}&anchor={anchor}&notification={notification}&request={request}"
 private const val chatContentType = "chat"
 
@@ -231,11 +231,6 @@ internal fun ChatNavigation(
                     },
                     onFontLicenses = { navigation.navigate(fontLicensesRoute) },
                     onWhatsNew = { navigation.navigate(whatsNewRoute) { launchSingleTop = true } },
-                    onContactDeveloper = if (graph.slot.environment != TdEnvironment.Production) null else { username ->
-                        val id = graph.profiles.botChat(username)
-                        if (id != null) navigation.navigate("chat/$id") { launchSingleTop = true }
-                        id != null
-                    },
                     onDemoLogout = if (graph.slot.environment == TdEnvironment.Demo) graph.auth::logout else null,
                     onBack = { navigation.popBackStack() }
                 )
@@ -300,6 +295,8 @@ internal fun ChatNavigation(
                 val arguments = entry.arguments ?: return@composable
                 val sourceChatId = arguments.getLong("id")
                 val sourceTitle = arguments.getString("title").orEmpty()
+                val anchor = arguments.getLong("anchor")
+                val fromReplies = route == threadRoute && anchor != 0L
                 val thread = if (route == threadRoute) {
                     val messageId = arguments.getLong("message")
                     var result by remember(entry) { mutableStateOf<MessageThread?>(null) }
@@ -307,11 +304,11 @@ internal fun ChatNavigation(
                     var attempt by remember(entry) { mutableStateOf(0) }
                     LaunchedEffect(graph, entry, attempt) {
                         failed = false
-                        result = graph.messages.thread(sourceChatId, messageId, sourceTitle)
+                        result = graph.messages.thread(sourceChatId, messageId, sourceTitle, fromReplies)
                         failed = result == null
                     }
                     val resolved = result
-                    if (resolved == null) {
+                    if (resolved == null && !(fromReplies && failed)) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(stringResource(R.string.comments_unavailable))
@@ -347,7 +344,8 @@ internal fun ChatNavigation(
                         repository = graph.messages,
                         chatId = chatId,
                         title = thread?.subtitle ?: sourceTitle,
-                        anchor = arguments.getLong("anchor"),
+                        anchor = anchor,
+                        showBotCommandButton = !fromReplies,
                         fromNotification = arguments.getBoolean("notification"),
                         files = graph.files,
                         playback = graph.playback,
@@ -355,7 +353,7 @@ internal fun ChatNavigation(
                         settings = graph.settings,
                         onSwipeBack = {
                             when {
-                                thread != null -> navigation.popBackStack()
+                                route == threadRoute -> navigation.popBackStack()
                                 shareRequest != null -> closeShare()
                                 currentShare?.destination != null -> navigation.popBackStack()
                                 else -> navigation.popBackStack(listRoute, inclusive = false)
@@ -368,7 +366,10 @@ internal fun ChatNavigation(
                                 if (shareRequest == null) popUpTo(entry.destination.id) { inclusive = true }
                             }
                         },
-                        onOpenMessage = { target -> navigation.navigate("chat/${target.chatId}?anchor=${target.id}") },
+                        onOpenMessage = { target ->
+                            if (target.openInThread) navigation.navigate("thread/${target.chatId}/${target.id}?anchor=${target.id}")
+                            else navigation.navigate("chat/${target.chatId}?anchor=${target.id}")
+                        },
                         onOpenThread = { messageId, chatTitle ->
                             navigation.navigate("thread/$chatId/$messageId?title=${Uri.encode(chatTitle)}")
                         },

@@ -37,6 +37,9 @@ internal data class AccountCall(
 internal class CallsFeature(context: Context, foreground: StateFlow<Boolean>, scope: CoroutineScope) {
     private val context = context.applicationContext
     private val calls = MutableStateFlow<Map<CallController, AccountCall>>(emptyMap())
+    val audioBusy: Flow<Boolean> = calls.map { entries ->
+        entries.values.any { it.call.incoming || it.call.ongoing }
+    }.distinctUntilChanged()
     private val opened = MutableStateFlow<CallOpenRequest?>(null)
     private val ongoing = calls.map { ongoingNotification(it.values) }.distinctUntilChanged()
 

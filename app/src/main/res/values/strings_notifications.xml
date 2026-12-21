@@ -1,4 +1,6 @@
 <resources>
+    <string name="notification_quiet_voice">Mute notification sounds during voice messages</string>
+    <string name="notification_voice_playback_channel">%1$s during voice playback</string>
     <string name="notification_background_connection">Background connection</string>
     <string name="notification_background_channel_description">Keeps the connection open for incoming messages. You can turn this notification off: messages keep arriving.</string>
     <string name="notification_background_hide">Hide the connection notification</string>
@@ -10,6 +12,7 @@
     <string name="notification_channels">Channels</string>
     <string name="notification_new_message">New message</string>
     <string name="notification_new_messages">New messages</string>
+    <string name="notification_sender_in_chat">%1$s in %2$s</string>
     <string name="notification_reply">Reply</string>
     <string name="notification_mark_read">Mark as read</string>
     <string name="notification_reply_failed">Could not send reply</string>

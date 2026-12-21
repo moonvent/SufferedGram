@@ -2,6 +2,8 @@ package dev.tgclient.messages
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -68,10 +71,14 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import dev.tgclient.R
+import dev.tgclient.media.BOOST_SPEED
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackSeekButton
 import dev.tgclient.media.SpeedButton
+import dev.tgclient.media.rewindWhileHeld
 import dev.tgclient.media.seekPositionBy
+import dev.tgclient.media.tapOrHold
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -94,6 +101,8 @@ internal fun ViewerVideo(
 ) {
     val context = LocalContext.current
     val error by rememberUpdatedState(onError)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
     val controls by playback.controls.collectAsStateWithLifecycle()
     val player = remember(uri, stream, loop, silent) {
         ExoPlayer.Builder(context.applicationContext)
@@ -110,6 +119,35 @@ internal fun ViewerVideo(
                 repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             }
     }
+    var boosted by remember(player) { mutableStateOf(false) }
+    var boostRestorePause by remember(player) { mutableStateOf(false) }
+    var rewind by remember(player) { mutableStateOf<Job?>(null) }
+    var rewindRestorePlayback by remember(player) { mutableStateOf(false) }
+    val holdForward: (Boolean) -> Unit = { held ->
+        if (held && !boosted && rewind == null) {
+            boosted = true
+            boostRestorePause = !player.playWhenReady
+            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+            player.play()
+        } else if (!held && boosted) {
+            boosted = false
+            if (boostRestorePause) player.pause()
+        }
+    }
+    val holdBack: (Boolean) -> Unit = { held ->
+        if (held && rewind == null && !boosted) {
+            rewindRestorePlayback = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+            player.pause()
+            rewind = scope.launch { player.rewindWhileHeld() }
+        } else if (!held && rewind != null) {
+            rewind?.cancel()
+            rewind = null
+            if (rewindRestorePlayback && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) player.play()
+        }
+    }
+    val latestHoldForward by rememberUpdatedState(holdForward)
+    val latestHoldBack by rememberUpdatedState(holdBack)
+    val speed = if (boosted) maxOf(BOOST_SPEED, controls.speed) else controls.speed
     var rendered by remember(player) { mutableStateOf(false) }
     var playing by remember(player) { mutableStateOf(true) }
     var duration by remember(player) { mutableLongStateOf(0L) }
@@ -131,29 +169,44 @@ internal fun ViewerVideo(
         player.playWhenReady = true
         player.prepare()
         onDispose {
+            rewind?.cancel()
             player.removeListener(listener)
             player.release()
         }
     }
-    LaunchedEffect(player, controls.speed) { player.setPlaybackSpeed(controls.speed) }
+    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
     LaunchedEffect(player, timestampSeek) {
         if (timestampSeek != null) {
             player.seekTo(timestampSeek.positionMs)
             player.play()
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        rewindRestorePlayback = false
+        holdBack(false)
+        holdForward(false)
+        player.pause()
+    }
+    val videoGestures = if (showControls && rendered) Modifier.pointerInput(player) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            when {
+                down.position.x < size.width * 0.3f -> tapOrHold(down, consumeTap = false) { latestHoldBack(it) }
+                down.position.x > size.width * 0.7f -> tapOrHold(down, consumeTap = false) { latestHoldForward(it) }
+            }
+        }
+    } else Modifier
     Box(Modifier.fillMaxSize()) {
         ContentFrame(
             player = player,
-            modifier = layer.graphicsLayer { alpha = if (rendered) 1f else 0f },
+            modifier = layer.then(videoGestures).graphicsLayer { alpha = if (rendered) 1f else 0f },
             surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
             contentScale = ContentScale.Fit
         )
         if (!rendered) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         if (showControls) {
             ViewerVideoControls(
-                player, playing, duration, controls.speed, playback, startPositionMs, onReply,
+                player, playing, duration, speed, playback, startPositionMs, onReply, holdBack, holdForward,
                 Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -169,6 +222,8 @@ private fun ViewerVideoControls(
     playback: MediaPlaybackController,
     startPositionMs: Long,
     onReply: (suspend (Long?, String) -> Boolean)?,
+    holdBack: (Boolean) -> Unit,
+    holdForward: (Boolean) -> Unit,
     modifier: Modifier
 ) {
     var position by remember(player) { mutableLongStateOf(startPositionMs) }
@@ -214,7 +269,7 @@ private fun ViewerVideoControls(
                     position = player.currentPosition
                 }
             }
-            PlaybackSeekButton(false, duration > 0L, player, step)
+            PlaybackSeekButton(false, duration > 0L, player, step, holdBack)
             IconButton(onClick = {
                 pausedForReply = false
                 if (playing) {
@@ -230,7 +285,7 @@ private fun ViewerVideoControls(
                     stringResource(if (playing) R.string.viewer_pause else R.string.viewer_play), tint = Color.White
                 )
             }
-            PlaybackSeekButton(true, duration > 0L, player, step)
+            PlaybackSeekButton(true, duration > 0L, player, step, holdForward)
             Slider(
                 value = dragging.takeUnless(Float::isNaN) ?: (position.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f),
                 onValueChange = { dragging = it },

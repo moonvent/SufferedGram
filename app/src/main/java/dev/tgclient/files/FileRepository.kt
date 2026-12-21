@@ -235,10 +235,22 @@ class FileRepository internal constructor(
     // Offscreen rows stop waiting for a slot. Transfers already started fill the disk cache.
     suspend fun loadVisible(fileId: Int) = loadVisible(fileId, 16)
 
+    internal suspend fun prefetchVideoNote(fileId: Int): Unit = withContext(scope.coroutineContext.minusKey(Job)) {
+        val entry = entries.computeIfAbsent(fileId) { Entry() }
+        val completed = entry.completedFile
+        if (completed != null) completions.tryEmit(completed)
+        else if (entry.download?.isActive != true) { startDownload(fileId, entry, 24) }
+    }
+
     internal suspend fun prefetchMedia(fileId: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
         val entry = entries.computeIfAbsent(fileId) { Entry() }
-        if (entry.path.value != null || entry.download?.isActive == true) return@withContext
+        if (entry.download?.isActive == true) return@withContext
         refreshIfNeeded(fileId, entry)
+        // GetFile can discover completed media without delivering an UpdateFile.
+        entry.completedFile?.let {
+            completions.tryEmit(it)
+            return@withContext
+        }
         val uniqueId = entry.uniqueId
         if (uniqueId != null) {
             awaitFinalization(uniqueId)

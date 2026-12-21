@@ -40,6 +40,15 @@ internal class NotificationPeople(
         bitmap
     }
 
+    val appIcon by lazy {
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        context.packageManager.getApplicationIcon(context.applicationInfo).apply {
+            setBounds(0, 0, bitmap.width, bitmap.height)
+            draw(Canvas(bitmap))
+        }
+        bitmap
+    }
+
     fun clear() = icons.evictAll()
 
     suspend fun sender(id: TdApi.MessageSender, chat: TdApi.Chat, fallback: String?): NotificationPerson =

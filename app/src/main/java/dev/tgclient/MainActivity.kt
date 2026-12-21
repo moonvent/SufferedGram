@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.archive.LocalMessageArchive
+import dev.tgclient.media.LocalCallAudioBusy
 import dev.tgclient.media.VideoNoteFullscreenHost
 import dev.tgclient.auth.AuthScreen
 import dev.tgclient.auth.AuthStep
@@ -181,6 +182,7 @@ class MainActivity : ComponentActivity() {
         CompositionLocalProvider(
             LocalUriHandler provides uriHandler,
             LocalMessageArchive provides graph.archive,
+            LocalCallAudioBusy provides graph.callAudioBusy,
             LocalProfileRepository provides graph.profiles,
             LocalOpenChatTracker provides graph.notifications,
             LocalOpenProfile provides { destination ->

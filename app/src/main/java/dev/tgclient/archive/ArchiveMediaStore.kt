@@ -36,35 +36,62 @@ internal class ArchiveMediaStore(
 
     fun track(chatId: Long, id: Long, content: TdApi.MessageContent, channel: Boolean, batch: Batch) {
         val retained = content.retainedFiles()
-        val prefetch = if (channel) null else content.archivePrefetchFile(retained)
+        val videoNote = content is TdApi.MessageVideoNote
+        val prefetch = if (!channel || videoNote) content.archivePrefetchFile(retained) else null
         for (file in retained) {
             val current = files.completedFile(file.id)
             val remoteId = file.archiveFileId()
             if (remoteId.isBlank()) continue
-            val fileKey = file.archiveFileKey().forChannel(channel)
+            val expiring = channel && !videoNote
+            val fileKey = if (videoNote) file.archiveFileKey().forVideoNote() else file.archiveFileKey().forChannel(expiring)
             database.registerMedia(remoteId, chatId, id, fileKey)
-            if (files.hasOriginal(file.remote?.uniqueId.orEmpty())) continue
-            if (database.mediaPath(fileKey)?.let { usable(it, channel) } == true) continue
-            val source = current?.downloadedPath() ?: file.downloadedPath()
-            if (source != null) preserve(fileKey, source, channel, batch)
-            else if (file === prefetch) batch.downloads += file.id
+            if (!videoNote && files.hasOriginal(file.remote?.uniqueId.orEmpty())) continue
+            if (database.mediaPath(fileKey)?.let { usable(it, expiring) } == true) continue
+            val source = current?.downloadedPath() ?: file.downloadedPath() ?: if (videoNote) {
+                database.mediaPath(file.archiveFileKey().forChannel(channel))?.takeIf { usable(it, channel) }
+            } else null
+            if (source != null) preserve(fileKey, source, expiring, batch)
+            else if (file === prefetch) {
+                if (videoNote) batch.videoNotes += file.id else batch.downloads += file.id
+            }
         }
     }
 
-    // History and live updates register channel files without fetching them.
+    // Channel viewport prefetch covers files that are prioritized when the user opens a feed.
     fun prefetch(content: TdApi.MessageContent, batch: Batch) {
         val file = content.archivePrefetchFile(content.retainedFiles()) ?: return
         if (files.localPath(file.id).value == null && file.downloadedPath() == null) batch.downloads += file.id
     }
 
+    fun needsVideoNoteRecovery(message: ArchivedMessage): Boolean {
+        val media = message.content.media ?: return false
+        if (message.deletedAt == 0 || message.content.kind != TdApi.MessageVideoNote.CONSTRUCTOR ||
+            media.remoteId.isBlank() || media.remoteId.startsWith("unique:")
+        ) return false
+        val location = database.mediaPaths(message.chatId, message.id)[media.remoteId]
+        return location?.fileKey?.startsWith("video-note:") != true || location.path?.let { usable(it, false) } != true
+    }
+
+    fun recoverVideoNote(message: ArchivedMessage, file: TdApi.File, batch: Batch) {
+        val originalId = message.content.media?.remoteId ?: return
+        val fileKey = file.archiveFileKey().takeIf(String::isNotBlank)?.forVideoNote() ?: return
+        if (!needsVideoNoteRecovery(message)) return
+        val previous = resolve(message).content.media?.localPath
+        val source = files.completedFile(file.id)?.downloadedPath() ?: file.downloadedPath() ?: previous
+        database.registerMedia(originalId, message.chatId, message.id, fileKey)
+        if (source != null) preserve(fileKey, source, channel = false, batch)
+        else if (file.local?.canBeDownloaded == true) batch.videoNotes += file.id
+    }
+
     fun completed(file: TdApi.File, batch: Batch) {
-        if (files.hasOriginal(file.remote?.uniqueId.orEmpty())) return
         val fileKey = file.archiveFileKey()
         val path = file.downloadedPath() ?: return
         // Some earlier snapshots were supplied before TDLib knew the unique file ID.
         val remoteId = file.archiveFileId()
         for (key in setOf(fileKey, remoteId)) {
             if (key.isBlank()) continue
+            preserve(key.forVideoNote(), path, channel = false, batch)
+            if (files.hasOriginal(file.remote?.uniqueId.orEmpty())) continue
             preserve(key, path, channel = false, batch)
             preserve(key.forChannel(true), path, channel = true, batch)
         }
@@ -74,7 +101,7 @@ internal class ArchiveMediaStore(
         val media = message.content.media ?: return message
         val paths = database.mediaPaths(message.chatId, message.id)
         val primary = paths[media.remoteId]
-        val path = primary?.path?.takeIf { usable(it, message.channel) }
+        val path = primary?.path?.takeIf { usable(it, message.channel && !primary.fileKey.startsWith("video-note:")) }
             ?: primary?.fileKey?.removePrefix("channel:")?.takeIf { it.startsWith("unique:") }
                 ?.removePrefix("unique:")?.let(files::resolveOriginal)
             ?: sequence {
@@ -156,6 +183,7 @@ internal class ArchiveMediaStore(
         val copies = ArrayList<File>()
         val replaced = ArrayList<File>()
         val downloads = LinkedHashSet<Int>()
+        val videoNotes = LinkedHashSet<Int>()
         var nextExpiry: Long? = null
         var storageChanged = false
         val changed = LinkedHashSet<Pair<Long, Long>>()
@@ -170,6 +198,8 @@ internal fun TdApi.MessageContent.archivePrefetchFile(retained: List<TdApi.File>
         else -> null
     }
 
+
+private fun String.forVideoNote() = "video-note:$this"
 
 private fun String.forChannel(channel: Boolean) = if (channel) "channel:$this" else this
 

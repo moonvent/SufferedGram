@@ -25,7 +25,7 @@ import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackItem
 import dev.tgclient.media.PlaybackState
 import dev.tgclient.media.RecordedFiles
-import dev.tgclient.media.RecordedVideoNote
+import dev.tgclient.media.prepareVideoNotes
 import dev.tgclient.media.RecordedVoice
 import dev.tgclient.media.VIDEO_NOTE_THUMBNAIL_SIZE
 import dev.tgclient.stickers.StickerLibrary
@@ -101,7 +101,9 @@ internal class MessageSession(
         MessageFormatting(context, files) { action -> scope.launch { action() } }
     }
     private val timeline by lazy(LazyThreadSafetyMode.NONE) {
-        MessageTimeline(context, formatting, ::reveal, commenterAvatars.takeIf { thread == null }, thread?.rootIds.orEmpty())
+        MessageTimeline(context, formatting, ::reveal, commenterAvatars.takeIf { thread == null }, thread?.rootIds.orEmpty()) {
+            it == client.repliesBotChatId
+        }
     }
     private val people by lazy(LazyThreadSafetyMode.NONE) {
         MessagePeople(context, client, files, scope) {
@@ -998,7 +1000,13 @@ internal class MessageSession(
         val archived = item?.archived ?: if (selected.archived || id in deleted) {
             archivedMessages(id, id).firstOrNull()
         } else null
-        if (archived != null) return@onSession archived.selectedMediaFile()
+        if (archived != null) {
+            archived.selectedMediaFile()?.let { return@onSession it }
+            val remoteId = archived.recoverableVideoNoteId() ?: return@onSession null
+            val file = client.send(TdApi.GetRemoteFile(remoteId, TdApi.FileTypeVideoNote()))
+            files.track(file)
+            return@onSession SelectedMediaFile.Download(file, "", "video/mp4", gallery = true)
+        }
         if (selected.archived || id in deleted) return@onSession null
 
         val message = item?.message ?: selected.message ?: client.send(TdApi.GetMessage(chatId, id))
@@ -1059,31 +1067,40 @@ internal class MessageSession(
         )
     }
 
-    fun sendVideoNote(recording: RecordedVideoNote, mode: SendMode, origin: Rect?) = appScope.launch {
-        val recordings = listOf(recording.file, recording.thumbnail)
+    fun sendVideoNote(raw: File, mode: SendMode, origin: Rect?) = appScope.launch {
         while (active && mutableComposer.value.videoNoteAllowed) {
             val previous = sendJob?.takeIf { it.isActive } ?: break
             previous.join()
         }
         if (!active || !mutableComposer.value.videoNoteAllowed) {
-            recordedFiles.discard(recordings)
+            recordedFiles.discard(listOf(raw))
             return@launch
         }
-        val thumbnail = TdApi.InputThumbnail(
-            TdApi.InputFileLocal(recording.thumbnail.absolutePath), VIDEO_NOTE_THUMBNAIL_SIZE, VIDEO_NOTE_THUMBNAIL_SIZE
-        )
-        val note = TdApi.InputVideoNote(
-            TdApi.InputFileLocal(recording.file.absolutePath), thumbnail, recording.duration, recording.length
-        )
-        sendContent(
-            TdApi.InputMessageVideoNote(note, null), recordings = recordings, mode = mode,
-            entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.VideoNote, it) }
-        )
+        sendContent(mode = mode, entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.VideoNote, it) }) {
+            prepareVideoNotes(context, raw).map { recording ->
+                val thumbnail = TdApi.InputThumbnail(
+                    TdApi.InputFileLocal(recording.thumbnail.absolutePath),
+                    VIDEO_NOTE_THUMBNAIL_SIZE, VIDEO_NOTE_THUMBNAIL_SIZE
+                )
+                val note = TdApi.InputVideoNote(
+                    TdApi.InputFileLocal(recording.file.absolutePath), thumbnail, recording.duration, recording.length
+                )
+                OutgoingContent(TdApi.InputMessageVideoNote(note, null), listOf(recording.file, recording.thumbnail))
+            }
+        }
+        Unit
     }
+
+    private data class OutgoingContent(val content: TdApi.InputMessageContent, val recordings: List<File>)
 
     private fun sendContent(
         content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList(), mode: SendMode,
         entrance: MessageEntranceOrigin? = null, standalone: Boolean = false
+    ) = sendContent(text, mode, entrance, standalone) { listOf(OutgoingContent(content, recordings)) }
+
+    private fun sendContent(
+        text: String? = null, mode: SendMode, entrance: MessageEntranceOrigin? = null, standalone: Boolean = false,
+        prepare: suspend () -> List<OutgoingContent>
     ) {
         val reply = draftReply
         val timecode = timecode.value
@@ -1095,36 +1112,47 @@ internal class MessageSession(
         pendingEntrance = animation
         mutableComposer.value = mutableComposer.value.copy(sending = true, sendError = null)
         sendJob = appScope.launch {
+            var remaining = emptyList<OutgoingContent>()
+            var error: String? = null
             try {
-                // TDLib can keep reading InputFileLocal throughout the upload and any retry.
-                val request = TdApi.SendMessage(
-                    chatId, topic, reply?.takeUnless { standalone }?.toInputReply(),
-                    effectiveMode.options(animation?.sendingId ?: 0), null, content
-                )
-                val message = if (recordings.isEmpty()) client.send(request) else recordedFiles.send(request, recordings)
-                if (timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) resumeTimecode(timecode)
-                rememberSend(message, effectiveMode)
-                if (draftText == text) draftText = ""
-                if (draftReply == reply) {
-                    clearTimecode()
-                    draftReply = null
-                    draftTopic = null
-                }
-                if (active) {
-                    if (!timeline.contains(message.id) && message.id !in deleted) insertLive(message)
-                    updateReplyBar()
-                    mutableComposer.value = mutableComposer.value.copy(
-                        sending = false, accepted = mutableComposer.value.accepted + 1
+                remaining = prepare()
+                for ((index, item) in remaining.withIndex()) {
+                    val first = index == 0
+                    // TDLib can keep reading InputFileLocal throughout the upload and any retry.
+                    val request = TdApi.SendMessage(
+                        chatId, topic, reply?.takeIf { first && !standalone }?.toInputReply(),
+                        effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0), null, item.content
                     )
-                    if (mode.schedule == null) latest()
+                    val message = if (item.recordings.isEmpty()) client.send(request) else recordedFiles.send(request, item.recordings)
+                    remaining = remaining.drop(1)
+                    if (first) {
+                        if (timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) resumeTimecode(timecode)
+                        if (draftText == text) draftText = ""
+                        if (draftReply == reply) {
+                            clearTimecode()
+                            draftReply = null
+                            draftTopic = null
+                        }
+                    }
+                    rememberSend(message, effectiveMode)
+                    if (active) {
+                        if (!timeline.contains(message.id) && message.id !in deleted) insertLive(message)
+                        updateReplyBar()
+                        mutableComposer.value = mutableComposer.value.copy(accepted = mutableComposer.value.accepted + 1)
+                        if (mode.schedule == null) latest()
+                    }
                 }
             } catch (failure: TdException) {
-                if (active) {
-                    mutableComposer.value = mutableComposer.value.copy(
-                        sending = false, sendError = context.getString(R.string.message_send_error, failure.code)
-                    )
-                }
+                error = context.getString(R.string.message_send_error, failure.code)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: java.io.IOException) {
+                error = context.getString(R.string.video_record_error)
+            } catch (_: RuntimeException) {
+                error = context.getString(R.string.video_record_error)
             } finally {
+                recordedFiles.discard(remaining.flatMap(OutgoingContent::recordings))
+                if (active) mutableComposer.value = mutableComposer.value.copy(sending = false, sendError = error)
                 pendingEntrance = null
             }
         }

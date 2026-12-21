@@ -21,7 +21,7 @@ internal enum class MessageKind {
 internal enum class Delivery { Sending, Sent, Read, Failed }
 
 @Immutable
-internal data class MessageRef(val chatId: Long, val id: Long)
+internal data class MessageRef(val chatId: Long, val id: Long, val openInThread: Boolean = false)
 
 @Immutable
 internal data class ReplyPreview(val target: MessageRef?, val sender: String?, val text: String)
@@ -146,6 +146,8 @@ internal data class MessageRow(
     val avatar: ChatAvatar?,
     val reply: ReplyPreview?,
     val forwarded: String?,
+    val forwardedTarget: MessageRef? = null,
+    val canRecoverVideoNote: Boolean = false,
     val time: String,
     val signature: String?,
     val editedIds: ImmutableList<Long>,

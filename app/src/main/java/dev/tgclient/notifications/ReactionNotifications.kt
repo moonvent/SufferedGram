@@ -24,6 +24,7 @@ internal class ReactionNotifications(
     private val people: NotificationPeople,
     private val scope: CoroutineScope,
     private val accountName: () -> String?,
+    private val quietForVoice: () -> Boolean,
     private val canPost: (Long) -> Boolean
 ) {
     private val unread = LinkedHashMap<MessageRef, Set<UnreadReactionKey>>()
@@ -148,11 +149,18 @@ internal class ReactionNotifications(
             text = ReactionText.describe(context, sender.name, emoji, message.content).take(512)
         }
         if (settings !== preferences || reaction.key !in unread[target].orEmpty() || !canPost(target.chatId)) return
+        val originalChannel = manager.getNotificationChannel(CHANNEL)
+        if (originalChannel.importance == NotificationManager.IMPORTANCE_NONE) return
+        val quiet = quietForVoice()
+        val playbackChannel = if (quiet && preferences.soundId != 0L) {
+            manager.voicePlaybackChannel(context, originalChannel)
+        } else null
         val tag = tag(target)
         manager.notify(
             tag, ID,
-            NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_unread_reaction)
+            NotificationCompat.Builder(context, playbackChannel ?: CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setLargeIcon(people.appIcon)
                 .setContentTitle(title)
                 .setSubText(accountName())
                 .setContentText(text)
@@ -162,7 +170,7 @@ internal class ReactionNotifications(
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_SOCIAL)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setSilent(preferences.soundId == 0L)
+                .setSilent(preferences.soundId == 0L || quiet && playbackChannel == null)
                 .build()
         )
         posted.add(tag)

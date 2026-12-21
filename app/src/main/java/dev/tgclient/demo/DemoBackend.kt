@@ -492,14 +492,14 @@ internal class DemoBackend(
         return when (input) {
             is InputMessageText -> MessageText(input.text, null, null)
             is InputMessagePhoto -> with(input.photo) {
-                demoPhoto(imported(photo), width.coerceAtLeast(1), height.coerceAtLeast(1), input.caption, input.hasSpoiler)
+                demoPhoto(imported(photo), width.coerceAtLeast(1), height.coerceAtLeast(1), input.caption ?: formatted(), input.hasSpoiler)
             }
             is InputMessageVideo -> with(input.video) {
-                demoVideo(imported(video), duration, width, height, input.caption, input.hasSpoiler,
+                demoVideo(imported(video), duration, width, height, input.caption ?: formatted(), input.hasSpoiler,
                     thumbnail(thumbnail), supportsStreaming)
             }
             is InputMessageVoiceNote -> with(input.voiceNote) {
-                demoVoice(imported(voiceNote), duration, waveform ?: byteArrayOf(), input.caption)
+                demoVoice(imported(voiceNote), duration, waveform ?: byteArrayOf(), input.caption ?: formatted())
             }
             is InputMessageVideoNote -> with(input.videoNote) {
                 demoVideoNote(imported(videoNote), duration, length, thumbnail(thumbnail))
@@ -507,7 +507,7 @@ internal class DemoBackend(
             is InputMessageDocument -> with(input.document) {
                 val file = imported(document)
                 val name = (document as? InputFileLocal)?.path ?: file.local.path
-                demoDocument(file, DiskFile(name).name, input.caption)
+                demoDocument(file, DiskFile(name).name, input.caption ?: formatted())
             }
             is InputMessagePoll -> with(input) {
                 val quiz = type as? InputPollTypeQuiz

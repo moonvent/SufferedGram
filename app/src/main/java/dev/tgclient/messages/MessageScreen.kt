@@ -151,7 +151,7 @@ import dev.tgclient.media.LocalCallAudioBusy
 import dev.tgclient.media.NoteRecordingPreferences
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.VideoNoteRecorder
-import dev.tgclient.media.VideoRecordingOverlay
+import dev.tgclient.media.VideoRecordingPreview
 import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.sharing.ShareDraft
 import androidx.compose.ui.layout.layoutBounds
@@ -478,6 +478,10 @@ internal fun MessageScreen(
             voice.state == null && video.state == null && !recordGesture.tracking,
         onBack = onSwipeBack
     ) {
+        val openPlaybackMessage: (Long, Long) -> Unit = { targetChatId, messageId ->
+            if (targetChatId == session.chatId) session.jump(messageId)
+            else onOpenMessage(MessageRef(targetChatId, messageId))
+        }
         Scaffold(
             snackbarHost = {
                 Column {
@@ -526,10 +530,8 @@ internal fun MessageScreen(
             },
             bottomBar = {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                    MiniPlayer(playback) { targetChatId, messageId ->
-                        if (targetChatId == session.chatId) session.jump(messageId)
-                        else onOpenMessage(MessageRef(targetChatId, messageId))
-                    }
+                    MiniPlayer(playback, videoNotes = false, onOpenMessage = openPlaybackMessage)
+                    if (composer.videoNoteAllowed) VideoRecordingPreview(video)
                     AnimatedVisibility(
                         visible = selection.active, enter = if (reduceMotion) EnterTransition.None else slideInVertically { it }, exit = ExitTransition.None
                     ) {
@@ -616,15 +618,18 @@ internal fun MessageScreen(
                                 channelPullEnabled = swipeBackEnabled,
                                 selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
                                 showPollVotes, showAddPollOption, showAlbumActions, spokenActions, onOpenThread,
-                                replyToRow.takeIf { canCompose && composer.edit == null && !selection.active && !allPinned }
+                                replyToRow.takeIf { canCompose && composer.edit == null && !selection.active && !allPinned },
+                                recordingVideo = videoRecording
                             )
                         }
                         else -> MessageError(error, { session.retry() }, { session.dismissError() })
                     }
+                    Box(Modifier.align(Alignment.TopCenter)) {
+                        MiniPlayer(playback, videoNotes = true, onOpenMessage = openPlaybackMessage)
+                    }
                 }
             }
         }
-        if (composer.videoNoteAllowed) VideoRecordingOverlay(video, composer.whenOnline)
         NoteRecordGestureOverlay(recordGesture)
         if (scheduledOpen) ScheduledMessagesSheet(session) {
             scheduledOpen = false
@@ -772,7 +777,8 @@ private fun MessageList(
     onAlbumActions: (MessageRow) -> Unit,
     spokenActions: SpokenMessageActions?,
     onOpenThread: (Long, String) -> Unit,
-    swipeReply: ((MessageRow) -> Unit)?
+    swipeReply: ((MessageRow) -> Unit)?,
+    recordingVideo: Boolean
 ) {
     val reduceMotion = LocalReduceMotion.current
     val motionReduced by rememberUpdatedState(reduceMotion)
@@ -789,6 +795,9 @@ private fun MessageList(
         derivedStateOf {
             list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= endThreshold
         }
+    }
+    LaunchedEffect(session, recordingVideo) {
+        if (recordingVideo && (!atLatest || latestFeed.hasNewer)) session.latest()
     }
 
     val offerChannelPull = feed.channel && foreground && channelPullEnabled && !feed.hasNewer &&
@@ -1256,11 +1265,12 @@ private fun MessageComposer(
         state.sendError?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error)
         }
-        if (recorder.failed && (!recordGesture.tracking || recordGesture.visible)) {
+        val microphoneUnavailable = if (videoMode) video.microphoneUnavailable else voice.microphoneUnavailable
+        if ((recorder.failed || microphoneUnavailable) && (!recordGesture.tracking || recordGesture.visible)) {
             Text(
                 stringResource(when {
+                    microphoneUnavailable -> R.string.voice_microphone_unavailable
                     videoMode -> R.string.video_record_error
-                    voice.microphoneUnavailable -> R.string.voice_microphone_unavailable
                     else -> R.string.voice_record_error
                 }),
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error
@@ -1275,7 +1285,15 @@ private fun MessageComposer(
             ) {
                 if (recording != null) {
                     if (!recording.cancelled) RecordingContent(
-                        recording, recorder::cancel, Modifier.weight(1f), onPause = if (inCall || videoMode) null else voice::togglePause
+                        recording, recorder::cancel, Modifier.weight(1f),
+                        onPause = if (inCall || videoMode) null else voice::togglePause,
+                        onFlip = if (videoMode && video.canFlip && recording.pausedAt == null) video::flip else null,
+                        microphone = when {
+                            inCall || videoMode && recording.pausedAt != null -> null
+                            videoMode -> video.selectedMicrophone
+                            else -> voice.selectedMicrophone
+                        },
+                        onMicrophone = if (videoMode) video::selectMicrophone else voice::selectMicrophone
                     )
                     else Spacer(Modifier.weight(1f).height(56.dp))
                 } else {
@@ -1442,7 +1460,10 @@ private fun MessageComposer(
                     }
                 }
             }
-            RecordingChipExit(voice.cancelledChip, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 56.dp, bottom = 4.dp)) {
+            RecordingChipExit(
+                if (videoMode) video.cancelledChip else voice.cancelledChip,
+                Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 56.dp, bottom = 4.dp)
+            ) {
                 RecordingContent(it, {}, Modifier)
             }
         }

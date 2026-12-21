@@ -78,7 +78,11 @@ internal fun mediaSettings(
         choiceSetting(
             "voice_microphone", SettingsCategory.Media, R.string.settings_voice_microphone,
             R.string.settings_search_voice_microphone, microphone ?: VoiceMicrophone.Automatic,
-            VoiceMicrophone.entries, { stringResource(it.label) }, onChange = preferences::setVoiceMicrophone
+            VoiceMicrophone.entries, { stringResource(it.label) },
+            preview = {
+                Text(stringResource(R.string.settings_voice_microphone_reconnect), style = MaterialTheme.typography.bodySmall)
+            },
+            onChange = preferences::setVoiceMicrophone
         ),
         choiceSetting(
             "speed_step", SettingsCategory.Media, R.string.settings_speed_step, R.string.settings_search_speed,

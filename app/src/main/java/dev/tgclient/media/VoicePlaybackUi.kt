@@ -64,10 +64,12 @@ import kotlinx.coroutines.flow.map
 @Composable
 internal fun MiniPlayer(
     playback: MediaPlaybackController,
+    videoNotes: Boolean? = null,
     onOpenMessage: (chatId: Long, messageId: Long) -> Unit
 ) {
     val controls by playback.controls.collectAsStateWithLifecycle()
     val item = controls.item ?: return
+    if (videoNotes != null && videoNotes != (item.key.kind == PlaybackKind.VideoNote)) return
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)) {
         val openMessage = stringResource(R.string.media_open_message)
         Row(

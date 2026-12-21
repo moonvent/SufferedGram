@@ -1,6 +1,5 @@
 package dev.tgclient.media
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.hardware.camera2.CaptureRequest
 import android.os.SystemClock
@@ -59,6 +58,8 @@ internal class VideoNoteRecorder(
         var started = false
         var firstPreviewFrameReported = false
         var firstRecordedFrameReported = false
+        var audio: VideoNoteAudio? = null
+        var audioStopped: Deferred<Boolean>? = null
         var finishing = false
         var silent = false
         var ownsPlayback = true
@@ -90,6 +91,7 @@ internal class VideoNoteRecorder(
 
     // Finalize notifications and file cleanup can outlive the preview and the chat.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val audioWorker = Dispatchers.IO.limitedParallelism(1)
     private var capture: Capture? = null
     private var preparation: Job? = null
     private var prepared: PreparedCamera? = null
@@ -111,6 +113,10 @@ internal class VideoNoteRecorder(
     var streaming by mutableStateOf(false)
         private set
     var canFlip by mutableStateOf(false)
+        private set
+    var selectedMicrophone by mutableStateOf(VoiceMicrophone.Automatic)
+        private set
+    var microphoneUnavailable by mutableStateOf(false)
         private set
     val lastFrame = camera.lastFrame
 
@@ -155,6 +161,8 @@ internal class VideoNoteRecorder(
         val current = Capture(pressedAt)
         capture = current
         failed = false
+        microphoneUnavailable = false
+        selectedMicrophone = preferences.voiceMicrophone.value ?: VoiceMicrophone.Automatic
         cancelledChip = null
         val active = binding
         if (active != null) {
@@ -246,7 +254,6 @@ internal class VideoNoteRecorder(
         }
     }
 
-    @SuppressLint("MissingPermission")
     private fun startRecordingIfReady() {
         val current = capture ?: return
         val active = binding ?: return
@@ -254,20 +261,31 @@ internal class VideoNoteRecorder(
         current.starting = true
         scope.launch {
             var raw: File? = null
+            var pendingAudio: VideoNoteAudio? = null
             try {
                 val files = prepareOutputFiles().await()
                 if (capture !== current || current.finishing || binding !== active) return@launch
                 val file = files.nextFile()
                 raw = file
+                val audioFile = files.nextFile()
+                val microphone = selectedMicrophone
+                pendingAudio = withContext(audioWorker) { VideoNoteAudio.start(context, audioFile, microphone) }
+                if (capture !== current || current.finishing || binding !== active) return@launch
+                current.audio = pendingAudio
+                pendingAudio = null
+                if (selectedMicrophone != microphone) selectMicrophone(selectedMicrophone)
                 val output = FileOutputOptions.Builder(file).build()
-                current.recording = active.useCases.video.output.prepareRecording(context, output).withAudioEnabled()
+                current.recording = active.useCases.video.output.prepareRecording(context, output)
                     .asPersistentRecording().start(context.mainExecutor) { event -> handle(current, file, event) }
                 raw = null
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                if (current.recording == null) outputFiles = null
-                if (capture === current) cameraFailed(failure)
+                if (capture === current) {
+                    microphoneUnavailable = failure is VideoNoteAudio.Unavailable
+                    cameraFailed(failure)
+                }
             } finally {
+                pendingAudio?.let { audio -> withContext(audioWorker) { audio.stop(); audio.file.delete() } }
                 raw?.let { withContext(Dispatchers.IO) { it.delete() } }
             }
         }
@@ -297,6 +315,17 @@ internal class VideoNoteRecorder(
     override fun cancel() = finish(send = false)
 
     override fun sendLocked(mode: SendMode) = finish(send = true, mode = mode)
+
+    fun selectMicrophone(microphone: VoiceMicrophone) {
+        val current = capture ?: return
+        if (current.finishing) return
+        selectedMicrophone = microphone
+        val audio = current.audio ?: return
+        scope.launch {
+            val applied = withContext(audioWorker) { audio.select(microphone) }
+            if (capture === current && selectedMicrophone == microphone && !current.finishing) microphoneUnavailable = !applied
+        }
+    }
 
     fun flip() {
         if (!canFlip || state?.locked != true || capture?.finishing != false || capture?.started != true) return
@@ -363,9 +392,14 @@ internal class VideoNoteRecorder(
             if (cancelled && !silent) cancelledChip = state
             val recording = current.recording
             if (recording == null) {
+                val stopped = stopAudio(current)
                 resetCapture(current)
+                current.audio?.let { audio -> scope.launch(Dispatchers.IO) { stopped?.await(); audio.file.delete() } }
                 if (!silent) lingerFor()
-            } else recording.stop()
+            } else {
+                recording.stop()
+                stopAudio(current)
+            }
         }
         if (silent) {
             stopPreview()
@@ -387,35 +421,71 @@ internal class VideoNoteRecorder(
                 }
             }
             is VideoRecordEvent.Finalize -> {
-                check(capture === current)
-                val interrupted = !current.finishing
-                val wasRecorded = event.recordingStats.recordedDurationNanos >= 1_000_000_000L
-                val valid = wasRecorded && (!event.hasError() ||
-                    event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE)
-                val sourceStopped = interrupted && event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE
-                if ((current.reviewing || sourceStopped) && valid) {
-                    current.recording = null
-                    current.reviewFile = raw
-                    state = (state ?: RecordingState(current.pressedAt)).let {
-                        it.copy(locked = true, finishing = false, pausedAt = it.pausedAt ?: SystemClock.uptimeMillis())
-                    }
-                    stopPreview()
-                    return
-                }
-                resetCapture(current)
-                if (!current.silent && binding != null) lingerFor()
-                if (current.send && valid) {
-                    onSend(raw, current.sendMode, current.sendOrigin)
-                } else {
-                    if (event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA &&
-                        (current.send || interrupted || current.reviewing)
-                    ) {
-                        failed = true
-                        Log.w(CAMERA_TAG, "CameraX finalize error ${event.error}", event.cause)
-                    }
-                    scope.launch(Dispatchers.IO) { raw.delete() }
+                finalize(current, raw, event)
+            }
+        }
+    }
+
+    private fun finalize(current: Capture, raw: File, event: VideoRecordEvent.Finalize) {
+        check(capture === current)
+        val interrupted = !current.finishing
+        val duration = event.recordingStats.recordedDurationNanos
+        val sourceStopped = event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE
+        val valid = duration >= 1_000_000_000L && (!event.hasError() || sourceStopped)
+        current.recording = null
+        current.finishing = true
+        current.reviewing = current.reviewing || interrupted && sourceStopped
+        state = state?.copy(finishing = true)
+        val stopped = stopAudio(current)
+        val audio = current.audio
+        val wanted = current.send || current.reviewing
+        scope.launch {
+            val ready = stopped?.await() == true
+            val output = withContext(Dispatchers.IO) {
+                try {
+                    if (valid && ready && wanted && audio != null) muxRecording(raw, audio, duration)
+                    else null
+                } finally {
+                    raw.delete()
+                    audio?.file?.delete()
                 }
             }
+            if (current.reviewing && output != null) {
+                current.reviewFile = output
+                state = (state ?: RecordingState(current.pressedAt)).let {
+                    it.copy(locked = true, finishing = false, pausedAt = it.pausedAt ?: SystemClock.uptimeMillis())
+                }
+                stopPreview()
+                return@launch
+            }
+            resetCapture(current)
+            if (!current.silent && binding != null) lingerFor()
+            if (current.send && output != null) onSend(output, current.sendMode, current.sendOrigin)
+            else if (output != null) scope.launch(Dispatchers.IO) { output.delete() }
+            val cameraError = event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA
+            if ((valid && output == null && (current.send || current.reviewing)) ||
+                (cameraError && (current.send || current.reviewing || interrupted))
+            ) {
+                failed = true
+                Log.w(CAMERA_TAG, "Video note finalize error ${event.error}", event.cause)
+            }
+        }
+    }
+
+    private fun stopAudio(current: Capture): Deferred<Boolean>? {
+        val audio = current.audio ?: return null
+        return current.audioStopped ?: scope.async(audioWorker) { audio.stop() }.also { current.audioStopped = it }
+    }
+
+    private fun muxRecording(video: File, audio: VideoNoteAudio, duration: Long): File? {
+        val output = File(video.parentFile, "${video.nameWithoutExtension}-muxed.mp4")
+        return try {
+            muxVideoNoteAudio(video, audio.file, output, duration / 1000)
+            output
+        } catch (failure: Exception) {
+            output.delete()
+            Log.w(CAMERA_TAG, "Could not combine the video and microphone recording", failure)
+            null
         }
     }
 

@@ -453,7 +453,7 @@ private fun ChatListScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                MiniPlayer(playback, onOpenPlayback)
+                MiniPlayer(playback, onOpenMessage = onOpenPlayback)
                 if (selection != null) {
                     ChatSelectionBar(settings, selection, !actionInProgress, ::clearSelection) { action, muteFor ->
                         clearSelection()

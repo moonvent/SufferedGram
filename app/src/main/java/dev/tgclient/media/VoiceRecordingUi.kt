@@ -4,6 +4,7 @@ import dev.tgclient.settings.LocalReduceMotion
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
@@ -28,12 +29,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,6 +56,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,22 +73,19 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun RecordingContent(
-    state: RecordingState, onCancel: () -> Unit, modifier: Modifier, onPause: (() -> Unit)? = null
+    state: RecordingState,
+    onCancel: () -> Unit,
+    modifier: Modifier,
+    onPause: (() -> Unit)? = null,
+    onFlip: (() -> Unit)? = null,
+    microphone: VoiceMicrophone? = null,
+    onMicrophone: (VoiceMicrophone) -> Unit = {}
 ) {
     Row(
-        modifier.heightIn(min = 56.dp).fillMaxWidth().padding(start = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.heightIn(min = 56.dp).fillMaxWidth().padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val pulse = if (state.pausedAt != null || LocalReduceMotion.current) null else rememberInfiniteTransition(label = "recording pulse").animateFloat(
-            initialValue = 1f, targetValue = 0.35f,
-            animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "recording dot"
-        )
-        Box(
-            Modifier.size(9.dp).graphicsLayer { alpha = pulse?.value ?: 1f }
-                .background(MaterialTheme.colorScheme.error, CircleShape)
-        )
-        RecordingTimer(state)
+        if (microphone != null && !state.finishing) RecordingMicrophoneMenu(microphone, state.locked, onMicrophone)
         if (state.locked && !state.finishing) {
             if (onPause != null) {
                 val paused = state.pausedAt != null
@@ -94,9 +96,66 @@ internal fun RecordingContent(
                     )
                 }
             }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.voice_record_cancel)) }
+            if (onFlip != null) IconButton(onClick = onFlip) {
+                Icon(painterResource(R.drawable.ic_flip_camera), stringResource(R.string.video_record_flip))
             }
+        }
+        val pulse = if (state.pausedAt != null || LocalReduceMotion.current) null else rememberInfiniteTransition(label = "recording pulse").animateFloat(
+            initialValue = 1f, targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "recording dot"
+        )
+        Box(
+            Modifier.padding(start = 4.dp, end = 6.dp).size(9.dp).graphicsLayer { alpha = pulse?.value ?: 1f }
+                .background(MaterialTheme.colorScheme.error, CircleShape)
+        )
+        RecordingTimer(state)
+        if (state.locked && !state.finishing) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (LocalConfiguration.current.screenWidthDp < 360) {
+                    IconButton(onClick = onCancel) {
+                        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.voice_record_cancel))
+                    }
+                } else {
+                    TextButton(onClick = onCancel) { Text(stringResource(R.string.voice_record_cancel), maxLines = 1) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordingMicrophoneMenu(selected: VoiceMicrophone, showMenu: Boolean, onSelect: (VoiceMicrophone) -> Unit) {
+    val context = LocalContext.current
+    val audio = remember(context) { RecordingAudioInputs(context.getSystemService(AudioManager::class.java)) }
+    val select by rememberUpdatedState(onSelect)
+    val wanted by rememberUpdatedState(selected)
+    var inputs by remember(audio) { mutableStateOf(audio.devices()) }
+    DisposableEffect(audio) {
+        val callback = audio.observe { updated ->
+            if (updated.map { it.id } != inputs.map { it.id }) {
+                inputs = updated
+                select(wanted)
+            }
+        }
+        if (wanted != VoiceMicrophone.Automatic) select(wanted)
+        onDispose { audio.remove(callback) }
+    }
+    val devices = remember(inputs) {
+        val values = inputs.toTypedArray()
+        VoiceMicrophone.entries.filter { it.find(values) != null }
+    }
+    if (!showMenu || devices.size < 2) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.recording_choose_microphone))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (input in listOf(VoiceMicrophone.Automatic) + devices) DropdownMenuItem(
+                text = { Text(stringResource(input.label)) },
+                trailingIcon = if (input == selected) ({ Icon(painterResource(R.drawable.ic_tick), null) }) else null,
+                onClick = { open = false; onSelect(input) }
+            )
         }
     }
 }
@@ -261,7 +320,7 @@ internal fun NoteRecordButton(
     ) {
         when {
             recording?.finishing == true -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            recording?.locked == true && !video -> SendOptionsButton(
+            recording?.locked == true -> SendOptionsButton(
                 enabled = true, whenOnline = whenOnline, onSend = recorder::sendLocked
             )
             !gesture.visible -> {

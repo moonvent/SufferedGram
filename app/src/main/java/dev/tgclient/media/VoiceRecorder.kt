@@ -62,6 +62,7 @@ internal class VoiceRecorder(
     private class Capture(val pressedAt: Long, val microphone: VoiceMicrophone) {
         val finish = CompletableDeferred<Finish>()
         val pauseChanges = Channel<Boolean>(Channel.CONFLATED)
+        val microphoneChanges = Channel<VoiceMicrophone>(Channel.CONFLATED)
         var discarded = false
         var ownsPlayback = true
     }
@@ -84,6 +85,8 @@ internal class VoiceRecorder(
     override var state by mutableStateOf<RecordingState?>(null)
         private set
     var microphoneUnavailable by mutableStateOf(false)
+        private set
+    var selectedMicrophone by mutableStateOf(VoiceMicrophone.Automatic)
         private set
     override var failed by mutableStateOf(false)
         private set
@@ -121,6 +124,7 @@ internal class VoiceRecorder(
         if (capture != null || !playback.beginRecording()) return false
         val current = Capture(pressedAt, microphone())
         capture = current
+        selectedMicrophone = current.microphone
         failed = false
         microphoneUnavailable = false
         cancelledChip = null
@@ -170,6 +174,13 @@ internal class VoiceRecorder(
     }
 
     fun togglePause() = setPaused(state?.pausedAt == null)
+
+    fun selectMicrophone(microphone: VoiceMicrophone) {
+        val current = capture ?: return
+        if (current.finish.isCompleted) return
+        selectedMicrophone = microphone
+        current.microphoneChanges.trySend(microphone)
+    }
 
     private fun setPaused(paused: Boolean) {
         val current = capture ?: return
@@ -256,10 +267,9 @@ internal class VoiceRecorder(
         var keepFile = false
         try {
             if (signal.isCompleted) return null
-            if (current.microphone != VoiceMicrophone.Automatic) {
-                val audio = context.getSystemService(AudioManager::class.java)
-                val input = current.microphone.find(audio.getDevices(AudioManager.GET_DEVICES_INPUTS))
-                if (input == null || !recorder.setPreferredDevice(input)) throw MicrophoneUnavailable()
+            val audio = context.getSystemService(AudioManager::class.java)
+            if (current.microphone != VoiceMicrophone.Automatic && !current.microphone.applyTo(recorder, audio)) {
+                throw MicrophoneUnavailable()
             }
             recorder.start()
             val startedAt = SystemClock.uptimeMillis()
@@ -271,6 +281,14 @@ internal class VoiceRecorder(
             var end: Finish? = null
             suspend fun nextCommand() = select {
                 signal.onAwait { end = it }
+                current.microphoneChanges.onReceive { choice ->
+                    val applied = runCatching { choice.applyTo(recorder, audio) }.getOrDefault(false)
+                    withContext(Dispatchers.Main.immediate) {
+                        if (capture === current && !signal.isCompleted) {
+                            microphoneUnavailable = !applied
+                        }
+                    }
+                }
                 current.pauseChanges.onReceive { pause ->
                     if (pause != paused) {
                         val now = SystemClock.uptimeMillis()

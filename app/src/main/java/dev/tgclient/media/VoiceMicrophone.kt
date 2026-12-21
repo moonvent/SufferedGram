@@ -1,6 +1,11 @@
 package dev.tgclient.media
 
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import dev.tgclient.R
 
 internal enum class VoiceMicrophone(val label: Int, private vararg val deviceTypes: Int) {
@@ -12,4 +17,24 @@ internal enum class VoiceMicrophone(val label: Int, private vararg val deviceTyp
 
     fun find(devices: Array<AudioDeviceInfo>): AudioDeviceInfo? =
         deviceTypes.asSequence().firstNotNullOfOrNull { type -> devices.firstOrNull { it.type == type } }
+
+    fun applyTo(recorder: MediaRecorder, audioManager: AudioManager): Boolean {
+        // Keep the requested device as the preference even when Android must use its default route.
+        return recorder.setPreferredDevice(find(audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)))
+    }
+}
+
+internal class RecordingAudioInputs(private val audio: AudioManager) {
+    fun devices(): List<AudioDeviceInfo> = audio.getDevices(AudioManager.GET_DEVICES_INPUTS).toList()
+
+    fun observe(onChange: (List<AudioDeviceInfo>) -> Unit): AudioDeviceCallback {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = onChange(devices())
+            override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) = onChange(devices())
+        }
+        audio.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        return callback
+    }
+
+    fun remove(callback: AudioDeviceCallback) = audio.unregisterAudioDeviceCallback(callback)
 }

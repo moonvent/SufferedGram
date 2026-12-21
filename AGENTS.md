@@ -162,6 +162,21 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 ## State and notes
 
+- 2026-12-21 (Codex, message layout and recording controls): Outgoing and channel metadata
+  aligns at the lower right. Channel views and timestamps share their original font size.
+  Round videos keep a fixed size, and their player controls overlay the top of the feed in
+  chats. The editing composer uses a writing hand. Round video capture keeps its preview
+  between the latest messages and the shared recording controls. A microphone menu appears
+  when Android exposes multiple recording sources. The default applies to voice and round
+  video, falls back while disconnected, and is restored on reconnect. A recording-level choice
+  applies to that capture. CameraX records the video while MediaRecorder captures the routed
+  audio, and the tracks are muxed before regular splitting and sending.
+  All 263 tests passed, both APKs built, and the release signature verified. The Android 15
+  demo confirmed fixed playback bounds, new messages above the preview, sending after a simulated
+  call, and voice capture with an unavailable USB default and a hidden microphone menu. A long
+  capture with a camera flip produced two round videos with AAC audio. Reconnecting an actual
+  headset remains unverified.
+
 - 2026-12-21 (Codex, recording interruptions and permanent round video archive): Observed
   round videos start downloading immediately with their own priority. The archive retains them
   locally after deletion, including in channels, independently of the gallery and channel cache.

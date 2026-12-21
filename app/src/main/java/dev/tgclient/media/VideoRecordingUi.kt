@@ -12,23 +12,14 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -37,99 +28,56 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.tgclient.R
-import dev.tgclient.messages.SendOptionsButton
 
 @Composable
-internal fun VideoRecordingOverlay(recorder: VideoNoteRecorder, whenOnline: Boolean) {
+internal fun VideoRecordingPreview(recorder: VideoNoteRecorder, modifier: Modifier = Modifier) {
     val state = recorder.state
-    val visible = state != null
-    val cancelled = recorder.cancelledChip
-    val exit = rememberRecordingChipExit(cancelled)
-    val chipExiting by remember(exit) { derivedStateOf { exit.value < 1f } }
+    val visible = state != null && !state.cancelled
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     BackHandler(enabled = visible, onBack = recorder::cancel)
-    val scrim = if (visible) {
-        Modifier.background(Color.Black.copy(alpha = 0.72f)).pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) awaitPointerEvent().changes.forEach { it.consume() }
-            }
-        }
-    } else Modifier
     BoxWithConstraints(
-        // Keep the square view laid out behind the scaffold so a press can bind immediately.
-        Modifier.fillMaxSize().zIndex(if (visible || chipExiting) 0f else -1f).then(scrim)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+        modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+            // Measure the camera view even when its footer is closed. It can bind on finger-down.
+            val content = measurable.measure(constraints.copy(minHeight = 0))
+            layout(content.width, if (visible) content.height else 0) { content.placeRelative(0, 0) }
+        },
         contentAlignment = Alignment.Center
     ) {
-        val diameter = minOf(maxWidth * 0.75f, (maxHeight - 124.dp).coerceAtLeast(1.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                Modifier.size(diameter).onGloballyPositioned { recorder.previewPosition = it }.clip(CircleShape)
-                    .then(if (!visible && chipExiting) Modifier.graphicsLayer { alpha = 0f } else Modifier),
-                contentAlignment = Alignment.Center
-            ) {
-                AndroidView(
-                    factory = { context ->
-                        PreviewView(context).apply {
-                            isEnabled = false
-                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            recorder.attach(this)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    onRelease = recorder::detach
-                )
-                if (visible) VideoPreviewPlaceholder(recorder)
-                if (state?.finishing == true) {
-                    CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
-                }
-            }
-            Box(Modifier.heightIn(min = 96.dp), contentAlignment = Alignment.TopCenter) {
-                RecordingChipExit(cancelled, animation = exit) { VideoRecordingChip(it) }
-                if (state != null) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        if (!state.cancelled) VideoRecordingChip(state)
-                        if (state.locked && !state.finishing) {
-                            Surface(shape = CircleShape) {
-                                Row(
-                                    Modifier.padding(horizontal = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    TextButton(onClick = recorder::cancel) { Text(stringResource(R.string.voice_record_cancel)) }
-                                    if (recorder.canFlip && state.pausedAt == null) {
-                                        TextButton(onClick = recorder::flip) { Text(stringResource(R.string.video_record_flip)) }
-                                    }
-                                    SendOptionsButton(enabled = true, whenOnline = whenOnline, onSend = recorder::sendLocked)
-                                }
-                            }
-                        }
+        val diameter = minOf(260.dp, maxWidth * 0.75f, screenHeight * 0.45f)
+        Box(
+            Modifier.padding(vertical = 4.dp).size(diameter)
+                .onGloballyPositioned { recorder.previewPosition = it }.clip(CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            AndroidView(
+                factory = { context ->
+                    PreviewView(context).apply {
+                        isEnabled = false
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        recorder.attach(this)
                     }
-                }
+                },
+                modifier = Modifier.fillMaxSize(),
+                onRelease = recorder::detach
+            )
+            if (visible) VideoPreviewPlaceholder(recorder)
+            if (state?.finishing == true && visible) {
+                CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
             }
         }
-    }
-}
-
-@Composable
-private fun VideoRecordingChip(state: RecordingState) {
-    Surface(shape = CircleShape) {
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { RecordingTimer(state) }
     }
 }
 

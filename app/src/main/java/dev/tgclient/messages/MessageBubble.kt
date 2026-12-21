@@ -331,6 +331,7 @@ private fun MessageBubble(
                 val openMedia: (MediaImage, String?) -> Unit = { image, path ->
                     image.viewerMessageId?.let { onMedia(MediaTap(it, message.messageIds, image, path)) }
                 }
+                val metaAtEnd = outgoing || channel
                 fun audioControl(body: MessageBody): (@Composable () -> Unit)? {
                     val audio = if (message.albumBodies.isEmpty()) playbackItem
                     else message.albumPlaybackItems.firstOrNull { it.key.messageId == body.sourceMessageId }
@@ -358,10 +359,10 @@ private fun MessageBubble(
                         )
                         MessageMeta(
                             message,
-                            Modifier.align(Alignment.BottomStart)
+                            Modifier.align(if (metaAtEnd) Alignment.BottomEnd else Alignment.BottomStart)
                                 .background(colors.surfaceContainerHigh.copy(alpha = 0.94f), CircleShape)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
-                            onHistory
+                            onHistory, metaAtEnd, channel
                         )
                     }
                     videoNote != null && playbackItem != null -> VideoNoteBubble(
@@ -399,7 +400,9 @@ private fun MessageBubble(
                 for (upload in message.uploads) {
                     key(upload.messageId) { AttachmentUpload(upload, files, session) }
                 }
-                if (sticker == null) MessageMeta(message, Modifier.align(Alignment.Start), onHistory)
+                if (sticker == null) MessageMeta(
+                    message, Modifier.align(if (metaAtEnd) Alignment.End else Alignment.Start), onHistory, metaAtEnd, channel
+                )
             }
 
             message.botKeyboard?.let { InlineKeyboard(it, width, keyboardEnabled) }
@@ -513,14 +516,16 @@ internal fun MessageTextBlocks(
 }
 
 @Composable
-private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (List<Long>) -> Unit) {
+private fun MessageMeta(
+    message: MessageRow, modifier: Modifier, onHistory: (List<Long>) -> Unit, atEnd: Boolean, channel: Boolean
+) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.labelSmall
     val tint = colors.onSurfaceVariant
     FlowRow(
         modifier,
         itemVerticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp, if (atEnd) Alignment.End else Alignment.Start)
     ) {
         message.signature?.let {
             Text(it, color = tint, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -554,7 +559,8 @@ private fun MessageMeta(message: MessageRow, modifier: Modifier, onHistory: (Lis
         if (message.sendMarks and SCHEDULED_MARK != 0) {
             Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.message_was_scheduled), Modifier.size(13.dp), tint)
         }
-        Text(message.time, color = tint, style = style.copy(fontSize = style.fontSize * 1.3f), maxLines = 1)
+        val timeStyle = if (channel) style else style.copy(fontSize = style.fontSize * 1.3f)
+        Text(message.time, color = tint, style = timeStyle, maxLines = 1)
         val delivery = message.delivery
         if (delivery != null) {
             val icon = when (delivery) {

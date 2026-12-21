@@ -4,11 +4,7 @@ import dev.tgclient.settings.LocalSpokenFeedback
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import dev.tgclient.settings.LocalReduceMotion
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.annotation.OptIn
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
@@ -51,13 +47,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -103,11 +97,6 @@ internal fun VideoNoteBubble(
     val maxDiameter = if (fill) availableWidth else minOf(260.dp, availableWidth)
     val fullscreenNote by playback.fullscreen.collectAsStateWithLifecycle()
     val fullscreen = fullscreenNote?.key == item.key
-    val diameter = animateDpAsState(
-        if (expanded || fill) maxDiameter else minOf(220.dp, availableWidth),
-        animationSpec = if (LocalReduceMotion.current) snap() else spring(),
-        label = "video note size"
-    )
     val action = stringResource(
         when {
             current?.phase == PlaybackPhase.Failed -> R.string.media_retry
@@ -117,14 +106,7 @@ internal fun VideoNoteBubble(
     )
     val sides = remember(item.key) { SideTouch() }
     Box(
-        modifier.layout { measurable, constraints ->
-            // Read the animation during measurement so it does not recompose the bubble each frame.
-            val size = diameter.value.roundToPx()
-            val width = constraints.constrainWidth(size)
-            val height = constraints.constrainHeight(size)
-            val content = measurable.measure(Constraints.fixed(width, height))
-            layout(content.width, content.height) { content.placeRelative(0, 0) }
-        }.clip(CircleShape).combinedClickable(
+        modifier.size(maxDiameter).clip(CircleShape).combinedClickable(
             onClickLabel = action, role = Role.Button,
             onLongClick = onLongClick?.let { select -> { if (!sides.handled()) select() } },
             onDoubleClick = onDoubleClick?.let { react -> { if (!sides.handled()) react() } },

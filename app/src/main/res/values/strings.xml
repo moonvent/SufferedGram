@@ -191,12 +191,14 @@
     <string name="attachment_record_video">Record video</string>
     <string name="attachment_camera_failed">Could not capture media. Check that a camera app is available.</string>
     <string name="attachment_camera_permission">Allow camera access to take photos or record video.</string>
-    <string name="settings_voice_microphone">Voice message microphone</string>
+    <string name="settings_voice_microphone">Default recording microphone</string>
     <string name="settings_voice_microphone_auto">System default</string>
     <string name="settings_voice_microphone_phone">Phone microphone</string>
     <string name="settings_voice_microphone_bluetooth">Bluetooth headset</string>
     <string name="settings_voice_microphone_wired">Wired headset</string>
     <string name="settings_voice_microphone_usb">USB microphone</string>
     <string name="settings_search_voice_microphone">voice recording audio input microphone headset bluetooth usb</string>
-    <string name="voice_microphone_unavailable">The selected microphone is unavailable. Choose another microphone in Settings.</string>
+    <string name="settings_voice_microphone_reconnect">If you disconnect your default microphone, recording uses another input. Reconnect it to use it again automatically.</string>
+    <string name="recording_choose_microphone">Choose microphone</string>
+    <string name="voice_microphone_unavailable">Could not switch to the selected microphone.</string>
 </resources>

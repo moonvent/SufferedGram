@@ -339,7 +339,6 @@
     <string name="auth_terms_of_service">सेवा की शर्तें</string>
     <string name="auth_minimum_age">साइन अप करने के लिए आपकी आयु कम से कम %1$d वर्ष होनी चाहिए।</string>
     <string name="bot_unsupported">अभी तक समर्थित नहीं है.</string>
-    <string name="bot_web_app_unsupported">मिनी ऐप्स अभी समर्थित नहीं हैं.</string>
     <string name="bot_action_failed">बॉट कार्रवाई पूरी नहीं हो सकी.</string>
     <string name="bot_ok">ठीक है</string>
     <string name="bot_copy">बॉट पाठ</string>

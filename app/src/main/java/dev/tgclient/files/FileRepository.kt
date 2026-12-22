@@ -56,6 +56,7 @@ class FileRepository internal constructor(
     private val entries = ConcurrentHashMap<Int, Entry>()
     private val visibleDownloads = Semaphore(6)
     private val avatarDownloads = Semaphore(3)
+    private val videoNoteDownloads = Semaphore(3)
     private val completions = MutableSharedFlow<TdApi.File>(extraBufferCapacity = Int.MAX_VALUE)
     internal val completed = completions.asSharedFlow()
 
@@ -239,7 +240,8 @@ class FileRepository internal constructor(
         val entry = entries.computeIfAbsent(fileId) { Entry() }
         val completed = entry.completedFile
         if (completed != null) completions.tryEmit(completed)
-        else if (entry.download?.isActive != true) { startDownload(fileId, entry, 24) }
+        // A page of history can bring dozens of clips. They go below what is on screen (16) and a few at a time.
+        else scope.launch { loadVisible(fileId, 12, videoNoteDownloads) }
     }
 
     internal suspend fun prefetchMedia(fileId: Int) = withContext(scope.coroutineContext.minusKey(Job)) {
@@ -398,6 +400,7 @@ internal suspend fun TdClient.mediaRange(
     fileId: Int, offset: Long, length: Int, saving: () -> Boolean
 ): String {
     try {
+        var hurried = false
         while (true) {
             val file = send(TdApi.GetFile(fileId))
             file.downloadedPath()?.let { return it }
@@ -409,6 +412,11 @@ internal suspend fun TdClient.mediaRange(
                 ) return local.path
             }
             if (!saving()) break
+            // The same full range only changes the priority: the player waits for a download that was in no hurry.
+            if (!hurried) {
+                hurried = true
+                send(TdApi.DownloadFile(fileId, 32, 0, 0, false))
+            }
             kotlinx.coroutines.delay(100)
         }
         return send(TdApi.DownloadFile(fileId, 32, offset, length.toLong(), true)).local.path

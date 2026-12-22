@@ -339,7 +339,6 @@
     <string name="auth_terms_of_service">Hizmet şartları</string>
     <string name="auth_minimum_age">Kaydolmak için en az %1$d yaşında olmanız gerekir.</string>
     <string name="bot_unsupported">Henüz desteklenmiyor.</string>
-    <string name="bot_web_app_unsupported">Mini uygulamalar henüz desteklenmiyor.</string>
     <string name="bot_action_failed">Bot işlemi tamamlanamadı.</string>
     <string name="bot_ok">tamam</string>
     <string name="bot_copy">Bot metni</string>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_edit">Edit profile</string>
+    <string name="profile_edit_hint">Name, photo, and bio</string>
+    <string name="settings_search_edit_profile">account name photo avatar picture bio about description</string>
+    <string name="profile_first_name">First name</string>
+    <string name="profile_last_name">Last name (optional)</string>
+    <string name="profile_edit_bio_hint">A few words about you. Your privacy settings decide who sees them.</string>
+    <string name="profile_save">Save</string>
+    <string name="profile_saved">Profile saved</string>
+    <string name="profile_save_error">Couldn’t save the profile.</string>
+    <string name="profile_save_wait">Telegram asks to wait before changing this again.</string>
+    <string name="profile_edit_load_error">Couldn’t load your profile.</string>
+    <string name="profile_photo_change">Change photo</string>
+    <string name="profile_photo_set">Set photo</string>
+    <string name="profile_photo_remove">Remove photo</string>
+    <string name="profile_photo_remove_question">Remove your current photo? The previous one, if you have it, takes its place.</string>
+    <string name="profile_photo_crop">Move and zoom</string>
+    <string name="profile_photo_crop_description">Photo preview. Drag to move, pinch to zoom.</string>
+    <string name="profile_photo_open_error">Couldn’t open this picture.</string>
+    <string name="profile_photo_change_error">Couldn’t change the photo.</string>
+    <string name="profile_discard_question">Discard your changes?</string>
+    <string name="profile_discard">Discard</string>
+</resources>

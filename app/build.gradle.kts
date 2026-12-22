@@ -141,4 +141,6 @@ dependencies {
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.ui.compose)
     testImplementation("junit:junit:4.13.2")
+    // The Android stubs of org.json throw in unit tests.
+    testImplementation("org.json:json:20250517")
 }

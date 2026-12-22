@@ -57,6 +57,12 @@ internal fun demoVideo(
         emptyArray(), emptyArray(), null, 0, caption, false, spoiler, false
     )
 
+internal fun demoAnimation(
+    file: File, duration: Int, width: Int, height: Int, caption: FormattedText, thumbnail: Thumbnail? = null
+) = MessageAnimation(
+    Animation(duration, width, height, DiskFile(file.local.path).name, "video/mp4", false, null, thumbnail, file), caption, false, false, false
+)
+
 internal fun demoVoice(file: File, duration: Int, waveform: ByteArray, caption: FormattedText) =
     MessageVoiceNote(VoiceNote(duration, waveform, "audio/ogg", null, file), caption, true)
 

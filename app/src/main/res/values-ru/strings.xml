@@ -353,7 +353,6 @@
     <string name="auth_terms_of_service">Условия обслуживания</string>
     <string name="auth_minimum_age">Чтобы зарегистрироваться, вам должно быть не менее %1$d лет.</string>
     <string name="bot_unsupported">Пока не поддерживается.</string>
-    <string name="bot_web_app_unsupported">Мини-приложения пока не поддерживаются.</string>
     <string name="bot_action_failed">Не удалось завершить действие бота.</string>
     <string name="bot_ok">ОК</string>
     <string name="bot_copy">Текст бота</string>

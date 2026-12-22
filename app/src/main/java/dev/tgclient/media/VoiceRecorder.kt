@@ -18,11 +18,12 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val RECORD_START_TAG = "RecordStart"
 
@@ -260,6 +261,7 @@ internal class VoiceRecorder(
 
     private class MicrophoneUnavailable : RuntimeException()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun record(current: Capture): RecordedVoice? {
         val signal = current.finish
         val warm = prepared
@@ -267,10 +269,10 @@ internal class VoiceRecorder(
         if (signal.isCompleted && warm == null) return null
         val output = warm ?: prepare()
         val recorder = output.recorder
+        val audio = context.getSystemService(AudioManager::class.java)
         var keepFile = false
         try {
             if (signal.isCompleted) return null
-            val audio = context.getSystemService(AudioManager::class.java)
             if (current.microphone != VoiceMicrophone.Automatic && !current.microphone.applyTo(recorder, audio)) {
                 throw MicrophoneUnavailable()
             }
@@ -282,7 +284,9 @@ internal class VoiceRecorder(
             var elapsed = 0L
             var paused = false
             var end: Finish? = null
-            suspend fun nextCommand() = select {
+            // The tick is a clause of the same select: a timeout around it could take a command and drop it.
+            suspend fun nextCommand() = select<Unit> {
+                if (!paused) onTimeout(50) { peaks.add(recorder.maxAmplitude) }
                 signal.onAwait { end = it }
                 current.microphoneChanges.onReceive { choice ->
                     val applied = runCatching { choice.applyTo(recorder, audio) }.getOrDefault(false)
@@ -306,10 +310,7 @@ internal class VoiceRecorder(
                     }
                 }
             }
-            while (end == null) {
-                if (paused) nextCommand()
-                else if (withTimeoutOrNull(50) { nextCommand() } == null) peaks.add(recorder.maxAmplitude)
-            }
+            while (end == null) nextCommand()
             val finish = checkNotNull(end)
             if (!paused) elapsed += (finish.time - activeSince).coerceAtLeast(0L)
             if (!finish.send || elapsed < 1000) {
@@ -328,6 +329,7 @@ internal class VoiceRecorder(
             return result
         } finally {
             output.close(keepFile)
+            closeHeadset(audio)
         }
     }
 }

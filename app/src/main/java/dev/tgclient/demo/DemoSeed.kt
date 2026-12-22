@@ -4,6 +4,7 @@ import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.media.VoiceWaveform
 import dev.tgclient.td.AccountSlot
+import dev.tgclient.webapps.DEMO_WEB_APP
 import java.io.File as DiskFile
 import java.io.IOException
 import org.drinkless.tdlib.TdApi.*
@@ -178,6 +179,11 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
                     content = MessageText(FormattedText(line, arrayOf(TextEntity(0, 4, TextEntityTypeMediaTimestamp(4)))), null, null),
                     reactions = mapOf("❤" to listOf(DemoAlex)), unreadReaction = true
                 )
+                19 -> msg.copy(reply = seedId(DemoAlex, 18), quote = text.conversations.getValue(DemoAlex)[18].let { source ->
+                    val part = source.substringAfter("was ").removeSuffix(".")
+                    TextQuote(formatted(part), emptyArray(), source.indexOf(part), true)
+                })
+                20 -> msg.copy(content = demoAnimation(clip, 8, 640, 360, formatted(line), clipThumbnail))
                 22 -> msg.copy(sender = DemoAlex)
                 23 -> msg.copy(sender = DemoAlex, content = demoVideoNote(videoNote, 6, 384, noteThumbnail))
                 else -> msg
@@ -303,7 +309,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
                 arrayOf(button(0, InlineKeyboardButtonTypeCallback(byteArrayOf(1))),
                     button(1, InlineKeyboardButtonTypeCallback(byteArrayOf(2)))),
                 arrayOf(button(2, InlineKeyboardButtonTypeUrl(website)), button(3, InlineKeyboardButtonTypeCopyText(text.botCopy))),
-                arrayOf(button(4, InlineKeyboardButtonTypeWebApp(website)))
+                arrayOf(button(4, InlineKeyboardButtonTypeWebApp(DEMO_WEB_APP)))
             ), false),
             reply to ReplyMarkupShowKeyboard(
                 labels.drop(5).chunked(2).map { row ->

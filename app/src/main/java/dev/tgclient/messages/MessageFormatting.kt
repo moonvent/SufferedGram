@@ -14,6 +14,7 @@ import dev.tgclient.stickers.StickerContent
 import dev.tgclient.stickers.toStickerContent
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.loopingMedia
 import dev.tgclient.media.VoiceSamples
 import java.time.Instant
 import java.time.LocalDate
@@ -60,6 +61,22 @@ internal class MessageFormatting(
         singleLine(content.formattedText()?.previewText(context).orEmpty()).ifBlank { content.preview(context) }
 
     fun quotePreview(quote: TdApi.TextQuote?): String = singleLine(quote?.text?.previewText(context).orEmpty())
+
+    /** The shown text (spoilers stay hidden) and the plain fragment to find in the original. */
+    fun quote(quote: TdApi.TextQuote): Pair<String, QuoteRange>? {
+        val rich = quote.richTexts.orEmpty()
+        val text = if (rich.isEmpty()) quote.text else rich.map { it.toFormattedText() }.reduce { joined, part ->
+            val shift = joined.text.length + 1
+            TdApi.FormattedText(joined.text + "\n" + part.text, joined.entities + part.entities.map {
+                TdApi.TextEntity(it.offset + shift, it.length, it.type)
+            })
+        }
+        if (text?.text.isNullOrBlank()) return null
+        return text.previewText(context).trim() to QuoteRange(text.text, quote.position)
+    }
+
+    fun quote(quote: TdApi.InputTextQuote): Pair<String, QuoteRange> =
+        quote.text.previewText(context) to QuoteRange(quote.text.text, quote.position)
 
     fun body(
         content: TdApi.MessageContent,
@@ -259,9 +276,9 @@ internal class MessageFormatting(
         }
         is TdApi.MessageAnimation -> with(content.animation) {
             image(
-                width, height, thumbnail?.file.takeUnless { content.isSecret },
+                width, height, thumbnail?.takeIf { !content.isSecret && it.format !is TdApi.ThumbnailFormatMpeg4 }?.file,
                 minithumbnail, R.string.animation, duration(duration), content.hasSpoiler || content.isSecret
-            )
+            ).copy(loop = if (content.isSecret) null else loopingMedia(files))
         }
         is TdApi.MessageDocument -> with(content.document) {
             thumbnail?.let { image(it.width, it.height, it.file, minithumbnail, R.string.file) }

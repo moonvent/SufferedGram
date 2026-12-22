@@ -46,6 +46,11 @@ internal data class StagedAttachments(
     val shareCache: ShareCache? = null,
     val shareRequirements: ShareRequirements? = null
 ) {
+    /** Removes camera captures from the cache. Already sent ones have copies of their own. */
+    fun deleteCaptures() {
+        for (source in sources) if (source is AttachmentSource.Copied && source.capture) source.file.delete()
+    }
+
     fun canSend(state: ComposerState): Boolean =
         if (asMedia) canSendAsMedia(state) else state.documentsAllowed
 

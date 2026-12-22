@@ -138,6 +138,7 @@ internal data class DemoMessage(
     val date: Int,
     val content: MessageContent,
     val reply: Long = 0,
+    val quote: TextQuote? = null,
     val forward: DemoForward? = null,
     val album: Long = 0,
     val editDate: Int = 0,
@@ -176,7 +177,7 @@ internal data class DemoMessage(
         message.summaryLanguageCode = ""
         message.mediaAlbumId = album
         message.interactionInfo = interactions()
-        message.replyTo = if (reply == 0L) null else MessageReplyToMessage(chat, reply, null, 0, "", null, 0, null)
+        message.replyTo = if (reply == 0L) null else MessageReplyToMessage(chat, reply, quote, 0, "", null, 0, null)
         message.forwardInfo = forward?.toTd()
         if (pendingId != 0L) message.sendingState = MessageSendingStatePending(sendingId)
         if (schedule != 0) message.schedulingState = MessageSchedulingStateSendAtDate(schedule, 0)
@@ -214,6 +215,7 @@ internal fun MessageContent.demoText(): FormattedText? = when (this) {
     is MessageText -> text
     is MessagePhoto -> caption
     is MessageVideo -> caption
+    is MessageAnimation -> caption
     is MessageDocument -> caption
     is MessageVoiceNote -> caption
     is MessagePoll -> poll.question

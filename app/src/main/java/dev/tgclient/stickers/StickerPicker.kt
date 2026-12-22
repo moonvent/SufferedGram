@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,8 +60,14 @@ internal fun StickerPicker(
     files: FileRepository,
     enabled: Boolean,
     whenOnline: Boolean,
+    gifs: GifLibrary,
+    chatId: Long,
+    gifTab: MutableState<Boolean>,
+    onSearchGifs: () -> Unit,
+    onSendGif: (GifItem, SendMode) -> Unit,
     onSend: (TdApi.Sticker, SendMode) -> Unit
 ) {
+    var showGifs by gifTab
     var recommended by remember(library) { mutableStateOf(false) }
     var browse by remember(library) { mutableStateOf<Long?>(null) }
     var selected by remember(library) { mutableLongStateOf(0L) }
@@ -84,18 +92,24 @@ internal fun StickerPicker(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                item(key = "gifs") {
+                    FilterChip(showGifs, { showGifs = true }, label = { Text(stringResource(R.string.gifs)) })
+                }
                 item(key = 0L) {
                     FilterChip(
-                        !recommended && selected == 0L, { selected = 0L; recommended = false },
+                        !showGifs && !recommended && selected == 0L, { selected = 0L; recommended = false; showGifs = false },
                         label = { Text(stringResource(R.string.stickers_recent)) }
                     )
                 }
                 item(key = "recommended") {
-                    FilterChip(recommended, { recommended = true }, label = { Text(stringResource(R.string.stickers_recommended)) })
+                    FilterChip(
+                        !showGifs && recommended, { recommended = true; showGifs = false },
+                        label = { Text(stringResource(R.string.stickers_recommended)) }
+                    )
                 }
                 items(sets, key = { it.id }) { set ->
                     FilterChip(
-                        !recommended && selected == set.id, { selected = set.id; recommended = false },
+                        !showGifs && !recommended && selected == set.id, { selected = set.id; recommended = false; showGifs = false },
                         label = { Text(set.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { StickerSetIcon(set, files) }
                     )
@@ -106,7 +120,8 @@ internal fun StickerPicker(
             StickerSetSheet(library, files, id, onDismiss = { browse = null })
         }
         val setId = selected
-        if (recommended) {
+        if (showGifs) GifPanel(gifs, chatId, files, enabled, whenOnline, Modifier.weight(1f), onSearchGifs, onSendGif)
+        else if (recommended) {
             StickerRequest(library, installedChanges, library::recommended) { sets ->
                 if (sets.isEmpty()) Text(stringResource(R.string.stickers_set_empty), Modifier.padding(16.dp))
                 LazyColumn(Modifier.weight(1f)) {
@@ -320,7 +335,7 @@ private fun StickerSendTile(
     onSend: (TdApi.Sticker, SendMode) -> Unit,
     art: @Composable () -> Unit
 ) {
-    SendOptionsTarget(enabled, whenOnline, onSend = { onSend(sticker, it) }, preview = {
+    SendOptionsTarget(enabled, whenOnline, onSend = { onSend(sticker, it) }, shape = RoundedCornerShape(10.dp), preview = {
         Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
             StickerArt(remember(sticker, files) { sticker.toStickerContent(files) }, files, 200.dp, play = true)
         }

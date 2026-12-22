@@ -29,8 +29,11 @@ import dev.tgclient.media.PlaybackItem
 import dev.tgclient.media.PlaybackState
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.prepareVideoNotes
+import dev.tgclient.media.RecordedVideoNote
 import dev.tgclient.media.RecordedVoice
 import dev.tgclient.media.VIDEO_NOTE_THUMBNAIL_SIZE
+import dev.tgclient.stickers.GifItem
+import dev.tgclient.stickers.GifLibrary
 import dev.tgclient.stickers.StickerLibrary
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
@@ -62,6 +65,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
@@ -87,7 +92,8 @@ internal class MessageSession(
     commenterAvatars: CommenterAvatars,
     private val playback: MediaPlaybackController,
     botKeyboards: BotKeyboardHistory,
-    val stickers: StickerLibrary
+    val stickers: StickerLibrary,
+    val gifs: GifLibrary
 ) {
     private sealed interface Load {
         data object Initial : Load
@@ -189,6 +195,8 @@ internal class MessageSession(
     private var inboxUpdated = false
     private var unreadCount = thread?.info?.unreadMessageCount?.coerceAtLeast(0) ?: 0
     private var unreadReactions: Int? = null
+    private var unreadMentions: Int? = null
+    private var mentionJob: Job? = null
     private var reactionJumpJob: Job? = null
     private var markReactionsJob: Job? = null
     private var visibleKeys = emptyList<Long>()
@@ -204,7 +212,9 @@ internal class MessageSession(
     private var queuedLoad: Load? = null
     private var snapshotJob: Job? = null
     private var scrollRequest = 0
-    private data class ScrollRequest(val request: Int, val id: Long, val highlightId: Long?)
+    private data class ScrollRequest(val request: Int, val id: Long, val highlightId: Long?, val quote: QuoteRange?)
+
+    private var jumpQuote: QuoteHighlight? = null
 
     private var requestedScroll: ScrollRequest? = null
     private var onLatest = false
@@ -227,6 +237,12 @@ internal class MessageSession(
     private var originalDraft: TdApi.DraftMessage? = null
     private var draftText = ""
     private var draftReply: MessageRef? = null
+        set(value) {
+            if (field != value) draftQuote = null
+            field = value
+        }
+    private var draftQuote: TdApi.InputTextQuote? = null
+    private val notePreparation = Mutex()
     private var draftTopic: TdApi.MessageTopic? = null
     private var draftChanged = false
     private var forceReplyId = 0L
@@ -294,7 +310,7 @@ internal class MessageSession(
                 val savedText = timecodeText(draftText, timecode.value?.seconds)
                 val formatted = original?.text?.takeIf { it.text == savedText } ?: plainText(savedText)
                 val draft = if (draftText.isBlank()) null else TdApi.DraftMessage(
-                    draftReply?.toInputReply(), Instant.now().epochSecond.toInt(),
+                    draftReply?.toInputReply(draftQuote), Instant.now().epochSecond.toInt(),
                     TdApi.DraftMessageContentText(formatted, original?.linkPreviewOptions), 0, null
                 )
                 client.send(TdApi.SetChatDraftMessage(chatId, threadTopic, draft))
@@ -334,8 +350,9 @@ internal class MessageSession(
         else requestScroll(0L)
     }
 
-    fun jump(id: Long) = scope.launch {
+    fun jump(id: Long, quote: QuoteRange? = null) = scope.launch {
         val target = replacements[id] ?: id
+        jumpQuote = quote?.let { QuoteHighlight(target, it) }
         if (!initialized && historyJob?.isActive != true && retryLoad == null) {
             queuedLoad = Load.Around(target)
         } else if (hasJumpTarget(target) && historyJob?.isActive != true) {
@@ -392,6 +409,28 @@ internal class MessageSession(
                 client.send(TdApi.ReadAllChatReactions(chatId))
             } catch (_: TdException) {
                 mutableActionErrors.tryEmit(R.string.unread_reactions_mark_error)
+            }
+        }
+    }
+
+    fun jumpToUnreadMention() = scope.launch {
+        if ((unreadMentions ?: 0) <= 0 || mentionJob?.isActive == true || requestedScroll?.highlightId != null) return@launch
+        mentionJob = scope.launch {
+            try {
+                client.oldestUnreadMention(chatId) { it.id !in deleted && it.id !in viewing }?.let { jump(it) }
+            } catch (_: TdException) {
+                mutableActionErrors.tryEmit(R.string.unread_mentions_error)
+            }
+        }
+    }
+
+    fun markMentionsRead() = scope.launch {
+        mentionJob?.cancel()
+        mentionJob = scope.launch {
+            try {
+                client.send(TdApi.ReadAllChatMentions(chatId))
+            } catch (_: TdException) {
+                mutableActionErrors.tryEmit(R.string.unread_mentions_mark_error)
             }
         }
     }
@@ -546,7 +585,31 @@ internal class MessageSession(
         val item = timeline[replacements[id] ?: id]?.takeIf { it.archived == null } ?: return@launch
         clearTimecode()
         draftReply = MessageRef(chatId, item.message.id)
+        draftQuote = null
         draftTopic = item.message.topicId
+        draftChanged = true
+        updateReplyBar()
+    }
+
+    /** The text to pick a quote from: of a message, or of the album member that has the caption. */
+    suspend fun quoteSource(ids: List<Long>): QuoteSource? = onSession {
+        val item = ids.mapNotNull { timeline[replacements[it] ?: it] }.firstOrNull {
+            it.archived == null && !it.isDeleted && it.content !is TdApi.MessageRichMessage &&
+                !it.content.formattedText()?.text.isNullOrBlank()
+        } ?: return@onSession null
+        val text = item.content.formattedText() ?: return@onSession null
+        val limit = try {
+            (client.send(TdApi.GetOption("message_reply_quote_length_max")) as? TdApi.OptionValueInteger)?.value?.toInt()
+        } catch (_: TdException) {
+            null
+        }
+        QuoteSource(item.id, text, limit?.takeIf { it > 0 } ?: 1024)
+    }
+
+    fun replyWithQuote(id: Long, quote: TdApi.InputTextQuote) = scope.launch {
+        reply(id).join()
+        if (draftReply?.id != (replacements[id] ?: id)) return@launch
+        draftQuote = quote
         draftChanged = true
         updateReplyBar()
     }
@@ -586,13 +649,14 @@ internal class MessageSession(
         sendBotContent(TdApi.InputMessageText(plainText(botCommandText(command, group, username)), null, false))
     }
 
-    suspend fun startBot(bot: PrivateBot) = onSession {
+    suspend fun startBot(bot: PrivateBot, parameter: String? = null) = onSession {
         val current = bots.info.value.privateBot?.takeIf { it.id == bot.id } ?: return@onSession
         if (current.blocked) {
             client.send(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(bot.id), null))
             bots.setBlocked(false)
         }
-        sendBotContent(TdApi.InputMessageText(plainText("/start"), null, false))
+        if (parameter == null) sendBotContent(TdApi.InputMessageText(plainText("/start"), null, false))
+        else client.send(TdApi.SendBotStartMessage(bot.id, chatId, parameter))
     }
 
     suspend fun sendBotButton(text: String, replyId: Long?, topic: TdApi.MessageTopic?) = onSession {
@@ -658,6 +722,28 @@ internal class MessageSession(
         if (!active || !composer.stickersAllowed || composer.edit != null || sendJob?.isActive == true) return@launch
         val input = TdApi.InputSticker(TdApi.InputFileId(sticker.sticker.id), null, sticker.width, sticker.height)
         sendContent(TdApi.InputMessageSticker(input, sticker.emoji), text = suggestionText, mode = mode)
+    }
+
+    fun sendGif(gif: GifItem, mode: SendMode) = scope.launch {
+        val composer = mutableComposer.value
+        if (!active || !composer.stickersAllowed || composer.edit != null || sendJob?.isActive == true) return@launch
+        val content = with(gif.animation) {
+            TdApi.InputMessageAnimation(
+                TdApi.InputAnimation(TdApi.InputFileId(animation.id), null, intArrayOf(), duration, width, height), null, false, false
+            )
+        }
+        sendContent(mode = mode) { flowOf(OutgoingContent(content, emptyList(), gif.takeIf { it.queryId != 0L })) }
+    }
+
+    /** Adds the GIF of a message to the user's saved ones; false when Telegram does not take it. */
+    suspend fun saveGif(id: Long): Boolean = onSession {
+        val file = (timeline[replacements[id] ?: id]?.content as? TdApi.MessageAnimation)?.animation?.animation ?: return@onSession false
+        try {
+            client.send(TdApi.AddSavedAnimation(TdApi.InputFileId(file.id)))
+            true
+        } catch (_: TdException) {
+            false
+        }
     }
 
     suspend fun loadPollLimits() = onSession {
@@ -744,6 +830,7 @@ internal class MessageSession(
         if (selection.shareCache?.acquire() == false) return@launch
         val asMedia = selection.asMedia
         val reply = draftReply
+        val quote = draftQuote
         val timecode = timecode.value
         val seconds = timecode.secondsForSend(shownTimecode)
         val topic = threadTopic ?: draftTopic
@@ -755,7 +842,7 @@ internal class MessageSession(
             var remaining = emptyList<Attachment>()
             try {
                 remaining = prepareAttachments(context, recordedFiles, selection.sources, asMedia, permissions)
-                for (size in attachmentBatchSizes(remaining.size, asMedia)) {
+                for (size in attachmentBatchSizes(remaining.map(Attachment::isGif), asMedia)) {
                     val batch = remaining.take(size)
                     val contents = batch.mapIndexed { index, item ->
                         val caption = if (accepted == 0 && index == 0) {
@@ -763,7 +850,7 @@ internal class MessageSession(
                         } else null
                         item.content(asMedia, caption)
                     }
-                    val inputReply = reply?.takeIf { accepted == 0 && !standalone }?.toInputReply()
+                    val inputReply = reply?.takeIf { accepted == 0 && !standalone }?.toInputReply(quote)
                     val messages = if (size == 1) {
                         val request = TdApi.SendMessage(chatId, topic, inputReply, effectiveMode.options(), null, contents.single())
                         listOf(recordedFiles.send(request, batch.single().cacheFiles()))
@@ -800,6 +887,8 @@ internal class MessageSession(
                 error = context.getString(R.string.attachment_prepare_error)
             } finally {
                 recordedFiles.discard(remaining.flatMap(Attachment::cacheFiles))
+                // Sent captures live on as upload copies, and nobody can retry in a chat that has been left.
+                if (accepted > 0 || !active) selection.deleteCaptures()
                 if (active) {
                     updateReplyBar()
                     val current = mutableComposer.value
@@ -1060,10 +1149,12 @@ internal class MessageSession(
     }
 
     fun sendVoice(recording: RecordedVoice, mode: SendMode, origin: Rect?) = appScope.launch {
-        if (!active || !mutableComposer.value.voiceAllowed || sendJob?.isActive == true) {
+        if (!active || !mutableComposer.value.voiceAllowed) {
             recordedFiles.discard(listOf(recording.file))
             return@launch
         }
+        // Another message on its way must not cost the user their recording, even if they leave the chat meanwhile.
+        while (true) (sendJob?.takeIf { it.isActive } ?: break).join()
         val voice = TdApi.InputVoiceNote(
             TdApi.InputFileLocal(recording.file.absolutePath), recording.duration, recording.waveform
         )
@@ -1074,30 +1165,93 @@ internal class MessageSession(
     }
 
     fun sendVideoNote(raw: File, mode: SendMode, origin: Rect?) = appScope.launch {
-        while (active && mutableComposer.value.videoNoteAllowed) {
-            val previous = sendJob?.takeIf { it.isActive } ?: break
-            previous.join()
-        }
         if (!active || !mutableComposer.value.videoNoteAllowed) {
             recordedFiles.discard(listOf(raw))
             return@launch
         }
-        sendContent(mode = mode, entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.VideoNote, it) }) {
-            prepareVideoNotes(context, raw).map { recording ->
-                val thumbnail = TdApi.InputThumbnail(
-                    TdApi.InputFileLocal(recording.thumbnail.absolutePath),
-                    VIDEO_NOTE_THUMBNAIL_SIZE, VIDEO_NOTE_THUMBNAIL_SIZE
-                )
-                val note = TdApi.InputVideoNote(
-                    TdApi.InputFileLocal(recording.file.absolutePath), thumbnail, recording.duration, recording.length
-                )
-                OutgoingContent(TdApi.InputMessageVideoNote(note, null), listOf(recording.file, recording.thumbnail))
-            }
+        // Cropping a long recording takes a while. It must hold neither the composer nor the closing of the chat,
+        // so the draft it answers is taken now and the clips follow on their own.
+        val draft = takeDraft()
+        val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
+        val animation = origin?.takeIf { mode.schedule == null }?.let {
+            PendingMessageEntrance(nextSendingId.incrementAndGet(), MessageEntranceOrigin(MessageEntranceKind.VideoNote, it))
         }
-        Unit
+        var remaining = emptyList<File>()
+        var error: String? = null
+        updatePreparing(1)
+        try {
+            var first = true
+            notePreparation.withLock {
+                prepareVideoNotes(context, raw).collect { recording ->
+                    remaining = listOf(recording.file, recording.thumbnail)
+                    if (first && active) pendingEntrance = animation
+                    val message = recordedFiles.send(TdApi.SendMessage(
+                        chatId, draft.topic, draft.reply?.takeIf { first }?.toInputReply(draft.quote),
+                        effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0), null, recording.inputContent()
+                    ), remaining)
+                    remaining = emptyList()
+                    if (first && draft.timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) {
+                        resumeTimecode(draft.timecode)
+                    }
+                    first = false
+                    sent(message, effectiveMode)
+                }
+            }
+        } catch (failure: TdException) {
+            error = context.getString(R.string.message_send_error, failure.code)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: java.io.IOException) {
+            error = context.getString(R.string.video_record_error)
+        } catch (_: RuntimeException) {
+            error = context.getString(R.string.video_record_error)
+        } finally {
+            recordedFiles.discard(remaining)
+            if (pendingEntrance === animation) pendingEntrance = null
+            updatePreparing(-1)
+            if (active && error != null) mutableComposer.value = mutableComposer.value.copy(sendError = error)
+        }
     }
 
-    private data class OutgoingContent(val content: TdApi.InputMessageContent, val recordings: List<File>)
+    private class TakenDraft(
+        val reply: MessageRef?, val quote: TdApi.InputTextQuote?, val topic: TdApi.MessageTopic?, val timecode: TimecodeReply?
+    )
+
+    /** Moves the reply out of the composer into a message that is sent later. The text stays. */
+    private fun takeDraft(): TakenDraft {
+        val taken = TakenDraft(draftReply, draftQuote, threadTopic ?: draftTopic, timecode.value)
+        clearTimecode()
+        if (draftReply != null) draftChanged = true
+        draftReply = null
+        draftTopic = null
+        updateReplyBar()
+        return taken
+    }
+
+    private fun updatePreparing(change: Int) {
+        mutableComposer.value = mutableComposer.value.let { it.copy(preparingNotes = it.preparingNotes + change) }
+    }
+
+    private suspend fun sent(message: TdApi.Message, mode: SendMode) {
+        rememberSend(message, mode)
+        if (!active) return
+        if (!timeline.contains(message.id) && message.id !in deleted) insertLive(message)
+        updateReplyBar()
+        if (mode.schedule == null) latest()
+    }
+
+    private fun RecordedVideoNote.inputContent(): TdApi.InputMessageContent {
+        val picture = TdApi.InputThumbnail(
+            TdApi.InputFileLocal(thumbnail.absolutePath), VIDEO_NOTE_THUMBNAIL_SIZE, VIDEO_NOTE_THUMBNAIL_SIZE
+        )
+        return TdApi.InputMessageVideoNote(
+            TdApi.InputVideoNote(TdApi.InputFileLocal(file.absolutePath), picture, duration, length), null
+        )
+    }
+
+    private data class OutgoingContent(
+        val content: TdApi.InputMessageContent, val recordings: List<File>, val found: GifItem? = null
+    )
 
     private fun sendContent(
         content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList(), mode: SendMode,
@@ -1109,6 +1263,7 @@ internal class MessageSession(
         prepare: () -> Flow<OutgoingContent>
     ) {
         val reply = draftReply
+        val quote = draftQuote
         val timecode = timecode.value
         val topic = threadTopic ?: draftTopic
         val effectiveMode = mode.copy(silent = mode.silent || defaultSilent)
@@ -1125,11 +1280,16 @@ internal class MessageSession(
                 prepare().collect { item ->
                     remaining = item.recordings
                     // TDLib can keep reading InputFileLocal throughout the upload and any retry.
-                    val request = TdApi.SendMessage(
-                        chatId, topic, reply?.takeIf { first && !standalone }?.toInputReply(),
-                        effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0), null, item.content
-                    )
-                    val message = if (item.recordings.isEmpty()) client.send(request) else recordedFiles.send(request, item.recordings)
+                    val inputReply = reply?.takeIf { first && !standalone }?.toInputReply(quote)
+                    val options = effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0)
+                    val request = TdApi.SendMessage(chatId, topic, inputReply, options, null, item.content)
+                    val message = when {
+                        item.found != null -> client.send(TdApi.SendInlineQueryResultMessage(
+                            chatId, topic, inputReply, options, item.found.queryId, item.found.resultId, true
+                        ))
+                        item.recordings.isEmpty() -> client.send(request)
+                        else -> recordedFiles.send(request, item.recordings)
+                    }
                     remaining = emptyList()
                     if (first) {
                         if (timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) resumeTimecode(timecode)
@@ -1521,7 +1681,7 @@ internal class MessageSession(
         withContext(scope.coroutineContext.minusKey(Job)) { block() }
 
     private fun plainText(text: String) = TdApi.FormattedText(text, emptyArray())
-    private fun MessageRef.toInputReply() = TdApi.InputMessageReplyToMessage(id, null, 0, "")
+    private fun MessageRef.toInputReply(quote: TdApi.InputTextQuote? = null) = TdApi.InputMessageReplyToMessage(id, quote, 0, "")
 
     private suspend fun clearManualUnread() {
         if (thread != null || !active || markedUnread != true) return
@@ -1566,6 +1726,7 @@ internal class MessageSession(
                 unreadCount = chat.unreadCount
             }
             if (unreadReactions == null) unreadReactions = chat.unreadReactionCount
+            if (unreadMentions == null) unreadMentions = chat.unreadMentionCount
             timeline.updateReadOutbox(chat.lastReadOutboxMessageId)
         } else {
             archive.seen(thread.roots.toTypedArray())
@@ -1579,6 +1740,7 @@ internal class MessageSession(
         (originalDraft?.replyTo as? TdApi.InputMessageReplyToMessage)?.let {
             val target = MessageRef(chatId, it.messageId)
             draftReply = target
+            draftQuote = it.quote
             requestOriginal(target)
         }
         defaultPermissions = chat.permissions
@@ -1993,7 +2155,8 @@ internal class MessageSession(
 
     private fun requestScroll(id: Long, highlightId: Long? = null) {
         onLatest = id == 0L && !hasNewer
-        requestedScroll = ScrollRequest(++scrollRequest, id, highlightId)
+        val quote = jumpQuote?.takeIf { it.messageId == highlightId }?.quote
+        requestedScroll = ScrollRequest(++scrollRequest, id, highlightId, quote)
         publish()
     }
 
@@ -2030,7 +2193,9 @@ internal class MessageSession(
     private fun updateReplyBar() {
         val reply = draftReply?.let { ref ->
             val source = replySource(ref)
-            ReplyPreview(
+            val quote = draftQuote?.let(formatting::quote)
+            if (quote != null) ReplyPreview(ref, source?.let { people.name(it.sender) }, quote.first, quote.second)
+            else ReplyPreview(
                 ref, source?.let { people.name(it.sender) },
                 source?.preview ?: context.getString(
                     if (replyUnavailable(ref)) R.string.message_reply_unavailable else R.string.message_reply_loading
@@ -2113,6 +2278,14 @@ internal class MessageSession(
                     readThreadTo(replyInfo.lastReadInboxMessageId)
                     publish()
                 }
+            }
+            is TdApi.UpdateChatUnreadMentionCount -> if (thread == null && update.chatId == chatId) {
+                unreadMentions = update.unreadMentionCount
+                publish()
+            }
+            is TdApi.UpdateMessageMentionRead -> if (thread == null && update.chatId == chatId) {
+                unreadMentions = update.unreadMentionCount
+                publish()
             }
             is TdApi.UpdateChatUnreadReactionCount -> if (thread == null && update.chatId == chatId) {
                 unreadReactions = update.unreadReactionCount
@@ -2316,17 +2489,18 @@ internal class MessageSession(
                     }
                 }.toImmutableList()
             } else allRows
-            val scroll = requestedScroll?.let { (request, id, highlightId) ->
+            val scroll = requestedScroll?.let { (request, id, highlightId, quote) ->
                 val index = when {
                     id == 0L -> 0
                     hasPending -> rows.indexOfFirst { id in it.messageIds }
                     else -> timeline.indexOfMessage(id)
                 }
-                if (index >= 0) ScrollTarget(request, index, highlightId, center = id != 0L && highlightId != null) else null
+                if (index >= 0) ScrollTarget(request, index, highlightId, center = id != 0L && highlightId != null, quote) else null
             }
             mutableFeed.value = MessageFeedState(
                 title, rows, channel = kind == ChatKind.Channel, loading = !initialized && error == null, hasOlder = initialized && hasOlder,
                 hasNewer = initialized && hasNewer, unread = unreadBadge(), unreadReactions = unreadReactions ?: 0,
+                unreadMentions = unreadMentions ?: 0,
                 scrollTarget = scroll, error = error, playbackQueue = timeline.playbackQueue, lastReadInbox = lastReadInbox
             )
             snapshotJob = null

@@ -87,6 +87,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -135,8 +136,11 @@ import dev.tgclient.chats.ChatListState
 import dev.tgclient.chats.ChatRow
 import dev.tgclient.export.ChatExportDialog
 import dev.tgclient.td.TdEnvironment
+import dev.tgclient.webapps.LocalWebApps
 import dev.tgclient.td.TdException
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.FeedPlayback
+import dev.tgclient.media.LocalFeedPlayback
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.rememberInputPlaybackPause
 import dev.tgclient.media.PlaybackKind
@@ -156,6 +160,8 @@ import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.sharing.ShareDraft
 import androidx.compose.ui.layout.layoutBounds
 import dev.tgclient.stickers.StickerViewport
+import dev.tgclient.stickers.GifItem
+import dev.tgclient.stickers.GifSearchSheet
 import dev.tgclient.stickers.StickerPicker
 import dev.tgclient.stickers.StickerSuggestions
 import dev.tgclient.stickers.StickerSetSheet
@@ -332,6 +338,7 @@ internal fun MessageScreen(
         { row -> cancelPreparation(); selection.toggle(row) }
     }
     var allPinned by remember(session) { mutableStateOf(false) }
+    var quoting by remember(session) { mutableStateOf<QuoteSource?>(null) }
     val showWho: (ReactionChip) -> Unit = remember(session) { { who = it } }
     val prepareForward: (List<Long>) -> Unit = { ids ->
         if (ids.isNotEmpty() && actionPreparation == null) {
@@ -449,9 +456,10 @@ internal fun MessageScreen(
             })
         }
     }
+    val webApps = LocalWebApps.current
     val botActions = remember(session, screenScope, clipboard, linkHandler) {
         BotActions(
-            session, context, screenScope, clipboard, linkHandler, { openBotProfile(it) },
+            session, context, screenScope, clipboard, linkHandler, { openBotProfile(it) }, webApps,
             { snackbar.showSnackbar(context.getString(it)) }
         ) { quiz ->
             if (!session.composer.value.pollsAllowed) false else {
@@ -462,13 +470,14 @@ internal fun MessageScreen(
         }
     }
     val botInfo by session.bots.info.collectAsStateWithLifecycle()
+    val startParameter = webApps?.starts?.collectAsStateWithLifecycle()?.value?.get(session.chatId)
     val startBot = botInfo.privateBot?.takeIf {
-        thread == null && (it.blocked || botInfo.empty && !feed.loading && feed.error == null)
+        thread == null && (it.blocked || startParameter != null || botInfo.empty && !feed.loading && feed.error == null)
     }
     val overlay = allPinned || forward != null || media != null
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
         stickerSetRow != null || pollComposer || stopPoll != null ||
-        addPollOption != null || pollVotes != null || albumActions != null || deletePrompt != null || botActions.dialog != null
+        addPollOption != null || pollVotes != null || albumActions != null || deletePrompt != null || quoting != null || botActions.dialog != null
     val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
     val reduceMotion = LocalReduceMotion.current
     val animateStickers = !reduceMotion && autoplayStickers == true && foreground && !modalOpen && video.state == null
@@ -579,7 +588,21 @@ internal fun MessageScreen(
                                 clearSelection()
                                 session.queueDeletion(ids, revoke)
                             },
-                            onStopPoll = { clearSelection(); stopPoll = it }
+                            onStopPoll = { clearSelection(); stopPoll = it },
+                            onSaveGif = { row ->
+                                screenScope.launch {
+                                    val label = if (session.saveGif(row.actionId)) R.string.gifs_added else R.string.gifs_add_error
+                                    Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                                }
+                                clearSelection()
+                            },
+                            onQuote = { row ->
+                                screenScope.launch {
+                                    val source = session.quoteSource(row.messageIds)
+                                    if (source != null) quoting = source
+                                    else Toast.makeText(context, R.string.message_reply_unavailable, Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         )
                     }
                     if (!selection.active && composer.ready) {
@@ -711,6 +734,13 @@ internal fun MessageScreen(
                 TextButton(onClick = { deletePrompt = null }) { Text(stringResource(R.string.message_actions_cancel)) }
             }
         )
+    }
+    quoting?.let { source ->
+        QuotePicker(source, onDismiss = { quoting = null }) { quote ->
+            quoting = null
+            clearSelection()
+            session.replyWithQuote(source.messageId, quote)
+        }
     }
     who?.let { MessageReactorsSheet(it, session, files) { who = null } }
     pinPrompt?.let { PinMessageDialog(it, session) { pinPrompt = null } }
@@ -873,7 +903,8 @@ private fun MessageList(
         val id = highlightRequest?.highlightId ?: return@LaunchedEffect
         highlight.snapTo(1f)
         highlightedMessage = id
-        delay(1500)
+        // A marked quote takes longer to find and read than a flashing row.
+        delay(if (highlightRequest?.quote == null) 1500 else 3000)
         if (!reduceMotion) highlight.animateTo(0f, tween(1500))
         highlightedMessage = null
         highlightRequest = null
@@ -938,10 +969,14 @@ private fun MessageList(
 
     val stickerViewport = remember(list) { StickerViewport() }
     val stickerPlayback = animateStickers && historyIds == null
+    val feedPlayback = remember(stickerViewport, stickerPlayback) { FeedPlayback(stickerViewport, stickerPlayback) }
 
     val openReply by rememberUpdatedState(onOpenMessage)
     val jump: (MessageRef) -> Unit = remember(session) {
-        { ref -> if (ref.chatId == session.chatId) session.jump(ref.id) else openReply(ref) }
+        { ref -> if (ref.chatId == session.chatId) session.jump(ref.id, ref.quote) else openReply(ref) }
+    }
+    val quoteMark = highlightRequest?.let { request ->
+        request.quote?.let { quote -> highlightedMessage?.let { QuoteHighlight(it, quote) } }
     }
     BoxWithConstraints(
         Modifier.fillMaxSize().then(
@@ -962,7 +997,7 @@ private fun MessageList(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        ReadingScale {
+        ReadingScale { CompositionLocalProvider(LocalQuoteHighlight provides quoteMark, LocalFeedPlayback provides feedPlayback) {
             LazyColumn(
                 state = list,
                 reverseLayout = true,
@@ -1002,7 +1037,7 @@ private fun MessageList(
                     } else content()
                 }
             }
-        }
+        } }
         NextChannelHint(
             channelPull, files,
             Modifier.align(Alignment.BottomCenter).graphicsLayer {
@@ -1019,6 +1054,13 @@ private fun MessageList(
                     feed.unreadReactions,
                     onClick = { session.jumpToUnreadReaction() },
                     onMarkRead = { session.markReactionsRead() }
+                )
+            }
+            if (feed.unreadMentions > 0) {
+                JumpToUnreadMention(
+                    feed.unreadMentions,
+                    onClick = { session.jumpToUnreadMention() },
+                    onMarkRead = { session.markMentionsRead() }
                 )
             }
             if (feed.hasNewer || !atLatest) {
@@ -1047,26 +1089,53 @@ internal fun messageCenterScrollDelta(
 @Composable
 private fun JumpToUnreadReaction(count: Int, onClick: () -> Unit, onMarkRead: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val description = pluralStringResource(R.plurals.unread_reactions_jump, count, count)
+    val semantic = LocalSemanticColours.current
+    JumpToUnread(
+        count, pluralStringResource(R.plurals.unread_reactions_jump, count, count),
+        stringResource(R.string.unread_reactions_mark_read), colors.errorContainer, semantic.reaction, semantic.onReaction,
+        onClick, onMarkRead
+    ) { Icon(painterResource(R.drawable.ic_unread_reaction), it, tint = colors.onErrorContainer) }
+}
+
+@Composable
+private fun JumpToUnreadMention(count: Int, onClick: () -> Unit, onMarkRead: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    JumpToUnread(
+        count, pluralStringResource(R.plurals.unread_mentions_jump, count, count),
+        stringResource(R.string.unread_mentions_mark_read), colors.primaryContainer, colors.primary, colors.onPrimary,
+        onClick, onMarkRead
+    ) { description ->
+        Text(
+            stringResource(R.string.mention_badge), Modifier.clearAndSetSemantics { contentDescription = description },
+            color = colors.onPrimaryContainer, style = MaterialTheme.typography.titleLarge
+        )
+    }
+}
+
+@Composable
+private fun JumpToUnread(
+    count: Int, description: String, markReadLabel: String, container: Color, badge: Color, onBadge: Color,
+    onClick: () -> Unit, onMarkRead: () -> Unit, symbol: @Composable (String) -> Unit
+) {
     Box(contentAlignment = Alignment.TopCenter) {
         Box(
             Modifier.padding(top = 8.dp).size(48.dp).clip(CircleShape)
-                .background(colors.errorContainer)
+                .background(container)
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onClick,
                     onLongClick = onMarkRead,
-                    onLongClickLabel = stringResource(R.string.unread_reactions_mark_read)
+                    onLongClickLabel = markReadLabel
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(painterResource(R.drawable.ic_unread_reaction), description, tint = colors.onErrorContainer)
+            symbol(description)
         }
         Text(
             stringResource(R.string.message_count, count.grouped()),
             modifier = Modifier.clearAndSetSemantics {}
-                .background(LocalSemanticColours.current.reaction, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
-            color = LocalSemanticColours.current.onReaction, style = MaterialTheme.typography.labelSmall
+                .background(badge, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+            color = onBadge, style = MaterialTheme.typography.labelSmall
         )
     }
 }
@@ -1127,9 +1196,14 @@ private fun MessageComposer(
     val inputPause = rememberInputPlaybackPause(session.chatId, playback)
     var pickedAttachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
     var captureError by remember(session) { mutableStateOf<Int?>(null) }
-    val capture = rememberAttachmentCamera(onError = { captureError = it }) {
+    val capture = rememberAttachmentCamera(session.slot, onError = { captureError = it }) {
         captureError = null
         pickedAttachments = it
+    }
+    DisposableEffect(session, pickedAttachments?.sources) {
+        val held = pickedAttachments
+        // While sending, the session still needs the files and removes them itself.
+        onDispose { if (!session.composer.value.sending) held?.deleteCaptures() }
     }
     var includeShared by rememberSaveable { mutableStateOf(true) }
     var sharedAsMedia by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -1153,6 +1227,8 @@ private fun MessageComposer(
         if (warmVoice) voice.warmUp()
         onDispose { if (warmVoice) voice.clearWarmUp() }
     }
+    val gifTab = rememberSaveable(session) { mutableStateOf(false) }
+    var searchGifs by remember(session) { mutableStateOf(false) }
     val stickerButton = state.stickersAllowed && recording == null && text.isEmpty() && attachments == null
     LaunchedEffect(stickerButton) {
         if (!stickerButton) setStickerPanel(false)
@@ -1274,6 +1350,16 @@ private fun MessageComposer(
                 if (pickedAttachments == null) includeShared = false else pickedAttachments = null
             }
         }
+        if (state.preparingNotes > 0) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            Text(
+                stringResource(R.string.video_note_preparing), color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         state.sendError?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error)
         }
@@ -1329,6 +1415,13 @@ private fun MessageComposer(
                         }
                     }
                     if (hasScheduled) Box(controlPadding) { ScheduledButton(openScheduled) }
+                    val menuBot = commandGroups.privateBot?.takeIf { it.menu != null }
+                    if (menuBot != null && state.edit == null && text.isEmpty()) {
+                        val label = stringResource(R.string.web_app_menu_button, menuBot.menu?.text.orEmpty())
+                        IconButton(onClick = { botActions.openMenu(menuBot) }, modifier = controlPadding) {
+                            Icon(painterResource(R.drawable.ic_bot_grid), label)
+                        }
+                    }
                     if (showBotCommandButton && state.allowed && commandGroups.commands.isNotEmpty()) {
                         IconButton(
                             onClick = {
@@ -1489,9 +1582,22 @@ private fun MessageComposer(
             val panel = if (botKeyboard.resize) Modifier.heightIn(max = height) else Modifier.height(height)
             ReplyKeyboardPanel(botKeyboard, panel, botActions)
         }
+        val sendGif: (GifItem, SendMode) -> Unit = { gif, mode ->
+            actions.stop()
+            session.sendGif(gif, mode)
+        }
+        if (stickerButton && searchGifs) GifSearchSheet(
+            session.gifs, session.chatId, files, !state.sending, state.whenOnline, { searchGifs = false }
+        ) { gif, mode ->
+            searchGifs = false
+            sendGif(gif, mode)
+        }
         if (stickerButton && stickerPanelOpen && imeHidden) {
             AccessibleDivider(color = colors.outlineVariant)
-            StickerPicker(session.stickers, files, !state.sending, state.whenOnline) { sticker, mode ->
+            StickerPicker(
+                session.stickers, files, !state.sending, state.whenOnline, session.gifs, session.chatId, gifTab,
+                onSearchGifs = { searchGifs = true }, onSendGif = sendGif
+            ) { sticker, mode ->
                 actions.stop()
                 session.sendSticker(sticker, mode)
             }
@@ -1505,7 +1611,7 @@ private fun ComposerReplyBar(reply: ReplyPreview, session: MessageSession) {
     val attached = timecode
     Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (attached == null) {
-            ReplyHeader(reply, Modifier.weight(1f))
+            ReplyHeader(reply, Modifier.weight(1f), quoteLines = 2)
         } else {
             val colors = MaterialTheme.colorScheme
             val kind = stringResource(when (attached.item.key.kind) {

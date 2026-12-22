@@ -92,7 +92,7 @@ internal data class ProfileDestination(
 internal val LocalProfileRepository = staticCompositionLocalOf<ProfileRepository> { error("Profile repository missing") }
 internal val LocalOpenProfile = staticCompositionLocalOf<(ProfileDestination) -> Unit> { error("Profile navigation missing") }
 
-private enum class ProfilePage { Overview, Photos, CommonGroups, ShareContact }
+private enum class ProfilePage { Overview, Photos, CommonGroups, ShareContact, Edit }
 
 @Composable
 internal fun ProfileScreen(destination: ProfileDestination, files: FileRepository, onClose: () -> Unit) {
@@ -124,9 +124,11 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
                     onCommonGroups = { page = ProfilePage.CommonGroups },
                     onShareContact = { page = ProfilePage.ShareContact },
                     onOpenChat = destination.onOpenChat,
+                    onEdit = { page = ProfilePage.Edit },
                     onRetry = { retry++ }
                 )
             }
+            ProfilePage.Edit -> EditProfileScreen(profile.repository, files, back)
             ProfilePage.Photos -> ProfilePhotos(profile, state, files, back)
             ProfilePage.CommonGroups -> state.user?.let {
                 CommonGroups(profile.repository, it.id, files, back, destination.onOpenChat)
@@ -151,6 +153,7 @@ private fun ProfileOverview(
     onCommonGroups: () -> Unit,
     onShareContact: () -> Unit,
     onOpenChat: (Long) -> Unit,
+    onEdit: () -> Unit,
     onRetry: () -> Unit
 ) {
     val context = LocalContext.current
@@ -184,6 +187,9 @@ private fun ProfileOverview(
     Scaffold(topBar = {
         ProfileTopBar(stringResource(R.string.profile_title), onBack) {
             CallsFeature.ProfileAction(user, myId, onBack)
+            if (saved) IconButton(onClick = onEdit) {
+                Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.profile_edit))
+            }
             val chat = state.chat
             if (chat?.userId != null && user != null && myId != 0L && user.id != myId &&
                 user.type !is TdApi.UserTypeDeleted && user.type !is TdApi.UserTypeUnknown

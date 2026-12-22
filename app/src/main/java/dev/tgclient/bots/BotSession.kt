@@ -196,7 +196,9 @@ internal class BotSession(
         val botInfo = full.botInfo
         val description = botInfo?.description.orEmpty().ifBlank { botInfo?.shortDescription.orEmpty() }
         val commands = user?.let { commandGroup(it, botInfo?.commands) }
-        mutableInfo.value = info.value.copy(privateBot = bot.copy(description = description),
+        val menu = botInfo?.menuButton?.takeIf { !it.url.isNullOrBlank() }?.let { BotMenu(it.text, it.url) }
+            ?: user?.takeIf { (it.type as? TdApi.UserTypeBot)?.hasMainWebApp == true }?.let { BotMenu(it.displayName(), "") }
+        mutableInfo.value = info.value.copy(privateBot = bot.copy(description = description, menu = menu),
             commands = listOfNotNull(commands).toImmutableList())
     }
 

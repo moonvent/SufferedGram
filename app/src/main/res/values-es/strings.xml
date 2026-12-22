@@ -346,7 +346,6 @@
     <string name="auth_terms_of_service">Términos de servicio</string>
     <string name="auth_minimum_age">Debes tener al menos %1$d años para registrarte.</string>
     <string name="bot_unsupported">Aún no es compatible.</string>
-    <string name="bot_web_app_unsupported">Las miniaplicaciones aún no son compatibles.</string>
     <string name="bot_action_failed">No se pudo completar la acción del bot.</string>
     <string name="bot_ok">bien</string>
     <string name="bot_copy">Texto del robot</string>

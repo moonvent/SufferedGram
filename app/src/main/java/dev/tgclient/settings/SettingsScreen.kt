@@ -48,6 +48,7 @@ import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.profile.ProfileRepository
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.notifications.BackgroundConnection
 
@@ -62,6 +63,8 @@ internal fun SettingsScreen(
     playback: MediaPlaybackController,
     videoNoteCamera: VideoNoteCamera,
     accounts: AccountManager,
+    profiles: ProfileRepository,
+    onEditProfile: () -> Unit,
     onDisclaimer: () -> Unit,
     onDeleteAccount: () -> Unit,
     onFontLicenses: () -> Unit,
@@ -73,6 +76,10 @@ internal fun SettingsScreen(
     if (accountsOpen) AccountSwitcherSheet(accounts) { accountsOpen = false }
 
     val entries = buildList {
+        add(setting(
+            "edit_profile", SettingsCategory.Account, R.string.profile_edit, R.string.settings_search_edit_profile,
+            stringResource(R.string.profile_edit_hint)
+        ) { ActionSettingRow(it, onClick = onEditProfile) })
         add(setting(
             "accounts", SettingsCategory.Account, R.string.accounts_title, R.string.settings_search_accounts,
             stringResource(R.string.settings_switch_accounts_hint)
@@ -92,7 +99,7 @@ internal fun SettingsScreen(
         ) { ActionSettingRow(it, destructive = true, onClick = onDeleteAccount) })
         addAll(chatSettings(preferences))
         addAll(mediaSettings(preferences, storagePreferences, playback, videoNoteCamera))
-        if (onDemoLogout == null) addAll(notificationSettings(connection, preferences))
+        if (onDemoLogout == null) addAll(notificationSettings(connection, preferences, profiles))
         addAll(storageSettings(storagePreferences, archive, channelMediaCache, demo = onDemoLogout != null))
         add(databaseSetting(auth, archive))
         add(setting("disclaimer", SettingsCategory.Privacy, R.string.disclaimer_title, R.string.settings_search_disclaimer) {

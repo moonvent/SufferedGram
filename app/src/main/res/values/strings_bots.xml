@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="bot_unsupported">Not supported yet.</string>
-    <string name="bot_web_app_unsupported">Mini apps are not supported yet.</string>
     <string name="bot_action_failed">Couldn’t complete the bot action.</string>
     <string name="bot_ok">OK</string>
     <string name="bot_copy">Bot text</string>

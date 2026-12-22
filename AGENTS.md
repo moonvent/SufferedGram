@@ -151,6 +151,11 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 
 10. ⬜ Let users contact the developer from the app to report bugs or suggest fixes.
 
+11. ✅ User requests (2026-12-22): own profile editing, minimal mini apps and Tribute links, reply quotes,
+    boxed forwards with the original time, @mention notifications, GIFs (saved, search, sending, autoplay),
+    a review of the Codex code. Open from the user's #tg notes: opening the next channel at its first new post,
+    and sponsored cards at half the size.
+
 After that (optional): stickers (rlottie), reactions, search, media viewer, editing and deleting.
 
 ## Reference index
@@ -162,6 +167,35 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
   `tools/make_launcher_icon.py <artwork> app/src/main/res <play icon.png> [preview.png]`.
 
 ## State and notes
+
+- 2026-12-22 (Claude, profile, mini apps, quotes, forwards, mentions, GIFs, Codex review):
+  - `profile/EditProfile.kt`, `PhotoCrop.kt`: name, bio and photo (Settings > Account, own profile).
+  - `webapps/`: mini apps in a WebView dialog behind a confirmation that names the data the app gets. `WebAppBridge.kt`
+    parses events: theme, viewport, main, secondary and back buttons, popups, links, phone and write access.
+    Payments, clipboard, location, QR and biometry are answered as unsupported. t.me and tg:// links resolve in the
+    app, including `/app?startapp=`, bot start parameters and invite links, which is what Tribute uses. Reset a page's
+    buttons before a navigation, never in `onPageStarted`: a fast page sets them before that callback.
+  - `messages/ReplyQuotes.kt`: quote a part of a message; a tap on a quote jumps to it and marks it. Forwards sit in
+    a `ForwardFrame` with the original time. Mentions and replies have their own notification channel and setting.
+  - `stickers/Gifs.kt`, `media/LoopingMedia.kt`: saved GIFs, search through Telegram's GIF bot, autoplay in the feed (up to
+    10 MiB). A picked .gif is sent as an animation (it became a still JPEG before). A player is prepared only once its
+    surface exists: a decoder moved to a late surface lost frames and could stay black. The GIF search is hosted by the
+    composer, since the keyboard closes the sticker panel. Not supported: GIFs inserted from the system keyboard.
+  - Codex review, fixed: round video preparation blocked the composer and closing the chat (it runs on its own now);
+    a voice message was dropped while another send ran; transparent WEBM stickers had a black background (Media3 and
+    MediaExtractor ignore VP9 alpha, so `WebmClip.kt` parses the file and `AlphaVideo.kt` decodes both layers);
+    a cancelled press could stop a locked recording; the voice recorder polled while paused; a slow download was not
+    raised for playback; video notes were prefetched one at a time; camera captures were never deleted (now per account);
+    Bluetooth microphones were never routed; stickers were clipped to a circle.
+  - Checked: 287 unit tests, release build. Demo on the emulator: profile and crop, quotes, forwards, mini app, GIF
+    sending, a round video with text sent meanwhile. On the phone: a transparent sticker, GIF search, the Tribute chat
+    and its confirmation. Not checked: a live mini app past the confirmation, mention notifications on a live chat,
+    invite links, a Bluetooth microphone.
+  - Benchmarks on the razr, None / Baseline: cold start to chat list 571 / 525 ms. Chat list frame CPU P90 6.1 / 10.9 ms, feed
+    6.9 / 9.4 ms. The Baseline P90s come from single iterations in which every frame is late by about 5 ms; None had one too.
+    The other four chat list iterations are at 5.4-5.9 ms. The build before these changes against this one, both fully
+    compiled: cold start (`am start -W`) about 170-200 ms in both, chat list P90 6-7 / 6 ms, 1-2 janky frames of about
+    2_280. What's new covers the list after an update: tap Continue before measuring by hand.
 
 - 2026-12-22 (Codex, default app language): The activity, application, and notification services
   use English resources regardless of Android's language. Textual dates use the app locale, and

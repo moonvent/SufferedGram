@@ -11,7 +11,7 @@
     <string name="settings_search_folders">tabs rail left right top bottom layout</string>
     <string name="settings_search_selection">actions toolbar alignment position left right center</string>
     <string name="settings_search_speed">voice audio video playback rate</string>
-    <string name="settings_search_stickers">animation animated emoji</string>
+    <string name="settings_search_stickers">animation animated emoji gif</string>
     <string name="settings_search_frame_rate">recording round circle camera fps 30 60</string>
     <string name="settings_search_connection">notifications delivery foreground service listening battery</string>
     <string name="settings_search_hide_connection">background android system alerts</string>

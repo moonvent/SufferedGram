@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -117,12 +118,14 @@ internal fun SendOptionsTarget(
     modifier: Modifier = Modifier,
     onSend: (SendMode) -> Unit,
     preview: (@Composable () -> Unit)? = null,
+    shape: Shape = CircleShape,
+    extra: (@Composable (close: () -> Unit) -> Unit)? = null,
     content: @Composable (Modifier) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
     var schedule by remember { mutableStateOf(false) }
     Box(modifier) {
-        content(Modifier.clip(CircleShape).combinedClickable(
+        content(Modifier.clip(shape).combinedClickable(
             enabled = enabled, role = Role.Button,
             onLongClickLabel = stringResource(R.string.send_options),
             onLongClick = { menu = true },
@@ -144,6 +147,7 @@ internal fun SendOptionsTarget(
                 menu = false
                 schedule = true
             })
+            extra?.invoke { menu = false }
         }
     }
     if (schedule) SchedulePicker(whenOnline, { schedule = false }) {

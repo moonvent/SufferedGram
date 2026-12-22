@@ -37,6 +37,7 @@ import dev.tgclient.sharing.ShareShortcuts
 import dev.tgclient.ui.ClockFormat
 import dev.tgclient.demo.createDemoBackend
 import dev.tgclient.td.TdEnvironment
+import dev.tgclient.webapps.WebApps
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdException
@@ -183,6 +184,7 @@ internal class AccountGraph(
     val search = SearchRepository(context.applicationContext, tdClient, files, tdScope)
     val playback = MediaPlaybackController(context.applicationContext, files, tdClient, accountJob)
     val messages = MessageRepository(context, tdClient, files, archive, tdScope, playback, recordedFiles)
+    val webApps = WebApps(context.applicationContext, tdClient, tdScope)
     private val chatActions = ChatActionTracker(context, tdClient, tdScope)
     val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
     val notifications =

@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.media.LoopingMedia
 import dev.tgclient.bots.InlineBotKeyboard
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
@@ -21,10 +22,26 @@ internal enum class MessageKind {
 internal enum class Delivery { Sending, Sent, Read, Failed }
 
 @Immutable
-internal data class MessageRef(val chatId: Long, val id: Long, val openInThread: Boolean = false)
+internal data class MessageRef(
+    val chatId: Long,
+    val id: Long,
+    val openInThread: Boolean = false,
+    // Only for a jump: the fragment to mark on arrival. Keys of reply lookups never carry it.
+    val quote: QuoteRange? = null
+)
 
 @Immutable
-internal data class ReplyPreview(val target: MessageRef?, val sender: String?, val text: String)
+internal data class ReplyPreview(
+    val target: MessageRef?,
+    val sender: String?,
+    val text: String,
+    /** The fragment the sender chose; [text] then shows it, with its line breaks. */
+    val quote: QuoteRange? = null
+)
+
+/** Who wrote a forwarded message first and when; [target] opens the original where that is possible. */
+@Immutable
+internal data class ForwardOrigin(val label: String?, val time: String?, val target: MessageRef?)
 
 @Immutable
 internal data class TextBlock(val text: AnnotatedString, val isCode: Boolean, val timestampSourceId: Long? = null)
@@ -41,7 +58,8 @@ internal data class MediaImage(
     val archivedPath: String? = null,
     val viewerMessageId: Long? = null,
     val originalAspectRatio: Float = aspectRatio,
-    val fullSizeFileId: Int? = null
+    val fullSizeFileId: Int? = null,
+    val loop: LoopingMedia? = null
 )
 
 // TDLib's JPEG data is copied once and is only passed to Coil for decoding.
@@ -145,8 +163,7 @@ internal data class MessageRow(
     val groupIncoming: Boolean,
     val avatar: ChatAvatar?,
     val reply: ReplyPreview?,
-    val forwarded: String?,
-    val forwardedTarget: MessageRef? = null,
+    val forwarded: ForwardOrigin?,
     val canRecoverVideoNote: Boolean = false,
     val time: String,
     val signature: String?,
@@ -172,7 +189,9 @@ internal data class MessageRow(
 )
 
 @Immutable
-internal data class ScrollTarget(val request: Int, val index: Int, val highlightId: Long?, val center: Boolean)
+internal data class ScrollTarget(
+    val request: Int, val index: Int, val highlightId: Long?, val center: Boolean, val quote: QuoteRange? = null
+)
 
 @Immutable
 internal data class UnreadBadge(val count: String, val jumpDescription: String)
@@ -187,6 +206,7 @@ internal data class MessageFeedState(
     val hasNewer: Boolean = false,
     val unread: UnreadBadge? = null,
     val unreadReactions: Int = 0,
+    val unreadMentions: Int = 0,
     val scrollTarget: ScrollTarget? = null,
     val error: Int? = null,
     val playbackQueue: ImmutableList<PlaybackItem> = persistentListOf(),
@@ -212,6 +232,8 @@ internal data class ComposerState(
     val initialText: String = "",
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,
+    /** Round videos being cropped or split before they are sent. The composer stays usable meanwhile. */
+    val preparingNotes: Int = 0,
     val accepted: Int = 0,
     val edit: MessageEdit? = null,
     val editError: Boolean = false,

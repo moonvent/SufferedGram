@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="message_quote">Quote</string>
+    <string name="quote_title">Quote a part</string>
+    <string name="quote_hint">Touch and hold the text, then drag the handles over the part to quote.</string>
+    <string name="quote_too_long">A quote can have up to %1$d characters.</string>
+    <string name="quote_select_all">Select all</string>
+    <string name="quote_confirm">Quote</string>
+    <string name="quote_symbol" translatable="false">”</string>
+    <string name="quote_open">Go to the quoted message</string>
+    <string name="message_forward_open">Open the original message</string>
+    <string name="message_forward_sent">Originally sent %1$s</string>
+</resources>

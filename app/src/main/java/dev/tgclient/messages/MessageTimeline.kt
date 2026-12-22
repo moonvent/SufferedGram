@@ -189,6 +189,7 @@ internal class MessageTimeline(
     private val dates = mutableMapOf<LocalDate, String>()
     private val days = mutableMapOf<Int, LocalDate>()
     private val times = mutableMapOf<Int, String>()
+    private val forwardTimes = mutableMapOf<Int, String>()
     private val viewsLabels = mutableMapOf<Int, Pair<String, String>>()
 
     val size: Int get() = items.size
@@ -348,6 +349,7 @@ internal class MessageTimeline(
         }
         days.clear()
         times.clear()
+        forwardTimes.clear()
         dirty = true
         labelsDirty = true
     }
@@ -371,6 +373,7 @@ internal class MessageTimeline(
         dates.clear()
         days.clear()
         times.clear()
+        forwardTimes.clear()
         viewsLabels.clear()
         invalidateLabels()
     }
@@ -538,6 +541,12 @@ internal class MessageTimeline(
             if (forwardedTarget != null) preview.copy(target = forwardedTarget) else preview
         }
         val origin = people.name(forward?.origin) ?: source?.senderName?.takeIf(String::isNotBlank)
+        val forwardOrigin = if (origin == null && forwardedTarget == null) null else ForwardOrigin(
+            origin?.let { context.getString(R.string.message_forwarded, it) },
+            forward?.date?.takeIf { it > 0 }?.let { sent -> forwardTimes.getOrPut(sent) { clock.dateTime(sent) } },
+            forwardedTarget ?: (forward?.origin as? TdApi.MessageOriginChannel)
+                ?.takeIf { it.chatId != 0L && it.messageId != 0L }?.let { MessageRef(it.chatId, it.messageId) }
+        )
         val outgoing = message.isOutgoing
         val deleted = newest.isDeleted
         val delivery = if (!outgoing || deleted) null else when (newest.message.sendingState) {
@@ -562,8 +571,7 @@ internal class MessageTimeline(
             avatar = if (groupIncoming && !joinedBelow) {
                 person?.avatar ?: people.fallbackAvatar(first.sender, senderName.orEmpty())
             } else null,
-            reply = reply, forwarded = origin?.let { context.getString(R.string.message_forwarded, it) },
-            forwardedTarget = forwardedTarget,
+            reply = reply, forwarded = forwardOrigin,
             canRecoverVideoNote = newest.archived?.recoverableVideoNoteId() != null,
             time = times.getOrPut(newest.message.date) { clock.time(newest.message.date) },
             signature = message.authorSignature.takeIf { channel && it.isNotBlank() },
@@ -615,9 +623,12 @@ internal class MessageTimeline(
         val original = target?.let(replySource)
         val unavailable = target?.let(replyUnavailable) ?: true
         val fallback = context.getString(if (unavailable) R.string.message_reply_unavailable else R.string.message_reply_loading)
+        val sender = people.name(ref.origin) ?: original?.let { people.name(it.sender) }
+        // TDLib also cuts a quote by itself for replies to other chats. Only a chosen one is shown as a quote.
+        val chosen = ref.quote?.takeIf { it.isManual }?.let(formatting::quote)
+        if (chosen != null) return ReplyPreview(target, sender, chosen.first, chosen.second)
         return ReplyPreview(
-            target,
-            people.name(ref.origin) ?: original?.let { people.name(it.sender) },
+            target, sender,
             formatting.quotePreview(ref.quote).ifBlank {
                 ref.content?.let(formatting::preview)?.takeIf(String::isNotBlank)
                     ?: original?.preview?.takeIf(String::isNotBlank) ?: fallback

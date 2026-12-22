@@ -23,6 +23,7 @@ import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.chats.mediaCaption
 import dev.tgclient.chats.previewAlbum
 import dev.tgclient.files.FileRepository
+import dev.tgclient.messages.formattedText
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CancellationException
@@ -41,6 +42,19 @@ import org.drinkless.tdlib.TdApi
 
 internal const val NOTIFICATION_LOG = "TgNotifications"
 
+/** Whether the text names this user: by one of the @usernames or by a mention without a username. */
+internal fun TdApi.FormattedText.mentions(userId: Long, usernames: List<String>): Boolean = entities.orEmpty().any { entity ->
+    when (val type = entity.type) {
+        is TdApi.TextEntityTypeMentionName -> type.userId == userId
+        is TdApi.TextEntityTypeMention -> {
+            val start = entity.offset.coerceIn(0, text.length)
+            val name = text.substring(start, (start + entity.length).coerceAtMost(text.length)).removePrefix("@")
+            usernames.any { it.equals(name, ignoreCase = true) }
+        }
+        else -> false
+    }
+}
+
 internal class MessageNotifications(
     private val context: Context,
     private val client: TdClient,
@@ -54,7 +68,7 @@ internal class MessageNotifications(
     initialDisplay: Deferred<Unit>,
     private val quietForVoice: () -> Boolean
 ) : OpenChatTracker {
-    private class Group(val chatId: Long) {
+    private class Group(val chatId: Long, val mentions: Boolean) {
         val messages = sortedMapOf<Int, TdApi.Notification>()
         val audible = mutableSetOf<Int>()
         var total = 0
@@ -221,7 +235,7 @@ internal class MessageNotifications(
         groups.clear()
         for (incoming in snapshot) {
             if (!incoming.type.isMessageGroup()) continue
-            groups[incoming.id] = Group(incoming.chatId).apply {
+            groups[incoming.id] = Group(incoming.chatId, incoming.type is TdApi.NotificationGroupTypeMentions).apply {
                 total = incoming.totalCount
                 incoming.notifications.forEach {
                     recordSilent(it)
@@ -237,7 +251,7 @@ internal class MessageNotifications(
     private fun updateGroup(update: TdApi.UpdateNotificationGroup) {
         val id = update.notificationGroupId
         if (!update.type.isMessageGroup()) return
-        val group = groups.getOrPut(id) { Group(update.chatId) }
+        val group = groups.getOrPut(id) { Group(update.chatId, update.type is TdApi.NotificationGroupTypeMentions) }
         group.total = update.totalCount
         for (notificationId in update.removedNotificationIds) {
             group.messages.remove(notificationId)
@@ -277,12 +291,14 @@ internal class MessageNotifications(
 
     private suspend fun render(groupId: Int, group: Group, snapshot: List<TdApi.Notification>) {
         val chat = lookup { client.send(TdApi.GetChat(group.chatId)) } ?: return
-        val channel = when (val type = chat.type) {
+        val chatChannel = when (val type = chat.type) {
             is TdApi.ChatTypePrivate -> PRIVATE_CHANNEL
             is TdApi.ChatTypeBasicGroup -> GROUP_CHANNEL
             is TdApi.ChatTypeSupergroup -> if (type.isChannel) CHANNEL_CHANNEL else GROUP_CHANNEL
             else -> return
         }
+        // TDLib keeps mentions of the user and replies to them in a group of their own, also for muted chats.
+        val channel = if (group.mentions) MENTION_CHANNEL else chatChannel
         val saved = chat.isSavedMessages(client.myUserId)
         val title = if (saved) context.getString(R.string.saved_messages)
             else chat.title.ifBlank { context.getString(R.string.untitled_chat) }
@@ -290,7 +306,6 @@ internal class MessageNotifications(
         val localUser = Person.Builder().setName(context.getString(R.string.you)).build()
         val style = NotificationCompat.MessagingStyle(localUser)
             .setGroupConversation(channel != PRIVATE_CHANNEL)
-        if (saved || channel != PRIVATE_CHANNEL) style.setConversationTitle(title)
         val senders = mutableMapOf<String, Person>()
         val fallback = NotificationPerson("chat/${chat.id}", title, chat.photo?.small.takeUnless { saved }, saved)
         val albumMembers = snapshot.mapNotNull { entry ->
@@ -328,11 +343,24 @@ internal class MessageNotifications(
         }
         if (style.messages.isEmpty()) return
         val latest = snapshot.last()
+        val mentioned = group.mentions && lookup { client.send(TdApi.GetMe()) }?.let { me ->
+            val content = (latest.type as? TdApi.NotificationTypeNewMessage)?.message?.content
+            content?.formattedText()?.mentions(me.id, me.usernames?.activeUsernames.orEmpty().asList())
+        } == true
+        when {
+            group.mentions -> style.setConversationTitle(context.getString(
+                if (mentioned) R.string.notification_mentioned_in else R.string.notification_replied_in, title
+            ))
+            saved || channel != PRIVATE_CHANNEL -> style.setConversationTitle(title)
+        }
         val latestMessage = style.messages.last()
         val senderName = latestMessage.person?.name?.toString()?.takeIf(String::isNotBlank)
         val mirrorTitle = when {
             senderName == null || senderName == title -> title
             channel == PRIVATE_CHANNEL -> senderName
+            group.mentions -> context.getString(
+                if (mentioned) R.string.notification_sender_mentioned else R.string.notification_sender_replied, senderName, title
+            )
             else -> context.getString(R.string.notification_sender_in_chat, senderName, title)
         }
         val messageIds = snapshot.mapNotNull { it.type.messageId() }.filter { it != 0L }.distinct().toLongArray()
@@ -359,7 +387,7 @@ internal class MessageNotifications(
             .setAllowSystemGeneratedContextualActions(false)
             .setDeleteIntent(NotificationIntents.action(context, client.slot.id, NotificationIntents.DISMISS, chat.id, groupId, latest.id))
         if (messageIds.isNotEmpty()) {
-            if (channel != CHANNEL_CHANNEL && chat.permissions.canSendBasicMessages) {
+            if (chatChannel != CHANNEL_CHANNEL && chat.permissions.canSendBasicMessages) {
                 val label = context.getString(R.string.notification_reply)
                 val replyIntent = NotificationIntents.action(
                     context, client.slot.id, NotificationIntents.REPLY, chat.id, groupId, latest.id,
@@ -418,6 +446,11 @@ internal class MessageNotifications(
                 NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_DEFAULT).apply {
                     enableVibration(true)
                 }
+            } + NotificationChannel(
+                MENTION_CHANNEL, context.getString(R.string.notification_mentions), NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = context.getString(R.string.notification_mentions_description)
+                enableVibration(true)
             }
         )
     }
@@ -509,5 +542,6 @@ internal class MessageNotifications(
         const val PRIVATE_CHANNEL = "private_chats"
         const val GROUP_CHANNEL = "groups"
         const val CHANNEL_CHANNEL = "channels"
+        const val MENTION_CHANNEL = "mentions"
     }
 }

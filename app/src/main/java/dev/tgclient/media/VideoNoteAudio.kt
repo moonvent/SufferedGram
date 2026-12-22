@@ -32,6 +32,7 @@ internal class VideoNoteAudio private constructor(
         false
     } finally {
         recorder.release()
+        closeHeadset(audioManager)
     }
 
     companion object {
@@ -55,6 +56,7 @@ internal class VideoNoteAudio private constructor(
                 return VideoNoteAudio(file, recorder, audioManager)
             } catch (failure: Exception) {
                 recorder.release()
+                closeHeadset(audioManager)
                 file.delete()
                 throw failure
             }

@@ -339,7 +339,6 @@
     <string name="auth_terms_of_service">سروس کی شرائط</string>
     <string name="auth_minimum_age">سائن اپ کرنے کے لیے آپ کی عمر کم از کم %1$d سال ہونی چاہیے۔</string>
     <string name="bot_unsupported">ابھی تک تعاون یافتہ نہیں ہے۔</string>
-    <string name="bot_web_app_unsupported">Mini ایپس ابھی تک تعاون یافتہ نہیں ہیں۔</string>
     <string name="bot_action_failed">بوٹ کی کارروائی مکمل نہیں ہو سکی۔</string>
     <string name="bot_ok">ٹھیک ہے</string>
     <string name="bot_copy">بوٹ ٹیکسٹ</string>

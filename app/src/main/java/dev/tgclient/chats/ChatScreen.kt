@@ -121,6 +121,7 @@ import dev.tgclient.settings.DisclaimerReviewScreen
 import dev.tgclient.settings.WhatsNewScreen
 import dev.tgclient.settings.releaseNotes
 import dev.tgclient.settings.SettingsScreen
+import dev.tgclient.profile.EditProfileScreen
 import dev.tgclient.sharing.ShareRequest
 import dev.tgclient.settings.SettingsPreferences
 import java.io.File
@@ -134,6 +135,7 @@ import kotlinx.coroutines.launch
 
 private const val listRoute = "chats"
 private const val settingsRoute = "settings"
+private const val editProfileRoute = "editProfile"
 private const val fontLicensesRoute = "fontLicenses"
 private const val disclaimerRoute = "disclaimer"
 private const val whatsNewRoute = "whatsNew"
@@ -150,6 +152,7 @@ internal fun ChatNavigation(
     requestedMessage: NotificationOpenTarget?,
     profileOpen: Boolean,
     onNotificationOpened: () -> Unit,
+    onLinkOpened: () -> Unit,
     share: ShareRequest?,
     onShareClosed: (ShareRequest) -> Unit,
     onFirstChatListDraw: () -> Unit
@@ -181,6 +184,12 @@ internal fun ChatNavigation(
                 popUpTo(listRoute)
             }
             onNotificationOpened()
+        }
+    }
+    LaunchedEffect(graph) {
+        graph.webApps.openChats.collect { target ->
+            navigation.navigate("chat/${target.chatId}?anchor=${target.id}")
+            onLinkOpened()
         }
     }
     if (accountsOpen) AccountSwitcherSheet(graph.accounts) { accountsOpen = false }
@@ -223,7 +232,8 @@ internal fun ChatNavigation(
             composable(settingsRoute) {
                 SettingsScreen(
                     graph.settings, graph.storageSettings, graph.auth, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
-                    graph.videoNoteCamera, graph.accounts,
+                    graph.videoNoteCamera, graph.accounts, graph.profiles,
+                    onEditProfile = { navigation.navigate(editProfileRoute) { launchSingleTop = true } },
                     onDisclaimer = { navigation.navigate(disclaimerRoute) },
                     onDeleteAccount = {
                         if (graph.slot.environment == TdEnvironment.Demo) graph.auth.logout()
@@ -234,6 +244,9 @@ internal fun ChatNavigation(
                     onDemoLogout = if (graph.slot.environment == TdEnvironment.Demo) graph.auth::logout else null,
                     onBack = { navigation.popBackStack() }
                 )
+            }
+            composable(editProfileRoute) {
+                EditProfileScreen(graph.profiles, graph.files, onBack = { navigation.popBackStack() })
             }
             composable(whatsNewRoute) {
                 WhatsNewScreen(releaseNotes.first().items, afterUpdate = false, onDone = { navigation.popBackStack() })

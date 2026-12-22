@@ -4,6 +4,7 @@ import dev.tgclient.archive.MessageArchive
 import dev.tgclient.calls.CallsFeature
 import dev.tgclient.td.TdBackend
 import dev.tgclient.td.TdException
+import dev.tgclient.webapps.DEMO_WEB_APP
 import java.io.File as DiskFile
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -120,6 +121,36 @@ internal class DemoBackend(
         is GetSupergroupFullInfo -> channelInfo(function.supergroupId)
         is GetUserFullInfo -> userInfo(function.userId)
         is GetCallbackQueryAnswer -> demoCallback(function)
+        is SetName -> changeMe { firstName = function.firstName; lastName = function.lastName }
+        is SetBio -> {
+            bio = function.bio
+            Ok()
+        }
+        is SetProfilePhoto -> {
+            val picture = function.photo as? InputChatPhotoStatic ?: invalid()
+            val file = withContext(Dispatchers.IO) { files.import(picture.photo) } ?: invalid()
+            changeMe { profilePhoto = ProfilePhoto(allocateId(), file, file, null, false, false) }
+        }
+        is DeleteProfilePhoto -> changeMe { profilePhoto = null }
+        is GetSavedAnimations -> Animations(savedGifs.toTypedArray())
+        is AddSavedAnimation -> {
+            val id = (function.animation as? InputFileId)?.id
+            val gif = model.chats.values.flatMap { it.messages }.firstNotNullOfOrNull { record ->
+                (record.content as? MessageAnimation)?.animation?.takeIf { it.animation.id == id }
+            } ?: invalid()
+            savedGifs.removeAll { it.animation.id == id }
+            savedGifs.add(0, gif)
+            savedGifsChanged()
+        }
+        is RemoveSavedAnimation -> {
+            val id = (function.animation as? InputFileId)?.id
+            savedGifs.removeAll { it.animation.id == id }
+            savedGifsChanged()
+        }
+        is OpenWebApp -> WebAppInfo(1, WebAppUrl(DEMO_WEB_APP, true))
+        is CloseWebApp -> Ok()
+        is CanBotSendMessages -> missing()
+        is AllowBotToSendMessages -> Ok()
         is GetUserProfilePhotos -> userPhotos(function.userId, function.offset, function.limit)
         is GetGroupsInCommon -> {
             val ids = commonGroups(function.userId).dropWhile { it <= function.offsetChatId }
@@ -130,6 +161,7 @@ internal class DemoBackend(
             "my_id" -> OptionValueInteger(DemoMe)
             "is_premium" -> OptionValueBoolean(false)
             "default_reaction" -> OptionValueString("👍")
+            "animation_search_bot_username" -> OptionValueString("demo_bot")
             "poll_answer_count_max" -> OptionValueInteger(12)
             "poll_open_period_max" -> OptionValueInteger(600)
             else -> OptionValueEmpty()
@@ -180,6 +212,8 @@ internal class DemoBackend(
         is SearchChatsOnServer -> searchChats(function.query, function.limit)
         is SearchPublicChats -> searchChats(function.query, 20, publicOnly = true)
         is SearchPublicChat -> model.chats.values.firstOrNull { username(it).equals(function.username, true) }?.toTd(now()) ?: missing()
+        // GIF search needs the network.
+        is GetInlineQueryResults -> InlineQueryResults(0L, null, emptyArray(), "")
         is SearchContacts -> {
             val users = model.users.values.filter { it.id != DemoMe && "${it.firstName} ${it.lastName}".contains(function.query, true) }
             Users(users.size, users.take(function.limit.coerceAtLeast(0)).map { it.id }.toLongArray())
@@ -315,6 +349,20 @@ internal class DemoBackend(
         else -> CallsFeature.demoResponse(function) ?: unsupported(function)
     }
 
+    // Edits of the profile and saved GIFs last until the app restarts.
+    private var bio: String? = null
+    private val savedGifs = mutableListOf<Animation>()
+
+    private fun savedGifsChanged(): Ok {
+        emit(UpdateSavedAnimations(savedGifs.map { it.animation.id }.toIntArray()))
+        return Ok()
+    }
+
+    private fun changeMe(change: User.() -> Unit): Ok {
+        emit(UpdateUser(user(DemoMe).apply(change)))
+        return Ok()
+    }
+
     private fun changed(): Ok {
         dirty = true
         return Ok()
@@ -369,7 +417,7 @@ internal class DemoBackend(
     private fun userInfo(id: Long): UserFullInfo {
         user(id)
         return UserFullInfo().apply {
-            bio = formatted(model.text.details[0])
+            bio = formatted(if (id == DemoMe) this@DemoBackend.bio ?: model.text.details[0] else model.text.details[0])
             groupInCommonCount = commonGroups(id).size
             if (id == DemoBot) botInfo = BotInfo().apply {
                 description = model.text.botDescription
@@ -522,6 +570,9 @@ internal class DemoBackend(
                 demoVideo(imported(video), duration, width, height, input.caption ?: formatted(), input.hasSpoiler,
                     thumbnail(thumbnail), supportsStreaming)
             }
+            is InputMessageAnimation -> with(input.animation) {
+                demoAnimation(imported(animation), duration, width, height, input.caption ?: formatted(), thumbnail(thumbnail))
+            }
             is InputMessageVoiceNote -> with(input.voiceNote) {
                 demoVoice(imported(voiceNote), duration, waveform ?: byteArrayOf(), input.caption ?: formatted())
             }
@@ -556,12 +607,14 @@ internal class DemoBackend(
         forwards: List<DemoForward?> = List(contents.size) { null },
         thread: Long = 0
     ): Messages {
-        val reply = (replyTo as? InputMessageReplyToMessage)?.messageId ?: thread
+        val target = replyTo as? InputMessageReplyToMessage
+        val reply = target?.messageId ?: thread
+        val quote = target?.quote?.let { TextQuote(it.text, emptyArray(), it.position, true) }
         val album = if (asAlbum && contents.size > 1) allocateId() else 0
         val schedule = scheduleTime(options?.schedulingState)
         val messages = contents.mapIndexed { index, content ->
             val id = allocateId()
-            DemoMessage(id, DemoMe, now(), content, reply, forwards[index], album,
+            DemoMessage(id, DemoMe, now(), content, reply, quote, forwards[index], album,
                 pendingId = if (schedule == 0) id - 1 else 0L, sendingId = options?.sendingId ?: 0,
                 schedule = schedule, thread = thread)
         }

@@ -48,6 +48,8 @@ import coil3.request.crossfade
 import coil3.size.Scale
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.LocalFeedPlayback
+import dev.tgclient.media.LoopingMediaLayer
 import dev.tgclient.files.coilMediaData
 import dev.tgclient.files.originalUri
 import kotlinx.collections.immutable.ImmutableList
@@ -165,7 +167,13 @@ internal fun MessageImage(
                 onError = { if (fileId != null) files.invalidateMissing(fileId, path) }
             )
         }
-        if (showPlay && revealed) {
+        val loop = image.loop
+        val feedPlayback = if (loop != null) LocalFeedPlayback.current else null
+        var looping by remember(loop) { mutableStateOf(false) }
+        if (loop != null && feedPlayback != null && revealed && visible) {
+            LoopingMediaLayer(loop, files, feedPlayback, Modifier.matchParentSize()) { looping = it }
+        }
+        if (showPlay && revealed && !looping) {
             Icon(
                 painterResource(R.drawable.ic_play), null,
                 Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(9.dp),
@@ -180,7 +188,7 @@ internal fun MessageImage(
                 color = Color.White, style = MaterialTheme.typography.labelSmall
             )
         }
-        if (revealed) image.duration?.let { duration ->
+        if (revealed && !looping) image.duration?.let { duration ->
             Text(
                 duration,
                 Modifier.align(if (circle) Alignment.BottomCenter else Alignment.BottomEnd).padding(7.dp)

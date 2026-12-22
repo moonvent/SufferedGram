@@ -13,10 +13,13 @@ import dev.tgclient.sharing.ShareRequirements
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.td.TdException
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -102,11 +105,15 @@ internal class ProfileRepository(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.updates.collect { update ->
                 when (update) {
+                    is TdApi.UpdateUser -> refreshOwnUser(update.user)
                     is TdApi.UpdateScopeNotificationSettings -> setScope(update.scope, update.notificationSettings)
                     is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                         is TdApi.AuthorizationStateReady -> loadScopes()
                         is TdApi.AuthorizationStateLoggingOut, is TdApi.AuthorizationStateClosed -> {
                             mutableScopes.value = emptyMap()
+                            groupScope = null
+                            mutableOwnProfile.value = null
+                            mutableMentionAlerts.value = null
                         }
                     }
                 }
@@ -148,7 +155,78 @@ internal class ProfileRepository(
         }
     }
 
+    private val mutableOwnProfile = MutableStateFlow<OwnProfile?>(null)
+    val ownProfile = mutableOwnProfile.asStateFlow()
+
+    suspend fun loadOwnProfile(): Boolean = tdResult {
+        val user = client.send(TdApi.GetMe())
+        val info = client.send(TdApi.GetUserFullInfo(user.id))
+        val limit = tdResult { client.send(TdApi.GetOption("bio_length_max")) } as? TdApi.OptionValueInteger
+        user.profilePhoto?.small?.let(files::track)
+        mutableOwnProfile.value = OwnProfile(user, info.bio?.text.orEmpty(), limit?.value?.toInt()?.takeIf { it > 0 } ?: 70)
+        true
+    } == true
+
+    suspend fun setName(first: String, last: String) = changeOwn { client.send(TdApi.SetName(first, last)) }
+
+    suspend fun setBio(bio: String) = changeOwn {
+        client.send(TdApi.SetBio(bio))
+        // The full profile can lag behind the accepted change.
+        mutableOwnProfile.update { it?.copy(bio = bio) }
+    }
+
+    /** Uploads the square JPEG as the main photo and deletes the file afterwards. */
+    suspend fun setPhoto(file: File) = changeOwn {
+        try {
+            client.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(file.absolutePath)), false))
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+        }
+    }
+
+    suspend fun removePhoto() {
+        val photo = client.send(TdApi.GetMe()).profilePhoto ?: return
+        changeOwn { client.send(TdApi.DeleteProfilePhoto(photo.id)) }
+    }
+
+    // Leaving the screen must not interrupt an upload halfway: the change finishes in the account's scope.
+    private suspend fun changeOwn(action: suspend () -> Unit) = scope.async(SupervisorJob()) {
+        action()
+        refreshOwnUser(client.send(TdApi.GetMe()))
+    }.await()
+
+    private fun refreshOwnUser(user: TdApi.User) {
+        user.profilePhoto?.small?.let(files::track)
+        mutableOwnProfile.update { if (it?.user?.id == user.id) it.copy(user = user) else it }
+    }
+
+    private var groupScope: TdApi.ScopeNotificationSettings? = null
+    private val mutableMentionAlerts = MutableStateFlow<Boolean?>(null)
+
+    /** Whether mentions and replies in groups notify on their own, also in muted groups; null until known. */
+    val mentionAlerts = mutableMentionAlerts.asStateFlow()
+
+    fun setMentionAlerts(enabled: Boolean) {
+        scope.launch {
+            val current = groupScope ?: return@launch
+            val next = with(current) {
+                TdApi.ScopeNotificationSettings(
+                    muteFor, soundId, showPreview, useDefaultMuteStories, muteStories, storySoundId, showStoryPoster,
+                    disablePinnedMessageNotifications, !enabled
+                )
+            }
+            mutableMentionAlerts.value = enabled
+            if (tdResult { client.send(TdApi.SetScopeNotificationSettings(TdApi.NotificationSettingsScopeGroupChats(), next)) } == null) {
+                mutableMentionAlerts.value = groupScope?.disableMentionNotifications?.not()
+            }
+        }
+    }
+
     private fun setScope(kind: TdApi.NotificationSettingsScope, settings: TdApi.ScopeNotificationSettings) {
+        if (kind is TdApi.NotificationSettingsScopeGroupChats) {
+            groupScope = settings
+            mutableMentionAlerts.value = !settings.disableMentionNotifications
+        }
         mutableScopes.update { it + (kind.constructor to (settings.muteFor > 0)) }
     }
 

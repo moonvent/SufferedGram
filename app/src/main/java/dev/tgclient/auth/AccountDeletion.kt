@@ -6,8 +6,10 @@ import dev.tgclient.archive.deleteArchiveFiles
 import dev.tgclient.crypto.deleteDatabaseKeys
 import dev.tgclient.files.SentOriginals
 import dev.tgclient.media.recordingDirectory
+import dev.tgclient.messages.attachmentCameraDirectory
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdEnvironment
+import dev.tgclient.webapps.WebApps
 import java.io.File
 import java.io.IOException
 
@@ -50,6 +52,7 @@ internal fun Context.wipeAccountData(slot: AccountSlot) {
         File(filesDir, slot.localName("td")), slot.mediaDirectory(filesDir, "td_files"), recordingDirectory(slot),
         slot.mediaDirectory(filesDir, "archive_media"), slot.mediaDirectory(filesDir, "archive")
     )
+    attachmentCameraDirectory(slot).deleteRecursively()
     val preview = slot.localName("video-note-preview") + ".jpg"
     val previewFiles = listOf(preview, "$preview.bak", "$preview.new").map { File(filesDir, it) }
     val archive = getDatabasePath(slot.localName("archive") + ".db")
@@ -57,7 +60,8 @@ internal fun Context.wipeAccountData(slot: AccountSlot) {
     val databaseFiles = listOf("", "-wal", "-shm", "-journal").map { File(archive.path + it) }
     val pathsCleared = (accountPaths + previewFiles + databaseFiles).map { it.deleteRecursively() }.all { it }
 
-    val accountPreferences = listOf("message_archive", "chat_folders", "recorded_files", "media_playback")
+    WebApps.wipePages(this, slot)
+    val accountPreferences = listOf("message_archive", "chat_folders", "recorded_files", "media_playback", WebApps.PREFERENCES)
     val preferencesCleared = accountPreferences.map { name ->
         getSharedPreferences(slot.localName(name), Context.MODE_PRIVATE).edit().clear().commit()
     }.all { it }

@@ -72,6 +72,7 @@ internal fun spokenMessageSummary(row: MessageRow, incomingRead: Boolean): Strin
         }
         spokenSummary(
             row.copySender, media, body.attachment?.name ?: body.title.takeUnless { it == media },
+            row.forwarded?.label, row.forwarded?.time?.let { resources.getString(R.string.message_forward_sent, it) },
             displayedText.takeUnless { it == body.title },
             row.time, state,
             resources.getString(R.string.message_edited).takeIf { row.editedIds.isNotEmpty() },

@@ -332,7 +332,6 @@
     <string name="auth_terms_of_service">利用規約</string>
     <string name="auth_minimum_age">サインアップするには、%1$d 歳以上である必要があります。</string>
     <string name="bot_unsupported">まだサポートされていません。</string>
-    <string name="bot_web_app_unsupported">ミニアプリはまだサポートされていません。</string>
     <string name="bot_action_failed">ボットのアクションを完了できませんでした。</string>
     <string name="bot_ok">OK</string>
     <string name="bot_copy">ボットテキスト</string>

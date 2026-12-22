@@ -339,7 +339,6 @@
     <string name="auth_terms_of_service">Mga tuntunin ng serbisyo</string>
     <string name="auth_minimum_age">Dapat ay hindi bababa sa %1$d taong gulang ka upang mag-sign up.</string>
     <string name="bot_unsupported">Hindi pa sinusuportahan.</string>
-    <string name="bot_web_app_unsupported">Hindi pa sinusuportahan ang mga mini app.</string>
     <string name="bot_action_failed">Hindi makumpleto ang pagkilos ng bot.</string>
     <string name="bot_ok">OK</string>
     <string name="bot_copy">Bot text</string>

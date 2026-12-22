@@ -29,13 +29,18 @@ internal data class AttachmentThumbnail(val file: File, val width: Int, val heig
 
 internal sealed interface AttachmentSource {
     data class Picked(val uri: Uri) : AttachmentSource
-    data class Copied(val file: File, val mimeType: String, val original: Uri? = null) : AttachmentSource
+    /** [capture] marks a picture taken with the attachment camera, which only this app holds. */
+    data class Copied(
+        val file: File, val mimeType: String, val original: Uri? = null, val capture: Boolean = false
+    ) : AttachmentSource
 }
 
 internal data class Attachment(
     val file: File, val mimeType: String, val width: Int, val height: Int, val duration: Int,
     val thumbnail: AttachmentThumbnail? = null
 ) {
+    val isGif get() = mimeType == "image/gif"
+
     fun cacheFiles(): List<File> = listOfNotNull(file, thumbnail?.file)
 
     fun content(asMedia: Boolean, caption: TdApi.FormattedText?): TdApi.InputMessageContent {
@@ -48,6 +53,9 @@ internal data class Attachment(
                     null, 0, intArrayOf(), duration, width, height, true
                 ),
                 caption, false, null, false
+            )
+            isGif -> TdApi.InputMessageAnimation(
+                TdApi.InputAnimation(input, null, intArrayOf(), 0, width, height), caption, false, false
             )
             else -> TdApi.InputMessagePhoto(
                 TdApi.InputPhoto(input, null, null, intArrayOf(), width, height), caption, false, null, false
@@ -85,7 +93,9 @@ internal suspend fun prepareAttachments(
                     is AttachmentSource.Picked -> resolver.attachmentName(source.uri, mime)
                     is AttachmentSource.Copied -> source.file.name
                 }
-                val photo = asMedia && !video
+                // A GIF keeps moving where stickers and GIFs may be sent; elsewhere its first frame goes as a photo.
+                val gif = asMedia && mime == "image/gif" && permissions.stickersAllowed
+                val photo = asMedia && !video && !gif
                 val file = recordedFiles.newAttachmentFile(if (photo) name.substringBeforeLast('.') + ".jpg" else name)
                 copies += file
                 var originalSize = (source as? AttachmentSource.Copied)?.file?.length()
@@ -94,7 +104,7 @@ internal suspend fun prepareAttachments(
                         is AttachmentSource.Picked -> ImageDecoder.createSource(resolver, source.uri)
                         is AttachmentSource.Copied -> ImageDecoder.createSource(source.file)
                     }
-                    copyPhoto(image, file, mime)
+                    copyPhoto(image, file, "image/jpeg")
                 } else {
                     when (source) {
                         is AttachmentSource.Picked -> resolver.openInputStream(source.uri)?.use { input ->
@@ -103,8 +113,11 @@ internal suspend fun prepareAttachments(
                         is AttachmentSource.Copied -> linkOrCopy(source.file, file)
                     }
                     originalSize = file.length()
-                    if (asMedia) prepareVideo(context, recordedFiles, file, mime, copies)
-                    else Attachment(file, mime, 0, 0, 0)
+                    when {
+                        gif -> gifAttachment(file)
+                        asMedia -> prepareVideo(context, recordedFiles, file, mime, copies)
+                        else -> Attachment(file, mime, 0, 0, 0)
+                    }
                 }
                 val original = when (source) {
                     is AttachmentSource.Picked -> source.uri
@@ -159,6 +172,12 @@ private suspend fun linkOrCopy(source: File, destination: File) {
     source.inputStream().use { input ->
         destination.outputStream().use { input.copyAttachmentTo(it) }
     }
+}
+
+private fun gifAttachment(file: File): Attachment {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+    return Attachment(file, "image/gif", bounds.outWidth.coerceAtLeast(0), bounds.outHeight.coerceAtLeast(0), 0)
 }
 
 private fun copyPhoto(source: ImageDecoder.Source, file: File, mime: String): Attachment {
@@ -256,9 +275,25 @@ internal fun attachmentBatchSizes(count: Int, asMedia: Boolean): List<Int> {
     return List((count + maximum - 1) / maximum) { index -> minOf(maximum, count - index * maximum) }
 }
 
+/** Album sizes in order. Telegram does not take GIFs into albums, so each of them goes alone. */
+internal fun attachmentBatchSizes(gifs: List<Boolean>, asMedia: Boolean): List<Int> {
+    if (!asMedia || gifs.none { it }) return attachmentBatchSizes(gifs.size, asMedia)
+    val sizes = mutableListOf<Int>()
+    var run = 0
+    for (gif in gifs) {
+        if (!gif) run++ else {
+            sizes += attachmentBatchSizes(run, true)
+            run = 0
+            sizes += 1
+        }
+    }
+    return sizes + attachmentBatchSizes(run, true)
+}
+
 internal fun TdApi.MessageContent.uploadFile(): TdApi.File? = when (this) {
     is TdApi.MessagePhoto -> photo.sizes.maxByOrNull { maxOf(it.width, it.height) }?.photo
     is TdApi.MessageVideo -> video.video
+    is TdApi.MessageAnimation -> animation.animation
     is TdApi.MessageDocument -> document.document
     else -> null
 }

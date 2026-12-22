@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -52,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.collections.immutable.persistentListOf
@@ -304,97 +310,96 @@ private fun MessageBubble(
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                val forwardedTarget = message.forwardedTarget
-                val openComment = if (forwardedTarget != null) stringResource(R.string.message_open_comment) else null
-                (message.forwarded ?: openComment)?.let {
-                    Text(
-                        it, if (forwardedTarget == null) Modifier else
-                            Modifier.clickable(onClickLabel = openComment) { onJump(forwardedTarget) },
-                        color = colors.primary, style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
-                message.reply?.let { reply ->
-                    val ref = reply.target
-                    ReplyHeader(reply, if (ref == null) Modifier else Modifier.clickable { onJump(ref) })
-                }
-                val widthInside = width - 18.dp
-                val voice = message.body.voice
-                val playbackItem = message.playbackItem
-                val richPage = message.body.richPage
-                if (voice != null && playbackItem != null) {
-                    SoundBubble(
-                        playbackItem, voice.waveform, !outgoing && !voice.listened, widthInside,
-                        playback, playbackQueue, onMenu, onQuickReaction
-                    )
-                }
-                val openMedia: (MediaImage, String?) -> Unit = { image, path ->
-                    image.viewerMessageId?.let { onMedia(MediaTap(it, message.messageIds, image, path)) }
-                }
-                fun audioControl(body: MessageBody): (@Composable () -> Unit)? {
-                    val audio = if (message.albumBodies.isEmpty()) playbackItem
-                    else message.albumPlaybackItems.firstOrNull { it.key.messageId == body.sourceMessageId }
-                    return audio?.takeIf { it.key.kind == PlaybackKind.Audio }?.let {
-                        { AudioPlayButton(it, playback, playbackQueue) }
+                val framed = message.forwarded != null && videoNote == null && sticker == null
+                val widthInside = width - if (framed) 18.dp + forwardInset * 2 else 18.dp
+                val quoteMark = LocalQuoteHighlight.current?.takeIf { it.messageId in message.messageIds }?.quote
+                ForwardFrame(message.forwarded, framed, foreground, fill = channel, onJump) {
+                    message.reply?.let { reply ->
+                        val ref = reply.target
+                        ReplyHeader(reply, if (ref == null) Modifier else {
+                            val label = if (reply.quote == null) null else stringResource(R.string.quote_open)
+                            Modifier.clickable(onClickLabel = label) { onJump(ref.copy(quote = reply.quote)) }
+                        })
                     }
-                }
-                when {
-                    richPage != null -> RichMessageContent(
-                        richPage, widthInside, foreground, files, playback,
-                        MessageRef(session.chatId, message.actionId), message.copySender,
-                        onMenu, onQuickReaction, onMedia
-                    )
-                    sticker != null -> Box(
-                        Modifier.widthIn(min = minOf(88.dp, widthInside.coerceAtLeast(0.dp))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        StickerArt(
-                            sticker, files, minOf(widthInside, if (sticker.animatedEmoji) 96.dp else 180.dp),
-                            modifier = if (onStickerSet == null) Modifier else Modifier.combinedClickable(
-                                interactionSource = null, indication = null, onClickLabel = menuLabel,
-                                onClick = onStickerSet, onLongClick = onMenu, onDoubleClick = onQuickReaction
-                            ),
-                            play = playSticker, viewport = stickerViewport
-                        )
-                        MessageMeta(
-                            message,
-                            Modifier.align(Alignment.BottomEnd)
-                                .background(colors.surfaceContainerHigh.copy(alpha = 0.94f), CircleShape)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            onHistory, channel
+                    val voice = message.body.voice
+                    val playbackItem = message.playbackItem
+                    val richPage = message.body.richPage
+                    if (voice != null && playbackItem != null) {
+                        SoundBubble(
+                            playbackItem, voice.waveform, !outgoing && !voice.listened, widthInside,
+                            playback, playbackQueue, onMenu, onQuickReaction
                         )
                     }
-                    videoNote != null && playbackItem != null -> VideoNoteBubble(
-                        playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
-                        onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance, fill = channel
-                    )
-                    message.body.poll != null -> PollBubble(
-                        message, message.body.poll, session, files, widthInside, foreground, onMenu,
-                        onPollVotes, onAddPollOption
-                    )
-                    message.album.isNotEmpty() -> {
-                        AlbumGrid(message.album, widthInside, files, openMedia, onMenu)
-                        BodyContent(message.body, widthInside, foreground, files, showImage = false)
-                        message.albumBodies.forEach { part ->
-                            BodyContent(
-                                part.copy(blocks = persistentListOf()), widthInside, foreground, files,
-                                showImage = false, onMenu = onMenu, onQuickReaction = onQuickReaction,
-                                playbackControl = audioControl(part)
-                            )
+                    val openMedia: (MediaImage, String?) -> Unit = { image, path ->
+                        image.viewerMessageId?.let { onMedia(MediaTap(it, message.messageIds, image, path)) }
+                    }
+                    fun audioControl(body: MessageBody): (@Composable () -> Unit)? {
+                        val audio = if (message.albumBodies.isEmpty()) playbackItem
+                        else message.albumPlaybackItems.firstOrNull { it.key.messageId == body.sourceMessageId }
+                        return audio?.takeIf { it.key.kind == PlaybackKind.Audio }?.let {
+                            { AudioPlayButton(it, playback, playbackQueue) }
                         }
                     }
-                    message.albumBodies.isNotEmpty() -> {
-                        message.albumBodies.forEach {
-                            BodyContent(
-                                it, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
-                                onQuickReaction = onQuickReaction, playbackControl = audioControl(it)
+                    when {
+                        richPage != null -> RichMessageContent(
+                            richPage, widthInside, foreground, files, playback,
+                            MessageRef(session.chatId, message.actionId), message.copySender,
+                            onMenu, onQuickReaction, onMedia
+                        )
+                        sticker != null -> Box(
+                            Modifier.widthIn(min = minOf(88.dp, widthInside.coerceAtLeast(0.dp))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            StickerArt(
+                                sticker, files, minOf(widthInside, if (sticker.animatedEmoji) 96.dp else 180.dp),
+                                modifier = if (onStickerSet == null) Modifier else Modifier.combinedClickable(
+                                    interactionSource = null, indication = null, onClickLabel = menuLabel,
+                                    onClick = onStickerSet, onLongClick = onMenu, onDoubleClick = onQuickReaction
+                                ),
+                                play = playSticker, viewport = stickerViewport
+                            )
+                            MessageMeta(
+                                message,
+                                Modifier.align(Alignment.BottomEnd)
+                                    .background(colors.surfaceContainerHigh.copy(alpha = 0.94f), CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                onHistory, channel
                             )
                         }
+                        videoNote != null && playbackItem != null -> VideoNoteBubble(
+                            playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
+                            onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance, fill = channel
+                        )
+                        message.body.poll != null -> PollBubble(
+                            message, message.body.poll, session, files, widthInside, foreground, onMenu,
+                            onPollVotes, onAddPollOption
+                        )
+                        message.album.isNotEmpty() -> {
+                            AlbumGrid(message.album, widthInside, files, openMedia, onMenu)
+                            BodyContent(message.body, widthInside, foreground, files, showImage = false, quoteMark = quoteMark)
+                            message.albumBodies.forEach { part ->
+                                BodyContent(
+                                    part.copy(blocks = persistentListOf()), widthInside, foreground, files,
+                                    showImage = false, onMenu = onMenu, onQuickReaction = onQuickReaction,
+                                    playbackControl = audioControl(part)
+                                )
+                            }
+                        }
+                        message.albumBodies.isNotEmpty() -> {
+                            message.albumBodies.forEach {
+                                BodyContent(
+                                    it, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
+                                    onQuickReaction = onQuickReaction, playbackControl = audioControl(it),
+                                    quoteMark = quoteMark
+                                )
+                            }
+                        }
+                        else -> BodyContent(
+                            message.body, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
+                            onQuickReaction = onQuickReaction, playbackControl = audioControl(message.body),
+                            quoteMark = quoteMark
+                        )
                     }
-                    else -> BodyContent(
-                        message.body, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
-                        onQuickReaction = onQuickReaction, playbackControl = audioControl(message.body)
-                    )
                 }
                 for (upload in message.uploads) {
                     key(upload.messageId) { AttachmentUpload(upload, files, session) }
@@ -413,12 +418,79 @@ private fun MessageBubble(
     }
 }
 
+private val forwardInset = 8.dp
+
+/** A card of its own inside the bubble for forwarded content: whose it is, when it was first sent, and the content. */
 @Composable
-internal fun ReplyHeader(reply: ReplyPreview, modifier: Modifier = Modifier) {
+private fun ForwardFrame(
+    forward: ForwardOrigin?, framed: Boolean, foreground: Color, fill: Boolean,
+    onJump: (MessageRef) -> Unit, content: @Composable () -> Unit
+) {
+    if (forward == null) {
+        content()
+        return
+    }
     val colors = MaterialTheme.colorScheme
-    Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(3.dp).height(32.dp).background(colors.primary, CircleShape))
-        Column(Modifier.padding(start = 7.dp, end = 5.dp)) {
+    val target = forward.target
+    val openLabel = stringResource(
+        if (target?.openInThread == true) R.string.message_open_comment else R.string.message_forward_open
+    )
+    val header: @Composable (Modifier) -> Unit = { modifier ->
+        Row(
+            modifier.then(if (target == null) Modifier else Modifier.clickable(onClickLabel = openLabel) { onJump(target) }),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(painterResource(R.drawable.ic_message_forward), null, Modifier.size(16.dp), tint = colors.primary)
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(
+                    forward.label ?: openLabel, color = colors.primary, style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                forward.time?.let { time ->
+                    val spoken = stringResource(R.string.message_forward_sent, time)
+                    Text(
+                        time, Modifier.semantics { contentDescription = spoken }, color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+    val shape = RoundedCornerShape(10.dp)
+    if (framed) Column(
+        Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier)
+            .clip(shape).background(foreground.copy(alpha = 0.06f)).border(1.dp, foreground.copy(alpha = 0.16f), shape)
+            .padding(horizontal = forwardInset, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        header(Modifier)
+        content()
+    } else {
+        // Stickers and round videos have no bubble to hold a card, so only the origin gets one.
+        header(Modifier.clip(shape).background(colors.surfaceContainerHigh).padding(horizontal = 8.dp, vertical = 5.dp))
+        content()
+    }
+}
+
+@Composable
+internal fun ReplyHeader(reply: ReplyPreview, modifier: Modifier = Modifier, quoteLines: Int = 5) {
+    val colors = MaterialTheme.colorScheme
+    val quoted = reply.quote != null
+    Row(
+        modifier.then(
+            if (quoted) Modifier.clip(RoundedCornerShape(6.dp)).background(colors.primary.copy(alpha = 0.10f)) else Modifier
+        ).padding(vertical = if (quoted) 0.dp else 2.dp).drawBehind {
+            val bar = 3.dp.toPx()
+            val left = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - bar
+            drawRoundRect(colors.primary, Offset(left, 0f), Size(bar, size.height), CornerRadius(bar / 2))
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            Modifier.weight(1f, fill = false).heightIn(min = 32.dp).padding(start = 10.dp, end = 5.dp)
+                .padding(vertical = if (quoted) 4.dp else 0.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
             reply.sender?.let {
                 Text(
                     it, style = MaterialTheme.typography.labelLarge, color = colors.primary,
@@ -427,9 +499,13 @@ internal fun ReplyHeader(reply: ReplyPreview, modifier: Modifier = Modifier) {
             }
             Text(
                 reply.text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                maxLines = if (quoted) quoteLines else 1, overflow = TextOverflow.Ellipsis
             )
         }
+        if (quoted) Text(
+            stringResource(R.string.quote_symbol), Modifier.align(Alignment.Top).padding(end = 6.dp).clearAndSetSemantics {},
+            color = colors.primary, style = MaterialTheme.typography.titleMedium
+        )
     }
 }
 
@@ -443,7 +519,8 @@ internal fun BodyContent(
     onOpen: ((MediaImage, String?) -> Unit)? = null,
     onMenu: (() -> Unit)? = null,
     onQuickReaction: (() -> Unit)? = null,
-    playbackControl: (@Composable () -> Unit)? = null
+    playbackControl: (@Composable () -> Unit)? = null,
+    quoteMark: QuoteRange? = null
 ) {
     if (showImage) body.image?.let { media ->
         MessageImage(
@@ -486,7 +563,7 @@ internal fun BodyContent(
             it, files, foreground, onSelect = onMenu, onQuickReaction = onQuickReaction, playbackControl = playbackControl
         )
     }
-    MessageTextBlocks(body.blocks, foreground)
+    MessageTextBlocks(body.blocks, foreground, quoteMark = quoteMark)
     body.web?.let { LinkPreviewCard(it, width, foreground, files) }
 }
 
@@ -494,7 +571,8 @@ internal fun BodyContent(
 internal fun MessageTextBlocks(
     blocks: List<TextBlock>,
     foreground: Color,
-    style: TextStyle = MaterialTheme.typography.bodyLarge
+    style: TextStyle = MaterialTheme.typography.bodyLarge,
+    quoteMark: QuoteRange? = null
 ) {
     for (block in blocks) {
         if (block.isCode) {
@@ -509,7 +587,10 @@ internal fun MessageTextBlocks(
                 color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
             )
         } else {
-            Text(block.withMediaTimestampLinks().withCopyLinks().withMessageTagLinks(), color = foreground, style = style)
+            Text(
+                block.withMediaTimestampLinks().withCopyLinks().withMessageTagLinks().withQuoteMark(quoteMark),
+                color = foreground, style = style
+            )
         }
     }
 }

@@ -110,7 +110,9 @@ internal fun MessageSelectionPanel(
     onPin: (PinPrompt) -> Unit,
     onEdit: (MessageEdit) -> Unit,
     onDelete: (List<Long>, Boolean) -> Unit,
-    onStopPoll: (Long) -> Unit
+    onStopPoll: (Long) -> Unit,
+    onSaveGif: (MessageRow) -> Unit,
+    onQuote: (MessageRow) -> Unit
 ) {
     val row = rows.singleOrNull()
     val actionId = row?.actionId?.takeIf { row.actionable }
@@ -248,9 +250,15 @@ internal fun MessageSelectionPanel(
                             onClear()
                         }
                     }
+                    if (row != null && row.actionable && row.body.richPage == null && row.body.copyText.isNotBlank()) {
+                        SelectionAction(R.string.message_quote, enabled = canReply && !preparing) { onQuote(row) }
+                    }
                     if (rows.any(MessageRow::canCopy)) SelectionAction(R.string.message_copy, onClick = onCopy)
                     if (rows.any(MessageRow::hasMediaToSave)) {
                         SelectionAction(R.string.save_selected_media, enabled = !savingMedia, onClick = onSaveMedia)
+                    }
+                    if (row != null && row.actionable && row.kind == MessageKind.Animation) {
+                        SelectionAction(R.string.gifs_add) { onSaveGif(row) }
                     }
                     if (actions?.canForward == true || rows.size > 1 && rows.all(MessageRow::actionable)) {
                         SelectionAction(R.string.message_action_forward, enabled = !preparing, onClick = onForward)

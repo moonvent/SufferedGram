@@ -303,7 +303,8 @@ internal fun NoteRecordButton(
                         }
                     } finally {
                         if (started) {
-                            if (!released) {
+                            // A call or another screen has already locked and paused the recording: keep it for review.
+                            if (!released && recorder.state?.locked != true) {
                                 if (confirmed) recorder.cancel() else recorder.discard()
                             }
                             gesture.end()

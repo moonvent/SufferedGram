@@ -91,6 +91,7 @@ internal class DemoStorage(directory: DiskFile) {
 
     private fun writeMessage(message: DemoMessage): JSONObject = with(message) {
         JSONObject().put("id", id).put("sender", sender).put("date", date).put("reply", reply)
+            .put("quote", quote?.let { JSONObject().put("text", encodeText(it.text)).put("position", it.position) })
             .put("album", album).put("edited", editDate).put("views", views).put("mention", mention)
             .put("pinned", pinned).put("schedule", schedule).put("content", writeContent(content))
             .put("thread", thread).put("unreadReaction", unreadReaction)
@@ -109,7 +110,9 @@ internal class DemoStorage(directory: DiskFile) {
         }
         DemoMessage(
             id = getLong("id"), sender = getLong("sender"), date = getInt("date"), content = readContent(getJSONObject("content"), files),
-            reply = getLong("reply"), forward = forward, album = getLong("album"), editDate = getInt("edited"),
+            reply = getLong("reply"),
+            quote = optJSONObject("quote")?.let { TextQuote(decodeText(it.getString("text")), emptyArray(), it.getInt("position"), true) },
+            forward = forward, album = getLong("album"), editDate = getInt("edited"),
             views = getInt("views"), mention = getBoolean("mention"), pinned = getBoolean("pinned"),
             reactions = getJSONArray("reactions").objects().associate { it.getString("emoji") to it.getJSONArray("people").longs() },
             schedule = optInt("schedule"), thread = optLong("thread"), unreadReaction = optBoolean("unreadReaction")
@@ -131,6 +134,10 @@ internal class DemoStorage(directory: DiskFile) {
                 is MessageVideo -> with(content.video) {
                     put("file", video.id).put("width", width).put("height", height).put("duration", duration)
                         .put("spoiler", content.hasSpoiler).put("streaming", supportsStreaming)
+                    thumbnail(thumbnail)
+                }
+                is MessageAnimation -> with(content.animation) {
+                    put("file", animation.id).put("width", width).put("height", height).put("duration", duration)
                     thumbnail(thumbnail)
                 }
                 is MessageVideoNote -> with(content.videoNote) {
@@ -173,6 +180,8 @@ internal class DemoStorage(directory: DiskFile) {
             MessagePhoto.CONSTRUCTOR -> demoPhoto(file(), getInt("width"), getInt("height"), text, optBoolean("spoiler"))
             MessageVideo.CONSTRUCTOR -> demoVideo(file(), getInt("duration"), getInt("width"), getInt("height"), text,
                 optBoolean("spoiler"), thumbnail(), optBoolean("streaming"))
+            MessageAnimation.CONSTRUCTOR ->
+                demoAnimation(file(), getInt("duration"), getInt("width"), getInt("height"), text, thumbnail())
             MessageVideoNote.CONSTRUCTOR -> demoVideoNote(file(), getInt("duration"), getInt("width"), thumbnail())
             MessageVoiceNote.CONSTRUCTOR -> demoVoice(file(), getInt("duration"), Base64.getDecoder().decode(getString("waveform")), text)
             MessageDocument.CONSTRUCTOR -> demoDocument(file(), getString("name"), text)

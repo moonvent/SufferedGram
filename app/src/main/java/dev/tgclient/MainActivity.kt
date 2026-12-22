@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -57,6 +58,11 @@ import dev.tgclient.sharing.isShareIntent
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.ui.rememberGuardedUriHandler
 import dev.tgclient.ui.TgTheme
+import dev.tgclient.webapps.LocalGuardedLinks
+import dev.tgclient.webapps.LocalWebApps
+import dev.tgclient.webapps.WebAppHost
+import dev.tgclient.webapps.isInternalLink
+import kotlinx.coroutines.launch
 
 private val DefaultAccessibility = AccessibilityOptions()
 
@@ -185,8 +191,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } else rememberGuardedUriHandler(defaultUriHandler)
+        val linkScope = rememberCoroutineScope()
+        // Links to chats and mini apps open here; the rest, and what TDLib cannot resolve, asks before leaving the app.
+        val internalLinks = remember(graph, uriHandler, linkScope) {
+            object : UriHandler {
+                override fun openUri(uri: String) {
+                    if (!isInternalLink(uri)) uriHandler.openUri(uri)
+                    else linkScope.launch { if (!graph.webApps.openLink(uri)) uriHandler.openUri(uri) }
+                }
+            }
+        }
         CompositionLocalProvider(
-            LocalUriHandler provides uriHandler,
+            LocalUriHandler provides internalLinks,
+            LocalGuardedLinks provides uriHandler,
+            LocalWebApps provides graph.webApps,
             LocalMessageArchive provides graph.archive,
             LocalCallAudioBusy provides graph.callAudioBusy,
             LocalProfileRepository provides graph.profiles,
@@ -218,12 +236,14 @@ class MainActivity : ComponentActivity() {
                             requestedNotificationMessage = null
                             profile = null
                         },
+                        onLinkOpened = { profile = null },
                         share = share,
                         onShareClosed = ::finishShare,
                         onFirstChatListDraw = app::finishStartup
                     )
                     profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }
                     VideoNoteFullscreenHost(graph.playback, graph.files)
+                    WebAppHost(graph.webApps)
                 }
                 if (choosing) {
                     key(share.id, graph.slot.id) {

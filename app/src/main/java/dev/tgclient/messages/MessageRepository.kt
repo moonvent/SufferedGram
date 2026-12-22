@@ -6,6 +6,7 @@ import dev.tgclient.bots.BotKeyboardHistory
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.RecordedFiles
+import dev.tgclient.stickers.GifLibrary
 import dev.tgclient.stickers.StickerLibrary
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
@@ -31,6 +32,7 @@ class MessageRepository internal constructor(
     private val botKeyboards = BotKeyboardHistory()
     private val commenterAvatars = CommenterAvatars(context, files)
     private val stickers = StickerLibrary(client)
+    private val gifs = GifLibrary(client)
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -44,7 +46,7 @@ class MessageRepository internal constructor(
     internal fun session(id: Long, title: String, anchor: Long, fromNotification: Boolean, thread: MessageThread? = null) =
         MessageSession(
             context, client, files, archive, recordedFiles, scope, id, title, anchor, fromNotification,
-            thread, commenterAvatars, playback, botKeyboards, stickers
+            thread, commenterAvatars, playback, botKeyboards, stickers, gifs
         )
 
     internal suspend fun thread(chatId: Long, messageId: Long, title: String, fromReplies: Boolean = false): MessageThread? =

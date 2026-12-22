@@ -39,6 +39,7 @@ import dev.tgclient.media.speedLabel
 import dev.tgclient.media.speedNumber
 import dev.tgclient.notifications.BACKGROUND_CONNECTION_CHANNEL
 import dev.tgclient.notifications.BackgroundConnection
+import dev.tgclient.profile.ProfileRepository
 import dev.tgclient.td.TdException
 import dev.tgclient.ui.ReadingScale
 import kotlinx.coroutines.flow.collectLatest
@@ -114,12 +115,19 @@ internal fun mediaSettings(
 
 @Composable
 internal fun notificationSettings(
-    connection: BackgroundConnection, preferences: SettingsPreferences
+    connection: BackgroundConnection, preferences: SettingsPreferences, profiles: ProfileRepository
 ): List<SettingsEntry> {
+    val mentions by profiles.mentionAlerts.collectAsStateWithLifecycle()
     val quietVoiceAlerts by preferences.quietVoiceAlerts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val connected by connection.enabled.collectAsStateWithLifecycle()
     return listOfNotNull(
+        mentions?.let {
+            switchSetting(
+                "mentions", SettingsCategory.Notifications, R.string.settings_mentions, R.string.settings_search_mentions,
+                it, stringResource(R.string.settings_mentions_hint), onChange = profiles::setMentionAlerts
+            )
+        },
         switchSetting(
             "quiet_voice_alerts", SettingsCategory.Notifications, R.string.notification_quiet_voice,
             R.string.settings_search_quiet_voice, quietVoiceAlerts != false, onChange = preferences::setQuietVoiceAlerts

@@ -102,7 +102,13 @@ internal fun TdApi.TargetChat?.allowsSwitchInline(chat: BotChatType): Boolean = 
 }
 
 @Immutable
-internal data class PrivateBot(val id: Long, val description: String = "", val blocked: Boolean = false)
+internal data class PrivateBot(
+    val id: Long, val description: String = "", val blocked: Boolean = false, val menu: BotMenu? = null
+)
+
+/** The button that opens the bot's mini app. An empty [url] stands for its main app. */
+@Immutable
+internal data class BotMenu(val text: String, val url: String)
 
 @Immutable
 internal data class BotInfoState(

@@ -24,17 +24,7 @@ import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.compose.ContentFrame
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +46,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
+import dev.tgclient.media.LoopingVideo
 import java.io.File
 import java.io.IOException
 import java.util.zip.GZIPInputStream
@@ -219,51 +210,18 @@ private fun StickerLayer(
                 LottieAnimation(it, { progress?.value ?: 0f }, modifier = Modifier.fillMaxSize())
             }
         }
-        StickerRender.Video -> VideoSticker(local, onReady)
+        StickerRender.Video -> {
+            // Most video stickers are transparent, and the stock player would paint their background black.
+            var clip by remember(local) { mutableStateOf<WebmClip?>(null) }
+            var parsed by remember(local) { mutableStateOf(false) }
+            LaunchedEffect(local) {
+                clip = withContext(Dispatchers.IO) { readWebm(File(local)) }?.takeIf { it.transparent }
+                parsed = true
+            }
+            val transparent = clip
+            if (transparent != null) AlphaVideo(transparent, Modifier.fillMaxSize(), onReady)
+            else if (parsed) LoopingVideo(local, preferSoftware = true, ContentScale.Fit, onReady)
+        }
         StickerRender.Preview -> Unit
     }
-}
-
-@Composable
-@androidx.annotation.OptIn(UnstableApi::class)
-private fun VideoSticker(path: String, onReady: (Boolean) -> Unit) {
-    val context = LocalContext.current
-    val player = remember(path) {
-        // Small VP9 stickers can exhaust hardware decoders while scrolling.
-        val renderers = DefaultRenderersFactory(context.applicationContext)
-            .setEnableDecoderFallback(true)
-            .setMediaCodecSelector { mime, secure, tunneling ->
-                MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedByDescending { it.softwareOnly }
-            }
-        ExoPlayer.Builder(context.applicationContext, renderers).build().apply {
-            volume = 0f
-        }
-    }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onRenderedFirstFrame() = onReady(true)
-
-            // WEBM stickers can lack a duration or seek index. Finish each pass before
-            // starting another so the renderer never queues multiple copies at once.
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED && player.playWhenReady) {
-                    player.seekTo(0)
-                    player.play()
-                }
-            }
-            override fun onPlayerError(error: PlaybackException) = onReady(false)
-        }
-        player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(File(path))))
-        player.prepare()
-        player.play()
-        onDispose {
-            player.removeListener(listener)
-            player.release()
-        }
-    }
-    ContentFrame(
-        player = player, modifier = Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
-        contentScale = ContentScale.Fit, shutter = {}
-    )
 }

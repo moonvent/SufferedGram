@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stickers_autoplay">Autoplay stickers</string>
+    <string name="stickers_autoplay">Autoplay stickers and GIFs</string>
     <string name="stickers_open">Open stickers</string>
     <string name="stickers_close">Close stickers</string>
     <string name="stickers_recent">Recent stickers</string>

@@ -17,6 +17,9 @@ import dev.tgclient.messages.MessageSession
 import dev.tgclient.messages.browserUrl
 import dev.tgclient.profile.displayName
 import dev.tgclient.td.TdException
+import dev.tgclient.webapps.WebAppSource
+import dev.tgclient.webapps.WebApps
+import dev.tgclient.webapps.isInternalLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
@@ -43,6 +46,7 @@ internal class BotActions(
     private val clipboard: Clipboard,
     private val links: UriHandler,
     private val openProfile: suspend (Long) -> Unit,
+    private val webApps: WebApps?,
     private val snackbar: suspend (Int) -> Unit,
     private val openPoll: (Boolean?) -> Boolean
 ) {
@@ -75,7 +79,7 @@ internal class BotActions(
                         if (Build.VERSION.SDK_INT < 33) toast(R.string.bot_copied)
                     }
                     is TdApi.InlineKeyboardButtonTypeSwitchInline -> switchInline(keyboard.botId, type)
-                    is TdApi.InlineKeyboardButtonTypeWebApp -> openWebApp()
+                    is TdApi.InlineKeyboardButtonTypeWebApp -> openWebApp(keyboard.botId) { WebAppSource.Button(session.chatId, it, type.url) }
                     else -> snackbar(R.string.bot_unsupported)
                 }
             } finally {
@@ -144,19 +148,34 @@ internal class BotActions(
                 }
                 if (!openPoll(quiz)) snackbar(R.string.bot_unsupported)
             }
-            is TdApi.KeyboardButtonTypeWebApp -> openWebApp()
+            is TdApi.KeyboardButtonTypeWebApp -> openWebApp(current.botId) { WebAppSource.Keyboard(it, type.url, button.label) }
             else -> snackbar(R.string.bot_unsupported)
         }
     }
 
     fun command(text: String, senderId: Long? = null) = runAction { session.sendBotCommand(text, senderId) }
 
+    /** The bot's menu button, or its main mini app when it has no button of its own. */
+    fun openMenu(bot: PrivateBot) = runAction {
+        val url = bot.menu?.url.orEmpty()
+        when {
+            url.isNotEmpty() && isInternalLink(url) -> links.openUri(url)
+            url.isNotEmpty() -> openWebApp(bot.id) { WebAppSource.Button(session.chatId, it, url) }
+            else -> openWebApp(bot.id) { WebAppSource.Main(it, "", null) }
+        }
+    }
+
+    private suspend fun openWebApp(botId: Long?, source: (Long) -> WebAppSource) {
+        if (botId == null || webApps == null) snackbar(R.string.bot_unsupported) else webApps.open(source(botId))
+    }
+
     fun start(bot: PrivateBot) {
         if (starting) return
         starting = true
         runAction {
             try {
-                session.startBot(bot)
+                session.startBot(bot, webApps?.starts?.value?.get(session.chatId))
+                webApps?.startUsed(session.chatId)
             } finally {
                 starting = false
             }
@@ -181,8 +200,6 @@ internal class BotActions(
         dismissDialog()
         runAction { session.sendBotContact(dialog.replyId, dialog.topic) }
     }
-
-    fun openWebApp() = toast(R.string.bot_web_app_unsupported)
 
     private fun openUrl(url: String) {
         val address = browserUrl(url) ?: url.takeIf {

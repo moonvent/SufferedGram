@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="unread_mentions_jump">
+        <item quantity="one">Go to %d unread mention</item>
+        <item quantity="other">Go to the oldest of %d unread mentions</item>
+    </plurals>
+    <string name="unread_mentions_mark_read">Mark all mentions as read</string>
+    <string name="unread_mentions_error">Couldn’t load the mentions.</string>
+    <string name="unread_mentions_mark_error">Couldn’t mark the mentions as read.</string>
+    <string name="notification_mentions">Mentions and replies</string>
+    <string name="notification_mentions_description">When someone writes your @username or replies to you in a group</string>
+    <string name="notification_mentioned_in">Mentioned you in %1$s</string>
+    <string name="notification_replied_in">Replied to you in %1$s</string>
+    <string name="notification_sender_mentioned">%1$s mentioned you in %2$s</string>
+    <string name="notification_sender_replied">%1$s replied to you in %2$s</string>
+    <string name="settings_mentions">Mentions and replies</string>
+    <string name="settings_mentions_hint">Notify me in groups, also in muted ones</string>
+    <string name="settings_search_mentions">notifications username at sign groups muted reply</string>
+</resources>

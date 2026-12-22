@@ -2,4 +2,5 @@
 <resources>
     <string name="settings_video_note_frame_rate">Video message frame rate</string>
     <string name="settings_video_note_fps">%1$d fps</string>
+    <string name="video_note_preparing">Preparing the round video…</string>
 </resources>

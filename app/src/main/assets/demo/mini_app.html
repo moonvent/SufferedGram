@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo mini app</title>
+<style>
+  :root { --bg: #fff; --text: #111; --hint: #666; --button: #2d7; --button-text: #fff; --card: #eee; }
+  body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  p { color: var(--hint); }
+  button { display: block; width: 100%; margin: 10px 0; padding: 14px; border: 0; border-radius: 12px; font: inherit;
+           background: var(--card); color: var(--text); text-align: left; }
+  input { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid var(--hint); border-radius: 12px; font: inherit;
+          background: transparent; color: var(--text); }
+  output { display: block; margin-top: 14px; font-size: 14px; }
+</style>
+<h2>Demo mini app</h2>
+<p>This page is part of the app and works offline.</p>
+<button id="popup">Show a question</button>
+<button id="back">Show the back arrow</button>
+<button id="link">Open a link</button>
+<button id="phone">Ask for the phone number</button>
+<input id="name" placeholder="Type your name">
+<output id="log"></output>
+<script>
+  const post = (type, data) => window.TelegramWebviewProxy.postEvent(type, JSON.stringify(data || {}));
+  const log = text => { document.getElementById('log').textContent = text; };
+  const on = (id, action) => document.getElementById(id).addEventListener('click', action);
+  let taps = 0;
+  const main = text => post('web_app_setup_main_button', { is_visible: true, is_active: true, text });
+  window.Telegram = { WebView: { receiveEvent(type, data) {
+    if (type === 'theme_changed') {
+      const theme = data.theme_params, style = document.documentElement.style;
+      style.setProperty('--bg', theme.bg_color);
+      style.setProperty('--text', theme.text_color);
+      style.setProperty('--hint', theme.hint_color);
+      style.setProperty('--card', theme.secondary_bg_color);
+    } else if (type === 'main_button_pressed') {
+      main('Tapped ' + (++taps));
+      post('web_app_trigger_haptic_feedback', { type: 'impact', impact_style: 'light' });
+    } else if (type === 'back_button_pressed') {
+      post('web_app_setup_back_button', { is_visible: false });
+      log('Back pressed');
+    } else if (type === 'popup_closed') log('Answer: ' + (data.button_id || 'none'));
+    else if (type === 'viewport_changed') log('Page size: ' + Math.round(data.width) + ' × ' + Math.round(data.height));
+    else log(type + ' ' + JSON.stringify(data));
+  } } };
+  on('popup', () => post('web_app_open_popup', { title: 'Question', message: 'Do you like mini apps?',
+    buttons: [{ id: 'yes', type: 'default', text: 'Yes' }, { id: 'no', type: 'destructive', text: 'No' }] }));
+  on('back', () => post('web_app_setup_back_button', { is_visible: true }));
+  on('link', () => post('web_app_open_link', { url: 'https://example.com/' }));
+  on('phone', () => post('web_app_request_phone'));
+  post('web_app_request_theme');
+  post('web_app_request_viewport');
+  main('Main button');
+  post('web_app_ready');
+</script>
+</html>

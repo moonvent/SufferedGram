@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gifs">GIFs</string>
+    <string name="gifs_search">Search GIFs</string>
+    <string name="gifs_saved">Saved</string>
+    <string name="gifs_popular">Popular</string>
+    <string name="gifs_empty">No GIFs found.</string>
+    <string name="gifs_error">Couldn’t load GIFs.</string>
+    <string name="gifs_add">Save to GIFs</string>
+    <string name="gifs_added">Saved to GIFs</string>
+    <string name="gifs_add_error">Couldn’t save this GIF.</string>
+    <string name="gifs_remove">Remove from GIFs</string>
+</resources>

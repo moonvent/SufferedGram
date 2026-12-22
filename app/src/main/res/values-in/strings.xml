@@ -332,7 +332,6 @@
     <string name="auth_terms_of_service">Persyaratan layanan</string>
     <string name="auth_minimum_age">Anda harus berusia minimal %1$d tahun untuk mendaftar.</string>
     <string name="bot_unsupported">Belum didukung.</string>
-    <string name="bot_web_app_unsupported">Aplikasi mini belum didukung.</string>
     <string name="bot_action_failed">Tidak dapat menyelesaikan tindakan bot.</string>
     <string name="bot_ok">Oke</string>
     <string name="bot_copy">Teks bot</string>

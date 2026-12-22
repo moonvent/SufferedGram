@@ -11,4 +11,12 @@
     <string name="whats_new_settings_body">Every setting is now on one page, in sections with clear dividers. Search finds any of them by name.</string>
     <string name="whats_new_files_title">Your own files open at once</string>
     <string name="whats_new_files_body">A file you sent from this phone opens from the original, with no second download. It downloads only if the original is gone.</string>
+    <string name="whats_new_quote_title">Quote a part of a message</string>
+    <string name="whats_new_quote_body">Hold a message, tap Quote, and pick the words. Tap a quote to jump to them. Forwarded messages now sit in their own box with the original time.</string>
+    <string name="whats_new_gifs_title">GIFs</string>
+    <string name="whats_new_gifs_body">The sticker panel has your saved GIFs and a search. GIFs play right in the chat.</string>
+    <string name="whats_new_web_apps_title">Mini apps</string>
+    <string name="whats_new_web_apps_body">Buttons and links of bots such as Tribute open their mini apps here. Payments in stars are not supported yet.</string>
+    <string name="whats_new_profile_title">Your profile and mentions</string>
+    <string name="whats_new_profile_body">Change your name, photo and bio in Settings › Edit profile. Mentions and replies have their own notifications.</string>
 </resources>

@@ -19,9 +19,24 @@ internal enum class VoiceMicrophone(val label: Int, private vararg val deviceTyp
         deviceTypes.asSequence().firstNotNullOfOrNull { type -> devices.firstOrNull { it.type == type } }
 
     fun applyTo(recorder: MediaRecorder, audioManager: AudioManager): Boolean {
+        if (this == Bluetooth) openHeadset(audioManager)
         // Keep the requested device as the preference even when Android must use its default route.
         return recorder.setPreferredDevice(find(audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)))
     }
+}
+
+// A classic Bluetooth headset sends its microphone only over the call link, which the app has to ask for.
+private fun openHeadset(audio: AudioManager) {
+    if (audio.mode != AudioManager.MODE_NORMAL) return
+    val headset = audio.availableCommunicationDevices.firstOrNull {
+        it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+    } ?: return
+    audio.setCommunicationDevice(headset)
+}
+
+/** Gives the headset back to music after a recording. During a call the link belongs to the call. */
+internal fun closeHeadset(audio: AudioManager) {
+    if (audio.mode == AudioManager.MODE_NORMAL) audio.clearCommunicationDevice()
 }
 
 internal class RecordingAudioInputs(private val audio: AudioManager) {

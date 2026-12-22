@@ -2,6 +2,7 @@ package dev.tgclient.messages
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,17 +14,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import dev.tgclient.R
+import dev.tgclient.td.AccountSlot
 import dev.tgclient.sharing.ShareRequirements
 import java.io.File
 import java.io.IOException
 
+/** Captures belong to one account, so that removing it removes them too. */
+internal fun Context.attachmentCameraDirectory(slot: AccountSlot) = File(cacheDir, "attachment-camera/" + slot.localName("slot"))
+
 @Composable
 internal fun rememberAttachmentCamera(
+    slot: AccountSlot,
     onError: (Int) -> Unit,
     onPick: (StagedAttachments) -> Unit
 ): (Boolean) -> Unit {
     val context = LocalContext.current
-    val directory = File(context.cacheDir, "attachment-camera")
+    val directory = context.attachmentCameraDirectory(slot)
     var pendingFile by rememberSaveable { mutableStateOf<String?>(null) }
     var requestedVideo by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val finish: (Boolean, Boolean) -> Unit = { success, video ->
@@ -32,7 +38,7 @@ internal fun rememberAttachmentCamera(
         if (success && file != null && file.length() > 0) {
             val mime = if (video) "video/mp4" else "image/jpeg"
             onPick(StagedAttachments(
-                listOf(AttachmentSource.Copied(file, mime)), fromMediaPicker = true,
+                listOf(AttachmentSource.Copied(file, mime, capture = true)), fromMediaPicker = true,
                 shareRequirements = ShareRequirements(hasText = false, photos = !video, videos = video)
             ))
         } else {

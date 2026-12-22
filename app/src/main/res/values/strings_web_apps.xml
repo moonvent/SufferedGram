@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_app_open_question">Open the mini app of %1$s?</string>
+    <string name="web_app_open_notice">Mini apps are made by third parties. This one gets your name, username, language, and profile photo.</string>
+    <string name="web_app_open">Open</string>
+    <string name="web_app_allow_write">Allow %1$s to send me messages</string>
+    <string name="web_app_error">Couldn’t open the mini app.</string>
+    <string name="web_app_restricted">This bot isn’t available on this device.</string>
+    <string name="web_app_page_error">The mini app didn’t load.</string>
+    <string name="web_app_reload">Reload</string>
+    <string name="web_app_menu">Mini app menu</string>
+    <string name="web_app_close">Close mini app</string>
+    <string name="web_app_close_question">Close the mini app? Your changes may be lost.</string>
+    <string name="web_app_close_confirm">Close</string>
+    <string name="web_app_write_question">Let %1$s send you messages?</string>
+    <string name="web_app_phone_question">Share your phone number with %1$s?</string>
+    <string name="web_app_allow">Allow</string>
+    <string name="web_app_ok">OK</string>
+    <string name="web_app_cancel">Cancel</string>
+    <string name="web_app_no_payments">Payments in Stars aren’t supported here. Use an official app for this purchase.</string>
+    <string name="web_app_no_data">This mini app can’t send data from here.</string>
+    <string name="web_app_menu_button">Open mini app: %1$s</string>
+    <string name="invite_join">Join</string>
+    <string name="invite_request">Request to join</string>
+    <string name="invite_request_notice">Administrators approve new members here.</string>
+    <string name="invite_paid">Joining needs a paid subscription in Stars, which this app can’t pay for. Use an official app to join.</string>
+    <string name="invite_other_app">Open in another app</string>
+    <string name="invite_request_sent">Join request sent.</string>
+    <string name="invite_declined">The join request was declined.</string>
+    <string name="invite_bot_approval">A bot approves members here, which isn’t supported yet.</string>
+    <string name="invite_error">Couldn’t join. The link may have expired.</string>
+    <plurals name="invite_members">
+        <item quantity="one">%1$s member</item>
+        <item quantity="other">%1$s members</item>
+    </plurals>
+    <plurals name="invite_subscribers">
+        <item quantity="one">%1$s subscriber</item>
+        <item quantity="other">%1$s subscribers</item>
+    </plurals>
+</resources>

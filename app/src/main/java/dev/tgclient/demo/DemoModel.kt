@@ -26,6 +26,7 @@ internal class DemoChat(
     var manualUnread = false
     var readInbox = 0L
     var muteUntil = 0L
+    var blocked = false
     var draft: DraftMessage? = null
 
     val history get() = messages.filter { it.schedule == 0 }
@@ -77,6 +78,7 @@ internal class DemoChat(
         chat.positions = positions()
         chat.chatLists = lists()
         chat.messageSenderId = MessageSenderUser(DemoMe)
+        chat.blockList = BlockListMain().takeIf { blocked }
         chat.isMarkedAsUnread = manualUnread
         chat.unreadCount = unread
         chat.unreadMentionCount = unreadMentions

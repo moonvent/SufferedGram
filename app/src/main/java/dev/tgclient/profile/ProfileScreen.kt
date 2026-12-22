@@ -184,6 +184,12 @@ private fun ProfileOverview(
     Scaffold(topBar = {
         ProfileTopBar(stringResource(R.string.profile_title), onBack) {
             CallsFeature.ProfileAction(user, myId, onBack)
+            val chat = state.chat
+            if (chat?.userId != null && user != null && myId != 0L && user.id != myId &&
+                user.type !is TdApi.UserTypeDeleted && user.type !is TdApi.UserTypeUnknown
+            ) {
+                ProfileModerationActions(profile, chat, user, title)
+            }
         }
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {

@@ -473,10 +473,18 @@ internal fun MessageScreen(
     val reduceMotion = LocalReduceMotion.current
     val animateStickers = !reduceMotion && autoplayStickers == true && foreground && !modalOpen && video.state == null
     val recordGesture = remember(session) { NoteRecordGesture() }
+    val recordingOpen = voice.state != null || video.state != null
+    val backFromChat = {
+        when {
+            video.state != null -> video.pause()
+            voice.state != null -> voice.interrupt()
+            else -> onSwipeBack()
+        }
+    }
     ChatSwipeBack(
         enabled = swipeBackEnabled && !overlay && !selection.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
-            voice.state == null && video.state == null && !recordGesture.tracking,
-        onBack = onSwipeBack
+            !recordingOpen && !recordGesture.tracking,
+        onBack = backFromChat
     ) {
         val openPlaybackMessage: (Long, Long) -> Unit = { targetChatId, messageId ->
             if (targetChatId == session.chatId) session.jump(messageId)
@@ -508,7 +516,7 @@ internal fun MessageScreen(
                         }
                     },
                     navigationIcon = {
-                        if (thread != null) IconButton(onClick = onSwipeBack) {
+                        if (thread != null) IconButton(onClick = backFromChat) {
                             Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                         }
                     },
@@ -630,6 +638,10 @@ internal fun MessageScreen(
                 }
             }
         }
+        BackHandler(
+            enabled = recordingOpen && !overlay && !modalOpen && !selection.active && !stickerPanelOpen,
+            onBack = backFromChat
+        )
         NoteRecordGestureOverlay(recordGesture)
         if (scheduledOpen) ScheduledMessagesSheet(session) {
             scheduledOpen = false
@@ -1286,10 +1298,15 @@ private fun MessageComposer(
                 if (recording != null) {
                     if (!recording.cancelled) RecordingContent(
                         recording, recorder::cancel, Modifier.weight(1f),
-                        onPause = if (inCall || videoMode) null else voice::togglePause,
-                        onFlip = if (videoMode && video.canFlip && recording.pausedAt == null) video::flip else null,
+                        onPause = when {
+                            inCall || videoMode && video.reviewing -> null
+                            videoMode -> video::togglePause
+                            else -> voice::togglePause
+                        },
+                        pauseEnabled = !videoMode || video.canPause,
+                        onFlip = if (videoMode && video.canFlip) video::flip else null,
                         microphone = when {
-                            inCall || videoMode && recording.pausedAt != null -> null
+                            inCall || videoMode && video.reviewing -> null
                             videoMode -> video.selectedMicrophone
                             else -> voice.selectedMicrophone
                         },

@@ -686,7 +686,7 @@ class ChatRepository(
     }
 
     private fun publishSnapshot() {
-        val now = ChatClock(ZoneId.systemDefault())
+        val now = ChatClock(ZoneId.systemDefault(), locale = context.resources.configuration.locales[0])
         if (clock != now) {
             clock = now
             discardFormattedRows()

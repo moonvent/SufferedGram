@@ -18,9 +18,10 @@ Unsupported message types show a placeholder such as "[Sticker]".
 
 ## Language
 
-Everything is in English: code, comments, UI text, notes, commit messages.
-All UI text lives in `res/values/strings.xml` (no hard-coded strings in Kotlin), so translations
-can be added later as `values-xx/` resources.
+Code, comments, source strings, notes, and commit messages are in English.
+Keep UI text in Android string resources. The app defaults to English independently of the
+Android system language. Localized `values-*` resources are retained for future use.
+The app has no language picker.
 Never use country-specific defaults or examples (no "+7" or any other specific phone code, no
 locale assumptions): use neutral placeholders such as `+<country code> <number>`.
 Numeric literals of five or more digits are grouped with underscores, as in Python (`86_400`,
@@ -161,6 +162,61 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
   `tools/make_launcher_icon.py <artwork> app/src/main/res <play icon.png> [preview.png]`.
 
 ## State and notes
+
+- 2026-12-22 (Codex, default app language): The activity, application, and notification services
+  use English resources regardless of Android's language. Textual dates use the app locale, and
+  clock format still follows the phone's setting. All nine translations remain packaged.
+  The Android 15 emulator verified English chat UI under Urdu and Japanese, English notification
+  actions in the demo under Urdu, and the foreground service channel name under Japanese.
+  Both APK builds, release signature verification, and all 264 unit tests passed.
+
+- 2026-12-22 (Codex, profile moderation and translations): The private profile menu supports
+  blocking, unblocking, and reporting users. TDLib determines the eligible profiles and messages
+  and supplies any follow-up steps for a report. The offline demo verified blocking, unblocking,
+  and selecting messages for a simulated report. Live Telegram moderation still needs a check.
+  The ten UI languages follow the system locale and cover the leading 2025 Google Play markets
+  by downloads. English is the fallback. Hindi, Brazilian Portuguese, Japanese, Indonesian,
+  Spanish, Russian, Turkish, Urdu, and Filipino cover the main and call resources. Automated
+  translations had a targeted review. The emulator verified system locale switching and the
+  profile menu in Russian, Urdu, and Filipino, including right-to-left layout in Urdu.
+  All 264 unit tests and both APK builds passed. Full release lint reports ten errors in
+  existing call and playback code.
+
+- 2026-12-22 (Codex, Play build): Built SufferedGram 0.2.3 (version code 5) with the latest
+  message layout, playback dial, recording, and local deletion fixes. The signed bundle is
+  `~/Downloads/SufferedGram-0.2.3-5.aab`. Release lint, bundletool validation, and JAR signature
+  verification passed. The manifest has the Play package ID, the upload certificate matches 0.2.2,
+  and the bundle contains ARM64 TDLib and both call audio libraries. Play Console upload is pending.
+
+- 2026-12-22 (Codex, message metadata and playback dials): All message bubbles align
+  timestamps and edit or deletion status at the lower right. The speed and volume dials
+  read pointer movement before consuming it. The Android emulator demo verified incoming
+  and outgoing metadata, both archive statuses, and dragging both dials in both directions.
+  All 263 unit tests, both builds, and release signature verification passed. Installed
+  the release on the Motorola for manual testing.
+
+- 2026-12-22 (Codex, recording pause and Back): Locked recording controls show Cancel,
+  the microphone chooser when available, Pause or Resume, and camera flip for video, with
+  Send at the right. CameraX pause and resume events drive the separate AAC recorder, and
+  the timer excludes paused intervals. System Back and the thread's Back button pause an
+  active recording and keep the chat open. Repeated Back keeps the recording paused.
+  The emulator demo verified both timers, voice resume, camera flip during a pause, and
+  sending a paused video with H.264 and AAC tracks. All 263 tests, both builds, and release
+  signature verification passed. Installed on the Motorola. External microphone selection
+  and the thread Back button remain for manual phone testing.
+
+- 2026-12-22 (Codex, recordings and local deletion): The timer starts the recording row.
+  Voice puts Pause before Cancel. Video puts Cancel before the microphone chooser and camera
+  flip. The chooser uses a microphone with a dropdown chevron. Multi-part video notes submit
+  each clip as it is prepared. Compatible square H.264 recordings split at sync samples without
+  transcoding. Other recordings still use the existing crop and encode path. Archived messages
+  show the deleted status during the Undo window and remain in place while the archive writes.
+  All 263 unit tests, both builds, and release signature verification passed. The emulator
+  sent two parts from a 720x720 recording about five seconds apart, with the first ready after
+  about 16 seconds. An Android probe split a compatible 70-second recording into two H.264/AAC
+  clips in under half a second. Demo deletion persisted after restart, and Undo restored a
+  pending deletion. Installed the release on the Motorola. Live Telegram sends and external
+  microphone selection await the user's phone check.
 
 - 2026-12-21 (Codex, message layout and recording controls): Outgoing and channel metadata
   aligns at the lower right. Channel views and timestamps share their original font size.

@@ -1,7 +1,6 @@
 package dev.tgclient.media
 
 import dev.tgclient.settings.LocalReduceMotion
-import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -46,7 +45,6 @@ internal fun VideoRecordingPreview(recorder: VideoNoteRecorder, modifier: Modifi
     val state = recorder.state
     val visible = state != null && !state.cancelled
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    BackHandler(enabled = visible, onBack = recorder::cancel)
     BoxWithConstraints(
         modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
             // Measure the camera view even when its footer is closed. It can bind on finger-down.

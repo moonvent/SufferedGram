@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">وائس کال</string>
+    <string name="call_incoming">آنے والی صوتی کال</string>
+    <string name="call_connecting">جڑ رہا ہے۔</string>
+    <string name="call_ringing">بج رہا ہے۔</string>
+    <string name="call_exchanging_keys">چابیاں کا تبادلہ</string>
+    <string name="call_connected">جڑا ہوا</string>
+    <string name="call_ending">کال ختم ہو رہی ہے۔</string>
+    <string name="call_ended">کال ختم ہو گئی۔</string>
+    <string name="call_ended_missed">کال ختم ہوئی: missed</string>
+    <string name="call_ended_declined">کال ختم ہوئی: مسترد کر دی گئی۔</string>
+    <string name="call_ended_disconnected">کال ختم: منقطع</string>
+    <string name="call_ended_hung_up">کال ختم ہو گئی: کال بند کر دی گئی۔</string>
+    <string name="call_ended_group">کال ختم: گروپ کال میں منتقل ہو گئی۔</string>
+    <string name="call_error">کال ناکام ہوگئی</string>
+    <string name="call_demo_unavailable">ڈیمو اکاؤنٹ میں وائس کالز دستیاب نہیں ہیں۔</string>
+    <string name="call_unknown_peer">نامعلوم کالر</string>
+    <string name="call_microphone_required">کال شروع کرنے یا قبول کرنے کے لیے مائیکروفون تک رسائی کی اجازت دیں۔</string>
+    <string name="call_audio_unavailable">اس بلڈ میں کال آڈیو دستیاب نہیں ہے۔</string>
+    <string name="call_mute">خاموش</string>
+    <string name="call_speaker">سپیکر</string>
+    <string name="call_accept">قبول کریں۔</string>
+    <string name="call_decline">رد کرنا</string>
+    <string name="call_hang_up">ہینگ اپ</string>
+    <string name="call_account">اکاؤنٹ: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">آنے والی کالز</string>
+    <string name="call_ongoing_channel">جاری کالز</string>
+    <string name="call_reconnecting">دوبارہ منسلک ہو رہا ہے…</string>
+    <string name="call_audio_failed">کال آڈیو منقطع ہو گئی۔</string>
+    <string name="call_audio_incompatible">کسی ہم آہنگ کال آڈیو ورژن پر بات چیت نہیں کی گئی۔</string>
+</resources>

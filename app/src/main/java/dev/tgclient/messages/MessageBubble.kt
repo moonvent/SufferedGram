@@ -331,7 +331,6 @@ private fun MessageBubble(
                 val openMedia: (MediaImage, String?) -> Unit = { image, path ->
                     image.viewerMessageId?.let { onMedia(MediaTap(it, message.messageIds, image, path)) }
                 }
-                val metaAtEnd = outgoing || channel
                 fun audioControl(body: MessageBody): (@Composable () -> Unit)? {
                     val audio = if (message.albumBodies.isEmpty()) playbackItem
                     else message.albumPlaybackItems.firstOrNull { it.key.messageId == body.sourceMessageId }
@@ -359,10 +358,10 @@ private fun MessageBubble(
                         )
                         MessageMeta(
                             message,
-                            Modifier.align(if (metaAtEnd) Alignment.BottomEnd else Alignment.BottomStart)
+                            Modifier.align(Alignment.BottomEnd)
                                 .background(colors.surfaceContainerHigh.copy(alpha = 0.94f), CircleShape)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
-                            onHistory, metaAtEnd, channel
+                            onHistory, channel
                         )
                     }
                     videoNote != null && playbackItem != null -> VideoNoteBubble(
@@ -401,7 +400,7 @@ private fun MessageBubble(
                     key(upload.messageId) { AttachmentUpload(upload, files, session) }
                 }
                 if (sticker == null) MessageMeta(
-                    message, Modifier.align(if (metaAtEnd) Alignment.End else Alignment.Start), onHistory, metaAtEnd, channel
+                    message, Modifier.align(Alignment.End), onHistory, channel
                 )
             }
 
@@ -517,7 +516,7 @@ internal fun MessageTextBlocks(
 
 @Composable
 private fun MessageMeta(
-    message: MessageRow, modifier: Modifier, onHistory: (List<Long>) -> Unit, atEnd: Boolean, channel: Boolean
+    message: MessageRow, modifier: Modifier, onHistory: (List<Long>) -> Unit, channel: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.labelSmall
@@ -525,7 +524,7 @@ private fun MessageMeta(
     FlowRow(
         modifier,
         itemVerticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp, if (atEnd) Alignment.End else Alignment.Start)
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
     ) {
         message.signature?.let {
             Text(it, color = tint, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,6 +1,7 @@
 package dev.tgclient
 
 import dev.tgclient.ui.grouped
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -62,6 +63,11 @@ private val DefaultAccessibility = AccessibilityOptions()
 class MainActivity : ComponentActivity() {
     private var requestedNotificationMessage by mutableStateOf<NotificationOpenTarget?>(null)
     private val shares by viewModels<ShareViewModel>()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(appLanguageConfiguration())
+    }
 
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?): Unit = startupTrace("tg:MainActivity.onCreate") {

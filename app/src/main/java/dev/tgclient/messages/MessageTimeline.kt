@@ -43,6 +43,8 @@ internal class MessageItem(
     val id = message.id
     val sender = message.senderId.senderKey()
     val album = message.mediaAlbumId
+    var retainedDeletion = false
+    val isDeleted get() = retainedDeletion || archived != null
     val isEdited get() = editDate > 0 || (archived?.contentAt ?: 0) > 0
     val replyTarget = (message.replyTo as? TdApi.MessageReplyToMessage)?.target()
     val singleId = persistentListOf(id)
@@ -199,11 +201,11 @@ internal class MessageTimeline(
     fun indexOfMessage(id: Long): Int = rowIndices[id] ?: -1
 
     fun firstIncomingAfter(id: Long): Long? =
-        items.tailMap(id, false).values.firstOrNull { !it.message.isOutgoing && it.archived == null }?.id
+        items.tailMap(id, false).values.firstOrNull { !it.message.isOutgoing && !it.isDeleted }?.id
 
     fun incomingCount(after: Long, through: Long, exclude: Set<Long>): Int =
         items.subMap(after, false, through, true).values.count {
-            !it.message.isOutgoing && it.archived == null && it.id !in exclude
+            !it.message.isOutgoing && !it.isDeleted && it.id !in exclude
         }
 
     fun add(message: TdApi.Message, patch: MessagePatch?, entrance: MessageEntrance? = null) {
@@ -307,6 +309,13 @@ internal class MessageTimeline(
 
     fun reveal(id: Long, offset: Int) {
         items[id]?.reveal(offset)
+        dirty = true
+    }
+
+    fun markRetainedDeletion(id: Long) {
+        val item = items[id] ?: return
+        item.retainedDeletion = true
+        item.refresh = true
         dirty = true
     }
 
@@ -470,14 +479,14 @@ internal class MessageTimeline(
     }
 
     private fun views(message: MessageItem, channel: Boolean): Pair<String, String>? =
-        if (channel && message.archived == null) viewsLabels.getOrPut(message.views) {
+        if (channel && !message.isDeleted) viewsLabels.getOrPut(message.views) {
             // The label shows grouped digits; the spoken description keeps plain digits for TalkBack.
             message.views.grouped() to
                 context.resources.getQuantityString(R.plurals.message_view_count, message.views, message.views.toString())
         } else null
 
     private fun joins(older: MessageItem?, newer: MessageItem?): Boolean {
-        if (older == null || newer == null || older.archived != null || newer.archived != null || older.sender == null || older.sender != newer.sender ||
+        if (older == null || newer == null || older.isDeleted || newer.isDeleted || older.sender == null || older.sender != newer.sender ||
             (older.id in threadRoots) != (newer.id in threadRoots) ||
             older.message.isOutgoing != newer.message.isOutgoing ||
             older.message.isChannelPost != newer.message.isChannelPost
@@ -530,7 +539,8 @@ internal class MessageTimeline(
         }
         val origin = people.name(forward?.origin) ?: source?.senderName?.takeIf(String::isNotBlank)
         val outgoing = message.isOutgoing
-        val delivery = if (!outgoing || newest.archived != null) null else when (newest.message.sendingState) {
+        val deleted = newest.isDeleted
+        val delivery = if (!outgoing || deleted) null else when (newest.message.sendingState) {
             is TdApi.MessageSendingStatePending -> Delivery.Sending
             is TdApi.MessageSendingStateFailed -> Delivery.Failed
             else -> if (newest.id <= outbox) Delivery.Read else Delivery.Sent
@@ -559,7 +569,7 @@ internal class MessageTimeline(
             signature = message.authorSignature.takeIf { channel && it.isNotBlank() },
             editedIds = albumItems?.asReversed()?.filter(MessageItem::isEdited)?.map(MessageItem::id)?.toImmutableList()
                 ?: if (newest.isEdited) newest.singleId else persistentListOf(),
-            deleted = newest.archived != null,
+            deleted = deleted,
             pinned = albumItems?.any { it.pinned } ?: newest.pinned,
             sendMarks = albumItems?.fold(0) { flags, item -> flags or item.sendMarks } ?: newest.sendMarks,
             delivery = delivery, views = views?.first, viewsDescription = views?.second,
@@ -568,14 +578,14 @@ internal class MessageTimeline(
                 if (outgoing) context.getString(R.string.you) else people.name(first.sender)
             },
             copyDate = newest.message.date,
-            actionable = newest.archived == null && albumItems.orEmpty().all { it.message.sendingState == null } &&
+            actionable = !deleted && albumItems.orEmpty().all { !it.isDeleted && it.message.sendingState == null } &&
                 message.sendingState == null && base.kind != MessageKind.Service,
             actionId = albumItems?.lastOrNull { it.pinned }?.id ?: message.id,
             reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactionChips)?.toImmutableList() ?: first.reactionChips(),
             playbackItem = playbackItem, albumPlaybackItems = albumPlaybackItems.toImmutableList(),
-            entrance = newest.entrance,
+            entrance = newest.entrance.takeUnless { deleted },
             mediaAlbumId = first.album,
-            botKeyboard = first.keyboard ?: albumItems?.firstNotNullOfOrNull(MessageItem::keyboard),
+            botKeyboard = if (deleted) null else first.keyboard ?: albumItems?.firstNotNullOfOrNull(MessageItem::keyboard),
             threadFooter = if (commenterAvatars == null || albumItems == null && first.replyInfo == null) null
                 else threadFooter(channel, albumItems?.asReversed() ?: listOf(first))
         )
@@ -585,7 +595,7 @@ internal class MessageTimeline(
         val avatars = commenterAvatars ?: return null
         for (item in members) {
             val info = item.replyInfo ?: continue
-            if (item.message.sendingState != null || item.archived != null) continue
+            if (item.message.sendingState != null || item.isDeleted) continue
             val label = threadFooterLabel(channel, info.replyCount) ?: continue
             return ThreadFooter(
                 item.id, label, info.replyCount, info.hasUnreadReplies(),

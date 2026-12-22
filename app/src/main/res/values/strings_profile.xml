@@ -52,7 +52,7 @@
     <string name="profile_reveal_phone">Tap to reveal</string>
     <string name="profile_copy">Copy</string>
     <string name="profile_username">Username</string>
-    <string name="profile_username_value">@%1$s</string>
+    <string name="profile_username_value" translatable="false">@%1$s</string>
     <string name="profile_bio">Bio</string>
     <string name="profile_description">Description</string>
     <string name="profile_birthdate">Birthdate</string>

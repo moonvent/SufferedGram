@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">वॉयस कॉल</string>
+    <string name="call_incoming">इनकमिंग वॉयस कॉल</string>
+    <string name="call_connecting">जुड़ रहा है</string>
+    <string name="call_ringing">बज रहा है</string>
+    <string name="call_exchanging_keys">कुंजियों का आदान-प्रदान</string>
+    <string name="call_connected">जुड़ा हुआ</string>
+    <string name="call_ending">कॉल ख़त्म हो रही है</string>
+    <string name="call_ended">कॉल समाप्त हो गई</string>
+    <string name="call_ended_missed">कॉल ख़त्म: छूट गई</string>
+    <string name="call_ended_declined">कॉल समाप्त: अस्वीकृत</string>
+    <string name="call_ended_disconnected">कॉल ख़त्म: डिस्कनेक्ट हो गई</string>
+    <string name="call_ended_hung_up">कॉल समाप्त: रख दिया गया</string>
+    <string name="call_ended_group">कॉल समाप्त: समूह कॉल में ले जाया गया</string>
+    <string name="call_error">कॉल विफल</string>
+    <string name="call_demo_unavailable">डेमो खाते में वॉयस कॉल उपलब्ध नहीं हैं।</string>
+    <string name="call_unknown_peer">अज्ञात कॉलर</string>
+    <string name="call_microphone_required">कॉल शुरू करने या स्वीकार करने के लिए माइक्रोफ़ोन एक्सेस की अनुमति दें।</string>
+    <string name="call_audio_unavailable">इस बिल्ड में कॉल ऑडियो उपलब्ध नहीं है.</string>
+    <string name="call_mute">मूक</string>
+    <string name="call_speaker">वक्ता</string>
+    <string name="call_accept">स्वीकार करो</string>
+    <string name="call_decline">अस्वीकार</string>
+    <string name="call_hang_up">फ़ोन रखिये</string>
+    <string name="call_account">खाता: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">इनकमिंग कॉल</string>
+    <string name="call_ongoing_channel">चल रही कॉलें</string>
+    <string name="call_reconnecting">पुनः कनेक्ट हो रहा है...</string>
+    <string name="call_audio_failed">कॉल ऑडियो डिस्कनेक्ट हो गया.</string>
+    <string name="call_audio_incompatible">किसी संगत कॉल ऑडियो संस्करण पर बातचीत नहीं की गई।</string>
+</resources>

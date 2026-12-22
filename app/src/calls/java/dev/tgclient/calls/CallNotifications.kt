@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.tgclient.R
 import dev.tgclient.TgApplication
+import dev.tgclient.withAppLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -165,6 +166,10 @@ class CallActionReceiver : BroadcastReceiver() {
 class CallService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var updates: Job? = null
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base.withAppLanguage())
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

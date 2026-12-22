@@ -21,6 +21,10 @@ internal class VideoNoteAudio private constructor(
     fun select(microphone: VoiceMicrophone): Boolean =
         runCatching { microphone.applyTo(recorder, audioManager) }.getOrDefault(false)
 
+    fun setPaused(paused: Boolean) {
+        if (paused) recorder.pause() else recorder.resume()
+    }
+
     fun stop(): Boolean = try {
         recorder.stop()
         true

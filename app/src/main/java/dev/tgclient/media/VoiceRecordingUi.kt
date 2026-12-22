@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -77,6 +78,7 @@ internal fun RecordingContent(
     onCancel: () -> Unit,
     modifier: Modifier,
     onPause: (() -> Unit)? = null,
+    pauseEnabled: Boolean = true,
     onFlip: (() -> Unit)? = null,
     microphone: VoiceMicrophone? = null,
     onMicrophone: (VoiceMicrophone) -> Unit = {}
@@ -85,11 +87,23 @@ internal fun RecordingContent(
         modifier.heightIn(min = 56.dp).fillMaxWidth().padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (microphone != null && !state.finishing) RecordingMicrophoneMenu(microphone, state.locked, onMicrophone)
-        if (state.locked && !state.finishing) {
+        val pulse = if (state.pausedAt != null || LocalReduceMotion.current) null else rememberInfiniteTransition(label = "recording pulse").animateFloat(
+            initialValue = 1f, targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "recording dot"
+        )
+        Box(
+            Modifier.padding(start = 4.dp, end = 6.dp).size(9.dp).graphicsLayer { alpha = pulse?.value ?: 1f }
+                .background(MaterialTheme.colorScheme.error, CircleShape)
+        )
+        RecordingTimer(state)
+        Spacer(Modifier.weight(1f))
+        val controlsVisible = state.locked && !state.finishing
+        if (controlsVisible) CancelRecordingButton(onCancel)
+        if (microphone != null && !state.finishing) RecordingMicrophoneMenu(microphone, controlsVisible, onMicrophone)
+        if (controlsVisible) {
             if (onPause != null) {
                 val paused = state.pausedAt != null
-                IconButton(onClick = onPause) {
+                IconButton(onClick = onPause, enabled = pauseEnabled) {
                     Icon(
                         painterResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause),
                         stringResource(if (paused) R.string.voice_record_resume else R.string.voice_record_pause)
@@ -100,26 +114,16 @@ internal fun RecordingContent(
                 Icon(painterResource(R.drawable.ic_flip_camera), stringResource(R.string.video_record_flip))
             }
         }
-        val pulse = if (state.pausedAt != null || LocalReduceMotion.current) null else rememberInfiniteTransition(label = "recording pulse").animateFloat(
-            initialValue = 1f, targetValue = 0.35f,
-            animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "recording dot"
-        )
-        Box(
-            Modifier.padding(start = 4.dp, end = 6.dp).size(9.dp).graphicsLayer { alpha = pulse?.value ?: 1f }
-                .background(MaterialTheme.colorScheme.error, CircleShape)
-        )
-        RecordingTimer(state)
-        if (state.locked && !state.finishing) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                if (LocalConfiguration.current.screenWidthDp < 360) {
-                    IconButton(onClick = onCancel) {
-                        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.voice_record_cancel))
-                    }
-                } else {
-                    TextButton(onClick = onCancel) { Text(stringResource(R.string.voice_record_cancel), maxLines = 1) }
-                }
-            }
-        }
+    }
+}
+
+@Composable
+private fun CancelRecordingButton(onCancel: () -> Unit) {
+    val label = stringResource(R.string.voice_record_cancel)
+    if (LocalConfiguration.current.screenWidthDp < 360) {
+        IconButton(onClick = onCancel) { Icon(painterResource(R.drawable.ic_close), label) }
+    } else {
+        TextButton(onClick = onCancel) { Text(label, maxLines = 1) }
     }
 }
 
@@ -148,7 +152,7 @@ private fun RecordingMicrophoneMenu(selected: VoiceMicrophone, showMenu: Boolean
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.recording_choose_microphone))
+            Icon(painterResource(R.drawable.ic_mic_input), stringResource(R.string.recording_choose_microphone))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (input in listOf(VoiceMicrophone.Automatic) + devices) DropdownMenuItem(

@@ -6,7 +6,7 @@
     <string name="notification_background_hide">Hide the connection notification</string>
     <string name="notification_background_hide_hint">Opens system settings: turn the notification off there. Messages keep arriving.</string>
     <string name="notification_background_running">Listening for incoming messages</string>
-    <string name="notification_fgs_subtype">Keeps the connection open to deliver incoming messages</string>
+    <string name="notification_fgs_subtype" translatable="false">Keeps the connection open to deliver incoming messages</string>
     <string name="notification_private_chats">Private chats</string>
     <string name="notification_groups">Groups</string>
     <string name="notification_channels">Channels</string>

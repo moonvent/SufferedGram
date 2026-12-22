@@ -1,0 +1,1270 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="request_error">Permintaan gagal (kesalahan %1$d)</string>
+    <string name="phone_placeholder">&lt;kode negara&gt; &lt;nomor&gt;</string>
+    <string name="phone_with_destination">%1$s (+%2$s)</string>
+    <string name="author_preview">%1$s: %2$s</string>
+    <string name="mention_count">@ %1$s</string>
+    <string name="mention_badge">@</string>
+    <string name="unread_badge">•</string>
+    <string name="avatar_unknown">?</string>
+    <string name="auth_missing_keys">Kunci API Telegram tidak ada</string>
+    <string name="auth_add_keys">Tambahkan TG_API_ID dan TG_API_HASH ke secret.properties dan bangun kembali aplikasi.</string>
+    <string name="auth_connecting">Menghubungkan</string>
+    <string name="auth_signing_out">Keluar</string>
+    <string name="auth_sign_in_title">Masuk</string>
+    <string name="auth_phone_instruction">Masukkan nomor telepon Anda dengan kode negaranya. Tanda plus bersifat opsional.</string>
+    <string name="auth_phone">Nomor telepon</string>
+    <string name="auth_get_code">Dapatkan kode</string>
+    <string name="auth_code_title">Kode verifikasi</string>
+    <string name="auth_code">Kode</string>
+    <string name="continue_action">Lanjutkan</string>
+    <string name="auth_password_title">Verifikasi dua langkah</string>
+    <string name="auth_password_instruction">Masukkan kata sandi Telegram Anda.</string>
+    <string name="auth_password">Kata sandi</string>
+    <string name="auth_sign_in">Masuk</string>
+    <string name="auth_verification_required">Diperlukan verifikasi tambahan</string>
+    <string name="auth_password_hint">Petunjuk: %1$s</string>
+    <string name="auth_tdlib_load_error">Tidak dapat memuat TDLib.</string>
+    <string name="auth_device_verification">Verifikasi perangkat diperlukan untuk mengirim SMS. Lanjutkan di aplikasi Telegram resmi.</string>
+    <string name="auth_email_address">Alamat email diperlukan. Lanjutkan di aplikasi Telegram resmi.</string>
+    <string name="auth_email_code">Kode email diperlukan. Lanjutkan di aplikasi Telegram resmi.</string>
+    <string name="auth_other_device">Konfirmasi pada perangkat lain diperlukan. Lanjutkan di aplikasi Telegram resmi.</string>
+    <string name="auth_unsupported">Gunakan aplikasi Telegram resmi untuk metode masuk ini.</string>
+    <string name="auth_code_telegram">Kode dikirim ke aplikasi Telegram</string>
+    <string name="auth_code_sms">Kode dikirim melalui SMS</string>
+    <string name="auth_code_word">Kata kode dikirim melalui SMS</string>
+    <string name="auth_code_phrase">Frasa kode dikirim melalui SMS</string>
+    <string name="auth_code_call">Anda akan menerima kode melalui telepon</string>
+    <string name="auth_code_missed_call">Masukkan digit terakhir nomor telepon masuk</string>
+    <string name="auth_code_flash_call">Masukkan nomor telepon masuk secara lengkap</string>
+    <string name="auth_code_fragment">Kode tersedia di Fragmen</string>
+    <string name="auth_code_prompt">Masukkan kode verifikasi Anda</string>
+    <string name="auth_first_letter">Huruf pertama: %1$s</string>
+    <string name="auth_first_word">Kata pertama: %1$s</string>
+    <string name="chats_waiting_for_network">Menunggu jaringan...</string>
+    <string name="chats_connecting">Menghubungkan...</string>
+    <string name="chats_updating">Memperbarui...</string>
+    <string name="chat_muted">Dibungkam</string>
+    <string name="menu">Tidak bisa</string>
+    <string name="sign_out">Keluar</string>
+    <string name="chats_empty">Tidak ada obrolan</string>
+    <string name="retry">Coba lagi</string>
+    <string name="dismiss">Tutup</string>
+    <string name="pinned">Disematkan</string>
+    <string name="back">Kembali</string>
+    <string name="video_note">Pesan video</string>
+    <string name="voice_note">Pesan suara</string>
+    <string name="media_play">Putar</string>
+    <string name="media_pause">Jeda</string>
+    <string name="media_open_message">Buka pesan yang sedang diputar</string>
+    <string name="media_close">Tutup pemain</string>
+    <string name="media_retry">Coba lagi pemutaran</string>
+    <string name="media_buffering">Penyangga</string>
+    <string name="voice_downloading">Mengunduh pesan suara</string>
+    <string name="voice_unlistened">Pesan suara yang tidak didengarkan</string>
+    <string name="voice_seek">Posisi pemutaran pesan suara</string>
+    <string name="video_unviewed">Pesan video yang belum dilihat</string>
+    <string name="video_downloading">Mengunduh pesan video</string>
+    <string name="video_seek">Posisi pemutaran pesan video</string>
+    <string name="video_record">Rekam pesan video</string>
+    <string name="video_record_flip">Ganti kamera</string>
+    <string name="video_record_error">Tidak dapat merekam pesan video.</string>
+    <string name="video_permission_title">Akses kamera dan mikrofon</string>
+    <string name="video_permission_rationale">Izinkan akses kamera dan mikrofon untuk merekam pesan video.</string>
+    <string name="switch_to_video">Beralih ke pesan video</string>
+    <string name="switch_to_voice">Beralih ke pesan suara</string>
+    <string name="voice_record">Rekam pesan suara</string>
+    <string name="voice_record_cancel">Batalkan perekaman</string>
+    <string name="voice_record_send">Kirim pesan suara</string>
+    <string name="voice_record_slide">Geser untuk membatalkan</string>
+    <string name="voice_record_lock_hint">Geser ke atas untuk mengunci</string>
+    <string name="voice_record_error">Tidak dapat merekam pesan suara.</string>
+    <string name="voice_permission_title">Akses mikrofon</string>
+    <string name="voice_permission_rationale">Izinkan akses mikrofon untuk merekam pesan suara saat Anda menahan tombol mikrofon.</string>
+    <string name="voice_permission_allow">Lanjutkan</string>
+    <string name="voice_permission_settings">Buka pengaturan</string>
+    <string name="voice_permission_cancel">Batalkan</string>
+    <string name="rich_text">Teks yang diformat</string>
+    <string name="draft">Draf</string>
+    <string name="photo">Foto</string>
+    <string name="video">Video</string>
+    <string name="sticker">Stiker</string>
+    <string name="file">Mengajukan</string>
+    <string name="animation">GIF</string>
+    <string name="audio">Audio</string>
+    <string name="paid_media">Media berbayar</string>
+    <string name="location">Lokasi</string>
+    <string name="contact">Kontak</string>
+    <string name="poll">Jajak pendapat</string>
+    <string name="story">Cerita</string>
+    <string name="game">Permainan</string>
+    <string name="message_pinned">Pesan disematkan</string>
+    <string name="chat_created">Obrolan dibuat</string>
+    <string name="chat_title_changed">Judul obrolan berubah</string>
+    <string name="chat_photo_changed">Foto obrolan berubah</string>
+    <string name="chat_joined">Anggota bergabung dalam obrolan</string>
+    <string name="chat_left">Seorang anggota meninggalkan obrolan</string>
+    <string name="message_unsupported">Pesan tidak didukung</string>
+    <string name="draft_preview">Draf: %1$s</string>
+    <string name="you">kamu</string>
+    <string name="user_unknown">Pengguna tidak dikenal</string>
+    <string name="sender_unknown">Pengirim tidak dikenal</string>
+    <string name="untitled_chat">Obrolan tanpa judul</string>
+    <plurals name="auth_code_length">
+        <item quantity="other">%d karakter</item>
+    </plurals>
+    <string name="message_today">Hari ini</string>
+    <string name="message_yesterday">Kemarin</string>
+    <string name="message_unread_divider">Pesan yang belum dibaca</string>
+    <string name="message_empty">Tidak ada pesan</string>
+    <string name="message_loading_error">Tidak dapat memuat pesan.</string>
+    <string name="message_unavailable">Pesan ini tidak tersedia.</string>
+    <string name="message_reply">Membalas</string>
+    <string name="message_copy">Salin teks</string>
+    <string name="message_reply_cancel">Batalkan balasan</string>
+    <string name="message_reply_unavailable">Pesan asli tidak tersedia</string>
+    <string name="message_reply_loading">Pesan asli</string>
+    <string name="message_forwarded">Diteruskan dari %1$s</string>
+    <string name="message_compose">Pesan</string>
+    <string name="message_send">Kirim</string>
+    <string name="message_send_error">Tidak dapat mengirim pesan (kesalahan %1$d).</string>
+    <string name="message_jump_latest">Lompat ke yang terbaru</string>
+    <string name="message_count">%s</string>
+    <string name="message_edited">Diedit</string>
+    <string name="message_sending">Mengirim</string>
+    <string name="message_sent">Terkirim</string>
+    <string name="message_read">Dibaca</string>
+    <string name="message_failed">Pengiriman gagal</string>
+    <string name="message_duration">%1$d:%2$02d</string>
+    <string name="message_duration_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="message_sticker_emoji">Stiker %1$s</string>
+    <string name="message_audio_detail">%1$s (%2$s)</string>
+    <string name="message_location_coordinates">Lokasi (%1$.4f, %2$.4f)</string>
+    <string name="message_labeled_value">%1$s: %2$s</string>
+    <string name="message_service">Pesan layanan</string>
+    <string name="message_joined">Seorang anggota bergabung dalam obrolan</string>
+    <string name="message_title_changed">Judul obrolan diubah menjadi %1$s</string>
+    <string name="message_photo_removed">Foto obrolan dihapus</string>
+    <string name="message_chat_upgraded">Grup ditingkatkan</string>
+    <string name="message_background_changed">Latar belakang obrolan berubah</string>
+    <string name="message_theme_changed">Tema obrolan berubah</string>
+    <string name="message_auto_delete_changed">Timer hapus otomatis berubah</string>
+    <string name="message_topic_created">Topik dibuat</string>
+    <string name="message_topic_changed">Topik diperbarui</string>
+    <string name="message_contact_registered">Seorang kontak bergabung dengan Telegram</string>
+    <string name="message_video_chat_started">Obrolan video dimulai</string>
+    <string name="message_video_chat_ended">Obrolan video berakhir</string>
+    <string name="message_screenshot">Tangkapan layar diambil</string>
+    <string name="message_spoiler_mask">•</string>
+    <string name="message_media_spoiler">Ketuk untuk menampilkan media</string>
+    <plurals name="message_view_count">
+        <item quantity="other">%s tampilan</item>
+    </plurals>
+    <plurals name="message_jump_unread">
+        <item quantity="other">Lompat ke pesan terbaru, %d pesan yang belum dibaca</item>
+    </plurals>
+    <string name="send_reply_plain">Balasan tanpa stempel waktu</string>
+    <string name="viewer_source_gone">Pesan tidak tersedia atau tidak memiliki media yang dapat dilihat.</string>
+    <string name="viewer_incomplete">Transfer berakhir sebelum file selesai.</string>
+    <string name="viewer_transfer_error">Kesalahan TDLib %1$d - %2$s</string>
+    <string name="viewer_superseded">Transfer lain mengganggu pemutaran. Coba lagi setelah selesai.</string>
+    <string name="viewer_image_error">Tidak dapat memecahkan kode gambar ini. File mungkin rusak atau tidak didukung.</string>
+    <string name="viewer_missing">File hilang atau akses hilang.</string>
+    <string name="viewer_player_error">Pemutaran gagal - %1$s</string>
+    <string name="viewer_codec_error">Perangkat ini tidak dapat memecahkan kode video (%1$s).</string>
+    <string name="viewer_download_first">Unduh seluruh video dan mainkan</string>
+    <string name="viewer_retry_failed">Coba lagi gagal. %1$s</string>
+    <string name="stickers_recommended">Direkomendasikan</string>
+    <string name="sticker_preview">Pratinjau stiker</string>
+    <string name="contact_developer">Hubungi pengembang</string>
+    <string name="developer_bot_summary">Laporkan bug atau sarankan perubahan melalui @%1$s</string>
+    <string name="developer_bot_opening">Membuka obrolan dukungan...</string>
+    <string name="developer_bot_error">Tidak dapat membuka bot dukungan. Silakan coba lagi.</string>
+    <string name="settings_search_developer">umpan balik dukungan laporan bug saran bantuan bot</string>
+    <string name="message_open_comment">Buka komentar</string>
+    <string name="attachment_take_photo">Ambil foto</string>
+    <string name="attachment_record_video">Rekam video</string>
+    <string name="attachment_camera_failed">Tidak dapat menangkap media. Periksa apakah aplikasi kamera tersedia.</string>
+    <string name="attachment_camera_permission">Izinkan akses kamera untuk mengambil foto atau merekam video.</string>
+    <string name="settings_voice_microphone">Mikrofon rekaman default</string>
+    <string name="settings_voice_microphone_auto">Bawaan sistem</string>
+    <string name="settings_voice_microphone_phone">Mikrofon telepon</string>
+    <string name="settings_voice_microphone_bluetooth">headset Bluetooth</string>
+    <string name="settings_voice_microphone_wired">headset berkabel</string>
+    <string name="settings_voice_microphone_usb">mikrofon USB</string>
+    <string name="settings_search_voice_microphone">rekaman suara input audio mikrofon headset bluetooth usb</string>
+    <string name="settings_voice_microphone_reconnect">Jika Anda memutuskan sambungan mikrofon default, perekaman akan menggunakan input lain. Hubungkan kembali untuk menggunakannya lagi secara otomatis.</string>
+    <string name="recording_choose_microphone">Pilih mikrofon</string>
+    <string name="voice_microphone_unavailable">Tidak dapat beralih ke mikrofon yang dipilih.</string>
+    <string name="accessibility_title">Aksesibilitas</string>
+    <string name="accessibility_font">huruf</string>
+    <string name="accessibility_font_system">Sistem</string>
+    <string name="accessibility_font_atkinson">Atkinson Sangat Terbaca</string>
+    <string name="accessibility_font_dyslexic">Terbuka Disleksia</string>
+    <string name="accessibility_font_preview">Rubah coklat yang gesit melompati anjing pemalas.</string>
+    <string name="accessibility_text_size">Ukuran teks</string>
+    <string name="accessibility_percent">%1$d%%</string>
+    <string name="accessibility_spacing">Spasi huruf dan baris ekstra</string>
+    <string name="accessibility_reduce_motion">Kurangi gerakan</string>
+    <string name="accessibility_system_motion">Animasi tidak aktif di pengaturan Android</string>
+    <string name="accessibility_palette">Palet warna</string>
+    <string name="accessibility_palette_default">Bawaan</string>
+    <string name="accessibility_palette_red_green">Brankas berwarna merah-hijau</string>
+    <string name="accessibility_palette_blue_yellow">Brankas berwarna biru-kuning</string>
+    <string name="accessibility_palette_high_contrast">Kontras tinggi</string>
+    <string name="accessibility_haptics">Haptik</string>
+    <string name="accessibility_licenses">Lisensi</string>
+    <string name="accessibility_license_error">Tidak dapat membaca lisensi ini.</string>
+    <string name="accessibility_record_voice">Rekam pesan suara (ketuk untuk memulai, ketuk untuk mengirim)</string>
+    <string name="accessibility_record_video">Rekam pesan video (ketuk untuk memulai, ketuk untuk mengirim)</string>
+    <string name="accessibility_disclaimer_unlock">Aktifkan tautan INI</string>
+    <string name="accessibility_incoming_read">Dibaca</string>
+    <string name="accessibility_incoming_unread">Belum dibaca</string>
+    <string name="accessibility_album">album media</string>
+    <string name="accessibility_rich_message">Pesan yang kaya</string>
+    <string name="accessibility_delete_unavailable">Pesan ini tidak dapat dihapus.</string>
+    <string name="accessibility_react">Bereaksi</string>
+    <plurals name="accessibility_reaction_count">
+        <item quantity="other">%1$s, reaksi %2$d</item>
+    </plurals>
+    <string name="accessibility_play_sticker">Mainkan stiker</string>
+    <string name="accessibility_play_animation">Putar animasi</string>
+    <string name="accessibility_playback_position">%1$s dari %2$s</string>
+    <plurals name="accessibility_chat_mentions">
+        <item quantity="other">%d sebutan yang belum dibaca</item>
+    </plurals>
+    <plurals name="accessibility_chat_unread">
+        <item quantity="other">%d pesan yang belum dibaca</item>
+    </plurals>
+    <string name="account_delete_title">Hapus akun</string>
+    <string name="account_delete_consequences">Akun Telegram Anda dan semua pesan, kontak, dan obrolan yang terkait dengannya akan dihapus secara permanen dari server Telegram di setiap aplikasi dan perangkat. Anda tidak dapat membatalkannya.</string>
+    <string name="account_delete_groups">Grup dan saluran yang Anda buat akan tetap ada tanpa pembuatnya. Orang lain mungkin masih memiliki salinan pesan yang Anda kirimkan kepada mereka.</string>
+    <string name="account_delete_web">Hapus di web saja</string>
+    <string name="account_delete_web_error">Tidak dapat membuka halaman penghapusan akun di browser.</string>
+    <string name="account_delete_reason">Alasan (opsional)</string>
+    <string name="account_delete_type_confirmation">Ketik %1$s untuk mengonfirmasi</string>
+    <string name="account_delete_password">Kata sandi verifikasi 2 langkah</string>
+    <string name="account_delete_working">Meminta penghapusan akun…</string>
+    <string name="account_delete_confirm_title">Hapus akun secara permanen?</string>
+    <string name="account_delete_cancel">Batalkan</string>
+    <string name="account_delete_password_required">Masukkan kata sandi verifikasi 2 langkah Telegram Anda untuk melanjutkan.</string>
+    <string name="account_delete_password_retry">Telegram tidak dapat memverifikasi kata sandi tersebut. Masukkan kata sandi verifikasi 2 langkah Anda saat ini dan coba lagi.</string>
+    <string name="account_delete_scheduled">Telegram telah menjadwalkan penghapusan setelah menunggu keamanan hingga tujuh hari. Ikuti pesan dari Telegram jika Anda ingin membatalkannya. Respons server (%1$s).</string>
+    <string name="account_delete_too_recent">Telegram memblokir penghapusan karena sesi atau perubahan kata sandi ini terlalu baru. Coba lagi setelah masa tunggu server (%1$s).</string>
+    <string name="account_delete_server_error">Telegram tidak dapat menghapus akun tersebut. Respons server (%1$s).</string>
+    <string name="account_delete_cleanup_title">Akun dihapus</string>
+    <string name="account_delete_cleanup_error">Beberapa data akun tidak dapat dihapus dari perangkat ini. Coba lagi untuk menyelesaikan pembersihannya.</string>
+    <string name="accounts_title">Akun</string>
+    <string name="accounts_add">Tambahkan akun</string>
+    <string name="accounts_active">Aktif</string>
+    <string name="accounts_numbered">Akun %1$d</string>
+    <string name="accounts_phone">+%1$s</string>
+    <string name="accounts_limit">Anda dapat menambahkan hingga akun %1$d</string>
+    <string name="accounts_duplicate">Akun ini sudah ditambahkan</string>
+    <string name="accounts_cancel_login">Batalkan masuk</string>
+    <string name="accounts_identity_loading">Detail akun yang ada masih dimuat. Coba lagi sebentar lagi.</string>
+    <string name="accounts_save_error">Tidak dapat menyimpan setelan akun</string>
+    <plurals name="accounts_unread">
+        <item quantity="other">%d obrolan yang belum dibaca</item>
+    </plurals>
+    <string name="ad_label">Iklan</string>
+    <string name="ad_label_recommended">Direkomendasikan</string>
+    <string name="ad_menu">Opsi iklan</string>
+    <string name="ad_about">Tentang iklan ini</string>
+    <string name="ad_report">Laporkan iklan</string>
+    <string name="ad_about_text">Telegram menampilkan pesan bersponsor di saluran publik dengan banyak pelanggan. Telegram memilihnya untuk saluran; SufferedGram hanya menampilkannya dan tidak mendapatkan apa pun darinya.</string>
+    <string name="ad_about_ok">Oke</string>
+    <string name="ad_report_cancel">Batalkan</string>
+    <string name="ad_reported">Terima kasih, iklannya telah dilaporkan</string>
+    <string name="ad_hidden">Iklan disembunyikan untuk Anda</string>
+    <string name="ad_premium_required">Menyembunyikan iklan membutuhkan Telegram Premium</string>
+    <string name="ad_report_failed">Tidak dapat melaporkan iklan tersebut</string>
+    <string name="archive_keep_messages">Simpan pesan yang dihapus</string>
+    <string name="archive_size">Ukuran arsip: %1$s</string>
+    <string name="archive_loading">Memuat…</string>
+    <string name="archive_deleted">dihapus</string>
+    <string name="archive_edit_history">Sunting riwayat</string>
+    <string name="archive_album_item">Item yang diedit %1$d</string>
+    <string name="archive_history_empty">Tidak ada versi yang disimpan</string>
+    <string name="archive_version_time">%1$s · %2$s</string>
+    <string name="archive_current_version">Saat ini · %1$s</string>
+    <string name="archive_play_media">Putar media yang disimpan</string>
+    <string name="archive_saved_media">Media yang disimpan</string>
+    <string name="archive_close">Tutup</string>
+    <string name="archive_observed_activity">Aktivitas yang diamati</string>
+    <string name="archive_no_activity">Belum ada aktivitas yang teramati</string>
+    <string name="archive_active">%1$s · aktif %2$s (%3$s)</string>
+    <string name="archive_activity_today">%1$s</string>
+    <string name="archive_activity_yesterday">kemarin di %1$s</string>
+    <string name="archive_activity_date">%1$s dan %2$s</string>
+    <string name="archive_event_online">daring</string>
+    <string name="archive_event_offline">terakhir daring</string>
+    <string name="archive_event_message">mengirim pesan</string>
+    <string name="archive_event_read">membaca pesan</string>
+    <string name="archive_event_typing">mengetik</string>
+    <string name="archive_event_recording_voice">merekam pesan suara</string>
+    <string name="archive_event_recording_video">merekam video</string>
+    <string name="archive_event_sending_voice">mengirim pesan suara</string>
+    <string name="archive_event_sending_video">mengirim video</string>
+    <string name="archive_event_sending_photo">mengirim foto</string>
+    <string name="archive_event_sending_file">mengirim file</string>
+    <string name="archive_event_choosing_sticker">memilih stiker</string>
+    <string name="archive_event_choosing_location">memilih lokasi</string>
+    <string name="archive_event_choosing_contact">memilih kontak</string>
+    <string name="archive_event_playing_game">sedang bermain game</string>
+    <string name="archive_event_watching_animation">menonton animasi</string>
+    <string name="archive_activity_entry">%1$s · %2$s</string>
+    <string name="archive_event_with_duration">%1$s untuk %2$s</string>
+    <string name="archive_duration_seconds">%1$d s</string>
+    <string name="archive_duration_minutes">%1$d menit</string>
+    <string name="archive_duration_hours">%1$d jam %2$d mnt</string>
+    <string name="archive_media_size">Media yang disimpan: %1$s</string>
+    <string name="attachment_as_media">Sebagai media</string>
+    <string name="attachment_as_files">Sebagai file</string>
+    <string name="auth_test_servers">Server uji Telegram</string>
+    <string name="auth_use_regular_servers">Gunakan server biasa</string>
+    <string name="auth_code_test">Masukkan kode login tes. Tidak ada SMS yang terkirim.</string>
+    <string name="auth_server_save_error">Tidak dapat menyimpan pilihan server. Coba lagi.</string>
+    <string name="auth_sign_up">Daftar</string>
+    <string name="auth_first_name">Nama depan</string>
+    <string name="auth_last_name_optional">Nama belakang (opsional)</string>
+    <string name="auth_terms_of_service">Persyaratan layanan</string>
+    <string name="auth_minimum_age">Anda harus berusia minimal %1$d tahun untuk mendaftar.</string>
+    <string name="bot_unsupported">Belum didukung.</string>
+    <string name="bot_web_app_unsupported">Aplikasi mini belum didukung.</string>
+    <string name="bot_action_failed">Tidak dapat menyelesaikan tindakan bot.</string>
+    <string name="bot_ok">Oke</string>
+    <string name="bot_copy">Teks bot</string>
+    <string name="bot_copied">Disalin ke papan klip.</string>
+    <string name="bot_login_question">Masuk ke %1$s sebagai %2$s?</string>
+    <string name="bot_login_allow">Izinkan %1$s mengirim pesan</string>
+    <string name="bot_login">Masuk</string>
+    <string name="bot_share_phone_question">Bagikan nomor telepon Anda dengan %1$s?</string>
+    <string name="bot_share_phone">Bagikan</string>
+    <string name="bot_name_fallback">botnya</string>
+    <string name="bot_show_keyboard">Tampilkan keyboard bot</string>
+    <string name="bot_show_ime">Tampilkan keyboard sistem</string>
+    <string name="bot_commands">Perintah bot</string>
+    <string name="bot_start">Mulai</string>
+    <string name="bot_restart">Mulai ulang</string>
+    <string name="bot_command_menu_symbol">/</string>
+    <string-array name="demo_bot_text">
+        <item>Bot Demo</item>
+        <item>Coba perintah dan keyboard dengan bot offline ini.</item>
+        <item>Coba tombol di bawah, atau tap /help.</item>
+        <item>Pilih topik dengan keyboard bot.</item>
+        <item>Pilih topik atau ketikkan perintah</item>
+        <item>Terima kasih telah mencoba tombol!</item>
+        <item>Ini adalah peringatan dari Demo Bot.</item>
+        <item>Halo dari Demo Bot!</item>
+        <item>Anda dapat mencoba /help, /menu, atau tombol keyboard mana pun.</item>
+    </string-array>
+    <string-array name="demo_bot_buttons">
+        <item>Katakan halo</item>
+        <item>Tampilkan peringatan</item>
+        <item>Kunjungi situs web</item>
+        <item>Salin teks</item>
+        <item>Buka aplikasi mini</item>
+        <item>Tentang</item>
+        <item>Kiat</item>
+        <item>Contoh</item>
+        <item>Lebih lanjut</item>
+    </string-array>
+    <string-array name="demo_bot_command_descriptions">
+        <item>Mulai botnya</item>
+        <item>Dapatkan bantuan</item>
+        <item>Tunjukkan menunya</item>
+    </string-array>
+    <string name="licenses_tgcalls_note">Pustaka bersama untuk audio panggilan satu-ke-satu. Sumber proyek mencakup skrip build dan sumber perpustakaan yang disematkan.</string>
+    <string name="licenses_lgpl3">Lisensi Publik Umum Kecil GNU 3.0</string>
+    <string name="licenses_call_audio_deps_title">Panggil dependensi audio</string>
+    <string name="licenses_call_audio_deps_note">WebRTC dan perpustakaan audio dan jaringannya.</string>
+    <string name="licenses_call_audio_deps_terms">Lisensi dan pemberitahuan pihak ketiga</string>
+    <string name="chat_select">Pilih obrolan</string>
+    <string name="chat_clear_selection">Hapus pilihan</string>
+    <plurals name="chat_selection_count">
+        <item quantity="other">%d obrolan dipilih</item>
+    </plurals>
+    <string name="chat_mark_read">Tandai sebagai telah dibaca</string>
+    <string name="chat_mark_unread">Tandai sebagai belum dibaca</string>
+    <string name="chat_pin">Sematkan</string>
+    <string name="chat_unpin">Lepas sematan</string>
+    <string name="chat_unarchive">Batalkan pengarsipan</string>
+    <string name="chat_action_error">Tidak dapat menyelesaikan tindakan untuk setiap chat yang dipilih.</string>
+    <string name="chat_mute_cancel">Batalkan</string>
+    <string name="chat_mute_duration">Bisu untuk</string>
+    <string name="chat_mute_fifteen_minutes">15 menit</string>
+    <string name="chat_mute_thirty_minutes">30 menit</string>
+    <string name="chat_mute_one_hour">1 jam</string>
+    <string name="chat_mute_eight_hours">8 jam</string>
+    <string name="chat_mute_forever">Selamanya</string>
+    <string name="export_language">en</string>
+    <string name="export_chat_menu">Opsi obrolan</string>
+    <string name="export_chat">Ekspor obrolan</string>
+    <string name="export_chat_fallback">Obrolan</string>
+    <string name="export_period">Titik</string>
+    <string name="export_last_day">1 hari terakhir</string>
+    <string name="export_last_days">%d hari terakhir</string>
+    <string name="export_all">Semua</string>
+    <string name="export_custom">Rentang khusus</string>
+    <string name="export_date_range">%1$s - %2$s</string>
+    <string name="export_all_through">Semua melalui %s</string>
+    <string name="export_format">Format</string>
+    <string name="export_html">HTML</string>
+    <string name="export_pdf">PDF</string>
+    <string name="export_include_media">Sertakan media</string>
+    <string name="export_include_history">Sertakan versi yang dihapus dan diedit</string>
+    <string name="export_start">Ekspor</string>
+    <string name="export_cancel">Batalkan</string>
+    <string name="export_use_dates">Gunakan tanggal</string>
+    <string name="export_working">Mengekspor obrolan</string>
+    <string name="export_progress">Mengumpulkan %s pesan</string>
+    <string name="export_saved">Obrolan diekspor</string>
+    <string name="export_failed">Tidak dapat mengekspor obrolan ini. Coba lagi.</string>
+    <string name="export_open">Buka</string>
+    <string name="export_share">Bagikan</string>
+    <string name="export_open_failed">Tidak ada aplikasi yang dapat membuka ekspor ini.</string>
+    <string name="export_page">Halaman %s</string>
+    <string name="export_empty">Tidak ada pesan dalam periode ini.</string>
+    <string name="export_reply">Membalas</string>
+    <string name="export_reply_unavailable">Pesan asli tidak tersedia</string>
+    <string name="export_earlier_version">Versi sebelumnya</string>
+    <string name="export_truncated_quote">%s…</string>
+    <string name="export_custom_reaction">Emoji khusus</string>
+    <string name="export_paid_reaction">Bintang</string>
+    <string name="export_reaction_count">%1$s × %2$s</string>
+    <string name="comments_title">Komentar</string>
+    <string name="comments_leave">Tinggalkan komentar</string>
+    <string name="comments_unread">Belum dibaca</string>
+    <string name="comments_unavailable">Tidak dapat membuka rangkaian pesan ini.</string>
+    <plurals name="comments_count">
+        <item quantity="other">%s komentar</item>
+    </plurals>
+    <plurals name="comments_replies_count">
+        <item quantity="other">%s balasan</item>
+    </plurals>
+    <string name="local_database_encrypted">Basis data lokal: terenkripsi</string>
+    <string name="local_database_migrating">Basis data lokal: bermigrasi…</string>
+    <string name="local_database_restart">Basis data lokal: mulai ulang untuk menyelesaikan migrasi</string>
+    <string name="local_database_archive_deferred">Basis data lokal: enkripsi arsip akan dicoba lagi saat dimulai ulang</string>
+    <string name="local_database_td_deferred">Basis data lokal: enkripsi sesi akan dicoba lagi saat dimulai ulang</string>
+    <string name="local_database_archive_unavailable">Basis data lokal: arsip tidak dapat dibuka</string>
+    <string name="local_database_demo">Basis data lokal: tidak dienkripsi untuk data demo</string>
+    <string name="local_database_open_error">Tidak dapat membuka database lokal. Mulai ulang aplikasi untuk mencoba lagi.</string>
+    <string name="local_database_key_lost_title">Kunci basis data lokal tidak tersedia</string>
+    <string name="local_database_key_lost_body">Perangkat ini tidak dapat lagi membuka kunci database lokal akun ini. Anda dapat masuk lagi untuk memulihkan obrolan yang disinkronkan.</string>
+    <string name="local_database_sign_in_again">Masuk lagi</string>
+    <string name="local_database_reset_body">Tindakan ini akan menghapus sesi lokal dan arsip untuk akun ini, termasuk penghapusan tersimpan dan pengeditan sebelumnya. Akun lain disimpan.</string>
+    <string name="demo_try">Coba demo</string>
+    <string name="demo_label">Demo</string>
+    <string name="demo_log_out">Keluar</string>
+    <string name="demo_open_error">Tidak dapat membuka demo. Coba lagi.</string>
+    <string name="demo_external_link">Tautan eksternal tidak tersedia dalam mode demo.</string>
+    <string name="demo_storage_used">Penyimpanan media demo yang digunakan: %1$s</string>
+    <string name="demo_storage_unavailable">Penyimpanan media demo tidak tersedia</string>
+    <string name="demo_hide_badge">Sembunyikan lencana demo</string>
+    <string-array name="demo_chat_titles">
+        <item>Jalan-jalan Akhir Pekan</item>
+        <item>Catatan Perubahan Buku Catatan</item>
+        <item>Studi Ringan</item>
+        <item>Buletin Lokal</item>
+        <item>Meja Studio</item>
+        <item>Ruang Baca</item>
+        <item>Meja Komunitas</item>
+    </string-array>
+    <string-array name="demo_folder_names">
+        <item>Pribadi</item>
+        <item>Bekerja</item>
+        <item>Saluran</item>
+    </string-array>
+    <string-array name="demo_saved">
+        <item>Beberapa hal untuk dilatih dengan kamera minggu ini.</item>
+        <item>Cobalah satu bingkai dari tempat yang sama setiap malam.</item>
+    </string-array>
+    <string-array name="demo_alex">
+        <item>Apakah kamu masih menempuh perjalanan pulang yang jauh?</item>
+        <item>Ya. Cahaya lebih baik di dekat air.</item>
+        <item>Ambil jembatan penyeberangan. Pagarnya cukup rendah untuk disandarkan dengan kamera.</item>
+        <item>Saya membawa lensa kecil.</item>
+        <item>Apakah pada akhirnya Anda menemukan jalur punggung bukit?</item>
+        <item>Pemandangan dari punggung bukit</item>
+        <item>Menemukannya tepat sebelum awan datang.</item>
+        <item>Itu langsung di dinding foto.</item>
+        <item>Air masih begitu tenang dalam perjalanan pulang.</item>
+        <item>Saya menyimpan tempat itu untuk waktu berikutnya.</item>
+        <item>Apakah Anda merekam suara di bawah jembatan?</item>
+        <item>Hanya beberapa detik. Saya bisa menggalinya.</item>
+        <item>Sudut hari yang tenang.</item>
+        <item>Saya berharap lampunya menyala lebih lama.</item>
+        <item>Kita bisa pergi lebih awal lain kali.</item>
+        <item>Ini rekaman yang saya sebutkan.</item>
+        <item>Merekam di dekat air</item>
+        <item>0:04 bagian ini</item>
+        <item>Percikan kecil itu adalah seekor burung yang lepas landas.</item>
+        <item>Saya pikir itu adalah tetesan hujan pertama.</item>
+        <item>Angin bertiup kencang setelah itu.</item>
+        <item>Untung kami tinggal satu menit lagi.</item>
+        <item>Saya membuat lingkaran kecil dengan warna malam.</item>
+        <item>Lingkaran warna malam</item>
+    </string-array>
+    <string-array name="demo_sam">
+        <item>Saya meninggalkan ruang kecil di dinding foto.</item>
+        <item>Cobalah memasangkan dengan warna yang sama tetapi bentuknya berbeda.</item>
+        <item>Saya punya beberapa dari pantai yang mungkin berhasil.</item>
+        <item>Biarkan bagian tengahnya tetap bersih.</item>
+        <item>Saya bisa membawa cetakannya saat kita bertemu berikutnya.</item>
+        <item>Pertukaran halaman dibuka akhir pekan ini.</item>
+        <item>Kedengarannya seperti tempat yang bagus untuk menemukan bingkai.</item>
+        <item>Saya akan memberikan dua opsi untuk Anda.</item>
+        <item>Dua arah untuk dinding foto</item>
+        <item>Studi abstrak</item>
+        <item>Warna-warnanya menyatu lebih baik dari perkiraan saya.</item>
+        <item>Saya suka yang kedua di sebelah jendela.</item>
+        <item>Cahaya di sana lebih lembut di pagi hari.</item>
+        <item>Memikirkan sekilas tentang pengaturannya</item>
+        <item>Saya dapat menggeser bingkai yang lebih kecil ke bawah sedikit.</item>
+        <item>Berapa banyak ruang yang harus kita sisakan di antara keduanya?</item>
+        <item>Tata letak dan dimensi dinding</item>
+        <item>Aku akan menandai sudutnya sebelum kita menggantung apa pun.</item>
+        <item>Ide bagus. Lebih mudah untuk menyesuaikan di atas kertas.</item>
+        <item>Saya akan memeriksa jaraknya sekali lagi.</item>
+        <item>Tata letaknya siap dibagikan.</item>
+    </string-array>
+    <string-array name="demo_jordan">
+        <item>Saya menemukan tripod yang lebih ringan.</item>
+        <item>Itu akan muat di saku samping.</item>
+        <item>Ingatlah untuk membawa kain untuk lensa.</item>
+        <item>Sudah ada di dalam tas.</item>
+        <item>Bertemu di papan pengumuman pada siang hari.</item>
+        <item>Saya akan membawa peta jalannya.</item>
+        <item>Saya menggambar jalan setapak yang berada di dekat air.</item>
+    </string-array>
+    <string-array name="demo_taylor">
+        <item>Saya menyisihkan tempat duduk untuk kelompok membaca.</item>
+        <item>Terima kasih. Saya membawa salinan cadangan.</item>
+        <item>Kami akan berada di meja dekat jendela.</item>
+    </string-array>
+    <string-array name="demo_rowan">
+        <item>Tata letaknya terasa lebih tenang dengan margin yang lebih lebar.</item>
+        <item>Saya memindahkan ilustrasi kecil dari header.</item>
+        <item>Bisakah Anda mengirimkan bukti sebelum ulasan berikutnya?</item>
+        <item>Saya akan mengirimkan buktinya setelah makan siang.</item>
+    </string-array>
+    <string-array name="demo_casey">
+        <item>Ada sedikit pertukaran benih di halaman.</item>
+        <item>Saya punya biji kemangi cadangan.</item>
+        <item>Simpankan saya sebuah amplop jika Anda mampir.</item>
+    </string-array>
+    <string-array name="demo_walks">
+        <item>Bagaimana dengan jalan-jalan singkat akhir pekan ini?</item>
+        <item>Saya bebas setelah sarapan.</item>
+        <item>Ada rute yang mengikuti air.</item>
+        <item>Jalan setapak bercabang tepat sebelum punggung bukit.</item>
+        <item>Mari kita pilih sisi yang tenang jika sedang sibuk.</item>
+        <item>Rute itu memiliki tempat untuk berhenti untuk makan siang.</item>
+        <item>Saya akan menambahkan jalur ke catatan saya yang disimpan.</item>
+        <item>Haruskah kita membawa kamera?</item>
+        <item>Ya, tapi aku menjaga tasku tetap ringan.</item>
+        <item>Saya punya ruang untuk tripod kecil.</item>
+        <item>Kita harus berhenti di tempat pengamatan jika langit cerah.</item>
+        <item>Prakiraan cuaca sejauh ini terlihat bagus.</item>
+        <item>Saya akan membawakan air dan beberapa makanan ringan.</item>
+        <item>Inilah pengamatan dari terakhir kali.</item>
+        <item>Pemandangan dari punggung bukit</item>
+        <item>Itu akan menjadi tempat yang indah untuk berhenti.</item>
+        <item>Berapa panjang putarannya?</item>
+        <item>Kurang dari dua jam dengan kecepatan yang mudah.</item>
+        <item>Itu berhasil untuk saya.</item>
+        <item>Kita selalu bisa kembali ke jembatan.</item>
+        <item>Saya akan memeriksa di mana bangku-bangku itu berada.</item>
+        <item>Ada satu di luar tikungan.</item>
+        <item>Kita bisa bertemu di papan pengumuman.</item>
+        <item>Tanda kecil di samping gerbang?</item>
+        <item>Ya, itu dia.</item>
+        <item>Saya menyimpan gambar pintu masuk.</item>
+        <item>Gerbangnya seharusnya sudah terbuka saat itu.</item>
+        <item>Saya bisa tiba di sana beberapa menit lebih awal.</item>
+        <item>Animasi pendek menggunakan warna dari jejak</item>
+        <item>Warna biru itu mengingatkanku pada air di sana.</item>
+        <item>Saya memeriksa rutenya lagi pagi ini.</item>
+        <item>Punggungan terbuka di kedua sisi.</item>
+        <item>Kita harus memutuskan sebelum berkemas.</item>
+        <item>Mari kita melakukan pemungutan suara dengan cepat.</item>
+        <item>Saya menambahkan opsi untuk hari yang lebih pendek.</item>
+        <item>Ke mana kita harus pergi akhir pekan ini?</item>
+        <item>\@avery_linden can you bring the little map?</item>
+        <item>Saya bisa membawa air cadangan.</item>
+    </string-array>
+    <string-array name="demo_updates">
+        <item>Versi 1.4 sudah keluar. Galeri terbuka lebih cepat dan mempertahankan tempatnya saat Anda kembali.</item>
+        <item>Peningkatan kecil pada sampul koleksi: posisi pemotongan kini dapat diterapkan dalam berbagai ukuran.</item>
+        <item>Versi 1.4.1 memperbaiki lompatan saat Anda membuka kembali catatan panjang dari pencarian.</item>
+        <item>Draf kini mempertahankan jeda barisnya saat Anda memindahkan catatan ke koleksi lain.</item>
+        <item>Kami sedang menguji cara yang lebih tenang untuk menunjukkan kemajuan upload.</item>
+        <item>Tata letak sampul baru, dengan lebih banyak ruang untuk foto.</item>
+        <item>Versi 1.5 menambahkan indeks untuk buku catatan panjang.</item>
+        <item>Catatan rilis · #Desain</item>
+    </string-array>
+    <string-array name="demo_photos">
+        <item>Sebuah studi dalam bentuk hangat dan dingin.</item>
+        <item>Awan tebal di sisi jauh punggung bukit.</item>
+        <item>Pola yang ditinggalkan oleh arus.</item>
+        <item>Sebuah studi warna kecil untuk sore yang berawan.</item>
+        <item>Pegunungan berlapis sesaat sebelum senja.</item>
+        <item>Pantai sebelum angin bertiup kencang.</item>
+    </string-array>
+    <string-array name="demo_news">
+        <item>Pertukaran halaman dibuka akhir pekan ini. Bawalah buku, potongan tanaman, atau beberapa bibit untuk diperdagangkan.</item>
+        <item>Kebun komunitas telah menambahkan rak untuk pot cadangan di samping gerbang.</item>
+        <item>Ruang baca tetap buka satu jam akhir minggu ini.</item>
+        <item>Tabel perbaikan kembali akhir pekan ini. Relawan dapat membantu perbaikan kecil rumah tangga.</item>
+    </string-array>
+    <string-array name="demo_studio">
+        <item>Saya menyematkan catatan tata letak sebelum ulasan kami.</item>
+        <item>Tata letak kerja</item>
+        <item>Simpan teks di bawah dua baris.</item>
+        <item>jaringan-12</item>
+        <item>Draf sampulnya masih mengejutkan.</item>
+        <item>Biarkan foto menentukan kecepatannya.</item>
+        <item>Gunakan panduan pemangkasan untuk pratinjau yang lebih kecil.</item>
+        <item>Ulasan dipindahkan ke ruangan terang.</item>
+        <item>Saya menambahkan empat sampel spread.</item>
+        <item>Keterangannya ada di bukti bersama.</item>
+        <item>Bukti akhir siap untuk ditinjau.</item>
+    </string-array>
+    <string-array name="demo_reading">
+        <item>Saya menyelesaikan bab terakhir saat sarapan.</item>
+        <item>Endingnya terasa berbeda ketika saya membacanya untuk kedua kalinya.</item>
+        <item>Kuis singkat sebelum kita bertemu.</item>
+        <item>Pertanyaan itu membawa saya kembali ke bab pertama.</item>
+        <item>Saya akan membawa salinan cadangan yang kita diskusikan.</item>
+    </string-array>
+    <string-array name="demo_discussion">
+        <item>Kami meletakkan peralatan cadangan di dekat pintu masuk.</item>
+        <item>Apakah meja perbaikan mempunyai ruang untuk lampu?</item>
+        <item>Ya, bawalah lampu dan stekernya jika Anda memiliki keduanya.</item>
+        <item>Saya punya peralatan menjahit kecil yang bisa saya pinjamkan.</item>
+        <item>Terima kasih. Kita bisa menggunakannya untuk meja kain.</item>
+    </string-array>
+    <string-array name="demo_details">
+        <item>Saya menyimpan kamera di tas saya untuk jalan-jalan pulang.</item>
+        <item>Rute, foto, dan rencana perjalanan berikutnya.</item>
+        <item>Catatan rilis untuk jurnal lapangan kecil.</item>
+        <item>Foto disusun berdasarkan cahaya, warna, dan tekstur.</item>
+        <item>Pemberitahuan lokal dan acara akhir pekan.</item>
+        <item>Tempat untuk berbagi bukti dan pekerjaan yang sedang berjalan.</item>
+        <item>Sebuah kelompok membaca kecil dengan salinan cadangan untuk dipinjamkan.</item>
+        <item>Pertanyaan dan kabar terbaru dari lingkungan sekitar.</item>
+        <item>Jejak gunung</item>
+        <item>Jalan-jalan di pantai</item>
+        <item>Piknik di tepi danau</item>
+        <item>Apa yang terselip di dalam buku pinjaman?</item>
+        <item>Daun yang ditekan</item>
+        <item>Potongan tiket</item>
+        <item>Peta tulisan tangan</item>
+        <item>Daun yang dipres akan rontok saat buku pertama kali dibuka.</item>
+        <item>Teksnya masih perlu izin.</item>
+        <item>Tautan bukti duplikat. Gunakan versi di pesan berikutnya.</item>
+        <item>Saya dapat membawa salinan peta cadangan jika</item>
+    </string-array>
+    <string-array name="demo_replies">
+        <item>Terima kasih! Saya akan memeriksanya.</item>
+        <item>Kedengarannya bagus untukku.</item>
+        <item>Mengerti. Sampai berjumpa lagi!</item>
+    </string-array>
+    <string name="disclaimer_title">Penafian</string>
+    <string name="disclaimer_first_title">Sebelum Anda mulai</string>
+    <string name="disclaimer_accept">Saya telah membaca ini dan menggunakan aplikasi ini dengan risiko saya sendiri</string>
+    <string name="disclaimer_body">Ini adalah klien Telegram tidak resmi, dibuat oleh satu orang. Ia menggunakan API Telegram dan merupakan bagian dari ekosistem Telegram, tetapi tidak berafiliasi dengan Telegram.\n\nPesan dan data akun Anda tetap ada di ponsel ini dan hanya masuk ke server Telegram. Aplikasi ini tidak memiliki server sendiri, tidak ada analisis, dan tidak ada iklan sendiri; beberapa saluran publik menampilkan pesan sponsor dari Telegram. Basis data lokal dienkripsi dengan kunci yang disimpan di perangkat keras ponsel yang aman.\n\nTetap saja, tidak ada yang sempurna. Lindungi ponsel Anda dengan kunci layar dan aktifkan verifikasi dua langkah di Telegram. Aplikasi ini disediakan apa adanya, tanpa jaminan: Saya memperbaiki bug ketika saya menemukannya, tapi saya tidak bisa berjanji tidak akan pernah gagal.</string>
+    <string name="disclaimer_unlock">Jika Anda sudah membaca sampai di sini, ketuk <annotation action="unlock">DI SINI</annotation> untuk melanjutkan.</string>
+    <string name="disclaimer_close">Tutup</string>
+    <string name="file_download">Unduh berkas</string>
+    <string name="file_cancel_download">Batalkan unduhan</string>
+    <string name="file_open_with">Buka dengan</string>
+    <string name="file_save_to_downloads">Simpan ke Unduhan</string>
+    <string name="file_saved_to_downloads">Disimpan ke Unduhan</string>
+    <string name="file_no_app">Tidak ada aplikasi yang dapat membuka file ini</string>
+    <string name="file_action_error">Tidak dapat menyelesaikan tindakan file</string>
+    <string name="file_restricted">File ini tidak dapat dibuka di aplikasi lain atau diekspor</string>
+    <string name="file_actions">Tindakan berkas</string>
+    <string name="folder_all_chats">Semua obrolan</string>
+    <string name="folder_archive">Arsip</string>
+    <plurals name="folder_unread_chats">
+        <item quantity="other">%d obrolan yang belum dibaca</item>
+    </plurals>
+    <plurals name="folder_muted_unread_chats">
+        <item quantity="other">%d obrolan yang belum dibaca dibungkam</item>
+    </plurals>
+    <string name="licenses_intro">SufferedGram adalah open source di bawah Lisensi MIT. Itu dibangun pada perangkat lunak di bawah ini; setiap bagian mempunyai lisensinya sendiri.</string>
+    <string name="licenses_show">Tampilkan teks lisensi</string>
+    <string name="licenses_hide">Sembunyikan teks lisensi</string>
+    <string name="licenses_app_note">Kode aplikasi ini sendiri.</string>
+    <string name="licenses_mit">Lisensi MIT</string>
+    <string name="licenses_tdlib_note">Perpustakaan Basis Data Telegram: perpustakaan klien yang berkomunikasi dengan server Telegram.</string>
+    <string name="licenses_bsl">Tingkatkan Lisensi Perangkat Lunak 1.0</string>
+    <string name="licenses_sqlcipher_note">Mengenkripsi arsip pesan lokal.</string>
+    <string name="licenses_bsd">Lisensi gaya BSD</string>
+    <string name="licenses_libraries_title">Perpustakaan</string>
+    <string name="licenses_libraries_note">OpenSSL (di dalam TDLib), Android Jetpack (Tulis, Aktivitas, Siklus Hidup, Navigasi, CameraX, Media3, SQLite, Penginstal Profil), Kotlin, kotlinx.coroutines, kotlinx.collections.immutable, Coil, dan Lottie.</string>
+    <string name="licenses_apache">Lisensi Apache 2.0</string>
+    <string name="licenses_font_note">Membaca font.</string>
+    <string name="licenses_ofl">Lisensi Font Terbuka SIL 1.1</string>
+    <string name="external_link_title">Buka tautan eksternal?</string>
+    <string name="external_link_warning">Tautan ini mengarah ke luar SufferedGram. Tautan dapat mengarah ke halaman login palsu, penipuan atau pelacak, dan teks tautan dapat menyembunyikan alamat aslinya. Buka hanya jika Anda mempercayai alamat ini:</string>
+    <string name="external_link_open">Buka</string>
+    <string name="external_link_copy">Salin</string>
+    <string name="external_link_cancel">Batalkan</string>
+    <string name="media_copy">Salin</string>
+    <string name="media_photo_clip">Foto</string>
+    <string name="media_photo_copied">Foto disalin</string>
+    <string name="media_photo_copy_error">Tidak dapat menyalin foto</string>
+    <string name="media_open">Buka media</string>
+    <string name="viewer_close">Tutup penampil media</string>
+    <string name="media_actions">Tindakan media</string>
+    <string name="media_date_time">%1$s, %2$s</string>
+    <string name="media_counter">%1$s dari %2$s</string>
+    <string name="media_save">Simpan ke galeri</string>
+    <string name="media_saved">Disimpan ke galeri</string>
+    <string name="media_share">Bagikan</string>
+    <string name="media_export_error">Tidak dapat menyimpan atau membagikan media ini.</string>
+    <string name="media_load_error">Tidak dapat memuat media ini.</string>
+    <string name="media_nearby_error">Tidak dapat memuat media terdekat.</string>
+    <string name="viewer_play">Putar video</string>
+    <string name="viewer_pause">Jeda video</string>
+    <string name="media_seek">Posisi video</string>
+    <string name="attachment_open">Lampirkan</string>
+    <string name="attachment_media">Foto atau video</string>
+    <string name="attachment_file">Mengajukan</string>
+    <string name="attachment_prepare_error">Tidak dapat menyiapkan lampiran yang dipilih.</string>
+    <string name="attachment_cancel">Batalkan unggahan</string>
+    <string name="attachment_cancel_error">Tidak dapat membatalkan unggahan ini.</string>
+    <string name="attachment_uploading">Mengunggah</string>
+    <string name="attachment_upload_percent">Mengunggah %1$d%%</string>
+    <string name="video_note_fullscreen">Layar penuh</string>
+    <string name="video_note_fullscreen_close">Tutup layar penuh</string>
+    <string name="media_source_sender">%1$s · %2$s</string>
+    <string name="media_preview_with_caption">%1$s, %2$s</string>
+    <string name="media_preview_album">Album</string>
+    <string name="message_selection_close">Hapus pilihan</string>
+    <plurals name="message_selection_count">
+        <item quantity="other">%s dipilih</item>
+    </plurals>
+    <string name="message_reactions_expand">Lebih banyak reaksi</string>
+    <string name="message_reactions_title">Reaksi</string>
+    <string name="message_reaction_custom">Emoji khusus</string>
+    <string name="message_reaction_placeholder">◇</string>
+    <string name="message_reaction_paid">Reaksi berbayar</string>
+    <string name="message_reaction_star">⭐</string>
+    <string name="message_reaction_error">Tidak dapat mengubah reaksinya.</string>
+    <string name="message_reaction_show_people">Lihat siapa yang bereaksi</string>
+    <string name="message_reaction_who">Siapa yang bereaksi</string>
+    <string name="message_reaction_people_empty">Tidak ada reaksi untuk ditampilkan.</string>
+    <string name="message_reaction_people_unavailable">Daftar orang yang bereaksi tidak tersedia.</string>
+    <string name="message_reaction_people_error">Tidak dapat memuat reaksi.</string>
+    <string name="message_action_load_error">Tidak dapat memuat tindakan pesan.</string>
+    <string name="message_action_forward">Teruskan</string>
+    <string name="message_forward_to">Teruskan ke</string>
+    <string name="message_forward_hide_sender">Sembunyikan nama pengirim</string>
+    <string name="message_forward_error">Tidak dapat meneruskan pesan.</string>
+    <string name="message_forward_restricted">Pilihan tersebut berisi pesan yang tidak dapat diteruskan.</string>
+    <string name="message_forward_success">Diteruskan</string>
+    <string name="message_forward_partial">Meneruskan pesan %1$s dari %2$s ke seluruh obrolan yang dipilih.</string>
+    <string name="message_action_pin">Sematkan</string>
+    <string name="message_action_unpin">Lepas sematan</string>
+    <string name="message_pin_for_both">Sematkan untuk keduanya</string>
+    <string name="message_pin_for_me">Sematkan hanya untuk saya</string>
+    <string name="message_pin_notify">Beritahu anggota</string>
+    <string name="message_pin_error">Tidak dapat mengubah pesan yang dipasangi pin.</string>
+    <string name="message_pinned_title">Pesan yang disematkan</string>
+    <string name="message_pinned_all">Semua pesan yang disematkan</string>
+    <string name="message_pinned_empty">Tidak ada pesan yang disematkan.</string>
+    <string name="message_pinned_load_error">Tidak dapat memuat pesan yang dipasangi pin.</string>
+    <string name="message_actions_cancel">Batalkan</string>
+    <string name="content_expired_photo">Foto kadaluarsa</string>
+    <string name="content_expired_video">Videonya sudah kadaluwarsa</string>
+    <string name="content_expired_video_note">Pesan video kedaluwarsa</string>
+    <string name="content_expired_voice_note">Pesan suara kedaluwarsa</string>
+    <string name="content_live_location">Lokasi langsung</string>
+    <string name="content_animated_emoji">Emoji animasi</string>
+    <string name="content_dice">Dadu</string>
+    <string name="content_widget">Widget</string>
+    <string name="content_checklist">Daftar periksa</string>
+    <string name="content_invoice">Faktur</string>
+    <string name="content_call">Telepon</string>
+    <string name="content_group_call">Panggilan grup</string>
+    <string name="content_video_chat_scheduled">Obrolan video dijadwalkan</string>
+    <string name="content_video_chat_invite">Undangan obrolan video</string>
+    <string name="content_poll_option_added">Opsi jajak pendapat ditambahkan</string>
+    <string name="content_poll_option_removed">Opsi jajak pendapat dihapus</string>
+    <string name="content_chat_owner_left">Pemilik obrolan pergi</string>
+    <string name="content_chat_owner_changed">Kepemilikan obrolan ditransfer</string>
+    <string name="content_content_protection_changed">Perlindungan konten berubah</string>
+    <string name="content_content_protection_request">Permintaan untuk menonaktifkan perlindungan konten</string>
+    <string name="content_community_added">Obrolan ditambahkan ke komunitas</string>
+    <string name="content_community_removed">Obrolan dihapus dari komunitas</string>
+    <string name="content_chat_boost">Obrolan ditingkatkan</string>
+    <string name="content_suggest_profile_photo">Saran foto profil</string>
+    <string name="content_suggest_birthdate">Saran ulang tahun</string>
+    <string name="content_game_score">Skor permainan</string>
+    <string name="content_managed_bot_created">Bot terkelola telah dibuat</string>
+    <string name="content_bot_invite">Undangan bot</string>
+    <string name="content_payment_successful">Pembayaran selesai</string>
+    <string name="content_payment_refunded">Pembayaran dikembalikan</string>
+    <string name="content_premium_gift">Hadiah premium</string>
+    <string name="content_premium_gift_code">Kode hadiah premium</string>
+    <string name="content_giveaway_created">Hadiah dimulai</string>
+    <string name="content_giveaway">Hadiah</string>
+    <string name="content_giveaway_completed">Hadiah berakhir</string>
+    <string name="content_giveaway_winners">Pemenang hadiah</string>
+    <string name="content_gifted_stars">Hadiah bintang</string>
+    <string name="content_gifted_grams">Hadiah gram</string>
+    <string name="content_giveaway_prize">Hadiah hadiah</string>
+    <string name="content_wallet_transfer">Transfer dompet</string>
+    <string name="content_wallet_connect">Permintaan koneksi dompet</string>
+    <string name="content_gift">Hadiah</string>
+    <string name="content_upgraded_gift">Hadiah yang ditingkatkan</string>
+    <string name="content_gift_refunded">Hadiah dikembalikan</string>
+    <string name="content_gift_offer">Penawaran pembelian hadiah</string>
+    <string name="content_gift_offer_rejected">Tawaran pembelian hadiah ditolak</string>
+    <string name="content_message_price_changed">Harga pesan berubah</string>
+    <string name="content_free_messages_by_link">Pesan gratis diperbolehkan melalui tautan</string>
+    <string name="content_checklist_updated">Tugas daftar periksa diperbarui</string>
+    <string name="content_checklist_tasks_added">Tugas daftar periksa ditambahkan</string>
+    <string name="content_suggested_post_failed">Persetujuan postingan yang disarankan gagal</string>
+    <string name="content_suggested_post_approved">Posting yang disarankan disetujui</string>
+    <string name="content_suggested_post_declined">Postingan yang disarankan ditolak</string>
+    <string name="content_suggested_post_paid">Disarankan pasca bayar</string>
+    <string name="content_suggested_post_refunded">Postingan yang disarankan dikembalikan dananya</string>
+    <string name="content_users_shared">Kontak dibagikan</string>
+    <string name="content_chat_shared">Obrolan dibagikan</string>
+    <string name="content_bot_access">Bot diizinkan mengirim pesan</string>
+    <string name="content_web_app_data">Data aplikasi web</string>
+    <string name="content_passport_data">Data paspor dibagikan</string>
+    <string name="content_proximity_alert">Peringatan kedekatan lokasi</string>
+    <string name="content_video_call">Panggilan video</string>
+    <string name="content_missed_call">Panggilan tak terjawab</string>
+    <string name="content_missed_video_call">Panggilan video tidak terjawab</string>
+    <string name="content_missed_group_call">Panggilan grup tidak terjawab</string>
+    <string name="content_group_video_call">Panggilan video grup</string>
+    <string name="content_dice_result">%1$s %2$d</string>
+    <string name="content_game_score_value">Skor permainan: %1$d</string>
+    <string name="message_edit">Sunting</string>
+    <string name="message_editing">Mengedit</string>
+    <string name="message_edit_cancel">Batalkan pengeditan</string>
+    <string name="message_edit_error">Tidak dapat mengedit pesan</string>
+    <string name="message_delete">Hapus</string>
+    <string name="message_delete_self">Hapus untuk saya</string>
+    <string name="message_delete_all">Hapus untuk semua orang</string>
+    <string name="message_deleted_snackbar">Dihapus</string>
+    <string name="message_delete_undo">Membatalkan</string>
+    <string name="message_delete_error">Tidak dapat menghapus pesan</string>
+    <string name="message_select">Pilih pesan</string>
+    <string name="message_forward_comment">Tambahkan komentar</string>
+    <string name="message_reactions_collapse">Tunjukkan lebih sedikit reaksi</string>
+    <string name="message_selection_copy_header">%1$s - %2$s</string>
+    <string name="settings_folders_bottom">Tab bawah</string>
+    <string name="message_not_found">Pesan tidak ditemukan</string>
+    <string name="next_unread_channel">Saluran berikutnya yang belum dibaca: %1$s</string>
+    <string name="no_unread_channels">Tidak ada lagi saluran yang belum dibaca</string>
+    <string name="next_channel_loading">Mencari saluran yang belum dibaca…</string>
+    <string name="next_channel_load_error">Tidak dapat memuat saluran yang belum dibaca</string>
+    <string name="next_channel_folder_changed">Folder obrolan berubah</string>
+    <string name="notification_quiet_voice">Bisukan suara notifikasi selama pesan suara</string>
+    <string name="notification_voice_playback_channel">%1$s selama pemutaran suara</string>
+    <string name="notification_background_connection">Koneksi latar belakang</string>
+    <string name="notification_background_channel_description">Menjaga koneksi tetap terbuka untuk pesan masuk. Anda dapat mematikan notifikasi ini: pesan terus berdatangan.</string>
+    <string name="notification_background_hide">Sembunyikan pemberitahuan koneksi</string>
+    <string name="notification_background_hide_hint">Membuka pengaturan sistem: matikan notifikasi di sana. Pesan terus berdatangan.</string>
+    <string name="notification_background_running">Mendengarkan pesan masuk</string>
+    <string name="notification_private_chats">Obrolan pribadi</string>
+    <string name="notification_groups">Grup</string>
+    <string name="notification_channels">Saluran</string>
+    <string name="notification_new_message">Pesan baru</string>
+    <string name="notification_new_messages">Pesan baru</string>
+    <string name="notification_sender_in_chat">%1$s di %2$s</string>
+    <string name="notification_reply">Membalas</string>
+    <string name="notification_mark_read">Tandai sebagai telah dibaca</string>
+    <string name="notification_reply_failed">Tidak dapat mengirim balasan</string>
+    <string name="notification_mark_read_failed">Tidak dapat menandai pesan sebagai telah dibaca</string>
+    <string name="notification_battery_title">Izinkan pengiriman latar belakang</string>
+    <string name="notification_battery_explanation">Izinkan aplikasi ini berjalan tanpa batasan baterai sehingga dapat menerima pesan saat layar mati.</string>
+    <string name="notification_battery_continue">Lanjutkan</string>
+    <string name="notification_battery_skip">Lewati</string>
+    <string name="original_already_in_gallery">Sudah ada di galeri</string>
+    <string name="original_gallery_save_result">%1$s. Sudah ada di galeri: %2$s</string>
+    <string name="playback_seek_back">Kembali 1 detik</string>
+    <string name="playback_seek_forward">Maju 1 detik</string>
+    <string name="playback_seek_back_short">-1 detik</string>
+    <string name="playback_seek_forward_short">+1 dtk</string>
+    <string name="media_speed_value">%1$sx</string>
+    <string name="media_speed_change">Kecepatan pemutaran %1$s. Ketuk untuk mengubah, tahan untuk menyempurnakan.</string>
+    <string name="media_speed_picker">Kecepatan pemutaran</string>
+    <string name="media_speed_close">Tutup</string>
+    <string name="settings_speed_step">Langkah kecepatan</string>
+    <string name="settings_maximum_speed">Kecepatan maksimum</string>
+    <string name="media_volume">Volume media</string>
+    <string name="media_volume_state">Volume media %1$s. Tekan dan tahan untuk mengubah.</string>
+    <string name="media_volume_muted">diredam</string>
+    <string name="media_volume_mute">Bisu</string>
+    <string name="media_volume_unmute">Suarakan</string>
+    <string name="poll_preview">📊 %1$s</string>
+    <string name="poll_create">Buat jajak pendapat</string>
+    <string name="poll_question">Pertanyaan</string>
+    <string name="poll_option">Pilihan jawaban</string>
+    <string name="poll_anonymous">Jajak pendapat anonim</string>
+    <string name="poll_public">Jajak pendapat publik</string>
+    <string name="poll_type_line">%1$s · %2$s</string>
+    <string name="poll_anonymous_setting">Anonim</string>
+    <string name="poll_multiple">Banyak jawaban</string>
+    <string name="poll_quiz">Kuis</string>
+    <string name="poll_closed">Tertutup</string>
+    <string name="poll_closing">Penutupan</string>
+    <string name="poll_countdown">%1$d:%2$02d</string>
+    <string name="poll_countdown_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="poll_vote">Pilih</string>
+    <string name="poll_retract">Cabut suara</string>
+    <string name="poll_stop">Hentikan jajak pendapat</string>
+    <string name="poll_stop_confirm">Setelah pemungutan suara dihentikan, pemungutan suara ditutup untuk semua orang.</string>
+    <string name="poll_vote_failed">Tidak dapat memperbarui suara Anda.</string>
+    <string name="poll_stop_failed">Tidak dapat menghentikan pemungutan suara.</string>
+    <string name="poll_correct">Jawaban yang benar</string>
+    <string name="poll_incorrect">Jawaban yang salah</string>
+    <string name="poll_your_vote">Suara Anda</string>
+    <string name="poll_explanation">Penjelasan (opsional)</string>
+    <string name="poll_explanation_lines">Gunakan paling banyak tiga baris.</string>
+    <string name="poll_view_votes">Lihat suara</string>
+    <string name="poll_votes_unavailable">Daftar pemilih tidak tersedia.</string>
+    <string name="poll_voters_failed">Tidak dapat memuat pemilih.</string>
+    <string name="poll_load_more">Muat lebih banyak pemilih</string>
+    <string name="poll_no_votes">Belum ada pemilih</string>
+    <string name="poll_add_option">Tambahkan opsi</string>
+    <string name="poll_remove_option">Hapus opsi</string>
+    <string name="poll_move_up">Pindahkan opsi ke atas</string>
+    <string name="poll_move_down">Pindahkan opsi ke bawah</string>
+    <string name="poll_add_failed">Tidak dapat menambahkan opsi.</string>
+    <string name="poll_allow_adding">Biarkan pemilih menambahkan pilihan</string>
+    <string name="poll_option_added">Opsi jajak pendapat ditambahkan: %1$s</string>
+    <string name="poll_option_deleted">Opsi jajak pendapat dihapus: %1$s</string>
+    <string name="poll_close_timer">Tutup pengatur waktu</string>
+    <string name="poll_no_timer">Mati</string>
+    <string name="poll_one_minute">1 menit</string>
+    <string name="poll_five_minutes">5 menit</string>
+    <string name="poll_one_hour">1 jam</string>
+    <string name="poll_one_day">1 hari</string>
+    <string name="poll_character_count">%1$s / %2$s</string>
+    <string name="poll_result">%1$s%% (%2$s)</string>
+    <string name="poll_export_option">%1$s (%2$s)</string>
+    <plurals name="poll_voters">
+        <item quantity="other">%s pemilih</item>
+    </plurals>
+    <string name="profile_open">Buka profil</string>
+    <string name="profile_title">Profil</string>
+    <string name="profile_online">daring</string>
+    <string name="profile_bot">bot</string>
+    <string name="profile_seen_today">terakhir terlihat di %1$s</string>
+    <string name="profile_seen_yesterday">terakhir terlihat kemarin di %1$s</string>
+    <string name="profile_seen_date">terakhir terlihat %1$s</string>
+    <string name="profile_recently">terakhir terlihat baru-baru ini</string>
+    <string name="profile_within_week">terakhir terlihat dalam seminggu</string>
+    <string name="profile_within_month">terakhir terlihat dalam sebulan</string>
+    <string name="profile_long_ago">terakhir terlihat sudah lama sekali</string>
+    <plurals name="profile_members">
+        <item quantity="other">%1$s anggota</item>
+    </plurals>
+    <plurals name="profile_members_online">
+        <item quantity="other">%1$s anggota, %2$s online</item>
+    </plurals>
+    <plurals name="profile_subscribers">
+        <item quantity="other">%1$s pelanggan</item>
+    </plurals>
+    <plurals name="profile_common_groups">
+        <item quantity="other">%1$s kelompok yang sama</item>
+    </plurals>
+    <string name="profile_action_one">%1$s adalah %2$s</string>
+    <string name="profile_action_two">%1$s dan %2$s adalah %3$s</string>
+    <string name="profile_action_someone">Seseorang adalah %1$s</string>
+    <string name="profile_action_many">Orang %1$s adalah %2$s</string>
+    <string name="profile_action_typing">mengetik</string>
+    <string name="profile_action_record_video">merekam pesan video</string>
+    <string name="profile_action_record_voice">merekam pesan suara</string>
+    <string name="profile_action_send_video">mengirim video</string>
+    <string name="profile_action_send_voice">mengirim pesan suara</string>
+    <string name="profile_action_send_photo">mengirim foto</string>
+    <string name="profile_action_send_file">mengirim file</string>
+    <string name="profile_action_sticker">memilih stiker</string>
+    <string name="profile_action_location">memilih lokasi</string>
+    <string name="profile_action_contact">memilih kontak</string>
+    <string name="profile_action_game">sedang bermain game</string>
+    <string name="profile_action_animation">menonton animasi</string>
+    <string name="profile_mute">Bisukan</string>
+    <string name="profile_unmute">Bunyikan</string>
+    <string name="profile_mute_error">Tidak dapat mengubah setelan notifikasi.</string>
+    <string name="profile_load_error">Tidak dapat memuat detailnya.</string>
+    <string name="profile_phone">Telepon</string>
+    <string name="profile_phone_value">+%1$s</string>
+    <string name="profile_reveal_phone">Ketuk untuk mengungkapkan</string>
+    <string name="profile_copy">Salin</string>
+    <string name="profile_username">Nama pengguna</string>
+    <string name="profile_bio">Biografi</string>
+    <string name="profile_description">Deskripsi</string>
+    <string name="profile_birthdate">Tanggal lahir</string>
+    <string name="profile_personal_channel">Saluran pribadi</string>
+    <string name="profile_business_location">Lokasi bisnis</string>
+    <string name="profile_business_hours">Jam buka</string>
+    <string name="profile_hour_range">%1$s - %2$s</string>
+    <string name="profile_day_time">%1$s %2$s</string>
+    <string name="profile_groups">Kelompok yang sama</string>
+    <string name="profile_no_groups">Tidak ada kelompok yang sama</string>
+    <string name="profile_public_link">Tautan publik</string>
+    <string name="profile_invite_link">Tautan undangan</string>
+    <string name="profile_share_contact">Bagikan kontak</string>
+    <string name="profile_share_link">Bagikan tautan</string>
+    <string name="profile_search_chats">Cari obrolan</string>
+    <string name="profile_no_chats">Tidak ada obrolan yang cocok</string>
+    <string name="profile_share_error">Tidak dapat membagikan kontak.</string>
+    <string name="profile_share_sent">Kontak dibagikan</string>
+    <string name="profile_photo_open">Lihat foto profil</string>
+    <string name="profile_photo">Foto profil</string>
+    <string name="profile_photo_count">%1$s / %2$s</string>
+    <string name="profile_photo_error">Tidak dapat memuat foto lainnya.</string>
+    <string name="profile_mention_error">Tidak dapat membuka penyebutan ini.</string>
+    <string name="voice_record_pause">Jeda rekaman</string>
+    <string name="voice_record_resume">Lanjutkan perekaman</string>
+    <string name="record_target_lock">Kunci</string>
+    <string name="record_target_cancel">Batalkan</string>
+    <string name="rich_unsupported_block">[Blok tidak didukung]</string>
+    <string name="rich_details">Detail</string>
+    <string name="rich_quote">Kutipan</string>
+    <string name="rich_related_articles">Artikel terkait</string>
+    <string name="rich_expand">Perluas bagian</string>
+    <string name="rich_collapse">Ciutkan bagian</string>
+    <string name="rich_expanded_marker">▾</string>
+    <string name="rich_collapsed_marker">▸</string>
+    <string name="rich_open_map">Buka di peta</string>
+    <string name="rich_no_map_app">Tidak ada aplikasi peta yang tersedia</string>
+    <string name="rich_audio_downloading">Mengunduh audio</string>
+    <string name="rich_audio_seek">Carilah audio</string>
+    <string name="rich_list_bullet">•</string>
+    <string name="rich_list_checked">☑</string>
+    <string name="rich_list_unchecked">☐</string>
+    <string name="save_selected_media">Simpan media</string>
+    <string name="save_selected_media_cancel">Batalkan</string>
+    <string name="save_selected_media_progress">Menyimpan %1$s dari %2$s…</string>
+    <plurals name="save_selected_media_saved">
+        <item quantity="other">Menyimpan %s file</item>
+    </plurals>
+    <string name="save_selected_media_failed">%1$s disimpan, %2$s gagal</string>
+    <string name="save_selected_media_protected">%1$s, %2$s dilindungi</string>
+    <string name="album_actions">Tindakan album</string>
+    <string name="album_select">Pilih album</string>
+    <string name="saved_messages">Pesan Tersimpan</string>
+    <string name="send_options">Kirim opsi</string>
+    <string name="send_without_sound">Kirim tanpa suara</string>
+    <string name="schedule_message">Jadwalkan pesan</string>
+    <string name="schedule_choose_time">Pilih waktu</string>
+    <string name="schedule_when_online">Saat daring</string>
+    <string name="scheduled_messages">Pesan terjadwal</string>
+    <string name="scheduled_empty">Tidak ada pesan terjadwal</string>
+    <string name="scheduled_processing">Saat pemrosesan video selesai</string>
+    <string name="scheduled_edit">Sunting teks</string>
+    <string name="scheduled_save">Simpan</string>
+    <string name="scheduled_send_now">Kirim sekarang</string>
+    <string name="scheduled_cancel">Batalkan</string>
+    <string name="scheduled_delete">Hapus</string>
+    <string name="scheduled_send_now_title">Kirim pesan ini sekarang?</string>
+    <string name="scheduled_delete_title">Hapus pesan terjadwal ini?</string>
+    <string name="scheduled_action_error">Tidak dapat memperbarui pesan terjadwal.</string>
+    <string name="message_sent_silently">Dikirim secara diam-diam</string>
+    <string name="message_was_scheduled">Dijadwalkan</string>
+    <string name="attachment_remove_selection">Hapus lampiran yang dipilih</string>
+    <plurals name="attachment_selected">
+        <item quantity="other">%s lampiran dipilih</item>
+    </plurals>
+    <string name="search_in_this_chat">Dalam obrolan ini</string>
+    <string name="search_all_chats">Semua obrolan</string>
+    <string name="search_public_posts">Postingan publik</string>
+    <string name="search_load_more">Muat lebih banyak</string>
+    <string name="search_title">Cari</string>
+    <string name="search_clear">Hapus pencarian</string>
+    <string name="search_recent">Obrolan terbaru</string>
+    <string name="search_local">Obrolan dan kontak</string>
+    <string name="search_global">Global</string>
+    <string name="search_private">Obrolan pribadi</string>
+    <string name="search_channels">Saluran</string>
+    <string name="search_groups">Grup</string>
+    <string name="search_bots">Bot</string>
+    <string name="search_archive">Arsip</string>
+    <string name="search_show_all">Tunjukkan semuanya</string>
+    <string name="search_all_results">Semua hasil</string>
+    <string name="search_no_recent">Tidak ada obrolan terbaru</string>
+    <string name="search_no_results">Tidak ada hasil</string>
+    <string name="search_failed">Tidak dapat memuat beberapa hasil.</string>
+    <string name="search_open_failed">Tidak dapat membuka obrolan ini.</string>
+    <string name="search_unknown_chat">Obrolan tidak dikenal</string>
+    <string name="search_ellipsis">…</string>
+    <string name="selection_panel_setting">Panel seleksi</string>
+    <string name="selection_panel_left">Kiri</string>
+    <string name="selection_panel_right">Benar</string>
+    <string name="selection_panel_center">Pusat</string>
+    <string name="notes_refused_by_user">%1$s tidak menerima pesan suara dan video</string>
+    <string name="chat_premium_only">Hanya pelanggan Premium yang dapat mengirim pesan ke %1$s</string>
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_folders">Folder</string>
+    <string name="settings_folders_left">Rel kiri</string>
+    <string name="settings_folders_right">Rel kanan</string>
+    <string name="settings_folders_top">Tab teratas</string>
+    <string name="settings_category_account">Akun</string>
+    <string name="settings_category_chats">Obrolan</string>
+    <string name="settings_category_media">Media dan pemutaran</string>
+    <string name="settings_category_notifications">Pemberitahuan dan latar belakang</string>
+    <string name="settings_category_storage">Penyimpanan dan data</string>
+    <string name="settings_category_privacy">Privasi dan keamanan</string>
+    <string name="settings_category_about">Tentang</string>
+    <string name="settings_archive_size">Ukuran arsip</string>
+    <string name="settings_switch_accounts_hint">Beralih atau tambahkan akun</string>
+    <string name="settings_search_quiet_voice">notifikasi pemutaran suara suara bisu getaran</string>
+    <string name="settings_search_label">Cari pengaturan</string>
+    <string name="settings_search_clear">Hapus pencarian</string>
+    <string name="settings_search_empty">Tidak ada pengaturan yang ditemukan</string>
+    <string name="settings_search_accounts">beralih masuk login tambahkan profil</string>
+    <string name="settings_search_demo_badge">tangkapan layar label demo</string>
+    <string name="settings_search_log_out">keluar dari demo</string>
+    <string name="settings_search_delete_account">hapus tutup nonaktifkan</string>
+    <string name="settings_search_folders">rel tab tata letak kiri kanan atas bawah</string>
+    <string name="settings_search_selection">posisi perataan toolbar tindakan kiri kanan tengah</string>
+    <string name="settings_search_speed">kecepatan pemutaran video audio suara</string>
+    <string name="settings_search_stickers">emoji animasi animasi</string>
+    <string name="settings_search_frame_rate">merekam kamera lingkaran bulat fps 30 60</string>
+    <string name="settings_search_connection">pengiriman notifikasi layanan latar depan mendengarkan baterai</string>
+    <string name="settings_search_hide_connection">peringatan sistem android latar belakang</string>
+    <string name="settings_search_gallery">unduh foto, video, simpan gambar</string>
+    <string name="settings_search_archive">pemulihan penyimpanan mengedit riwayat retensi pesan yang dihapus</string>
+    <string name="settings_search_archive_size">cache menghemat penggunaan ruang disk media</string>
+    <string name="settings_search_cache">unduhan hari kedaluwarsa retensi penyimpanan</string>
+    <string name="settings_search_cache_size">penggunaan file cache ruang disk</string>
+    <string name="settings_search_clear_cache">ruang disk kosong hapus file yang diunduh</string>
+    <string name="settings_search_database">enkripsi migrasi penyimpanan aman lokal terenkripsi</string>
+    <string name="settings_search_disclaimer">istilah privasi hukum</string>
+    <string name="settings_search_font">jenis huruf disleksia opendyslexic atkinson keterbacaan</string>
+    <string name="settings_search_text_size">skala font zoom membaca lebih besar</string>
+    <string name="settings_search_spacing">font membaca tinggi garis disleksia</string>
+    <string name="settings_search_motion">gerakan animasi</string>
+    <string name="settings_search_palette">penampilan tema warna gelap terang kontras buta warna</string>
+    <string name="settings_search_haptics">umpan balik sentuhan getaran</string>
+    <string name="settings_search_whats_new">perbarui perubahan versi catatan rilis</string>
+    <string name="settings_search_licenses">atribusi font sumber terbuka dengan hak cipta tdlib</string>
+    <string name="incoming_share_title">Bagikan ke obrolan</string>
+    <string name="incoming_share_copying">Membaca konten yang dibagikan…</string>
+    <string name="incoming_share_opening">Membuka obrolan…</string>
+    <string name="incoming_share_empty">Bagian ini tidak memiliki teks atau file.</string>
+    <string name="incoming_share_disclaimer">Terima penafian untuk terus berbagi.</string>
+    <string name="incoming_share_sign_in">Masuk untuk melanjutkan berbagi.</string>
+    <string name="incoming_share_demo">Modus demo. Anda dapat berbagi ke obrolan demo.</string>
+    <string name="incoming_share_shortcut_unavailable">Obrolan itu tidak tersedia. Pilih obrolan untuk melanjutkan.</string>
+    <plurals name="incoming_share_files_failed">
+        <item quantity="other">%s file bersama tidak dapat dibuka.</item>
+    </plurals>
+    <string name="stickers_autoplay">Stiker putar otomatis</string>
+    <string name="stickers_open">Buka stiker</string>
+    <string name="stickers_close">Tutup stiker</string>
+    <string name="stickers_recent">Stiker terbaru</string>
+    <string name="stickers_recent_empty">Tidak ada stiker terbaru</string>
+    <string name="stickers_set_empty">Set stiker ini kosong</string>
+    <string name="stickers_load_error">Tidak dapat memuat stiker</string>
+    <string name="stickers_view_set">Lihat kumpulan stiker</string>
+    <string name="stickers_add_set">Tambahkan set stiker</string>
+    <string name="stickers_remove_set">Hapus kumpulan stiker</string>
+    <string name="stickers_change_error">Tidak dapat memperbarui kumpulan stiker</string>
+    <string name="storage_save_private_gallery">Simpan media dari obrolan pribadi ke galeri</string>
+    <string name="storage_channel_cache">Tembolok media saluran</string>
+    <string name="storage_cache_one_day">1 hari</string>
+    <string name="storage_cache_two_days">2 hari</string>
+    <string name="storage_cache_seven_days">7 hari</string>
+    <string name="storage_tdlib_used">Penyimpanan TDLib yang digunakan: %1$s</string>
+    <string name="storage_tdlib_unavailable">Penyimpanan TDLib tidak tersedia</string>
+    <string name="storage_channel_clear">Hapus cache saluran sekarang</string>
+    <string name="storage_channel_clearing">Menghapus cache saluran…</string>
+    <string name="storage_channel_clear_failed">Tidak dapat menghapus cache saluran</string>
+    <string name="storage_archive_dialog_title">Nonaktifkan Simpan pesan yang dihapus?</string>
+    <string name="storage_archive_dialog_body">Pilih apakah akan tetap menyimpan media di arsip pesan.</string>
+    <string name="storage_archive_keep">Pertahankan media yang ada</string>
+    <string name="storage_archive_delete">Hapus media yang ada</string>
+    <string name="timecode_reply_title">Balas di %1$s</string>
+    <string name="timecode_reply_hint">Balas di %1$s…</string>
+    <string name="timecode_reply_voice">Pesan suara</string>
+    <string name="timecode_reply_video_note">Pesan video</string>
+    <string name="timecode_reply_audio">berkas audio</string>
+    <string name="timecode_reply_detail">%1$s · %2$s</string>
+    <string name="timecode_reply_send">Kirim dengan kode waktu %1$s</string>
+    <string name="timecode_reply_sent">Terkirim</string>
+    <string name="timecode_reply_failed">Tidak dapat mengirim balasan</string>
+    <string name="timecode_reply_spoken">Balas di %1$s ke %2$s dari %3$s</string>
+    <string name="timecode_reply_spoken_parts">%1$s %2$s</string>
+    <plurals name="timecode_hours">
+        <item quantity="other">%d jam</item>
+    </plurals>
+    <plurals name="timecode_minutes">
+        <item quantity="other">%d menit</item>
+    </plurals>
+    <plurals name="timecode_seconds">
+        <item quantity="other">%d detik</item>
+    </plurals>
+    <string name="unread_reactions_mark_read">Tandai reaksi sebagai telah dibaca</string>
+    <string name="unread_reactions_error">Tidak dapat memuat reaksi yang belum dibaca</string>
+    <string name="unread_reactions_mark_error">Tidak dapat menandai reaksi sebagai telah dibaca</string>
+    <string name="notification_reactions">Reaksi</string>
+    <string name="notification_new_reaction">Reaksi baru</string>
+    <string name="reaction_to_text">%1$s bereaksi %2$s terhadap “%3$s”</string>
+    <string name="reaction_to_poll">%1$s bereaksi %2$s terhadap jajak pendapat Anda “%3$s”</string>
+    <string name="reaction_to_photo">%1$s memberi reaksi %2$s pada foto Anda</string>
+    <string name="reaction_to_video">%1$s bereaksi %2$s terhadap video Anda</string>
+    <string name="reaction_to_gif">%1$s bereaksi %2$s terhadap GIF Anda</string>
+    <string name="reaction_to_voice">%1$s bereaksi %2$s terhadap pesan suara Anda</string>
+    <string name="reaction_to_video_note">%1$s bereaksi %2$s terhadap pesan video Anda</string>
+    <string name="reaction_to_sticker">%1$s bereaksi %2$s terhadap stiker Anda</string>
+    <string name="reaction_to_sticker_emoji">%1$s bereaksi %2$s terhadap stiker %3$s Anda</string>
+    <string name="reaction_to_audio">%1$s bereaksi %2$s terhadap audio Anda</string>
+    <string name="reaction_to_file">%1$s bereaksi %2$s ke file Anda</string>
+    <string name="reaction_to_location">%1$s bereaksi %2$s ke lokasi Anda</string>
+    <string name="reaction_to_contact">%1$s bereaksi %2$s ke kontak Anda</string>
+    <string name="reaction_to_message">%1$s bereaksi %2$s terhadap pesan Anda</string>
+    <plurals name="unread_reactions_badge">
+        <item quantity="other">%d pesan dengan reaksi yang belum dibaca</item>
+    </plurals>
+    <plurals name="unread_reactions_jump">
+        <item quantity="other">Buka reaksi terlama yang belum dibaca, %d pesan</item>
+    </plurals>
+    <string name="settings_video_note_frame_rate">Kecepatan bingkai pesan video</string>
+    <string name="settings_video_note_fps">%1$d fps</string>
+    <string name="whats_new_label">Diperbarui</string>
+    <string name="whats_new_title">Apa yang baru</string>
+    <string name="whats_new_done">Lanjutkan</string>
+    <string name="whats_new_timecode_title">Jawab sebentar lagi</string>
+    <string name="whats_new_timecode_body">Mulai mengetik saat pesan suara, putaran video atau video diputar dan pemutaran dijeda. Tombol jam di sebelah Kirim balasan pada saat itu; Kirim balasan tanpa itu. Ketuk kode waktu dalam pesan untuk melompat ke sana.</string>
+    <string name="whats_new_seek_title">Satu detik mundur atau maju</string>
+    <string name="whats_new_seek_body">Tombol −1 dan +1 di pemutar dan penampil video bergerak satu detik. Tahan satu untuk melanjutkan.</string>
+    <string name="whats_new_settings_title">Pengaturan pada satu halaman</string>
+    <string name="whats_new_settings_body">Setiap pengaturan kini ada dalam satu halaman, dalam beberapa bagian dengan pemisah yang jelas. Pencarian menemukan salah satu dari mereka berdasarkan nama.</string>
+    <string name="whats_new_files_title">File Anda sendiri terbuka sekaligus</string>
+    <string name="whats_new_files_body">File yang Anda kirim dari ponsel ini akan dibuka dari file asli, tanpa perlu diunduh kedua kali. Ini hanya diunduh jika yang asli hilang.</string>
+    <string name="profile_actions">Opsi profil</string>
+    <string name="profile_block">Blokir pengguna</string>
+    <string name="profile_unblock">Buka blokir pengguna</string>
+    <string name="profile_block_confirm">Blokir pesan dan panggilan dari %1$s?</string>
+    <string name="profile_unblock_confirm">Izinkan kembali pesan dan panggilan dari %1$s?</string>
+    <string name="profile_block_error">Daftar blokir tidak dapat diperbarui.</string>
+    <string name="profile_report">Laporkan pengguna</string>
+    <string name="profile_report_confirm">Laporkan %1$s kepada moderator Telegram?</string>
+    <string name="profile_report_emoji_status">Semua pengguna Telegram Premium dapat menetapkan status emoji.</string>
+    <string name="profile_report_details">Detail tambahan</string>
+    <string name="profile_report_select_messages">Pilih pesan yang ingin dilaporkan</string>
+    <string name="profile_report_message_notice">Moderator Telegram dapat meninjau pesan yang Anda pilih.</string>
+    <string name="profile_report_no_messages">Tidak ada pesan terbaru yang dapat dilaporkan.</string>
+    <string name="profile_report_submit">Laporkan</string>
+    <string name="profile_report_sent">Laporan dikirim.</string>
+    <string name="profile_report_error">Laporan tidak dapat dikirim.</string>
+    <string name="profile_report_demo">Laporan demo selesai.</string>
+    <string name="profile_report_demo_notice">Ini adalah demo offline.</string>
+    <string name="profile_report_spam_confirm">Laporkan %1$s kepada Telegram karena spam?</string>
+</resources>

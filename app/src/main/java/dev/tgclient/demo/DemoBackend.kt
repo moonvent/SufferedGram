@@ -135,7 +135,9 @@ internal class DemoBackend(
             else -> OptionValueEmpty()
         }
         is OpenChat -> {
-            if (function.chatId == DemoAlex) emit(UpdateChatAction(DemoAlex, null, MessageSenderUser(DemoAlex), ChatActionTyping()))
+            if (function.chatId == DemoAlex && !chat(DemoAlex).blocked) {
+                emit(UpdateChatAction(DemoAlex, null, MessageSenderUser(DemoAlex), ChatActionTyping()))
+            }
             Ok()
         }
         is SetOption, is CloseChat, is SendChatAction, is CancelDownloadFile -> Ok()
@@ -278,6 +280,25 @@ internal class DemoBackend(
         }
         is AddChatToList -> archive(chat(function.chatId), function.chatList is ChatListArchive)
         is SetChatNotificationSettings -> mute(chat(function.chatId), function.notificationSettings)
+        is SetMessageSenderBlockList -> {
+            val id = (function.senderId as? MessageSenderUser)?.userId ?: invalid()
+            val chat = moderationChat(id)
+            chat.blocked = function.blockList is BlockListMain
+            emit(UpdateChatBlockList(id, BlockListMain().takeIf { chat.blocked }))
+            if (id == DemoAlex && chat.blocked) {
+                emit(UpdateChatAction(id, null, MessageSenderUser(id), ChatActionCancel()))
+                clearNotifications { true }
+            }
+            changed()
+        }
+        is ReportChat -> {
+            val chat = moderationChat(function.chatId)
+            if (function.messageIds.isEmpty()) ReportChatResultMessagesRequired()
+            else {
+                if (function.messageIds.any { chat.record(it).outgoing }) invalid()
+                ReportChatResultOk()
+            }
+        }
         is SetChatDraftMessage -> {
             val chat = chat(function.chatId)
             if (threadId(chat.id, function.topicId) != 0L) chat.threadDraft = function.draftMessage
@@ -390,6 +411,8 @@ internal class DemoBackend(
         }
     }
 
+    private fun moderationChat(id: Long) = chat(id).also { if (id == DemoMe || it.type !is ChatTypePrivate) invalid() }
+
     private fun properties(chatId: Long, message: DemoMessage) = MessageProperties().apply {
         val thread = model.commentThread
         canGetMessageThread = thread.isRoot(chatId, message.id) && thread.root != null
@@ -404,6 +427,7 @@ internal class DemoBackend(
             else -> false
         }
         canBePinned = true
+        canReportChat = chat(chatId).type is ChatTypePrivate && chatId != DemoMe && !message.outgoing
         canEditSchedulingState = message.schedule != 0
         customEmojiIds = longArrayOf()
     }
@@ -859,10 +883,13 @@ internal class DemoBackend(
     private fun reply() {
         scope.launch {
             delay(1800)
-            emit(UpdateChatAction(DemoAlex, null, MessageSenderUser(DemoAlex), ChatActionTyping()))
+            backgroundChange {
+                if (!chat(DemoAlex).blocked) emit(UpdateChatAction(DemoAlex, null, MessageSenderUser(DemoAlex), ChatActionTyping()))
+            }
             delay(1200)
             backgroundChange {
                 val chat = chat(DemoAlex)
+                if (chat.blocked) return@backgroundChange
                 val replies = model.text.replies
                 val message = DemoMessage(allocateId(), DemoAlex, now(), textMessage(replies[nextReply++ % replies.size]))
                 chat.messages.add(message)

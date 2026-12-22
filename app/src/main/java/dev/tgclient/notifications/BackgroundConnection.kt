@@ -32,6 +32,7 @@ import dev.tgclient.MainActivity
 import dev.tgclient.R
 import dev.tgclient.TgApplication
 import dev.tgclient.startupTrace
+import dev.tgclient.withAppLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -278,6 +279,10 @@ class BackgroundConnectionReceiver : BroadcastReceiver() {
 
 class BackgroundConnectionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base.withAppLanguage())
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

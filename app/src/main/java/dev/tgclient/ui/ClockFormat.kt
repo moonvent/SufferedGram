@@ -1,6 +1,8 @@
 package dev.tgclient.ui
 
 import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.text.format.DateFormat
 import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
@@ -18,7 +20,11 @@ object ClockFormat {
         private set
 
     fun refresh(context: Context) {
-        is24Hour = DateFormat.is24HourFormat(context)
+        // Android infers the setting from the locale when the system has no explicit clock preference.
+        val systemClockContext = context.createConfigurationContext(Configuration().apply {
+            setLocales(Resources.getSystem().configuration.locales)
+        })
+        is24Hour = DateFormat.is24HourFormat(systemClockContext)
     }
 
     fun timeFormatter(locale: Locale, hour24: Boolean = is24Hour): DateTimeFormatter =

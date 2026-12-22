@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">音声通話</string>
+    <string name="call_incoming">音声通話の着信</string>
+    <string name="call_connecting">接続中</string>
+    <string name="call_ringing">鳴っている</string>
+    <string name="call_exchanging_keys">鍵の交換</string>
+    <string name="call_connected">接続済み</string>
+    <string name="call_ending">通話を終了する</string>
+    <string name="call_ended">通話が終了しました</string>
+    <string name="call_ended_missed">通話終了: 不在</string>
+    <string name="call_ended_declined">通話終了: 拒否されました</string>
+    <string name="call_ended_disconnected">通話終了: 切断されました</string>
+    <string name="call_ended_hung_up">通話が終了しました: 電話を切りました</string>
+    <string name="call_ended_group">通話が終了しました: グループ通話に移行しました</string>
+    <string name="call_error">通話に失敗しました</string>
+    <string name="call_demo_unavailable">デモアカウントでは音声通話は利用できません。</string>
+    <string name="call_unknown_peer">不明な発信者</string>
+    <string name="call_microphone_required">通話を開始または受信するためにマイクへのアクセスを許可します。</string>
+    <string name="call_audio_unavailable">このビルドでは通話音声は利用できません。</string>
+    <string name="call_mute">ミュート</string>
+    <string name="call_speaker">スピーカー</string>
+    <string name="call_accept">受け入れる</string>
+    <string name="call_decline">辞退</string>
+    <string name="call_hang_up">電話を切る</string>
+    <string name="call_account">アカウント: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">着信通話</string>
+    <string name="call_ongoing_channel">進行中の通話</string>
+    <string name="call_reconnecting">再接続中…</string>
+    <string name="call_audio_failed">通話音声が切断されました。</string>
+    <string name="call_audio_incompatible">互換性のある通話音声バージョンがネゴシエートされませんでした。</string>
+</resources>

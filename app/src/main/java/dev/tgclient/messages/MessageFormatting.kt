@@ -28,7 +28,7 @@ import org.drinkless.tdlib.TdApi
 internal class MessageClock(
     private val context: Context,
     private val zone: ZoneId = ZoneId.systemDefault(),
-    private val locale: Locale = Locale.getDefault()
+    private val locale: Locale = context.resources.configuration.locales[0]
 ) {
     private val today = LocalDate.now(zone)
     private val time = ClockFormat.timeFormatter(locale).withZone(zone)

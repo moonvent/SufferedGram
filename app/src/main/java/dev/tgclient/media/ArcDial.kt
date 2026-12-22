@@ -112,23 +112,28 @@ internal fun Modifier.holdForDial(
                 // jump although the finger stays still.
                 var travel = 0f
                 onOpen(scale.value(index))
-                while (true) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    change.consume()
-                    if (!change.pressed) break
-                    travel += change.positionChange().x
-                    // The arc follows the finger: dragging left brings bigger values under the mark.
-                    val position = start - travel / perStep
-                    // Hysteresis: a step changes only once the finger is well past the halfway point, so a finger
-                    // resting near a boundary does not flicker between two values.
-                    if (abs(position - index) < 0.5f + HYSTERESIS) continue
-                    val next = position.roundToInt().coerceIn(0, scale.steps)
-                    if (next != index) {
-                        index = next
-                        onChange(scale.value(index))
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        // Compose reports zero movement after the change is consumed.
+                        val delta = change.positionChange().x
+                        change.consume()
+                        if (!change.pressed) break
+                        travel += delta
+                        // The arc follows the finger: dragging left brings bigger values under the mark.
+                        val position = start - travel / perStep
+                        // Hysteresis: a step changes only once the finger is well past the halfway point, so a finger
+                        // resting near a boundary does not flicker between two values.
+                        if (abs(position - index) < 0.5f + HYSTERESIS) continue
+                        val next = position.roundToInt().coerceIn(0, scale.steps)
+                        if (next != index) {
+                            index = next
+                            onChange(scale.value(index))
+                        }
                     }
+                } finally {
+                    onRelease(scale.value(index))
                 }
-                onRelease(scale.value(index))
             }
         }
     }

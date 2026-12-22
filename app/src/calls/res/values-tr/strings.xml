@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">Sesli arama</string>
+    <string name="call_incoming">Gelen sesli arama</string>
+    <string name="call_connecting">Bağlanıyor</string>
+    <string name="call_ringing">Zil sesi</string>
+    <string name="call_exchanging_keys">Anahtar alışverişi</string>
+    <string name="call_connected">Bağlı</string>
+    <string name="call_ending">Arama sonlandırılıyor</string>
+    <string name="call_ended">Arama sona erdi</string>
+    <string name="call_ended_missed">Arama sona erdi: Cevapsız</string>
+    <string name="call_ended_declined">Arama sona erdi: reddedildi</string>
+    <string name="call_ended_disconnected">Arama sona erdi: bağlantı kesildi</string>
+    <string name="call_ended_hung_up">Arama sonlandırıldı: Kapatıldı</string>
+    <string name="call_ended_group">Arama sona erdi: grup görüşmesine taşındı</string>
+    <string name="call_error">Arama başarısız oldu</string>
+    <string name="call_demo_unavailable">Demo hesabında sesli aramalar kullanılamaz.</string>
+    <string name="call_unknown_peer">Bilinmeyen arayan</string>
+    <string name="call_microphone_required">Bir çağrı başlatmak veya kabul etmek için mikrofon erişimine izin verin.</string>
+    <string name="call_audio_unavailable">Bu yapıda çağrı sesi kullanılamıyor.</string>
+    <string name="call_mute">Sessiz</string>
+    <string name="call_speaker">Hoparlör</string>
+    <string name="call_accept">Kabul et</string>
+    <string name="call_decline">Reddet</string>
+    <string name="call_hang_up">Kapat</string>
+    <string name="call_account">Hesap: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">Gelen çağrılar</string>
+    <string name="call_ongoing_channel">Devam eden çağrılar</string>
+    <string name="call_reconnecting">Yeniden bağlanılıyor…</string>
+    <string name="call_audio_failed">Arama sesi bağlantısı kesildi.</string>
+    <string name="call_audio_incompatible">Uyumlu bir çağrı sesi sürümü üzerinde anlaşmaya varılmadı.</string>
+</resources>

@@ -5,6 +5,7 @@ import dev.tgclient.messages.timecodeText
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.TdException
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.CompletableDeferred
@@ -59,6 +60,29 @@ class DemoBackendTest {
         } finally {
             listener.cancelAndJoin()
         }
+    }
+
+    @Test
+    fun profileModerationBlocksAndOnlyReportsIncomingMessages() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val peer = TdApi.MessageSenderUser(DemoAlex)
+        client.send(TdApi.SetMessageSenderBlockList(peer, TdApi.BlockListMain()))
+        assertTrue(client.send(TdApi.GetChat(DemoAlex)).blockList is TdApi.BlockListMain)
+        client.send(TdApi.SetMessageSenderBlockList(peer, null))
+        assertNull(client.send(TdApi.GetChat(DemoAlex)).blockList)
+
+        val messages = client.send(TdApi.GetChatHistory(DemoAlex, 0, 0, 20, false)).messages
+        val incoming = messages.first { !it.isOutgoing }
+        val outgoing = messages.first { it.isOutgoing }
+        assertTrue(client.send(TdApi.GetMessageProperties(DemoAlex, incoming.id)).canReportChat)
+        assertFalse(client.send(TdApi.GetMessageProperties(DemoAlex, outgoing.id)).canReportChat)
+        assertTrue(client.send(TdApi.ReportChat(DemoAlex, byteArrayOf(), longArrayOf(), ""))
+            is TdApi.ReportChatResultMessagesRequired)
+        assertTrue(client.send(TdApi.ReportChat(DemoAlex, byteArrayOf(), longArrayOf(incoming.id), ""))
+            is TdApi.ReportChatResultOk)
+        val declined = runCatching { client.send(TdApi.ReportChat(DemoAlex, byteArrayOf(), longArrayOf(outgoing.id), "")) }
+        assertEquals(400, (declined.exceptionOrNull() as? TdException)?.code)
     }
 
     @Test

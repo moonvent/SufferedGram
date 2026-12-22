@@ -11,6 +11,7 @@ import dev.tgclient.messages.MessageMention
 import dev.tgclient.notifications.withMuteFor
 import dev.tgclient.sharing.ShareRequirements
 import dev.tgclient.td.TdClient
+import dev.tgclient.td.TdEnvironment
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -32,9 +33,16 @@ internal data class ProfileChat(
     val title: String,
     val type: TdApi.ChatType,
     val photo: TdApi.ChatPhotoInfo?,
-    val notifications: TdApi.ChatNotificationSettings
+    val notifications: TdApi.ChatNotificationSettings,
+    val blockList: TdApi.BlockList?,
+    val canBeReported: Boolean,
+    val actionBar: TdApi.ChatActionBar?
 ) {
     val userId: Long? get() = (type as? TdApi.ChatTypePrivate)?.userId
+    val blocked: Boolean get() = blockList is TdApi.BlockListMain
+    val canReportSpam: Boolean get() =
+        actionBar is TdApi.ChatActionBarReportAddBlock || actionBar is TdApi.ChatActionBarReportSpam
+    val canReportProfile: Boolean get() = canBeReported || canReportSpam
     val isChannel: Boolean get() = (type as? TdApi.ChatTypeSupergroup)?.isChannel == true
     val isGroup: Boolean get() = type is TdApi.ChatTypeBasicGroup || type is TdApi.ChatTypeSupergroup && !isChannel
     val notificationScope: TdApi.NotificationSettingsScope
@@ -282,6 +290,7 @@ internal class ProfileSession(
     private val files: FileRepository,
     val repository: ProfileRepository
 ) {
+    val demo: Boolean get() = client.environment == TdEnvironment.Demo
     private val detailsLock = Mutex()
     private val mutableState = MutableStateFlow(ProfileState())
     val state = mutableState.asStateFlow()
@@ -292,7 +301,12 @@ internal class ProfileSession(
         }
         val chat = tdResult { client.send(TdApi.GetChat(chatId)) } ?: return@coroutineScope
         chat.photo?.small?.let(files::track)
-        mutableState.update { it.copy(chat = ProfileChat(chat.title, chat.type, chat.photo, chat.notificationSettings)) }
+        mutableState.update {
+            it.copy(chat = ProfileChat(
+                chat.title, chat.type, chat.photo, chat.notificationSettings,
+                chat.blockList, chat.canBeReported, chat.actionBar
+            ))
+        }
         when (val type = chat.type) {
             is TdApi.ChatTypePrivate -> {
                 val user = tdResult { client.send(TdApi.GetUser(type.userId)) }
@@ -361,6 +375,12 @@ internal class ProfileSession(
             is TdApi.UpdateChatNotificationSettings -> if (update.chatId == chatId) {
                 mutableState.update { it.copy(chat = it.chat?.copy(notifications = update.notificationSettings)) }
             }
+            is TdApi.UpdateChatBlockList -> if (update.chatId == chatId) {
+                mutableState.update { it.copy(chat = it.chat?.copy(blockList = update.blockList)) }
+            }
+            is TdApi.UpdateChatActionBar -> if (update.chatId == chatId) {
+                mutableState.update { it.copy(chat = it.chat?.copy(actionBar = update.actionBar)) }
+            }
             is TdApi.UpdateUser -> if (update.user.id == chat.userId) {
                 update.user.profilePhoto?.small?.let(files::track)
                 mutableState.update { it.copy(user = update.user, status = update.user.status) }
@@ -407,6 +427,43 @@ internal class ProfileSession(
 
     suspend fun userPhotos(userId: Long, offset: Int): TdApi.ChatPhotos =
         client.send(TdApi.GetUserProfilePhotos(userId, offset, 24))
+
+    suspend fun setBlocked(block: Boolean) {
+        val chat = checkNotNull(state.value.chat)
+        val userId = checkNotNull(chat.userId)
+        check(userId != client.myUserId)
+        val list = TdApi.BlockListMain().takeIf { block }
+        client.send(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(userId), list))
+        mutableState.update {
+            val latest = it.chat
+            if (latest != null && latest.blockList === chat.blockList) it.copy(chat = latest.copy(blockList = list)) else it
+        }
+    }
+
+    suspend fun report(option: ByteArray, messages: LongArray, text: String): TdApi.ReportChatResult =
+        client.send(TdApi.ReportChat(chatId, option, messages, text))
+
+    suspend fun reportableMessages(): List<TdApi.Message> = coroutineScope {
+        val userId = checkNotNull(state.value.chat?.userId)
+        val candidates = mutableListOf<TdApi.Message>()
+        var from = 0L
+        for (page in 1..4) {
+            val batch = client.send(TdApi.GetChatHistory(chatId, from, 0, 40, false)).messages
+            val older = batch.filter { from == 0L || it.id < from }
+            if (older.isEmpty()) break
+            candidates += older.filter { !it.isOutgoing && (it.senderId as? TdApi.MessageSenderUser)?.userId == userId }
+            if (candidates.size >= 40) break
+            from = older.last().id
+        }
+        candidates.take(40).chunked(8).flatMap { batch ->
+            batch.map { message ->
+                async {
+                    val properties = tdResult { client.send(TdApi.GetMessageProperties(chatId, message.id)) }
+                    message.takeIf { properties?.canReportChat == true }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
 
     suspend fun chatPhotos(fromMessage: Long): TdApi.FoundChatMessages =
         client.send(TdApi.SearchChatMessages(chatId, null, "", null, fromMessage, 0, 24, TdApi.SearchMessagesFilterChatPhoto()))

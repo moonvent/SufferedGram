@@ -35,7 +35,13 @@ internal data class RecordingState(
     val cancelled: Boolean = false,
     val pausedAt: Long? = null,
     val pausedMillis: Long = 0L
-)
+) {
+    fun withPause(paused: Boolean, now: Long): RecordingState = when {
+        paused && pausedAt == null -> copy(pausedAt = now)
+        !paused && pausedAt != null -> copy(pausedAt = null, pausedMillis = pausedMillis + now - pausedAt)
+        else -> this
+    }
+}
 
 @Stable
 internal interface NoteRecorder {
@@ -186,10 +192,7 @@ internal class VoiceRecorder(
         val current = capture ?: return
         val recording = state?.takeIf { it.locked && !it.finishing } ?: return
         if (paused == (recording.pausedAt != null)) return
-        val now = SystemClock.uptimeMillis()
-        state = if (paused) recording.copy(pausedAt = now) else {
-            recording.copy(pausedAt = null, pausedMillis = recording.pausedMillis + now - checkNotNull(recording.pausedAt))
-        }
+        state = recording.withPause(paused, SystemClock.uptimeMillis())
         current.pauseChanges.trySend(paused)
     }
 

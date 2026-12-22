@@ -2,7 +2,9 @@ package dev.tgclient.messages
 
 import dev.tgclient.ui.grouped
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Rect
 import dev.tgclient.bots.BotChatType
@@ -15,6 +17,7 @@ import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.archive.ArchivedMessage
 import dev.tgclient.archive.archiveContent
 import dev.tgclient.archive.archivedMessage
+import dev.tgclient.archive.disappears
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.archive.shouldArchiveDeletion
 import dev.tgclient.archive.sameAs
@@ -48,11 +51,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.joinAll
@@ -173,6 +178,7 @@ internal class MessageSession(
     private var opened = false
     private var chatLoaded = false
     private var kind = ChatKind.Private
+    private var secretChat = false
     private var channelId: Long? = null
     private var initialized = false
     private var hasOlder = true
@@ -1096,11 +1102,11 @@ internal class MessageSession(
     private fun sendContent(
         content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList(), mode: SendMode,
         entrance: MessageEntranceOrigin? = null, standalone: Boolean = false
-    ) = sendContent(text, mode, entrance, standalone) { listOf(OutgoingContent(content, recordings)) }
+    ) = sendContent(text, mode, entrance, standalone) { flowOf(OutgoingContent(content, recordings)) }
 
     private fun sendContent(
         text: String? = null, mode: SendMode, entrance: MessageEntranceOrigin? = null, standalone: Boolean = false,
-        prepare: suspend () -> List<OutgoingContent>
+        prepare: () -> Flow<OutgoingContent>
     ) {
         val reply = draftReply
         val timecode = timecode.value
@@ -1112,19 +1118,19 @@ internal class MessageSession(
         pendingEntrance = animation
         mutableComposer.value = mutableComposer.value.copy(sending = true, sendError = null)
         sendJob = appScope.launch {
-            var remaining = emptyList<OutgoingContent>()
+            var remaining = emptyList<File>()
             var error: String? = null
             try {
-                remaining = prepare()
-                for ((index, item) in remaining.withIndex()) {
-                    val first = index == 0
+                var first = true
+                prepare().collect { item ->
+                    remaining = item.recordings
                     // TDLib can keep reading InputFileLocal throughout the upload and any retry.
                     val request = TdApi.SendMessage(
                         chatId, topic, reply?.takeIf { first && !standalone }?.toInputReply(),
                         effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0), null, item.content
                     )
                     val message = if (item.recordings.isEmpty()) client.send(request) else recordedFiles.send(request, item.recordings)
-                    remaining = remaining.drop(1)
+                    remaining = emptyList()
                     if (first) {
                         if (timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) resumeTimecode(timecode)
                         if (draftText == text) draftText = ""
@@ -1133,6 +1139,7 @@ internal class MessageSession(
                             draftReply = null
                             draftTopic = null
                         }
+                        first = false
                     }
                     rememberSend(message, effectiveMode)
                     if (active) {
@@ -1151,7 +1158,7 @@ internal class MessageSession(
             } catch (_: RuntimeException) {
                 error = context.getString(R.string.video_record_error)
             } finally {
-                recordedFiles.discard(remaining.flatMap(OutgoingContent::recordings))
+                recordedFiles.discard(remaining)
                 if (active) mutableComposer.value = mutableComposer.value.copy(sending = false, sendError = error)
                 pendingEntrance = null
             }
@@ -1311,20 +1318,16 @@ internal class MessageSession(
             try {
                 val targets = pending.ids.filter { it !in deleted }
                 if (targets.isEmpty()) return@launch
-                val snapshots = targets.mapNotNull { timeline[it] }
                 val ids = targets.toLongArray()
                 client.send(TdApi.DeleteMessages(chatId, ids, pending.revoke))
-                // TDLib can deliver the deletion update before it completes the request.
-                for (item in snapshots) {
-                    if (item.id in deleted) archive.seenDeletion(item.message, item.content, item.editDate)
-                }
-                remove(ids, archive.enabled.value)
-                if (active) {
-                    // Retained copies arrive from the archive collector with their deleted state.
-                    for (id in pending.ids) {
-                        if (timeline[id]?.archived == null) timeline.remove(id)
+                remove(ids, retain = true)
+                if (active) pinnedMessages.remove(ids)
+                if (ids.any { timeline[it]?.isDeleted == true }) {
+                    try {
+                        archive.awaitPendingWrites()
+                    } catch (failure: SQLiteException) {
+                        Log.w("MessageSession", "Could not persist deleted messages", failure)
                     }
-                    pinnedMessages.remove(ids)
                 }
             } catch (_: TdException) {
                 if (active) mutableActionErrors.tryEmit(R.string.message_delete_error)
@@ -1544,6 +1547,7 @@ internal class MessageSession(
         defaultSilent = chat.defaultDisableNotification
         scheduledMessages.initialize(chat.hasScheduledMessages)
         privatePartner = (chat.type as? TdApi.ChatTypePrivate)?.userId
+        secretChat = chat.type is TdApi.ChatTypeSecret
         archive.observeChat(chat)
         kind = when (val type = chat.type) {
             is TdApi.ChatTypeBasicGroup -> ChatKind.Group
@@ -2140,7 +2144,7 @@ internal class MessageSession(
             is TdApi.UpdateMessageSendSucceeded -> replace(update.message, update.oldMessageId)
             is TdApi.UpdateMessageSendFailed -> replace(update.message, update.oldMessageId)
             is TdApi.UpdateDeleteMessages -> if (update.chatId == chatId && !update.fromCache) {
-                val retain = archive.enabled.value && shouldArchiveDeletion(update.isPermanent, update.fromCache)
+                val retain = shouldArchiveDeletion(update.isPermanent, update.fromCache)
                 if (thread == null) {
                     remove(update.messageIds, retain)
                     pinnedMessages.remove(update.messageIds)
@@ -2261,6 +2265,9 @@ internal class MessageSession(
         publish()
     }
 
+    private fun canRetainDeletion(item: MessageItem): Boolean =
+        item.isDeleted || archive.enabled.value && item.message.sendingState == null && !item.message.disappears(secretChat)
+
     private fun remove(ids: LongArray, retain: Boolean) {
         for (id in ids) {
             if (!deleted.add(id)) continue
@@ -2270,8 +2277,12 @@ internal class MessageSession(
             pendingPatches.remove(id)
             val item = timeline[id]
             timeline.invalidateReply(MessageRef(chatId, id))
-            if (retain && item != null && item.message.sendingState == null) {
-                archive.seenDeletion(item.message, item.content, item.editDate)
+            // TDLib can deliver the update before it returns from DeleteMessages.
+            if (item != null && (retain || committingDeletions.any { id in it.ids }) && canRetainDeletion(item)) {
+                if (!item.isDeleted) {
+                    timeline.markRetainedDeletion(id)
+                    archive.seenDeletion(item.message, item.content, item.editDate)
+                }
             } else {
                 timeline.remove(id)
             }
@@ -2290,17 +2301,25 @@ internal class MessageSession(
         snapshotJob = scope.launch {
             delay(16)
             val allRows = timeline.rows(kind, people, ::replySource, ::replyUnavailable)
-            val hiding = pendingDeletions.isNotEmpty() || committingDeletions.isNotEmpty()
-            val rows = if (hiding) {
-                val hiddenIds = HashSet<Long>()
-                for (pending in pendingDeletions.keys) hiddenIds.addAll(pending.ids)
-                for (pending in committingDeletions) hiddenIds.addAll(pending.ids)
-                allRows.filterNot { row -> row.messageIds.any { it in hiddenIds } }.toImmutableList()
+            val hasPending = pendingDeletions.isNotEmpty() || committingDeletions.isNotEmpty()
+            val rows = if (hasPending) {
+                val pendingIds = HashSet<Long>()
+                for (pending in pendingDeletions.keys) pendingIds.addAll(pending.ids)
+                for (pending in committingDeletions) pendingIds.addAll(pending.ids)
+                allRows.mapNotNull { row ->
+                    val targets = row.messageIds.filter { it in pendingIds }
+                    when {
+                        targets.isEmpty() || row.deleted -> row
+                        targets.all { id -> timeline[id]?.let(::canRetainDeletion) == true } ->
+                            row.copy(deleted = true, delivery = null, actionable = false, botKeyboard = null, entrance = null)
+                        else -> null
+                    }
+                }.toImmutableList()
             } else allRows
             val scroll = requestedScroll?.let { (request, id, highlightId) ->
                 val index = when {
                     id == 0L -> 0
-                    hiding -> rows.indexOfFirst { id in it.messageIds }
+                    hasPending -> rows.indexOfFirst { id in it.messageIds }
                     else -> timeline.indexOfMessage(id)
                 }
                 if (index >= 0) ScrollTarget(request, index, highlightId, center = id != 0L && highlightId != null) else null

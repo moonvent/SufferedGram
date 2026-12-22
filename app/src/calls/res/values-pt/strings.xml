@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">Chamada de voz</string>
+    <string name="call_incoming">Chamada de voz recebida</string>
+    <string name="call_connecting">Conectando</string>
+    <string name="call_ringing">Tocando</string>
+    <string name="call_exchanging_keys">Troca de chaves</string>
+    <string name="call_connected">Conectado</string>
+    <string name="call_ending">Encerrando chamada</string>
+    <string name="call_ended">Chamada encerrada</string>
+    <string name="call_ended_missed">Chamada encerrada: perdida</string>
+    <string name="call_ended_declined">Chamada encerrada: recusada</string>
+    <string name="call_ended_disconnected">Chamada encerrada: desconectada</string>
+    <string name="call_ended_hung_up">Chamada encerrada: desligou</string>
+    <string name="call_ended_group">Chamada encerrada: movida para uma chamada em grupo</string>
+    <string name="call_error">Falha na chamada</string>
+    <string name="call_demo_unavailable">As chamadas de voz não estão disponíveis na conta demo.</string>
+    <string name="call_unknown_peer">Chamador desconhecido</string>
+    <string name="call_microphone_required">Permitir acesso ao microfone para iniciar ou aceitar uma chamada.</string>
+    <string name="call_audio_unavailable">O áudio da chamada não está disponível nesta versão.</string>
+    <string name="call_mute">Mudo</string>
+    <string name="call_speaker">Palestrante</string>
+    <string name="call_accept">Aceitar</string>
+    <string name="call_decline">Recusar</string>
+    <string name="call_hang_up">Desligue</string>
+    <string name="call_account">Conta: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">Chamadas recebidas</string>
+    <string name="call_ongoing_channel">Chamadas em andamento</string>
+    <string name="call_reconnecting">Reconectando…</string>
+    <string name="call_audio_failed">Áudio da chamada desconectado.</string>
+    <string name="call_audio_incompatible">Nenhuma versão de áudio de chamada compatível foi negociada.</string>
+</resources>

@@ -1,0 +1,1270 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="request_error">リクエストが失敗しました (エラー %1$d)</string>
+    <string name="phone_placeholder">&lt;国番号&gt; &lt;番号&gt;</string>
+    <string name="phone_with_destination">%1$s (+%2$s)</string>
+    <string name="author_preview">%1$s: %2$s</string>
+    <string name="mention_count">@ %1$s</string>
+    <string name="mention_badge">@</string>
+    <string name="unread_badge">•</string>
+    <string name="avatar_unknown">?</string>
+    <string name="auth_missing_keys">Telegram API キーがありません</string>
+    <string name="auth_add_keys">TG_API_ID と TG_API_HASH を Secrets.properties に追加し、アプリを再構築します。</string>
+    <string name="auth_connecting">接続中</string>
+    <string name="auth_signing_out">サインアウトする</string>
+    <string name="auth_sign_in_title">サインイン</string>
+    <string name="auth_phone_instruction">電話番号を国コードとともに入力します。プラス記号はオプションです。</string>
+    <string name="auth_phone">電話番号</string>
+    <string name="auth_get_code">コードを取得</string>
+    <string name="auth_code_title">認証コード</string>
+    <string name="auth_code">コード</string>
+    <string name="continue_action">続ける</string>
+    <string name="auth_password_title">二段階認証</string>
+    <string name="auth_password_instruction">テレグラムのパスワードを入力してください。</string>
+    <string name="auth_password">パスワード</string>
+    <string name="auth_sign_in">サインイン</string>
+    <string name="auth_verification_required">追加の検証が必要です</string>
+    <string name="auth_password_hint">ヒント: %1$s</string>
+    <string name="auth_tdlib_load_error">TDLibをロードできませんでした。</string>
+    <string name="auth_device_verification">SMSを送信するにはデバイス認証が必要です。公式 Telegram アプリで続行します。</string>
+    <string name="auth_email_address">メールアドレスが必要です。公式 Telegram アプリで続行します。</string>
+    <string name="auth_email_code">メールコードが必要です。公式 Telegram アプリで続行します。</string>
+    <string name="auth_other_device">別の端末での確認が必要です。公式 Telegram アプリで続行します。</string>
+    <string name="auth_unsupported">このサインイン方法には、公式 Telegram アプリを使用します。</string>
+    <string name="auth_code_telegram">Telegram アプリに送信されたコード</string>
+    <string name="auth_code_sms">SMSで送信されたコード</string>
+    <string name="auth_code_word">SMSで送信されたコードワード</string>
+    <string name="auth_code_phrase">SMSで送信されたコードフレーズ</string>
+    <string name="auth_code_call">電話でコードを受け取ります</string>
+    <string name="auth_code_missed_call">かかってきた電話番号の下一桁を入力してください</string>
+    <string name="auth_code_flash_call">完全な着信電話番号を入力してください</string>
+    <string name="auth_code_fragment">フラグメントで利用可能なコード</string>
+    <string name="auth_code_prompt">確認コードを入力してください</string>
+    <string name="auth_first_letter">最初の文字: %1$s</string>
+    <string name="auth_first_word">最初の単語: %1$s</string>
+    <string name="chats_waiting_for_network">ネットワークを待っています...</string>
+    <string name="chats_connecting">接続中...</string>
+    <string name="chats_updating">更新中...</string>
+    <string name="chat_muted">ミュート</string>
+    <string name="menu">メニュー</string>
+    <string name="sign_out">サインアウト</string>
+    <string name="chats_empty">チャットなし</string>
+    <string name="retry">再試行</string>
+    <string name="dismiss">閉じる</string>
+    <string name="pinned">固定された</string>
+    <string name="back">戻る</string>
+    <string name="video_note">ビデオメッセージ</string>
+    <string name="voice_note">音声メッセージ</string>
+    <string name="media_play">再生</string>
+    <string name="media_pause">一時停止</string>
+    <string name="media_open_message">再生中のメッセージを開く</string>
+    <string name="media_close">プレーヤーを閉じる</string>
+    <string name="media_retry">リトライ再生</string>
+    <string name="media_buffering">バッファリング</string>
+    <string name="voice_downloading">ボイスメッセージをダウンロード中</string>
+    <string name="voice_unlistened">聞いていない音声メッセージ</string>
+    <string name="voice_seek">音声メッセージの再生位置</string>
+    <string name="video_unviewed">未視聴のビデオメッセージ</string>
+    <string name="video_downloading">ビデオメッセージをダウンロードしています</string>
+    <string name="video_seek">ビデオメッセージの再生位置</string>
+    <string name="video_record">ビデオメッセージを録画する</string>
+    <string name="video_record_flip">カメラを切り替える</string>
+    <string name="video_record_error">ビデオメッセージを録画できませんでした。</string>
+    <string name="video_permission_title">カメラとマイクへのアクセス</string>
+    <string name="video_permission_rationale">ビデオ メッセージを録画するためのカメラとマイクへのアクセスを許可します。</string>
+    <string name="switch_to_video">ビデオメッセージに切り替える</string>
+    <string name="switch_to_voice">音声メッセージに切り替える</string>
+    <string name="voice_record">音声メッセージを録音する</string>
+    <string name="voice_record_cancel">録音をキャンセルする</string>
+    <string name="voice_record_send">音声メッセージを送信する</string>
+    <string name="voice_record_slide">スライドしてキャンセル</string>
+    <string name="voice_record_lock_hint">上にスライドさせてロックします</string>
+    <string name="voice_record_error">音声メッセージを録音できませんでした。</string>
+    <string name="voice_permission_title">マイクへのアクセス</string>
+    <string name="voice_permission_rationale">マイク ボタンを押したままにすると、マイクにアクセスして音声メッセージを録音できるようになります。</string>
+    <string name="voice_permission_allow">続ける</string>
+    <string name="voice_permission_settings">設定を開く</string>
+    <string name="voice_permission_cancel">キャンセル</string>
+    <string name="rich_text">書式設定されたテキスト</string>
+    <string name="draft">草案</string>
+    <string name="photo">写真</string>
+    <string name="video">ビデオ</string>
+    <string name="sticker">ステッカー</string>
+    <string name="file">ファイル</string>
+    <string name="animation">GIF</string>
+    <string name="audio">オーディオ</string>
+    <string name="paid_media">有料メディア</string>
+    <string name="location">場所</string>
+    <string name="contact">お問い合わせ</string>
+    <string name="poll">投票</string>
+    <string name="story">ストーリー</string>
+    <string name="game">ゲーム</string>
+    <string name="message_pinned">固定されたメッセージ</string>
+    <string name="chat_created">チャットが作成されました</string>
+    <string name="chat_title_changed">チャットタイトルが変更されました</string>
+    <string name="chat_photo_changed">チャット写真が変更されました</string>
+    <string name="chat_joined">メンバーがチャットに参加しました</string>
+    <string name="chat_left">メンバーがチャットから退出しました</string>
+    <string name="message_unsupported">サポートされていないメッセージ</string>
+    <string name="draft_preview">ドラフト: %1$s</string>
+    <string name="you">あなた</string>
+    <string name="user_unknown">不明なユーザー</string>
+    <string name="sender_unknown">不明な送信者</string>
+    <string name="untitled_chat">無題のチャット</string>
+    <plurals name="auth_code_length">
+        <item quantity="other">%d文字</item>
+    </plurals>
+    <string name="message_today">今日</string>
+    <string name="message_yesterday">昨日</string>
+    <string name="message_unread_divider">未読メッセージ</string>
+    <string name="message_empty">メッセージはありません</string>
+    <string name="message_loading_error">メッセージを読み込めませんでした。</string>
+    <string name="message_unavailable">このメッセージは利用できません。</string>
+    <string name="message_reply">返信</string>
+    <string name="message_copy">テキストをコピーする</string>
+    <string name="message_reply_cancel">返信をキャンセル</string>
+    <string name="message_reply_unavailable">元のメッセージは利用できません</string>
+    <string name="message_reply_loading">オリジナルメッセージ</string>
+    <string name="message_forwarded">「%1$s」から転送されました</string>
+    <string name="message_compose">メッセージ</string>
+    <string name="message_send">送信</string>
+    <string name="message_send_error">メッセージを送信できませんでした (エラー %1$d)。</string>
+    <string name="message_jump_latest">最新にジャンプ</string>
+    <string name="message_count">%s</string>
+    <string name="message_edited">編集済み</string>
+    <string name="message_sending">送信中</string>
+    <string name="message_sent">送信済み</string>
+    <string name="message_read">既読</string>
+    <string name="message_failed">送信に失敗しました</string>
+    <string name="message_duration">%1$d:%2$02d</string>
+    <string name="message_duration_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="message_sticker_emoji">%1$s ステッカー</string>
+    <string name="message_audio_detail">%1$s (%2$s)</string>
+    <string name="message_location_coordinates">場所 (%1$.4f、%2$.4f)</string>
+    <string name="message_labeled_value">%1$s: %2$s</string>
+    <string name="message_service">サービスメッセージ</string>
+    <string name="message_joined">メンバーがチャットに参加しました</string>
+    <string name="message_title_changed">チャットタイトルが%1$sに変更されました</string>
+    <string name="message_photo_removed">チャット写真が削除されました</string>
+    <string name="message_chat_upgraded">グループがアップグレードされました</string>
+    <string name="message_background_changed">チャットの背景が変更されました</string>
+    <string name="message_theme_changed">チャットのテーマが変更されました</string>
+    <string name="message_auto_delete_changed">自動削除タイマーが変更されました</string>
+    <string name="message_topic_created">トピックが作成されました</string>
+    <string name="message_topic_changed">トピックが更新されました</string>
+    <string name="message_contact_registered">連絡先が Telegram に参加しました</string>
+    <string name="message_video_chat_started">ビデオチャットが始まりました</string>
+    <string name="message_video_chat_ended">ビデオチャットが終了しました</string>
+    <string name="message_screenshot">撮影されたスクリーンショット</string>
+    <string name="message_spoiler_mask">•</string>
+    <string name="message_media_spoiler">タップしてメディアを表示します</string>
+    <plurals name="message_view_count">
+        <item quantity="other">%s ビュー</item>
+    </plurals>
+    <plurals name="message_jump_unread">
+        <item quantity="other">最新の %d 件の未読メッセージにジャンプします</item>
+    </plurals>
+    <string name="send_reply_plain">タイムスタンプなしで返信する</string>
+    <string name="viewer_source_gone">メッセージが利用できないか、表示可能なメディアがありません。</string>
+    <string name="viewer_incomplete">ファイルが完了する前に転送が終了しました。</string>
+    <string name="viewer_transfer_error">TDLib エラー %1$d - %2$s</string>
+    <string name="viewer_superseded">別の転送により再生が中断されました。終了後に再試行してください。</string>
+    <string name="viewer_image_error">この画像をデコードできません。ファイルが破損しているか、サポートされていない可能性があります。</string>
+    <string name="viewer_missing">ファイルが見つからないか、アクセスできませんでした。</string>
+    <string name="viewer_player_error">再生に失敗しました - %1$s</string>
+    <string name="viewer_codec_error">このデバイスはビデオ (%1$s) をデコードできませんでした。</string>
+    <string name="viewer_download_first">ビデオ全体をダウンロードして再生する</string>
+    <string name="viewer_retry_failed">再試行に失敗しました。 %1$s</string>
+    <string name="stickers_recommended">おすすめ</string>
+    <string name="sticker_preview">プレビューステッカー</string>
+    <string name="contact_developer">開発者に連絡する</string>
+    <string name="developer_bot_summary">@%1$s 経由でバグを報告するか、変更を提案してください。</string>
+    <string name="developer_bot_opening">サポートチャットを開いています...</string>
+    <string name="developer_bot_error">サポートボットを開けませんでした。もう一度試してください。</string>
+    <string name="settings_search_developer">フィードバック サポート バグ レポート 提案 ヘルプ ボット</string>
+    <string name="message_open_comment">コメントを開く</string>
+    <string name="attachment_take_photo">写真を撮る</string>
+    <string name="attachment_record_video">ビデオを録画する</string>
+    <string name="attachment_camera_failed">メディアをキャプチャできませんでした。カメラアプリが利用可能であることを確認してください。</string>
+    <string name="attachment_camera_permission">写真を撮ったりビデオを録画したりするためのカメラへのアクセスを許可します。</string>
+    <string name="settings_voice_microphone">デフォルトの録音マイク</string>
+    <string name="settings_voice_microphone_auto">システムのデフォルト</string>
+    <string name="settings_voice_microphone_phone">電話マイク</string>
+    <string name="settings_voice_microphone_bluetooth">Bluetooth ヘッドセット</string>
+    <string name="settings_voice_microphone_wired">有線ヘッドセット</string>
+    <string name="settings_voice_microphone_usb">USBマイク</string>
+    <string name="settings_search_voice_microphone">音声録音オーディオ入力マイクヘッドセットBluetooth USB</string>
+    <string name="settings_voice_microphone_reconnect">デフォルトのマイクを接続解除すると、録音には別の入力が使用されます。再接続すると自動的に再度使用されます。</string>
+    <string name="recording_choose_microphone">マイクを選択してください</string>
+    <string name="voice_microphone_unavailable">選択したマイクに切り替えることができませんでした。</string>
+    <string name="accessibility_title">アクセシビリティ</string>
+    <string name="accessibility_font">フォント</string>
+    <string name="accessibility_font_system">システム</string>
+    <string name="accessibility_font_atkinson">アトキンソン超可読性</string>
+    <string name="accessibility_font_dyslexic">オープンディスレクシア</string>
+    <string name="accessibility_font_preview">素早い茶色のキツネが怠惰な犬を飛び越えます。</string>
+    <string name="accessibility_text_size">文字サイズ</string>
+    <string name="accessibility_percent">%1$d%%</string>
+    <string name="accessibility_spacing">余分な文字と行の間隔</string>
+    <string name="accessibility_reduce_motion">動きを減らす</string>
+    <string name="accessibility_system_motion">Androidの設定でアニメーションがオフになっている</string>
+    <string name="accessibility_palette">カラーパレット</string>
+    <string name="accessibility_palette_default">デフォルト</string>
+    <string name="accessibility_palette_red_green">赤緑の金庫</string>
+    <string name="accessibility_palette_blue_yellow">青黄色の金庫</string>
+    <string name="accessibility_palette_high_contrast">ハイコントラスト</string>
+    <string name="accessibility_haptics">ハプティクス</string>
+    <string name="accessibility_licenses">ライセンス</string>
+    <string name="accessibility_license_error">このライセンスを読み取れませんでした。</string>
+    <string name="accessibility_record_voice">音声メッセージを録音します (タップして開始、タップして送信)</string>
+    <string name="accessibility_record_video">ビデオメッセージを録画します（タップして開始、タップして送信）</string>
+    <string name="accessibility_disclaimer_unlock">このリンクをアクティブにしてください</string>
+    <string name="accessibility_incoming_read">既読</string>
+    <string name="accessibility_incoming_unread">未読</string>
+    <string name="accessibility_album">メディアアルバム</string>
+    <string name="accessibility_rich_message">リッチメッセージ</string>
+    <string name="accessibility_delete_unavailable">このメッセージは削除できません。</string>
+    <string name="accessibility_react">反応する</string>
+    <plurals name="accessibility_reaction_count">
+        <item quantity="other">%1$s、%2$dの反応</item>
+    </plurals>
+    <string name="accessibility_play_sticker">プレイスタンプ</string>
+    <string name="accessibility_play_animation">アニメーションを再生する</string>
+    <string name="accessibility_playback_position">%1$s/%2$s</string>
+    <plurals name="accessibility_chat_mentions">
+        <item quantity="other">未読のメンションが %d 件あります</item>
+    </plurals>
+    <plurals name="accessibility_chat_unread">
+        <item quantity="other">未読メッセージ %d 件</item>
+    </plurals>
+    <string name="account_delete_title">アカウントを削除する</string>
+    <string name="account_delete_consequences">Telegram アカウントとそれに関連付けられたすべてのメッセージ、連絡先、チャットは、すべてのアプリとデバイスの Telegram サーバーから完全に削除されます。これを元に戻すことはできません。</string>
+    <string name="account_delete_groups">あなたが作成したグループとチャンネルは、作成者なしで残ります。あなたが送信したメッセージのコピーを他の人がまだ持っている可能性があります。</string>
+    <string name="account_delete_web">代わりにウェブ上で削除してください</string>
+    <string name="account_delete_web_error">ブラウザでアカウント削除ページを開けませんでした。</string>
+    <string name="account_delete_reason">理由（任意）</string>
+    <string name="account_delete_type_confirmation">%1$s と入力して確認します</string>
+    <string name="account_delete_password">2段階認証パスワード</string>
+    <string name="account_delete_working">アカウント削除をリクエストしています…</string>
+    <string name="account_delete_confirm_title">アカウントを完全に削除しますか?</string>
+    <string name="account_delete_cancel">キャンセル</string>
+    <string name="account_delete_password_required">Telegram の 2 段階認証パスワードを入力して続行します。</string>
+    <string name="account_delete_password_retry">Telegram couldn’t verify that password.現在の 2 段階認証パスワードを入力して、もう一度お試しください。</string>
+    <string name="account_delete_scheduled">Telegram は、最大 7 日間のセキュリティ待機後に削除するようスケジュールしています。キャンセルしたい場合は、Telegramからのメッセージに従ってください。サーバー応答 (%1$s)。</string>
+    <string name="account_delete_too_recent">このセッションまたはパスワードの変更が最近すぎたため、Telegram は削除をブロックしました。サーバーの待機期間 (%1$s) の経過後に再試行してください。</string>
+    <string name="account_delete_server_error">Telegram はアカウントを削除できませんでした。サーバー応答 (%1$s)。</string>
+    <string name="account_delete_cleanup_title">アカウントが削除されました</string>
+    <string name="account_delete_cleanup_error">一部のアカウント データをこのデバイスから削除できませんでした。クリアを完了するために再試行してください。</string>
+    <string name="accounts_title">アカウント</string>
+    <string name="accounts_add">アカウントを追加</string>
+    <string name="accounts_active">アクティブ</string>
+    <string name="accounts_numbered">アカウント %1$d</string>
+    <string name="accounts_phone">+%1$s</string>
+    <string name="accounts_limit">%1$d アカウントまで追加できます</string>
+    <string name="accounts_duplicate">このアカウントはすでに追加されています</string>
+    <string name="accounts_cancel_login">サインインをキャンセルする</string>
+    <string name="accounts_identity_loading">既存のアカウントの詳細はまだ読み込まれています。しばらくしてからもう一度お試しください。</string>
+    <string name="accounts_save_error">アカウント設定を保存できませんでした</string>
+    <plurals name="accounts_unread">
+        <item quantity="other">未読チャット %d 件</item>
+    </plurals>
+    <string name="ad_label">広告</string>
+    <string name="ad_label_recommended">おすすめ</string>
+    <string name="ad_menu">広告オプション</string>
+    <string name="ad_about">この広告について</string>
+    <string name="ad_report">広告を報告する</string>
+    <string name="ad_about_text">Telegram は、多くの加入者がいるパブリック チャネルにスポンサー付きメッセージを表示します。 Telegram chooses them for the channel; SufferedGram はそれらを表示するだけで、そこから何も取得しません。</string>
+    <string name="ad_about_ok">OK</string>
+    <string name="ad_report_cancel">キャンセル</string>
+    <string name="ad_reported">ありがとう、広告が報告されました</string>
+    <string name="ad_hidden">広告は非表示になります</string>
+    <string name="ad_premium_required">広告を非表示にするには Telegram プレミアムが必要です</string>
+    <string name="ad_report_failed">広告を報告できませんでした</string>
+    <string name="archive_keep_messages">削除されたメッセージを保持する</string>
+    <string name="archive_size">アーカイブサイズ: %1$s</string>
+    <string name="archive_loading">読み込み中…</string>
+    <string name="archive_deleted">削除されました</string>
+    <string name="archive_edit_history">編集履歴</string>
+    <string name="archive_album_item">編集済み項目 %1$d</string>
+    <string name="archive_history_empty">バージョンは保存されていません</string>
+    <string name="archive_version_time">%1$s · %2$s</string>
+    <string name="archive_current_version">現在 · %1$s</string>
+    <string name="archive_play_media">保存されたメディアを再生する</string>
+    <string name="archive_saved_media">保存されたメディア</string>
+    <string name="archive_close">閉じる</string>
+    <string name="archive_observed_activity">観察された活動</string>
+    <string name="archive_no_activity">まだ活動は観察されていません</string>
+    <string name="archive_active">%1$s · アクティブ %2$s (%3$s)</string>
+    <string name="archive_activity_today">%1$s</string>
+    <string name="archive_activity_yesterday">昨日の%1$s</string>
+    <string name="archive_activity_date">%1$s で %2$s</string>
+    <string name="archive_event_online">オンライン</string>
+    <string name="archive_event_offline">最後にオンラインでした</string>
+    <string name="archive_event_message">メッセージを送信しました</string>
+    <string name="archive_event_read">メッセージを読む</string>
+    <string name="archive_event_typing">タイピング</string>
+    <string name="archive_event_recording_voice">音声メッセージを録音する</string>
+    <string name="archive_event_recording_video">ビデオを録画する</string>
+    <string name="archive_event_sending_voice">音声メッセージを送信する</string>
+    <string name="archive_event_sending_video">ビデオを送信する</string>
+    <string name="archive_event_sending_photo">写真を送る</string>
+    <string name="archive_event_sending_file">ファイルを送信する</string>
+    <string name="archive_event_choosing_sticker">ステッカーを選ぶ</string>
+    <string name="archive_event_choosing_location">場所を選ぶ</string>
+    <string name="archive_event_choosing_contact">連絡先を選択する</string>
+    <string name="archive_event_playing_game">ゲームをする</string>
+    <string name="archive_event_watching_animation">アニメーションを見る</string>
+    <string name="archive_activity_entry">%1$s · %2$s</string>
+    <string name="archive_event_with_duration">%1$s の %2$s</string>
+    <string name="archive_duration_seconds">%1$d</string>
+    <string name="archive_duration_minutes">%1$d分</string>
+    <string name="archive_duration_hours">%1$d 時間 %2$d 分</string>
+    <string name="archive_media_size">保存されたメディア: %1$s</string>
+    <string name="attachment_as_media">メディアとして</string>
+    <string name="attachment_as_files">ファイルとして</string>
+    <string name="auth_test_servers">テレグラムテストサーバー</string>
+    <string name="auth_use_regular_servers">通常のサーバーを使用する</string>
+    <string name="auth_code_test">テスト用のログイン コードを入力します。 SMS は送信されません。</string>
+    <string name="auth_server_save_error">サーバーの選択を保存できませんでした。もう一度やり直してください。</string>
+    <string name="auth_sign_up">サインアップ</string>
+    <string name="auth_first_name">名</string>
+    <string name="auth_last_name_optional">姓 (オプション)</string>
+    <string name="auth_terms_of_service">利用規約</string>
+    <string name="auth_minimum_age">サインアップするには、%1$d 歳以上である必要があります。</string>
+    <string name="bot_unsupported">まだサポートされていません。</string>
+    <string name="bot_web_app_unsupported">ミニアプリはまだサポートされていません。</string>
+    <string name="bot_action_failed">ボットのアクションを完了できませんでした。</string>
+    <string name="bot_ok">OK</string>
+    <string name="bot_copy">ボットテキスト</string>
+    <string name="bot_copied">クリップボードにコピーされました。</string>
+    <string name="bot_login_question">%1$s に %2$s としてログインしますか?</string>
+    <string name="bot_login_allow">%1$s にメッセージの送信を許可する</string>
+    <string name="bot_login">ログイン</string>
+    <string name="bot_share_phone_question">あなたの電話番号を%1$sと共有しますか?</string>
+    <string name="bot_share_phone">シェアする</string>
+    <string name="bot_name_fallback">ボット</string>
+    <string name="bot_show_keyboard">ボットキーボードを表示</string>
+    <string name="bot_show_ime">システムキーボードを表示</string>
+    <string name="bot_commands">ボットコマンド</string>
+    <string name="bot_start">スタート</string>
+    <string name="bot_restart">再起動</string>
+    <string name="bot_command_menu_symbol">/</string>
+    <string-array name="demo_bot_text">
+        <item>デモボット</item>
+        <item>このオフライン ボットでコマンドとキーボードを試してください。</item>
+        <item>下のボタンを試すか、/help をタップしてください。</item>
+        <item>ボットのキーボードを使用してトピックを選択します。</item>
+        <item>トピックを選択するか、コマンドを入力します</item>
+        <item>ボタンをお試しいただきありがとうございます。</item>
+        <item>これは Demo Bot からのアラートです。</item>
+        <item>デモボットからこんにちは！</item>
+        <item>/help、/menu、またはキーボードのいずれかのボタンを試してください。</item>
+    </string-array>
+    <string-array name="demo_bot_buttons">
+        <item>こんにちは</item>
+        <item>アラートを表示</item>
+        <item>ウェブサイトにアクセス</item>
+        <item>テキストをコピーする</item>
+        <item>ミニアプリを開く</item>
+        <item>について</item>
+        <item>ヒント</item>
+        <item>例</item>
+        <item>もっと見る</item>
+    </string-array>
+    <string-array name="demo_bot_command_descriptions">
+        <item>ボットを起動する</item>
+        <item>助けを求める</item>
+        <item>メニューを表示する</item>
+    </string-array>
+    <string name="licenses_tgcalls_note">1 対 1 の通話音声用の共有ライブラリ。プロジェクト ソースには、ビルド スクリプトと固定されたライブラリ ソースが含まれます。</string>
+    <string name="licenses_lgpl3">GNU 劣等一般公衆利用許諾契約書 3.0</string>
+    <string name="licenses_call_audio_deps_title">通話音声の依存関係</string>
+    <string name="licenses_call_audio_deps_note">WebRTC とそのオーディオおよびネットワーキング ライブラリ。</string>
+    <string name="licenses_call_audio_deps_terms">サードパーティのライセンスと通知</string>
+    <string name="chat_select">チャットを選択</string>
+    <string name="chat_clear_selection">選択をクリア</string>
+    <plurals name="chat_selection_count">
+        <item quantity="other">%d つのチャットが選択されました</item>
+    </plurals>
+    <string name="chat_mark_read">既読としてマークする</string>
+    <string name="chat_mark_unread">未読としてマークする</string>
+    <string name="chat_pin">ピン</string>
+    <string name="chat_unpin">固定を解除する</string>
+    <string name="chat_unarchive">アーカイブを解除する</string>
+    <string name="chat_action_error">選択したすべてのチャットのアクションを完了できませんでした。</string>
+    <string name="chat_mute_cancel">キャンセル</string>
+    <string name="chat_mute_duration">ミュート</string>
+    <string name="chat_mute_fifteen_minutes">15分</string>
+    <string name="chat_mute_thirty_minutes">30分</string>
+    <string name="chat_mute_one_hour">1時間</string>
+    <string name="chat_mute_eight_hours">8時間</string>
+    <string name="chat_mute_forever">永遠に</string>
+    <string name="export_language">jp</string>
+    <string name="export_chat_menu">チャットオプション</string>
+    <string name="export_chat">チャットをエクスポートする</string>
+    <string name="export_chat_fallback">チャット</string>
+    <string name="export_period">期間</string>
+    <string name="export_last_day">過去 1 日</string>
+    <string name="export_last_days">過去 %d 日間</string>
+    <string name="export_all">すべて</string>
+    <string name="export_custom">カスタム範囲</string>
+    <string name="export_date_range">%1$s - %2$s</string>
+    <string name="export_all_through">%s まで</string>
+    <string name="export_format">フォーマット</string>
+    <string name="export_html">HTML</string>
+    <string name="export_pdf">PDF</string>
+    <string name="export_include_media">メディアを含める</string>
+    <string name="export_include_history">削除および編集されたバージョンを含める</string>
+    <string name="export_start">エクスポート</string>
+    <string name="export_cancel">キャンセル</string>
+    <string name="export_use_dates">使用日</string>
+    <string name="export_working">チャットのエクスポート</string>
+    <string name="export_progress">%s メッセージを収集しました</string>
+    <string name="export_saved">エクスポートされたチャット</string>
+    <string name="export_failed">このチャットをエクスポートできませんでした。もう一度やり直してください。</string>
+    <string name="export_open">開く</string>
+    <string name="export_share">シェアする</string>
+    <string name="export_open_failed">このエクスポートを開くアプリはありませんでした。</string>
+    <string name="export_page">ページ %s</string>
+    <string name="export_empty">この期間中にメッセージはありません。</string>
+    <string name="export_reply">返信</string>
+    <string name="export_reply_unavailable">元のメッセージは利用できません</string>
+    <string name="export_earlier_version">以前のバージョン</string>
+    <string name="export_truncated_quote">%s…</string>
+    <string name="export_custom_reaction">カスタム絵文字</string>
+    <string name="export_paid_reaction">スター</string>
+    <string name="export_reaction_count">%1$s × %2$s</string>
+    <string name="comments_title">コメント</string>
+    <string name="comments_leave">コメントを残す</string>
+    <string name="comments_unread">未読</string>
+    <string name="comments_unavailable">このスレッドを開けませんでした。</string>
+    <plurals name="comments_count">
+        <item quantity="other">コメント%s件</item>
+    </plurals>
+    <plurals name="comments_replies_count">
+        <item quantity="other">%s 件の返信</item>
+    </plurals>
+    <string name="local_database_encrypted">ローカルデータベース: 暗号化</string>
+    <string name="local_database_migrating">ローカル データベース: 移行中…</string>
+    <string name="local_database_restart">ローカルデータベース: 再起動して移行を完了します</string>
+    <string name="local_database_archive_deferred">ローカルデータベース: アーカイブ暗号化は再起動時に再試行されます</string>
+    <string name="local_database_td_deferred">ローカル データベース: セッション暗号化は再起動時に再試行されます</string>
+    <string name="local_database_archive_unavailable">ローカルデータベース: アーカイブを開けませんでした</string>
+    <string name="local_database_demo">ローカルデータベース: デモデータは暗号化されません</string>
+    <string name="local_database_open_error">ローカルデータベースを開けませんでした。アプリを再起動して再試行してください。</string>
+    <string name="local_database_key_lost_title">ローカルデータベースキーが使用できません</string>
+    <string name="local_database_key_lost_body">このデバイスは、このアカウントのローカル データベースのロックを解除できなくなりました。再度サインインすると、同期されたチャットを復元できます。</string>
+    <string name="local_database_sign_in_again">再度サインインしてください</string>
+    <string name="local_database_reset_body">これにより、保存された削除や以前の編集を含む、このアカウントのローカル セッションとアーカイブが削除されます。他のアカウントは保存されます。</string>
+    <string name="demo_try">デモを試す</string>
+    <string name="demo_label">デモ</string>
+    <string name="demo_log_out">ログアウト</string>
+    <string name="demo_open_error">デモを開けませんでした。もう一度やり直してください。</string>
+    <string name="demo_external_link">デモモードでは外部リンクは利用できません。</string>
+    <string name="demo_storage_used">使用したデモ メディア ストレージ: %1$s</string>
+    <string name="demo_storage_unavailable">デモ メディア ストレージは利用できません</string>
+    <string name="demo_hide_badge">デモバッジを非表示にする</string>
+    <string-array name="demo_chat_titles">
+        <item>週末の散歩</item>
+        <item>ノートブックの変更ログ</item>
+        <item>光の研究</item>
+        <item>地元の速報</item>
+        <item>スタジオテーブル</item>
+        <item>読書室</item>
+        <item>コミュニティデスク</item>
+    </string-array>
+    <string-array name="demo_folder_names">
+        <item>個人的な</item>
+        <item>仕事</item>
+        <item>チャンネル</item>
+    </string-array>
+    <string-array name="demo_saved">
+        <item>今週はカメラを使って練習すべきことがいくつかあります。</item>
+        <item>毎晩同じ場所から 1 フレーム試してください。</item>
+    </string-array>
+    <string-array name="demo_alex">
+        <item>まだ家まで長い道を歩いているのですか？</item>
+        <item>はい。水の近くでは光がより良くなります。</item>
+        <item>歩道橋に乗ります。手すりはカメラを持って身を乗り出すのに十分な低さです。</item>
+        <item>小さいレンズを持ってきました。</item>
+        <item>結局尾根道は見つかったのか？</item>
+        <item>尾根からの眺め</item>
+        <item>雲が入る直前に見つけました。</item>
+        <item>それは写真の壁を直進しています。</item>
+        <item>帰り道、水はとても静かでした。</item>
+        <item>次回のためにその場所を保存しておきました。</item>
+        <item>橋の下の音を録音しましたか？</item>
+        <item>ほんの数秒です。掘り出せるよ。</item>
+        <item>一日の静かな一角。</item>
+        <item>ライトがもう少し長く点灯していればよかったと思います。</item>
+        <item>次回はもっと早く行くことができます。</item>
+        <item>これが私が言及した録音です。</item>
+        <item>水辺での録音</item>
+        <item>0:04 この部分</item>
+        <item>その小さな水しぶきは鳥が飛び立つ音でした。</item>
+        <item>最初の雨だと思った。</item>
+        <item>その直後から風が強くなってきました。</item>
+        <item>もう 1 分間留まっていて良かったです。</item>
+        <item>夕方の色で小さなループを作りました。</item>
+        <item>夕方のカラーループ</item>
+    </string-array>
+    <string-array name="demo_sam">
+        <item>写真の壁に少しスペースを残しました。</item>
+        <item>同じ色で形の異なるペアを試してみてください。</item>
+        <item>海岸で取れそうなものをいくつか持っています。</item>
+        <item>中心は空けておきましょう。</item>
+        <item>次回会うときにプリントを持って行きます。</item>
+        <item>中庭取引所は今週末にオープンします。</item>
+        <item>フレームを見つけるのに適した場所のようです。</item>
+        <item>2 つの選択肢をご紹介します。</item>
+        <item>フォトウォールの2方向</item>
+        <item>抽象的な研究</item>
+        <item>思った以上に色がうまくまとまっています。</item>
+        <item>私は窓の隣の2枚目が好きです。</item>
+        <item>朝は光が柔らかくなります。</item>
+        <item>アレンジメントについて簡単に考えてみた</item>
+        <item>小さいフレームを少し下にずらすことができます。</item>
+        <item>それらの間にどれくらいのスペースを残すべきでしょうか?</item>
+        <item>壁のレイアウトと寸法</item>
+        <item>何かを掛ける前に角に印を付けておきます。</item>
+        <item>良いアイデアですね。紙の上で調整する方が簡単です。</item>
+        <item>もう一度間隔を確認してみます。</item>
+        <item>レイアウトを共有する準備ができました。</item>
+    </string-array>
+    <string-array name="demo_jordan">
+        <item>軽い三脚を見つけました。</item>
+        <item>サイドポケットに収まります。</item>
+        <item>レンズ用クロスを忘れずにご持参ください。</item>
+        <item>すでにバッグの中に入っています。</item>
+        <item>正午に掲示板の前に集合してください。</item>
+        <item>登山道マップを持っていきます。</item>
+        <item>水辺に残る小道を描きました。</item>
+    </string-array>
+    <string-array name="demo_taylor">
+        <item>私は読書会のために席を確保した。</item>
+        <item>ありがとうございます。予備のコピーを持ってきています。</item>
+        <item>私たちは窓の近くのテーブルに着きます。</item>
+    </string-array>
+    <string-array name="demo_rowan">
+        <item>余白が広くなり、レイアウトが落ち着いた印象になります。</item>
+        <item>小さなイラストをヘッダーから移動させました。</item>
+        <item>次のレビューの前に校正刷りを送っていただけますか?</item>
+        <item>昼食後に校正証明書を送ります。</item>
+    </string-array>
+    <string-array name="demo_casey">
+        <item>中庭でちょっとした種交換会が行われています。</item>
+        <item>バジルシードが余ってます。</item>
+        <item>お立ち寄りの際は封筒をとっておいてください。</item>
+    </string-array>
+    <string-array name="demo_walks">
+        <item>今週末、ちょっとしたお散歩はいかがですか？</item>
+        <item>朝食後は自由です。</item>
+        <item>水路を辿る道があります。</item>
+        <item>尾根の手前で道が分岐します。</item>
+        <item>混雑する場合は静かな方を選びましょう。</item>
+        <item>そのルートには昼食のために立ち寄る場所があります。</item>
+        <item>保存したメモにパスを追加します。</item>
+        <item>カメラを持って行ったほうがいいでしょうか？</item>
+        <item>はい、でもバッグは軽くしておきます。</item>
+        <item>小さな三脚を置くスペースがあります。</item>
+        <item>空が晴れていれば展望台に立ち寄るべきです。</item>
+        <item>予報は今のところ良いようです。</item>
+        <item>水と軽食をいくつか持っていきます。</item>
+        <item>前回の展望台はこちら。</item>
+        <item>尾根からの眺め</item>
+        <item>そこは立ち寄るには素敵な場所でしょう。</item>
+        <item>ループの長さはどのくらいですか?</item>
+        <item>ゆっくりとしたペースで2時間弱。</item>
+        <item>それは私にとってはうまくいきます。</item>
+        <item>私たちは橋のところでいつでも引き返すことができます。</item>
+        <item>ベンチがどこにあるか確認してみます。</item>
+        <item>曲がり角を越えたところに 1 つあります。</item>
+        <item>掲示板でお会いできます。</item>
+        <item>門の横にある小さな看板？</item>
+        <item>はい、それです。</item>
+        <item>入口の写真を保存させていただきました。</item>
+        <item>それまでにゲートは開いているはずです。</item>
+        <item>数分早くそこに着くことができます。</item>
+        <item>トレイルの色を使用した短いアニメーション</item>
+        <item>その青はそこの水を思い出させます。</item>
+        <item>今朝改めてルートを確認してみました。</item>
+        <item>尾根は両側から開けています。</item>
+        <item>梱包する前に決めるべきです。</item>
+        <item>早速投票してみましょう。</item>
+        <item>短日オプションを追加しました。</item>
+        <item>今週末はどこに行きましょう?</item>
+        <item>\@avery_linden can you bring the little map?</item>
+        <item>予備の水は持っていけますよ。</item>
+    </string-array>
+    <string-array name="demo_updates">
+        <item>バージョン1.4がリリースされました。ギャラリーはより速く開き、戻ったときにその場所を保持します。</item>
+        <item>コレクション カバーの小さな改善: 切り抜き位置がサイズに関係なく適用されるようになりました。</item>
+        <item>バージョン 1.4.1 では、検索から長いメモを再度開いたときのジャンプが修正されています。</item>
+        <item>メモを別のコレクションに移動しても、下書きでは改行が維持されるようになりました。</item>
+        <item>私たちは、アップロードの進行状況を表示するためのより静かな方法をテストしています。</item>
+        <item>表紙のレイアウトが新しくなり、写真を掲載できるスペースが増えました。</item>
+        <item>バージョン 1.5 では、長いノートブック用のインデックスが追加されました。</item>
+        <item>リリースノート · #デザイン</item>
+    </string-array>
+    <string-array name="demo_photos">
+        <item>温かみのある形と涼しげな形の書斎。</item>
+        <item>稜線の向こう側には厚い雲が。</item>
+        <item>潮流が残した模様。</item>
+        <item>曇りの午後の小さな色の勉強。</item>
+        <item>夕暮れ前の層状の尾根。</item>
+        <item>風が強くなる前の海岸。</item>
+    </string-array>
+    <string-array name="demo_news">
+        <item>中庭取引所は今週末にオープンします。交換する本、植物の挿し木、または種子をいくつか持ってきてください。</item>
+        <item>コミュニティガーデンは門脇に予備の鉢を置く棚を増設しました。</item>
+        <item>閲覧室は今週後1時間開いたままになります。</item>
+        <item>修理テーブルは今週末に戻ります。ボランティアは家の小さな修繕を手伝うことができます。</item>
+    </string-array>
+    <string-array name="demo_studio">
+        <item>レビューの前にレイアウトのメモを固定しました。</item>
+        <item>作業レイアウト</item>
+        <item>キャプションは 2 行以内にしてください。</item>
+        <item>グリッド-12</item>
+        <item>ドラフトの表紙はやはり驚きです。</item>
+        <item>写真でペースを決めましょう。</item>
+        <item>小さいプレビューにはトリミング ガイドを使用します。</item>
+        <item>レビューは明るい部屋に移動しました。</item>
+        <item>4 つのサンプル スプレッドを追加しました。</item>
+        <item>キャプションは共有プルーフにあります。</item>
+        <item>最終的な証明はレビューの準備ができています。</item>
+    </string-array>
+    <string-array name="demo_reading">
+        <item>朝食を食べながら最終章を読み終えました。</item>
+        <item>二度目に読むと結末が違って感じられました。</item>
+        <item>会う前に簡単なクイズ。</item>
+        <item>その質問で私は最初の章に戻りました。</item>
+        <item>話し合った予備のコピーを持っていきます。</item>
+    </string-array>
+    <string-array name="demo_discussion">
+        <item>予備の工具を入り口に置いています。</item>
+        <item>修理テーブルにランプを置くスペースはありますか?</item>
+        <item>はい、ランプとプラグの両方をお持ちの場合はご持参ください。</item>
+        <item>小さな裁縫セットをお貸しします。</item>
+        <item>ありがとう。 We could use that for the fabric table.</item>
+    </string-array>
+    <string-array name="demo_details">
+        <item>私は家に帰るときにバッグの中にカメラを入れています。</item>
+        <item>ルート、写真、次の散歩の計画。</item>
+        <item>小さなフィールドジャーナルのリリースノート。</item>
+        <item>光、色、質感を中心に整理された写真。</item>
+        <item>地域のお知らせや週末のイベントなど。</item>
+        <item>証拠や進行中の作業を共有する場所。</item>
+        <item>予備の本を貸し出す少人数の読書グループ。</item>
+        <item>近隣の方からの質問や最新情報など。</item>
+        <item>登山道</item>
+        <item>ビーチウォーク</item>
+        <item>湖畔のピクニック</item>
+        <item>借りた本の中に何が挟まれていたのでしょうか？</item>
+        <item>押し葉</item>
+        <item>チケットの半券</item>
+        <item>手書きの地図</item>
+        <item>初めて本を開いたときに、押し葉が落ちます。</item>
+        <item>キャプションにはまだパスが必要です。</item>
+        <item>証拠リンクが重複しています。次のメッセージでバージョンを使用します。</item>
+        <item>もし可能であれば、地図の予備のコピーを持ってきてもいいですが、</item>
+    </string-array>
+    <string-array name="demo_replies">
+        <item>ありがとう！見てみましょう。</item>
+        <item>いいですね。</item>
+        <item>わかった。また近いうちにお会いしましょう！</item>
+    </string-array>
+    <string name="disclaimer_title">免責事項</string>
+    <string name="disclaimer_first_title">始める前に</string>
+    <string name="disclaimer_accept">私はこれを読み、自己責任でアプリを使用します</string>
+    <string name="disclaimer_body">これは個人が作成した非公式の Telegram クライアントです。 Telegram API を使用しており、Telegram エコシステムの一部ですが、Telegram とは提携していません。\n\nあなたのメッセージとアカウントデータはこの電話に残り、Telegram のサーバーにのみ送信されます。アプリには独自のサーバー、分析機能、広告はありません。一部のパブリック チャネルでは、Telegram からのスポンサー付きメッセージが表示されます。ローカル データベースは、電話機の安全なハードウェアに保存されているキーを使用して暗号化されます。\n\nそれでも、完璧なものはありません。画面ロックで携帯電話を保護し、Telegram で 2 段階認証をオンにします。アプリは保証なしで現状のまま提供されます。バグを見つけたら修正しますが、絶対に失敗しないとは約束できません。</string>
+    <string name="disclaimer_unlock">ここまで読んだら、<annotation action="unlock">ここ</annotation>をタップして続けてください。</string>
+    <string name="disclaimer_close">閉じる</string>
+    <string name="file_download">ファイルをダウンロードする</string>
+    <string name="file_cancel_download">ダウンロードをキャンセルする</string>
+    <string name="file_open_with">で開く</string>
+    <string name="file_save_to_downloads">ダウンロードに保存</string>
+    <string name="file_saved_to_downloads">ダウンロードに保存されました</string>
+    <string name="file_no_app">このファイルを開くアプリはありません</string>
+    <string name="file_action_error">ファイル操作を完了できませんでした</string>
+    <string name="file_restricted">このファイルは別のアプリで開くことも、エクスポートすることもできません</string>
+    <string name="file_actions">ファイルアクション</string>
+    <string name="folder_all_chats">すべてのチャット</string>
+    <string name="folder_archive">アーカイブ</string>
+    <plurals name="folder_unread_chats">
+        <item quantity="other">未読チャット %d 件</item>
+    </plurals>
+    <plurals name="folder_muted_unread_chats">
+        <item quantity="other">ミュートされた未読チャット %d 件</item>
+    </plurals>
+    <string name="licenses_intro">SufferedGram は MIT ライセンスに基づくオープンソースです。これは以下のソフトウェアに基づいて構築されています。各部分は独自のライセンスを保持します。</string>
+    <string name="licenses_show">ライセンステキストを表示</string>
+    <string name="licenses_hide">ライセンステキストを非表示にする</string>
+    <string name="licenses_app_note">このアプリ独自のコード。</string>
+    <string name="licenses_mit">MITライセンス</string>
+    <string name="licenses_tdlib_note">Telegram データベース ライブラリ: Telegram のサーバーと通信するクライアント ライブラリ。</string>
+    <string name="licenses_bsl">ブースト ソフトウェア ライセンス 1.0</string>
+    <string name="licenses_sqlcipher_note">メッセージのローカル アーカイブを暗号化します。</string>
+    <string name="licenses_bsd">BSD スタイルのライセンス</string>
+    <string name="licenses_libraries_title">図書館</string>
+    <string name="licenses_libraries_note">OpenSSL (TDLib 内)、Android Jetpack (Compose、Activity、Lifecycle、Navigation、CameraX、Media3、SQLite、Profile Installer)、Kotlin、kotlinx.coroutines、kotlinx.collections.immutable、Coil、および Lottie。</string>
+    <string name="licenses_apache">Apache ライセンス 2.0</string>
+    <string name="licenses_font_note">読み上げフォント。</string>
+    <string name="licenses_ofl">SIL オープン フォント ライセンス 1.1</string>
+    <string name="external_link_title">外部リンクを開きますか?</string>
+    <string name="external_link_warning">このリンクは SufferedGram の外につながります。リンクは偽のログイン ページ、詐欺、またはトラッカーにつながる可能性があり、リンクのテキストは実際のアドレスを隠す可能性があります。このアドレスを信頼できる場合にのみ開いてください。</string>
+    <string name="external_link_open">開く</string>
+    <string name="external_link_copy">コピー</string>
+    <string name="external_link_cancel">キャンセル</string>
+    <string name="media_copy">コピー</string>
+    <string name="media_photo_clip">写真</string>
+    <string name="media_photo_copied">写真をコピーしました</string>
+    <string name="media_photo_copy_error">写真をコピーできませんでした</string>
+    <string name="media_open">オープンメディア</string>
+    <string name="viewer_close">メディアビューアを閉じる</string>
+    <string name="media_actions">メディアアクション</string>
+    <string name="media_date_time">%1$s, %2$s</string>
+    <string name="media_counter">%1$s/%2$s</string>
+    <string name="media_save">ギャラリーに保存</string>
+    <string name="media_saved">ギャラリーに保存しました</string>
+    <string name="media_share">シェアする</string>
+    <string name="media_export_error">このメディアを保存または共有できませんでした。</string>
+    <string name="media_load_error">このメディアをロードできませんでした。</string>
+    <string name="media_nearby_error">近くのメディアをロードできませんでした。</string>
+    <string name="viewer_play">ビデオを再生する</string>
+    <string name="viewer_pause">ビデオを一時停止する</string>
+    <string name="media_seek">ビデオの位置</string>
+    <string name="attachment_open">添付する</string>
+    <string name="attachment_media">写真またはビデオ</string>
+    <string name="attachment_file">ファイル</string>
+    <string name="attachment_prepare_error">選択した添付ファイルを準備できませんでした。</string>
+    <string name="attachment_cancel">アップロードをキャンセルする</string>
+    <string name="attachment_cancel_error">このアップロードをキャンセルできませんでした。</string>
+    <string name="attachment_uploading">アップロード中</string>
+    <string name="attachment_upload_percent">アップロード中 %1$d%%</string>
+    <string name="video_note_fullscreen">全画面表示</string>
+    <string name="video_note_fullscreen_close">全画面を閉じます</string>
+    <string name="media_source_sender">%1$s · %2$s</string>
+    <string name="media_preview_with_caption">%1$s, %2$s</string>
+    <string name="media_preview_album">アルバム</string>
+    <string name="message_selection_close">選択をクリア</string>
+    <plurals name="message_selection_count">
+        <item quantity="other">%s 件が選択されました</item>
+    </plurals>
+    <string name="message_reactions_expand">さらに多くの反応</string>
+    <string name="message_reactions_title">反応</string>
+    <string name="message_reaction_custom">カスタム絵文字</string>
+    <string name="message_reaction_placeholder">◇</string>
+    <string name="message_reaction_paid">有料リアクション</string>
+    <string name="message_reaction_star">⭐</string>
+    <string name="message_reaction_error">反応を変えることはできませんでした。</string>
+    <string name="message_reaction_show_people">誰が反応したかを見る</string>
+    <string name="message_reaction_who">誰が反応したのか</string>
+    <string name="message_reaction_people_empty">見せる反応はありません。</string>
+    <string name="message_reaction_people_unavailable">反応した人のリストは入手できません。</string>
+    <string name="message_reaction_people_error">リアクションを読み込めませんでした。</string>
+    <string name="message_action_load_error">メッセージアクションを読み込めませんでした。</string>
+    <string name="message_action_forward">転送</string>
+    <string name="message_forward_to">に転送</string>
+    <string name="message_forward_hide_sender">送信者名を隠す</string>
+    <string name="message_forward_error">メッセージを転送できませんでした。</string>
+    <string name="message_forward_restricted">選択範囲には転送できないメッセージが含まれています。</string>
+    <string name="message_forward_success">転送されました</string>
+    <string name="message_forward_partial">選択したチャット全体に %1$s/%2$s メッセージを転送しました。</string>
+    <string name="message_action_pin">ピン</string>
+    <string name="message_action_unpin">固定を解除する</string>
+    <string name="message_pin_for_both">両方のピン</string>
+    <string name="message_pin_for_me">私だけのピン</string>
+    <string name="message_pin_notify">メンバーに通知する</string>
+    <string name="message_pin_error">固定されたメッセージを変更できませんでした。</string>
+    <string name="message_pinned_title">固定メッセージ</string>
+    <string name="message_pinned_all">固定されたすべてのメッセージ</string>
+    <string name="message_pinned_empty">固定メッセージはありません。</string>
+    <string name="message_pinned_load_error">固定されたメッセージを読み込めませんでした。</string>
+    <string name="message_actions_cancel">キャンセル</string>
+    <string name="content_expired_photo">期限切れの写真</string>
+    <string name="content_expired_video">期限切れのビデオ</string>
+    <string name="content_expired_video_note">期限切れのビデオメッセージ</string>
+    <string name="content_expired_voice_note">期限切れの音声メッセージ</string>
+    <string name="content_live_location">ライブロケーション</string>
+    <string name="content_animated_emoji">アニメーション絵文字</string>
+    <string name="content_dice">サイコロ</string>
+    <string name="content_widget">ウィジェット</string>
+    <string name="content_checklist">チェックリスト</string>
+    <string name="content_invoice">請求書</string>
+    <string name="content_call">電話をかける</string>
+    <string name="content_group_call">グループ通話</string>
+    <string name="content_video_chat_scheduled">ビデオチャットが予定されています</string>
+    <string name="content_video_chat_invite">ビデオチャットへの招待</string>
+    <string name="content_poll_option_added">投票オプションが追加されました</string>
+    <string name="content_poll_option_removed">投票オプションが削除されました</string>
+    <string name="content_chat_owner_left">チャットのオーナーが退席しました</string>
+    <string name="content_chat_owner_changed">チャットの所有権が譲渡されました</string>
+    <string name="content_content_protection_changed">コンテンツ保護が変更されました</string>
+    <string name="content_content_protection_request">コンテンツ保護を無効にするリクエスト</string>
+    <string name="content_community_added">チャットがコミュニティに追加されました</string>
+    <string name="content_community_removed">チャットがコミュニティから削除されました</string>
+    <string name="content_chat_boost">チャットが強化されました</string>
+    <string name="content_suggest_profile_photo">プロフィール写真の提案</string>
+    <string name="content_suggest_birthdate">誕生日の提案</string>
+    <string name="content_game_score">ゲームスコア</string>
+    <string name="content_managed_bot_created">マネージドボットが作成されました</string>
+    <string name="content_bot_invite">ボットへの招待</string>
+    <string name="content_payment_successful">支払い完了</string>
+    <string name="content_payment_refunded">支払いが返金されました</string>
+    <string name="content_premium_gift">プレミアムギフト</string>
+    <string name="content_premium_gift_code">プレミアムギフトコード</string>
+    <string name="content_giveaway_created">プレゼント企画スタート</string>
+    <string name="content_giveaway">プレゼント</string>
+    <string name="content_giveaway_completed">プレゼントは終了しました</string>
+    <string name="content_giveaway_winners">プレゼント当選者</string>
+    <string name="content_gifted_stars">スターギフト</string>
+    <string name="content_gifted_grams">グラムギフト</string>
+    <string name="content_giveaway_prize">プレゼント賞品</string>
+    <string name="content_wallet_transfer">ウォレット転送</string>
+    <string name="content_wallet_connect">ウォレット接続リクエスト</string>
+    <string name="content_gift">ギフト</string>
+    <string name="content_upgraded_gift">アップグレードされたギフト</string>
+    <string name="content_gift_refunded">ギフトが返金されました</string>
+    <string name="content_gift_offer">ギフト購入特典</string>
+    <string name="content_gift_offer_rejected">ギフト購入オファーは拒否されました</string>
+    <string name="content_message_price_changed">メッセージ価格が変更されました</string>
+    <string name="content_free_messages_by_link">リンク経由で無料メッセージを許可</string>
+    <string name="content_checklist_updated">チェックリストタスクが更新されました</string>
+    <string name="content_checklist_tasks_added">チェックリストタスクが追加されました</string>
+    <string name="content_suggested_post_failed">提案された投稿の承認が失敗しました</string>
+    <string name="content_suggested_post_approved">提案された投稿が承認されました</string>
+    <string name="content_suggested_post_declined">提案された投稿は拒否されました</string>
+    <string name="content_suggested_post_paid">ポストペイドの提案</string>
+    <string name="content_suggested_post_refunded">提案された投稿が返金されました</string>
+    <string name="content_users_shared">連絡先の共有</string>
+    <string name="content_chat_shared">チャットの共有</string>
+    <string name="content_bot_access">ボットはメッセージの送信を許可されています</string>
+    <string name="content_web_app_data">ウェブアプリデータ</string>
+    <string name="content_passport_data">パスポートデータの共有</string>
+    <string name="content_proximity_alert">位置近接アラート</string>
+    <string name="content_video_call">ビデオ通話</string>
+    <string name="content_missed_call">不在着信</string>
+    <string name="content_missed_video_call">ビデオ通話に失敗しました</string>
+    <string name="content_missed_group_call">グループ通話に出られなかった</string>
+    <string name="content_group_video_call">グループビデオ通話</string>
+    <string name="content_dice_result">%1$s %2$d</string>
+    <string name="content_game_score_value">ゲームスコア: %1$d</string>
+    <string name="message_edit">編集</string>
+    <string name="message_editing">編集</string>
+    <string name="message_edit_cancel">編集をキャンセルする</string>
+    <string name="message_edit_error">メッセージを編集できませんでした</string>
+    <string name="message_delete">削除</string>
+    <string name="message_delete_self">私のために削除してください</string>
+    <string name="message_delete_all">全員に削除</string>
+    <string name="message_deleted_snackbar">削除されました</string>
+    <string name="message_delete_undo">元に戻す</string>
+    <string name="message_delete_error">メッセージを削除できませんでした</string>
+    <string name="message_select">メッセージを選択</string>
+    <string name="message_forward_comment">コメントを追加する</string>
+    <string name="message_reactions_collapse">反応を減らす</string>
+    <string name="message_selection_copy_header">%1$s - %2$s</string>
+    <string name="settings_folders_bottom">下部のタブ</string>
+    <string name="message_not_found">メッセージが見つかりません</string>
+    <string name="next_unread_channel">次の未読チャネル: %1$s</string>
+    <string name="no_unread_channels">未読チャンネルはもうありません</string>
+    <string name="next_channel_loading">未読のチャンネルを探しています…</string>
+    <string name="next_channel_load_error">未読のチャンネルを読み込めませんでした</string>
+    <string name="next_channel_folder_changed">チャットフォルダが変更されました</string>
+    <string name="notification_quiet_voice">音声メッセージ中の通知音をミュートする</string>
+    <string name="notification_voice_playback_channel">音声再生中の%1$s</string>
+    <string name="notification_background_connection">バックグラウンド接続</string>
+    <string name="notification_background_channel_description">受信メッセージに対して接続を開いたままにします。この通知をオフにすることもできます。メッセージは届き続けます。</string>
+    <string name="notification_background_hide">接続通知を非表示にする</string>
+    <string name="notification_background_hide_hint">システム設定を開きます。そこで通知をオフにします。メッセージが続々と届きます。</string>
+    <string name="notification_background_running">受信メッセージをリッスンする</string>
+    <string name="notification_private_chats">プライベートチャット</string>
+    <string name="notification_groups">グループ</string>
+    <string name="notification_channels">チャンネル</string>
+    <string name="notification_new_message">新しいメッセージ</string>
+    <string name="notification_new_messages">新しいメッセージ</string>
+    <string name="notification_sender_in_chat">%2$sの%1$s</string>
+    <string name="notification_reply">返信</string>
+    <string name="notification_mark_read">既読としてマークする</string>
+    <string name="notification_reply_failed">返信を送信できませんでした</string>
+    <string name="notification_mark_read_failed">メッセージを既読としてマークできませんでした</string>
+    <string name="notification_battery_title">バックグラウンド配信を許可する</string>
+    <string name="notification_battery_explanation">このアプリをバッテリー制限なしで実行できるようにすると、画面がオフのときにメッセージを受信できるようになります。</string>
+    <string name="notification_battery_continue">続ける</string>
+    <string name="notification_battery_skip">スキップ</string>
+    <string name="original_already_in_gallery">すでにギャラリーにあります</string>
+    <string name="original_gallery_save_result">%1$s。すでにギャラリーにあります: %2$s</string>
+    <string name="playback_seek_back">1秒戻る</string>
+    <string name="playback_seek_forward">1秒進む</string>
+    <string name="playback_seek_back_short">-1秒</string>
+    <string name="playback_seek_forward_short">+1秒</string>
+    <string name="media_speed_value">%1$sx</string>
+    <string name="media_speed_change">再生速度 %1$s。タップして変更し、長押しして微調整します。</string>
+    <string name="media_speed_picker">再生速度</string>
+    <string name="media_speed_close">閉じる</string>
+    <string name="settings_speed_step">速度ステップ</string>
+    <string name="settings_maximum_speed">最高速度</string>
+    <string name="media_volume">メディア音量</string>
+    <string name="media_volume_state">メディア音量 %1$s。長押しして調整します。</string>
+    <string name="media_volume_muted">ミュートされた</string>
+    <string name="media_volume_mute">ミュート</string>
+    <string name="media_volume_unmute">ミュートを解除する</string>
+    <string name="poll_preview">📊 %1$s</string>
+    <string name="poll_create">投票の作成</string>
+    <string name="poll_question">質問</string>
+    <string name="poll_option">回答オプション</string>
+    <string name="poll_anonymous">匿名投票</string>
+    <string name="poll_public">世論調査</string>
+    <string name="poll_type_line">%1$s · %2$s</string>
+    <string name="poll_anonymous_setting">匿名</string>
+    <string name="poll_multiple">複数の回答</string>
+    <string name="poll_quiz">クイズ</string>
+    <string name="poll_closed">閉店</string>
+    <string name="poll_closing">終わりに</string>
+    <string name="poll_countdown">%1$d:%2$02d</string>
+    <string name="poll_countdown_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="poll_vote">投票する</string>
+    <string name="poll_retract">投票を撤回する</string>
+    <string name="poll_stop">投票を停止する</string>
+    <string name="poll_stop_confirm">投票が停止されると、全員の投票が終了します。</string>
+    <string name="poll_vote_failed">投票を更新できませんでした。</string>
+    <string name="poll_stop_failed">投票を停止できませんでした。</string>
+    <string name="poll_correct">正解</string>
+    <string name="poll_incorrect">不正解</string>
+    <string name="poll_your_vote">あなたの投票</string>
+    <string name="poll_explanation">説明（オプション）</string>
+    <string name="poll_explanation_lines">最大 3 行を使用します。</string>
+    <string name="poll_view_votes">投票を見る</string>
+    <string name="poll_votes_unavailable">有権者リストは利用できません。</string>
+    <string name="poll_voters_failed">投票者をロードできませんでした。</string>
+    <string name="poll_load_more">さらに投票者をロードする</string>
+    <string name="poll_no_votes">まだ有権者はいません</string>
+    <string name="poll_add_option">オプションを追加</string>
+    <string name="poll_remove_option">オプションを削除</string>
+    <string name="poll_move_up">オプションを上に移動</string>
+    <string name="poll_move_down">オプションを下に移動</string>
+    <string name="poll_add_failed">オプションを追加できませんでした。</string>
+    <string name="poll_allow_adding">有権者がオプションを追加できるようにする</string>
+    <string name="poll_option_added">投票オプションの追加: %1$s</string>
+    <string name="poll_option_deleted">投票オプションが削除されました: %1$s</string>
+    <string name="poll_close_timer">タイマーを閉じる</string>
+    <string name="poll_no_timer">オフ</string>
+    <string name="poll_one_minute">1分</string>
+    <string name="poll_five_minutes">5分</string>
+    <string name="poll_one_hour">1時間</string>
+    <string name="poll_one_day">1日</string>
+    <string name="poll_character_count">%1$s / %2$s</string>
+    <string name="poll_result">%1$s%% (%2$s)</string>
+    <string name="poll_export_option">%1$s (%2$s)</string>
+    <plurals name="poll_voters">
+        <item quantity="other">投票者 %s 人</item>
+    </plurals>
+    <string name="profile_open">プロフィールを開く</string>
+    <string name="profile_title">プロフィール</string>
+    <string name="profile_online">オンライン</string>
+    <string name="profile_bot">ボット</string>
+    <string name="profile_seen_today">最後に見たのは%1$s</string>
+    <string name="profile_seen_yesterday">最後に昨日%1$sで見られました</string>
+    <string name="profile_seen_date">最後に見た%1$s</string>
+    <string name="profile_recently">最後に見たのは最近</string>
+    <string name="profile_within_week">最後に見たのは 1 週間以内</string>
+    <string name="profile_within_month">最後に見たのは 1 か月以内</string>
+    <string name="profile_long_ago">最後に見たのはずっと前</string>
+    <plurals name="profile_members">
+        <item quantity="other">メンバー%1$s名</item>
+    </plurals>
+    <plurals name="profile_members_online">
+        <item quantity="other">メンバー%1$s名、%2$sオンライン</item>
+    </plurals>
+    <plurals name="profile_subscribers">
+        <item quantity="other">購読者 %1$s 人</item>
+    </plurals>
+    <plurals name="profile_common_groups">
+        <item quantity="other">%1$sつのグループに共通</item>
+    </plurals>
+    <string name="profile_action_one">%1$sは%2$sです</string>
+    <string name="profile_action_two">%1$s と %2$s は %3$s</string>
+    <string name="profile_action_someone">誰かが%1$sです</string>
+    <string name="profile_action_many">%1$sの人は%2$sです</string>
+    <string name="profile_action_typing">タイピング</string>
+    <string name="profile_action_record_video">ビデオメッセージを録画する</string>
+    <string name="profile_action_record_voice">音声メッセージを録音する</string>
+    <string name="profile_action_send_video">ビデオを送信する</string>
+    <string name="profile_action_send_voice">音声メッセージを送信する</string>
+    <string name="profile_action_send_photo">写真を送る</string>
+    <string name="profile_action_send_file">ファイルを送信する</string>
+    <string name="profile_action_sticker">ステッカーを選ぶ</string>
+    <string name="profile_action_location">場所を選ぶ</string>
+    <string name="profile_action_contact">連絡先を選択する</string>
+    <string name="profile_action_game">ゲームをする</string>
+    <string name="profile_action_animation">アニメーションを見ている</string>
+    <string name="profile_mute">ミュート</string>
+    <string name="profile_unmute">ミュートを解除</string>
+    <string name="profile_mute_error">通知設定を変更できませんでした。</string>
+    <string name="profile_load_error">詳細を読み込めませんでした。</string>
+    <string name="profile_phone">電話</string>
+    <string name="profile_phone_value">+%1$s</string>
+    <string name="profile_reveal_phone">タップして表示します</string>
+    <string name="profile_copy">コピー</string>
+    <string name="profile_username">ユーザー名</string>
+    <string name="profile_bio">略歴</string>
+    <string name="profile_description">説明</string>
+    <string name="profile_birthdate">生年月日</string>
+    <string name="profile_personal_channel">個人チャンネル</string>
+    <string name="profile_business_location">事業所所在地</string>
+    <string name="profile_business_hours">営業時間</string>
+    <string name="profile_hour_range">%1$s - %2$s</string>
+    <string name="profile_day_time">%1$s %2$s</string>
+    <string name="profile_groups">共通のグループ</string>
+    <string name="profile_no_groups">共通のグループはありません</string>
+    <string name="profile_public_link">パブリックリンク</string>
+    <string name="profile_invite_link">招待リンク</string>
+    <string name="profile_share_contact">連絡先を共有する</string>
+    <string name="profile_share_link">リンクを共有する</string>
+    <string name="profile_search_chats">チャットを検索する</string>
+    <string name="profile_no_chats">一致するチャットはありません</string>
+    <string name="profile_share_error">連絡先を共有できませんでした。</string>
+    <string name="profile_share_sent">連絡先の共有</string>
+    <string name="profile_photo_open">プロフィール写真を見る</string>
+    <string name="profile_photo">プロフィール写真</string>
+    <string name="profile_photo_count">%1$s / %2$s</string>
+    <string name="profile_photo_error">これ以上写真を読み込めませんでした。</string>
+    <string name="profile_mention_error">このメンションを開けませんでした。</string>
+    <string name="voice_record_pause">録音を一時停止する</string>
+    <string name="voice_record_resume">録音を再開する</string>
+    <string name="record_target_lock">ロック</string>
+    <string name="record_target_cancel">キャンセル</string>
+    <string name="rich_unsupported_block">【未対応ブロック】</string>
+    <string name="rich_details">詳細</string>
+    <string name="rich_quote">引用</string>
+    <string name="rich_related_articles">関連記事</string>
+    <string name="rich_expand">セクションを展開する</string>
+    <string name="rich_collapse">セクションを折りたたむ</string>
+    <string name="rich_expanded_marker">▾</string>
+    <string name="rich_collapsed_marker">▸</string>
+    <string name="rich_open_map">マップで開く</string>
+    <string name="rich_no_map_app">利用可能な地図アプリはありません</string>
+    <string name="rich_audio_downloading">音声をダウンロードする</string>
+    <string name="rich_audio_seek">音声を求める</string>
+    <string name="rich_list_bullet">•</string>
+    <string name="rich_list_checked">☑</string>
+    <string name="rich_list_unchecked">☐</string>
+    <string name="save_selected_media">メディアの保存</string>
+    <string name="save_selected_media_cancel">キャンセル</string>
+    <string name="save_selected_media_progress">%1$s/%2$s を保存中…</string>
+    <plurals name="save_selected_media_saved">
+        <item quantity="other">%sつのファイルを保存しました</item>
+    </plurals>
+    <string name="save_selected_media_failed">%1$s は保存されましたが、%2$s は失敗しました</string>
+    <string name="save_selected_media_protected">%1$s、%2$s 保護されました</string>
+    <string name="album_actions">アルバムアクション</string>
+    <string name="album_select">アルバムを選択</string>
+    <string name="saved_messages">保存されたメッセージ</string>
+    <string name="send_options">送信オプション</string>
+    <string name="send_without_sound">音を出さずに送信する</string>
+    <string name="schedule_message">スケジュールメッセージ</string>
+    <string name="schedule_choose_time">時間を選択してください</string>
+    <string name="schedule_when_online">オンライン時</string>
+    <string name="scheduled_messages">スケジュールされたメッセージ</string>
+    <string name="scheduled_empty">スケジュールされたメッセージはありません</string>
+    <string name="scheduled_processing">ビデオ処理が終了したら</string>
+    <string name="scheduled_edit">テキストを編集する</string>
+    <string name="scheduled_save">保存</string>
+    <string name="scheduled_send_now">今すぐ送信</string>
+    <string name="scheduled_cancel">キャンセル</string>
+    <string name="scheduled_delete">削除</string>
+    <string name="scheduled_send_now_title">今すぐこのメッセージを送信しますか?</string>
+    <string name="scheduled_delete_title">このスケジュールされたメッセージを削除しますか?</string>
+    <string name="scheduled_action_error">スケジュールされたメッセージを更新できませんでした。</string>
+    <string name="message_sent_silently">サイレント送信</string>
+    <string name="message_was_scheduled">予定されている</string>
+    <string name="attachment_remove_selection">選択した添付ファイルを削除します</string>
+    <plurals name="attachment_selected">
+        <item quantity="other">%s つの添付ファイルが選択されました</item>
+    </plurals>
+    <string name="search_in_this_chat">このチャットでは</string>
+    <string name="search_all_chats">すべてのチャット</string>
+    <string name="search_public_posts">公開投稿</string>
+    <string name="search_load_more">さらにロードする</string>
+    <string name="search_title">検索</string>
+    <string name="search_clear">検索をクリア</string>
+    <string name="search_recent">最近のチャット</string>
+    <string name="search_local">チャットと連絡先</string>
+    <string name="search_global">グローバル</string>
+    <string name="search_private">プライベートチャット</string>
+    <string name="search_channels">チャンネル</string>
+    <string name="search_groups">グループ</string>
+    <string name="search_bots">ボット</string>
+    <string name="search_archive">アーカイブ</string>
+    <string name="search_show_all">すべて表示</string>
+    <string name="search_all_results">すべての結果</string>
+    <string name="search_no_recent">最近のチャットはありません</string>
+    <string name="search_no_results">結果はありません</string>
+    <string name="search_failed">一部の結果を読み込めませんでした。</string>
+    <string name="search_open_failed">このチャットを開けませんでした。</string>
+    <string name="search_unknown_chat">不明なチャット</string>
+    <string name="search_ellipsis">…</string>
+    <string name="selection_panel_setting">選択パネル</string>
+    <string name="selection_panel_left">左</string>
+    <string name="selection_panel_right">右</string>
+    <string name="selection_panel_center">センター</string>
+    <string name="notes_refused_by_user">%1$s は音声およびビデオ メッセージを受け付けません</string>
+    <string name="chat_premium_only">%1$s にメッセージを送信できるのはプレミアム加入者のみです</string>
+    <string name="settings_title">設定</string>
+    <string name="settings_folders">フォルダー</string>
+    <string name="settings_folders_left">左レール</string>
+    <string name="settings_folders_right">右レール</string>
+    <string name="settings_folders_top">上部のタブ</string>
+    <string name="settings_category_account">アカウント</string>
+    <string name="settings_category_chats">チャット</string>
+    <string name="settings_category_media">メディアと再生</string>
+    <string name="settings_category_notifications">通知と背景</string>
+    <string name="settings_category_storage">ストレージとデータ</string>
+    <string name="settings_category_privacy">プライバシーとセキュリティ</string>
+    <string name="settings_category_about">について</string>
+    <string name="settings_archive_size">アーカイブのサイズ</string>
+    <string name="settings_switch_accounts_hint">アカウントの切り替えまたは追加</string>
+    <string name="settings_search_quiet_voice">通知 音声 再生音 ミュート 振動</string>
+    <string name="settings_search_label">設定を検索</string>
+    <string name="settings_search_clear">検索をクリア</string>
+    <string name="settings_search_empty">設定が見つかりません</string>
+    <string name="settings_search_accounts">サインインを切り替える ログイン プロファイルを追加</string>
+    <string name="settings_search_demo_badge">デモラベルのスクリーンショット</string>
+    <string name="settings_search_log_out">サインアウトデモ</string>
+    <string name="settings_search_delete_account">削除 閉じる 非アクティブ化</string>
+    <string name="settings_search_folders">タブ レール 左 右 上 下 レイアウト</string>
+    <string name="settings_search_selection">アクション ツールバーの配置位置 左 右 中央</string>
+    <string name="settings_search_speed">音声オーディオビデオの再生速度</string>
+    <string name="settings_search_stickers">アニメーション アニメーション絵文字</string>
+    <string name="settings_search_frame_rate">録画ラウンドサークルカメラfps 30 60</string>
+    <string name="settings_search_connection">通知配信フォアグラウンド サービス リスニング バッテリー</string>
+    <string name="settings_search_hide_connection">バックグラウンドAndroidシステムアラート</string>
+    <string name="settings_search_gallery">写真ビデオ画像をダウンロード保存</string>
+    <string name="settings_search_archive">ストレージの復元 編集履歴の保持 削除されたメッセージ</string>
+    <string name="settings_search_archive_size">キャッシュ保存されたメディアのディスク容量の使用量</string>
+    <string name="settings_search_cache">ストレージ保持有効期限 ダウンロード</string>
+    <string name="settings_search_cache_size">ディスクスペースのキャッシュファイルの使用量</string>
+    <string name="settings_search_clear_cache">ディスク容量を空ける ダウンロードしたファイルを削除する</string>
+    <string name="settings_search_database">暗号化 暗号化されたローカル セキュア ストレージの移行</string>
+    <string name="settings_search_disclaimer">法的プライバシーに関する規約</string>
+    <string name="settings_search_font">書体ディスレクシア オープンディスレクシア アトキンソンの読みやすさ</string>
+    <string name="settings_search_text_size">フォントスケールズーム読み取り拡大</string>
+    <string name="settings_search_spacing">フォントの読み取り障害の行の高さ</string>
+    <string name="settings_search_motion">アニメーションの動き</string>
+    <string name="settings_search_palette">カラーテーマの外観ダークライトコントラスト色覚異常</string>
+    <string name="settings_search_haptics">振動タッチフィードバック</string>
+    <string name="settings_search_whats_new">アップデートの変更点 リリースノートのバージョン</string>
+    <string name="settings_search_licenses">フォントの帰属 オープンソース mit copyright tdlib</string>
+    <string name="incoming_share_title">チャットで共有する</string>
+    <string name="incoming_share_copying">共有コンテンツを読んでいます…</string>
+    <string name="incoming_share_opening">チャットを開いています…</string>
+    <string name="incoming_share_empty">この共有にはテキストやファイルがありません。</string>
+    <string name="incoming_share_disclaimer">共有を続けるには免責事項に同意してください。</string>
+    <string name="incoming_share_sign_in">共有を続けるにはサインインしてください。</string>
+    <string name="incoming_share_demo">デモモード。デモチャットに共有できます。</string>
+    <string name="incoming_share_shortcut_unavailable">そのチャットは利用できません。 Choose a chat to continue.</string>
+    <plurals name="incoming_share_files_failed">
+        <item quantity="other">%s つの共有ファイルを開けませんでした。</item>
+    </plurals>
+    <string name="stickers_autoplay">自動再生ステッカー</string>
+    <string name="stickers_open">ステッカーを開く</string>
+    <string name="stickers_close">ステッカーを閉じる</string>
+    <string name="stickers_recent">最近のステッカー</string>
+    <string name="stickers_recent_empty">最近のステッカーはありません</string>
+    <string name="stickers_set_empty">このステッカー セットは空です</string>
+    <string name="stickers_load_error">ステッカーを読み込めませんでした</string>
+    <string name="stickers_view_set">ステッカーセットを見る</string>
+    <string name="stickers_add_set">ステッカーセットを追加</string>
+    <string name="stickers_remove_set">ステッカーセットを削除する</string>
+    <string name="stickers_change_error">ステッカーセットを更新できませんでした</string>
+    <string name="storage_save_private_gallery">プライベート チャットからギャラリーにメディアを保存</string>
+    <string name="storage_channel_cache">チャンネルメディアキャッシュ</string>
+    <string name="storage_cache_one_day">1日</string>
+    <string name="storage_cache_two_days">2日間</string>
+    <string name="storage_cache_seven_days">7日間</string>
+    <string name="storage_tdlib_used">使用される TDLib ストレージ: %1$s</string>
+    <string name="storage_tdlib_unavailable">TDLib ストレージは使用できません</string>
+    <string name="storage_channel_clear">今すぐチャンネルキャッシュをクリア</string>
+    <string name="storage_channel_clearing">チャンネルキャッシュをクリア中…</string>
+    <string name="storage_channel_clear_failed">チャンネルキャッシュをクリアできませんでした</string>
+    <string name="storage_archive_dialog_title">削除されたメッセージを保持するをオフにしますか?</string>
+    <string name="storage_archive_dialog_body">すでにメッセージ アーカイブに保存されているメディアを保持するかどうかを選択します。</string>
+    <string name="storage_archive_keep">既存のメディアを保持する</string>
+    <string name="storage_archive_delete">既存のメディアを削除する</string>
+    <string name="timecode_reply_title">%1$s で返信</string>
+    <string name="timecode_reply_hint">%1$s で返信…</string>
+    <string name="timecode_reply_voice">音声メッセージ</string>
+    <string name="timecode_reply_video_note">ビデオメッセージ</string>
+    <string name="timecode_reply_audio">音声ファイル</string>
+    <string name="timecode_reply_detail">%1$s · %2$s</string>
+    <string name="timecode_reply_send">タイムコード %1$s で送信</string>
+    <string name="timecode_reply_sent">送信済み</string>
+    <string name="timecode_reply_failed">返信を送信できませんでした</string>
+    <string name="timecode_reply_spoken">%3$s から %2$s への %1$s で返信</string>
+    <string name="timecode_reply_spoken_parts">%1$s %2$s</string>
+    <plurals name="timecode_hours">
+        <item quantity="other">%d時間</item>
+    </plurals>
+    <plurals name="timecode_minutes">
+        <item quantity="other">%d分</item>
+    </plurals>
+    <plurals name="timecode_seconds">
+        <item quantity="other">%d秒</item>
+    </plurals>
+    <string name="unread_reactions_mark_read">反応を既読としてマークする</string>
+    <string name="unread_reactions_error">未読の反応を読み込めませんでした</string>
+    <string name="unread_reactions_mark_error">反応を既読としてマークできませんでした</string>
+    <string name="notification_reactions">反応</string>
+    <string name="notification_new_reaction">新しい反応</string>
+    <string name="reaction_to_text">%1$s は %2$s を「%3$s」に反応しました</string>
+    <string name="reaction_to_poll">%1$s はあなたのアンケート「%3$s」に対して %2$s に反応しました</string>
+    <string name="reaction_to_photo">%1$s があなたの写真に %2$s に反応しました</string>
+    <string name="reaction_to_video">%1$s があなたの動画に %2$s に反応しました</string>
+    <string name="reaction_to_gif">%1$s があなたの GIF に %2$s を反応しました</string>
+    <string name="reaction_to_voice">%1$s があなたの音声メッセージに %2$s に反応しました</string>
+    <string name="reaction_to_video_note">%1$s があなたのビデオ メッセージに %2$s に反応しました</string>
+    <string name="reaction_to_sticker">%1$s があなたのステッカーに %2$s に反応しました</string>
+    <string name="reaction_to_sticker_emoji">%1$s があなたの %3$s ステッカーに %2$s を反応しました</string>
+    <string name="reaction_to_audio">%1$s があなたの音声に %2$s に反応しました</string>
+    <string name="reaction_to_file">%1$s があなたのファイルに対して %2$s に反応しました</string>
+    <string name="reaction_to_location">%1$s があなたの現在地に %2$s を反応しました</string>
+    <string name="reaction_to_contact">%1$s があなたの連絡先に %2$s に反応しました</string>
+    <string name="reaction_to_message">%1$s があなたのメッセージに %2$s に反応しました</string>
+    <plurals name="unread_reactions_badge">
+        <item quantity="other">未読の反応のあるメッセージ %d 件</item>
+    </plurals>
+    <plurals name="unread_reactions_jump">
+        <item quantity="other">最も古い未読の反応、%d 件のメッセージに移動</item>
+    </plurals>
+    <string name="settings_video_note_frame_rate">ビデオメッセージのフレームレート</string>
+    <string name="settings_video_note_fps">%1$d fps</string>
+    <string name="whats_new_label">更新されました</string>
+    <string name="whats_new_title">新機能</string>
+    <string name="whats_new_done">続ける</string>
+    <string name="whats_new_timecode_title">今すぐ返信してください</string>
+    <string name="whats_new_timecode_body">音声メッセージ、ラウンドビデオ、またはビデオの再生中に入力を開始し、再生が一時停止します。 [送信] の横にある時計ボタンはその時点で応答します。それなしで返信を送信します。メッセージ内のタイムコードをタップすると、そこにジャンプします。</string>
+    <string name="whats_new_seek_title">1 秒戻るか進む</string>
+    <string name="whats_new_seek_body">プレーヤーとビデオ ビューアーの -1 s ボタンと +1 s ボタンが 1 秒ずつ移動します。続けるには 1 つ保持してください。</string>
+    <string name="whats_new_settings_title">1 ページでの設定</string>
+    <string name="whats_new_settings_body">すべての設定が 1 ページにまとめられ、明確な区切りが付いたセクションに分かれています。検索すると、名前でそれらのいずれかが見つかります。</string>
+    <string name="whats_new_files_title">自分のファイルを一度に開く</string>
+    <string name="whats_new_files_body">この携帯電話から送信したファイルは、2 回目のダウンロードを行わずに、元のファイルから開きます。オリジナルがなくなった場合にのみダウンロードされます。</string>
+    <string name="profile_actions">プロフィールのオプション</string>
+    <string name="profile_block">ユーザーをブロック</string>
+    <string name="profile_unblock">ブロックを解除</string>
+    <string name="profile_block_confirm">%1$sからのメッセージと通話をブロックしますか？</string>
+    <string name="profile_unblock_confirm">%1$sからのメッセージと通話を再び許可しますか？</string>
+    <string name="profile_block_error">ブロックリストを更新できませんでした。</string>
+    <string name="profile_report">ユーザーを報告</string>
+    <string name="profile_report_confirm">%1$sをTelegramのモデレーターに報告しますか？</string>
+    <string name="profile_report_emoji_status">Telegram Premiumの利用者は誰でも絵文字ステータスを設定できます。</string>
+    <string name="profile_report_details">詳しい内容</string>
+    <string name="profile_report_select_messages">報告するメッセージを選択</string>
+    <string name="profile_report_message_notice">Telegramのモデレーターが選択したメッセージを確認する場合があります。</string>
+    <string name="profile_report_no_messages">報告できる最近のメッセージがありません。</string>
+    <string name="profile_report_submit">報告する</string>
+    <string name="profile_report_sent">報告を送信しました。</string>
+    <string name="profile_report_error">報告を送信できませんでした。</string>
+    <string name="profile_report_demo">デモでの報告が完了しました。</string>
+    <string name="profile_report_demo_notice">これはオフラインのデモです。</string>
+    <string name="profile_report_spam_confirm">%1$sをスパムとしてTelegramに報告しますか？</string>
+</resources>

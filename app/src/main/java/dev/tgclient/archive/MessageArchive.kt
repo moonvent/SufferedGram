@@ -551,7 +551,7 @@ internal class MessageArchive(
      * messages never enter the archive: view-once media, auto-delete timers and secret chats.
      */
     private fun disappears(message: TdApi.Message): Boolean =
-        message.selfDestructType != null || message.autoDeleteIn > 0.0 || chatTypes[message.chatId] is TdApi.ChatTypeSecret
+        message.disappears(chatTypes[message.chatId] is TdApi.ChatTypeSecret)
 
     private fun saveSeen(message: TdApi.Message, keep: Boolean, batch: ArchiveMediaStore.Batch) {
         if (message.schedulingState != null || message.sendingState is TdApi.MessageSendingStateFailed) return

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">Voice call</string>
+    <string name="call_incoming">Papasok na voice call</string>
+    <string name="call_connecting">Kumokonekta</string>
+    <string name="call_ringing">Nagri-ring</string>
+    <string name="call_exchanging_keys">Pagpapalitan ng mga susi</string>
+    <string name="call_connected">Nakakonekta</string>
+    <string name="call_ending">Tinatapos ang tawag</string>
+    <string name="call_ended">Natapos ang tawag</string>
+    <string name="call_ended_missed">Natapos ang tawag: hindi nakuha</string>
+    <string name="call_ended_declined">Natapos ang tawag: tinanggihan</string>
+    <string name="call_ended_disconnected">Natapos ang tawag: nadiskonekta</string>
+    <string name="call_ended_hung_up">Natapos ang tawag: ibinaba</string>
+    <string name="call_ended_group">Natapos ang tawag: inilipat sa isang panggrupong tawag</string>
+    <string name="call_error">Nabigo ang tawag</string>
+    <string name="call_demo_unavailable">Hindi available ang mga voice call sa demo account.</string>
+    <string name="call_unknown_peer">Hindi kilalang tumatawag</string>
+    <string name="call_microphone_required">Payagan ang pag-access sa mikropono upang magsimula o tumanggap ng isang tawag.</string>
+    <string name="call_audio_unavailable">Hindi available ang audio ng tawag sa build na ito.</string>
+    <string name="call_mute">I-mute</string>
+    <string name="call_speaker">Tagapagsalita</string>
+    <string name="call_accept">Tanggapin</string>
+    <string name="call_decline">Tanggihan</string>
+    <string name="call_hang_up">Ibitin</string>
+    <string name="call_account">Account: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">Mga papasok na tawag</string>
+    <string name="call_ongoing_channel">Patuloy na mga tawag</string>
+    <string name="call_reconnecting">Kumokonekta muli...</string>
+    <string name="call_audio_failed">Nadiskonekta ang audio ng tawag.</string>
+    <string name="call_audio_incompatible">Walang tugmang bersyon ng audio ng tawag ang napag-usapan.</string>
+</resources>

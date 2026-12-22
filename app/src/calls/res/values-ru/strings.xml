@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">Голосовой вызов</string>
+    <string name="call_incoming">Входящий голосовой вызов</string>
+    <string name="call_connecting">Подключение</string>
+    <string name="call_ringing">Звонок</string>
+    <string name="call_exchanging_keys">Обмен ключами</string>
+    <string name="call_connected">Подключено</string>
+    <string name="call_ending">Завершение вызова</string>
+    <string name="call_ended">Звонок завершен</string>
+    <string name="call_ended_missed">Вызов завершен: пропущен</string>
+    <string name="call_ended_declined">Вызов завершен: отклонен</string>
+    <string name="call_ended_disconnected">Вызов завершен: отключено</string>
+    <string name="call_ended_hung_up">Звонок завершен: повесили трубку</string>
+    <string name="call_ended_group">Звонок завершен: перенесен на групповой звонок</string>
+    <string name="call_error">Не удалось позвонить</string>
+    <string name="call_demo_unavailable">Голосовые вызовы недоступны в демо-аккаунте.</string>
+    <string name="call_unknown_peer">Неизвестный абонент</string>
+    <string name="call_microphone_required">Разрешите доступ к микрофону, чтобы начать или принять вызов.</string>
+    <string name="call_audio_unavailable">В этой сборке звук вызова недоступен.</string>
+    <string name="call_mute">Отключить звук</string>
+    <string name="call_speaker">Спикер</string>
+    <string name="call_accept">Принять</string>
+    <string name="call_decline">Снижение</string>
+    <string name="call_hang_up">Повесить трубку</string>
+    <string name="call_account">Аккаунт: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">Входящие звонки</string>
+    <string name="call_ongoing_channel">Текущие звонки</string>
+    <string name="call_reconnecting">Повторное подключение…</string>
+    <string name="call_audio_failed">Звук вызова отключен.</string>
+    <string name="call_audio_incompatible">Совместимая версия звука для звонков не согласована.</string>
+</resources>

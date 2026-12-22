@@ -176,6 +176,10 @@ internal fun TdApi.Message.archivedMessage(): ArchivedMessage {
 
 internal fun shouldArchiveDeletion(permanent: Boolean, fromCache: Boolean): Boolean = permanent && !fromCache
 
+// View-once media, auto-delete timers and secret chats must never be retained.
+internal fun TdApi.Message.disappears(secretChat: Boolean): Boolean =
+    selfDestructType != null || autoDeleteIn > 0.0 || secretChat
+
 internal fun ArchiveContent.withKnownPollCounts(previous: ArchiveContent): ArchiveContent {
     if (pollOptions.none { it.voters == null } || pollOptions.map { it.text } != previous.pollOptions.map { it.text }) {
         return this

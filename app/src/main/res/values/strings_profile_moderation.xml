@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_actions">Profile options</string>
+    <string name="profile_block">Block user</string>
+    <string name="profile_unblock">Unblock user</string>
+    <string name="profile_block_confirm">Block messages and calls from %1$s?</string>
+    <string name="profile_unblock_confirm">Allow messages and calls from %1$s again?</string>
+    <string name="profile_block_error">Could not update the block list.</string>
+    <string name="profile_report">Report user</string>
+    <string name="profile_report_confirm">Report %1$s to Telegram moderators?</string>
+    <string name="profile_report_emoji_status">Anyone with Telegram Premium can set an emoji status.</string>
+    <string name="profile_report_details">Additional details</string>
+    <string name="profile_report_select_messages">Select messages to report</string>
+    <string name="profile_report_message_notice">Telegram moderators may review the messages you select.</string>
+    <string name="profile_report_no_messages">There are no recent messages available to report.</string>
+    <string name="profile_report_submit">Report</string>
+    <string name="profile_report_sent">Report sent.</string>
+    <string name="profile_report_error">Could not send the report.</string>
+    <string name="profile_report_demo">Demo report complete.</string>
+    <string name="profile_report_demo_notice">This is an offline demo.</string>
+    <string name="profile_report_spam_confirm">Report %1$s to Telegram for spam?</string>
+</resources>

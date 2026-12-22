@@ -8,7 +8,7 @@
     <string name="demo_storage_used">Demo media storage used: %1$s</string>
     <string name="demo_storage_unavailable">Demo media storage unavailable</string>
     <string name="demo_hide_badge">Hide demo badge</string>
-    <string-array name="demo_people">
+    <string-array name="demo_people" translatable="false">
         <item>Avery Linden</item>
         <item>Alex Vale</item>
         <item>Sam Reed</item>

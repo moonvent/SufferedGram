@@ -33,6 +33,7 @@ internal class DemoStorage(directory: DiskFile) {
                 chat.manualUnread = json.getBoolean("unread")
                 chat.readInbox = json.getLong("read")
                 chat.muteUntil = json.getLong("muteUntil")
+                chat.blocked = json.optBoolean("blocked")
                 chat.draft = readDraft(json.optJSONObject("draft"))
                 chat.threadDraft = readDraft(json.optJSONObject("threadDraft"))
                 chat.messages.clear()
@@ -58,6 +59,7 @@ internal class DemoStorage(directory: DiskFile) {
             val json = JSONObject().put("id", chat.id).put("archived", chat.archived)
                 .put("pins", JSONArray(chat.folderPins)).put("unread", chat.manualUnread)
                 .put("read", chat.readInbox).put("muteUntil", chat.muteUntil)
+                .put("blocked", chat.blocked)
                 .put("messages", JSONArray(chat.messages.map(::writeMessage)))
             writeDraft(chat.draft)?.let { json.put("draft", it) }
             writeDraft(chat.threadDraft)?.let { json.put("threadDraft", it) }

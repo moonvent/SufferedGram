@@ -1,0 +1,1296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="request_error">İstek başarısız oldu (%1$d hatası)</string>
+    <string name="phone_placeholder">&lt;ülke kodu&gt; &lt;numara&gt;</string>
+    <string name="phone_with_destination">%1$s (+%2$s)</string>
+    <string name="author_preview">%1$s: %2$s</string>
+    <string name="mention_count">@ %1$s</string>
+    <string name="mention_badge">@</string>
+    <string name="unread_badge">•</string>
+    <string name="avatar_unknown">?</string>
+    <string name="auth_missing_keys">Telegram API anahtarları eksik</string>
+    <string name="auth_add_keys">Secrets.properties\'e TG_API_ID ve TG_API_HASH ekleyin ve uygulamayı yeniden oluşturun.</string>
+    <string name="auth_connecting">Bağlanıyor</string>
+    <string name="auth_signing_out">Oturum kapatılıyor</string>
+    <string name="auth_sign_in_title">Oturum aç</string>
+    <string name="auth_phone_instruction">Telefon numaranızı ülke koduyla birlikte girin. Artı işareti isteğe bağlıdır.</string>
+    <string name="auth_phone">Telefon numarası</string>
+    <string name="auth_get_code">Kodu al</string>
+    <string name="auth_code_title">Doğrulama kodu</string>
+    <string name="auth_code">Kod</string>
+    <string name="continue_action">Devam et</string>
+    <string name="auth_password_title">İki adımlı doğrulama</string>
+    <string name="auth_password_instruction">Telegram şifrenizi girin.</string>
+    <string name="auth_password">Şifre</string>
+    <string name="auth_sign_in">Oturum aç</string>
+    <string name="auth_verification_required">Ek doğrulama gerekli</string>
+    <string name="auth_password_hint">İpucu: %1$s</string>
+    <string name="auth_tdlib_load_error">TDLib yüklenemedi.</string>
+    <string name="auth_device_verification">SMS göndermek için cihaz doğrulaması gereklidir. Resmi Telegram uygulamasında devam edin.</string>
+    <string name="auth_email_address">Bir e-posta adresi gereklidir. Resmi Telegram uygulamasında devam edin.</string>
+    <string name="auth_email_code">Bir e-posta kodu gereklidir. Resmi Telegram uygulamasında devam edin.</string>
+    <string name="auth_other_device">Başka bir cihazda onay gerekiyor. Resmi Telegram uygulamasında devam edin.</string>
+    <string name="auth_unsupported">Bu oturum açma yöntemi için resmi Telegram uygulamasını kullanın.</string>
+    <string name="auth_code_telegram">Telegram uygulamasına gönderilen kod</string>
+    <string name="auth_code_sms">SMS ile gönderilen kod</string>
+    <string name="auth_code_word">SMS ile gönderilen kod sözcüğü</string>
+    <string name="auth_code_phrase">SMS ile gönderilen kod cümlesi</string>
+    <string name="auth_code_call">Kodu telefonla alacaksınız</string>
+    <string name="auth_code_missed_call">Gelen telefon numarasının son rakamlarını girin</string>
+    <string name="auth_code_flash_call">Gelen telefon numarasının tamamını girin</string>
+    <string name="auth_code_fragment">Fragment\'te mevcut kod</string>
+    <string name="auth_code_prompt">Doğrulama kodunuzu girin</string>
+    <string name="auth_first_letter">İlk harf: %1$s</string>
+    <string name="auth_first_word">İlk kelime: %1$s</string>
+    <string name="chats_waiting_for_network">Ağ bekleniyor...</string>
+    <string name="chats_connecting">Bağlanıyor...</string>
+    <string name="chats_updating">Güncelleniyor...</string>
+    <string name="chat_muted">Sessize alındı</string>
+    <string name="menu">Menü</string>
+    <string name="sign_out">Oturumu kapat</string>
+    <string name="chats_empty">Sohbet yok</string>
+    <string name="retry">Yeniden dene</string>
+    <string name="dismiss">Kapat</string>
+    <string name="pinned">Sabitlendi</string>
+    <string name="back">Geri</string>
+    <string name="video_note">Video mesajı</string>
+    <string name="voice_note">Sesli mesaj</string>
+    <string name="media_play">Oynat</string>
+    <string name="media_pause">Duraklat</string>
+    <string name="media_open_message">Oynatılan mesajı aç</string>
+    <string name="media_close">Oyuncuyu kapat</string>
+    <string name="media_retry">Oynatmayı yeniden dene</string>
+    <string name="media_buffering">Tamponlama</string>
+    <string name="voice_downloading">Sesli mesaj indiriliyor</string>
+    <string name="voice_unlistened">Dinlenmeyen sesli mesaj</string>
+    <string name="voice_seek">Sesli mesaj oynatma konumu</string>
+    <string name="video_unviewed">Görüntülenmemiş video mesajı</string>
+    <string name="video_downloading">Video mesajı indiriliyor</string>
+    <string name="video_seek">Video mesajı oynatma konumu</string>
+    <string name="video_record">Video mesajını kaydet</string>
+    <string name="video_record_flip">Kamerayı değiştir</string>
+    <string name="video_record_error">Video mesajı kaydedilemedi.</string>
+    <string name="video_permission_title">Kamera ve mikrofon erişimi</string>
+    <string name="video_permission_rationale">Video mesajlarını kaydetmek için kamera ve mikrofon erişimine izin verin.</string>
+    <string name="switch_to_video">Video mesajlara geç</string>
+    <string name="switch_to_voice">Sesli mesajlara geç</string>
+    <string name="voice_record">Sesli mesajı kaydet</string>
+    <string name="voice_record_cancel">Kaydı iptal et</string>
+    <string name="voice_record_send">Sesli mesaj gönder</string>
+    <string name="voice_record_slide">İptal etmek için kaydırın</string>
+    <string name="voice_record_lock_hint">Kilitlemek için yukarı kaydırın</string>
+    <string name="voice_record_error">Sesli mesaj kaydedilemedi.</string>
+    <string name="voice_permission_title">Mikrofon erişimi</string>
+    <string name="voice_permission_rationale">Mikrofon düğmesini basılı tuttuğunuzda sesli mesajları kaydetmek için mikrofon erişimine izin verin.</string>
+    <string name="voice_permission_allow">Devam et</string>
+    <string name="voice_permission_settings">Ayarları aç</string>
+    <string name="voice_permission_cancel">İptal</string>
+    <string name="rich_text">Biçimlendirilmiş metin</string>
+    <string name="draft">Taslak</string>
+    <string name="photo">Fotoğraf</string>
+    <string name="video">video</string>
+    <string name="sticker">Etiket</string>
+    <string name="file">Dosya</string>
+    <string name="animation">GIF</string>
+    <string name="audio">Ses</string>
+    <string name="paid_media">Ücretli medya</string>
+    <string name="location">Konum</string>
+    <string name="contact">İletişim</string>
+    <string name="poll">Anket</string>
+    <string name="story">Hikaye</string>
+    <string name="game">Oyun</string>
+    <string name="message_pinned">Mesaj sabitlendi</string>
+    <string name="chat_created">Sohbet oluşturuldu</string>
+    <string name="chat_title_changed">Sohbet başlığı değiştirildi</string>
+    <string name="chat_photo_changed">Sohbet fotoğrafı değiştirildi</string>
+    <string name="chat_joined">Üyeler sohbete katıldı</string>
+    <string name="chat_left">Bir üye sohbetten ayrıldı</string>
+    <string name="message_unsupported">Desteklenmeyen mesaj</string>
+    <string name="draft_preview">Taslak: %1$s</string>
+    <string name="you">sen</string>
+    <string name="user_unknown">Bilinmeyen kullanıcı</string>
+    <string name="sender_unknown">Bilinmeyen gönderen</string>
+    <string name="untitled_chat">Başlıksız sohbet</string>
+    <plurals name="auth_code_length">
+        <item quantity="one">%d karakter</item>
+        <item quantity="other">%d karakter</item>
+    </plurals>
+    <string name="message_today">Bugün</string>
+    <string name="message_yesterday">Dün</string>
+    <string name="message_unread_divider">Okunmamış mesajlar</string>
+    <string name="message_empty">Mesaj yok</string>
+    <string name="message_loading_error">Mesajlar yüklenemedi.</string>
+    <string name="message_unavailable">Bu mesaj kullanılamıyor.</string>
+    <string name="message_reply">Yanıtla</string>
+    <string name="message_copy">Metni kopyala</string>
+    <string name="message_reply_cancel">Cevabı iptal et</string>
+    <string name="message_reply_unavailable">Orijinal mesaj mevcut değil</string>
+    <string name="message_reply_loading">Orijinal mesaj</string>
+    <string name="message_forwarded">%1$s kaynağından yönlendirildi</string>
+    <string name="message_compose">Mesaj</string>
+    <string name="message_send">Gönder</string>
+    <string name="message_send_error">Mesaj gönderilemedi (%1$d hatası).</string>
+    <string name="message_jump_latest">En yeniye atla</string>
+    <string name="message_count">%s</string>
+    <string name="message_edited">Düzenlendi</string>
+    <string name="message_sending">Gönderiliyor</string>
+    <string name="message_sent">Gönderildi</string>
+    <string name="message_read">Okundu</string>
+    <string name="message_failed">Gönderim başarısız oldu</string>
+    <string name="message_duration">%1$d:%2$02d</string>
+    <string name="message_duration_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="message_sticker_emoji">%1$s Çıkartma</string>
+    <string name="message_audio_detail">%1$s (%2$s)</string>
+    <string name="message_location_coordinates">Konum (%1$.4f, %2$.4f)</string>
+    <string name="message_labeled_value">%1$s: %2$s</string>
+    <string name="message_service">Servis mesajı</string>
+    <string name="message_joined">Bir üye sohbete katıldı</string>
+    <string name="message_title_changed">Sohbet başlığı %1$s olarak değiştirildi</string>
+    <string name="message_photo_removed">Sohbet fotoğrafı kaldırıldı</string>
+    <string name="message_chat_upgraded">Grup yükseltildi</string>
+    <string name="message_background_changed">Sohbet arka planı değiştirildi</string>
+    <string name="message_theme_changed">Sohbet teması değiştirildi</string>
+    <string name="message_auto_delete_changed">Otomatik silme zamanlayıcısı değiştirildi</string>
+    <string name="message_topic_created">Konu oluşturuldu</string>
+    <string name="message_topic_changed">Konu güncellendi</string>
+    <string name="message_contact_registered">Bir kişi Telegram\'a katıldı</string>
+    <string name="message_video_chat_started">Görüntülü sohbet başlatıldı</string>
+    <string name="message_video_chat_ended">Görüntülü sohbet sona erdi</string>
+    <string name="message_screenshot">Ekran görüntüsü alındı</string>
+    <string name="message_spoiler_mask">•</string>
+    <string name="message_media_spoiler">Medyayı ortaya çıkarmak için dokunun</string>
+    <plurals name="message_view_count">
+        <item quantity="one">%s görüntüleme</item>
+        <item quantity="other">%s görüntüleme</item>
+    </plurals>
+    <plurals name="message_jump_unread">
+        <item quantity="one">En yeni, %d okunmamış mesaja atla</item>
+        <item quantity="other">En son okunmamış %d mesaja atla</item>
+    </plurals>
+    <string name="send_reply_plain">Zaman damgası olmadan yanıtla</string>
+    <string name="viewer_source_gone">Mesaj kullanılamıyor veya görüntülenebilir medyası yok.</string>
+    <string name="viewer_incomplete">Dosya tamamlanmadan aktarım sona erdi.</string>
+    <string name="viewer_transfer_error">TDLib hatası %1$d - %2$s</string>
+    <string name="viewer_superseded">Başka bir aktarım oynatmayı kesintiye uğrattı. Bittikten sonra tekrar deneyin.</string>
+    <string name="viewer_image_error">Bu görüntünün kodu çözülemiyor. Dosya hasar görmüş veya desteklenmiyor olabilir.</string>
+    <string name="viewer_missing">Dosya eksik veya erişim kaybedildi.</string>
+    <string name="viewer_player_error">Oynatma başarısız oldu - %1$s</string>
+    <string name="viewer_codec_error">Bu cihaz videonun kodunu çözemedi (%1$s).</string>
+    <string name="viewer_download_first">Videonun tamamını indirin ve oynatın</string>
+    <string name="viewer_retry_failed">Yeniden deneme başarısız oldu. %1$s</string>
+    <string name="stickers_recommended">Önerilen</string>
+    <string name="sticker_preview">Etiketin önizlemesi</string>
+    <string name="contact_developer">Geliştiriciyle iletişime geçin</string>
+    <string name="developer_bot_summary">@%1$s aracılığıyla bir hatayı bildirin veya değişiklik önerin</string>
+    <string name="developer_bot_opening">Destek sohbeti açılıyor...</string>
+    <string name="developer_bot_error">Destek botu açılamadı. Lütfen tekrar deneyin.</string>
+    <string name="settings_search_developer">geri bildirim destek hata raporu öneri yardım botu</string>
+    <string name="message_open_comment">Yorumu aç</string>
+    <string name="attachment_take_photo">Fotoğraf çek</string>
+    <string name="attachment_record_video">Video kaydet</string>
+    <string name="attachment_camera_failed">Medya yakalanamadı. Bir kamera uygulamasının mevcut olup olmadığını kontrol edin.</string>
+    <string name="attachment_camera_permission">Fotoğraf çekmek veya video kaydetmek için kamera erişimine izin verin.</string>
+    <string name="settings_voice_microphone">Varsayılan kayıt mikrofonu</string>
+    <string name="settings_voice_microphone_auto">Sistem varsayılanı</string>
+    <string name="settings_voice_microphone_phone">Telefon mikrofonu</string>
+    <string name="settings_voice_microphone_bluetooth">Bluetooth kulaklık</string>
+    <string name="settings_voice_microphone_wired">Kablolu kulaklık</string>
+    <string name="settings_voice_microphone_usb">USB mikrofon</string>
+    <string name="settings_search_voice_microphone">ses kaydı ses girişi mikrofon kulaklık bluetooth usb</string>
+    <string name="settings_voice_microphone_reconnect">Varsayılan mikrofonunuzun bağlantısını keserseniz kayıt başka bir girişi kullanır. Otomatik olarak tekrar kullanmak için yeniden bağlayın.</string>
+    <string name="recording_choose_microphone">Mikrofon seç</string>
+    <string name="voice_microphone_unavailable">Seçilen mikrofona geçiş yapılamadı.</string>
+    <string name="accessibility_title">Erişilebilirlik</string>
+    <string name="accessibility_font">Yazı tipi</string>
+    <string name="accessibility_font_system">Sistem</string>
+    <string name="accessibility_font_atkinson">Atkinson Aşırı Okunabilir</string>
+    <string name="accessibility_font_dyslexic">OpenDislexic</string>
+    <string name="accessibility_font_preview">Hızlı kahverengi tilki tembel köpeğin üzerinden atlıyor.</string>
+    <string name="accessibility_text_size">Metin boyutu</string>
+    <string name="accessibility_percent">%1$d%%</string>
+    <string name="accessibility_spacing">Ekstra harf ve satır aralığı</string>
+    <string name="accessibility_reduce_motion">Hareketi azalt</string>
+    <string name="accessibility_system_motion">Android ayarlarında animasyonlar kapalı</string>
+    <string name="accessibility_palette">Renk paleti</string>
+    <string name="accessibility_palette_default">Varsayılan</string>
+    <string name="accessibility_palette_red_green">Kırmızı-yeşil kasa</string>
+    <string name="accessibility_palette_blue_yellow">Mavi-sarı kasa</string>
+    <string name="accessibility_palette_high_contrast">Yüksek kontrast</string>
+    <string name="accessibility_haptics">Dokunsal</string>
+    <string name="accessibility_licenses">Lisanslar</string>
+    <string name="accessibility_license_error">Bu lisans okunamadı.</string>
+    <string name="accessibility_record_voice">Sesli mesaj kaydedin (başlatmak için dokunun, göndermek için dokunun)</string>
+    <string name="accessibility_record_video">Video mesajı kaydedin (başlamak için dokunun, göndermek için dokunun)</string>
+    <string name="accessibility_disclaimer_unlock">BU bağlantıyı etkinleştir</string>
+    <string name="accessibility_incoming_read">Okundu</string>
+    <string name="accessibility_incoming_unread">Okunmamış</string>
+    <string name="accessibility_album">Medya albümü</string>
+    <string name="accessibility_rich_message">Zengin mesaj</string>
+    <string name="accessibility_delete_unavailable">Bu mesaj silinemez.</string>
+    <string name="accessibility_react">Tepki ver</string>
+    <plurals name="accessibility_reaction_count">
+        <item quantity="one">%1$s, %2$d reaksiyonu</item>
+        <item quantity="other">%1$s, %2$d reaksiyonları</item>
+    </plurals>
+    <string name="accessibility_play_sticker">Çıkartmayı oynat</string>
+    <string name="accessibility_play_animation">Animasyonu oynat</string>
+    <string name="accessibility_playback_position">%2$s\'nin %1$s\'si</string>
+    <plurals name="accessibility_chat_mentions">
+        <item quantity="one">%d okunmamış söz</item>
+        <item quantity="other">%d okunmamış söz</item>
+    </plurals>
+    <plurals name="accessibility_chat_unread">
+        <item quantity="one">%d okunmamış mesaj</item>
+        <item quantity="other">%d okunmamış mesaj</item>
+    </plurals>
+    <string name="account_delete_title">Hesabı sil</string>
+    <string name="account_delete_consequences">Telegram hesabınız ve onunla ilişkili tüm mesajlar, kişiler ve sohbetler, tüm uygulama ve cihazlardaki Telegram sunucularından kalıcı olarak silinecektir. Bunu geri alamazsınız.</string>
+    <string name="account_delete_groups">Oluşturduğunuz gruplar ve kanallar yaratıcıları olmadan kalacak. Diğer kişiler, gönderdiğiniz mesajların kopyalarına hâlâ sahip olabilir.</string>
+    <string name="account_delete_web">Bunun yerine web\'den silin</string>
+    <string name="account_delete_web_error">Hesap silme sayfası tarayıcıda açılamadı.</string>
+    <string name="account_delete_reason">Sebep (isteğe bağlı)</string>
+    <string name="account_delete_type_confirmation">Onaylamak için %1$s yazın</string>
+    <string name="account_delete_password">2 adımlı doğrulama şifresi</string>
+    <string name="account_delete_working">Hesabın silinmesi isteniyor…</string>
+    <string name="account_delete_confirm_title">Hesap kalıcı olarak silinsin mi?</string>
+    <string name="account_delete_cancel">İptal</string>
+    <string name="account_delete_password_required">Devam etmek için Telegram 2 adımlı doğrulama şifrenizi girin.</string>
+    <string name="account_delete_password_retry">Telegram bu şifreyi doğrulayamadı. Mevcut 2 adımlı doğrulama şifrenizi girin ve tekrar deneyin.</string>
+    <string name="account_delete_scheduled">Telegram, yedi güne kadar bir güvenlik beklemesinin ardından silinmeyi planladı. İptal etmek istiyorsanız Telegram\'dan gelen mesajı takip edin. Sunucu yanıtı (%1$s).</string>
+    <string name="account_delete_too_recent">Bu oturum veya şifre değişikliği çok yeni olduğu için Telegram silme işlemini engelledi. Sunucunun bekleme süresinden (%1$s) sonra tekrar deneyin.</string>
+    <string name="account_delete_server_error">Telegram hesabı silemedi. Sunucu yanıtı (%1$s).</string>
+    <string name="account_delete_cleanup_title">Hesap silindi</string>
+    <string name="account_delete_cleanup_error">Bazı hesap verileri bu cihazdan kaldırılamadı. Temizlemeyi bitirmeyi yeniden deneyin.</string>
+    <string name="accounts_title">Hesaplar</string>
+    <string name="accounts_add">Hesap ekle</string>
+    <string name="accounts_active">Aktif</string>
+    <string name="accounts_numbered">Hesap %1$d</string>
+    <string name="accounts_phone">+%1$s</string>
+    <string name="accounts_limit">En fazla %1$d hesabı ekleyebilirsiniz</string>
+    <string name="accounts_duplicate">Bu hesap zaten eklenmiş</string>
+    <string name="accounts_cancel_login">Oturum açmayı iptal et</string>
+    <string name="accounts_identity_loading">Mevcut hesap ayrıntıları hâlâ yükleniyor. Kısa süre sonra tekrar deneyin.</string>
+    <string name="accounts_save_error">Hesap ayarları kaydedilemedi</string>
+    <plurals name="accounts_unread">
+        <item quantity="one">%d okunmamış sohbet</item>
+        <item quantity="other">%d okunmamış sohbet</item>
+    </plurals>
+    <string name="ad_label">Reklam</string>
+    <string name="ad_label_recommended">Önerilen</string>
+    <string name="ad_menu">Reklam seçenekleri</string>
+    <string name="ad_about">Bu reklam hakkında</string>
+    <string name="ad_report">Reklamı bildir</string>
+    <string name="ad_about_text">Telegram, birçok aboneye sahip kamu kanallarında sponsorlu mesajları gösterir. Telegram kanal için onları seçiyor; SufferedGram yalnızca bunları görüntüler ve onlardan hiçbir şey almaz.</string>
+    <string name="ad_about_ok">tamam</string>
+    <string name="ad_report_cancel">İptal</string>
+    <string name="ad_reported">Teşekkürler, reklam bildirildi</string>
+    <string name="ad_hidden">Reklamlar sizin için gizlendi</string>
+    <string name="ad_premium_required">Reklamları gizlemek için Telegram Premium gerekir</string>
+    <string name="ad_report_failed">Reklam raporlanamadı</string>
+    <string name="archive_keep_messages">Silinen mesajları sakla</string>
+    <string name="archive_size">Arşiv boyutu: %1$s</string>
+    <string name="archive_loading">Yükleniyor…</string>
+    <string name="archive_deleted">silindi</string>
+    <string name="archive_edit_history">Geçmişi düzenle</string>
+    <string name="archive_album_item">Düzenlenen öğe %1$d</string>
+    <string name="archive_history_empty">Sürüm saklanmadı</string>
+    <string name="archive_version_time">%1$s · %2$s</string>
+    <string name="archive_current_version">Güncel · %1$s</string>
+    <string name="archive_play_media">Kayıtlı medyayı oynat</string>
+    <string name="archive_saved_media">Kayıtlı medya</string>
+    <string name="archive_close">Kapat</string>
+    <string name="archive_observed_activity">Gözlemlenen aktivite</string>
+    <string name="archive_no_activity">Henüz etkinlik gözlemlenmedi</string>
+    <string name="archive_active">%1$s · aktif %2$s (%3$s)</string>
+    <string name="archive_activity_today">%1$s</string>
+    <string name="archive_activity_yesterday">dün %1$s\'de</string>
+    <string name="archive_activity_date">%1$s ve %2$s</string>
+    <string name="archive_event_online">çevrimiçi</string>
+    <string name="archive_event_offline">son çevrimiçi</string>
+    <string name="archive_event_message">bir mesaj gönderdi</string>
+    <string name="archive_event_read">bir mesajı oku</string>
+    <string name="archive_event_typing">yazarak</string>
+    <string name="archive_event_recording_voice">sesli mesaj kaydetme</string>
+    <string name="archive_event_recording_video">video kaydetme</string>
+    <string name="archive_event_sending_voice">sesli mesaj gönderme</string>
+    <string name="archive_event_sending_video">video gönderme</string>
+    <string name="archive_event_sending_photo">fotoğraf gönderme</string>
+    <string name="archive_event_sending_file">dosya gönderme</string>
+    <string name="archive_event_choosing_sticker">çıkartma seçme</string>
+    <string name="archive_event_choosing_location">yer seçme</string>
+    <string name="archive_event_choosing_contact">bir kişiyi seçme</string>
+    <string name="archive_event_playing_game">oyun oynamak</string>
+    <string name="archive_event_watching_animation">animasyon izlemek</string>
+    <string name="archive_activity_entry">%1$s · %2$s</string>
+    <string name="archive_event_with_duration">%2$s için %1$s</string>
+    <string name="archive_duration_seconds">%1$d\'ler</string>
+    <string name="archive_duration_minutes">%1$d dk.</string>
+    <string name="archive_duration_hours">%1$d h %2$d dk.</string>
+    <string name="archive_media_size">Kaydedilen medya: %1$s</string>
+    <string name="attachment_as_media">Medya olarak</string>
+    <string name="attachment_as_files">Dosya olarak</string>
+    <string name="auth_test_servers">Telegram test sunucuları</string>
+    <string name="auth_use_regular_servers">Normal sunucuları kullanın</string>
+    <string name="auth_code_test">Test giriş kodunu girin. SMS gönderilmiyor.</string>
+    <string name="auth_server_save_error">Sunucu seçimi kaydedilemedi. Tekrar deneyin.</string>
+    <string name="auth_sign_up">Kayıt ol</string>
+    <string name="auth_first_name">Ad</string>
+    <string name="auth_last_name_optional">Soyadı (isteğe bağlı)</string>
+    <string name="auth_terms_of_service">Hizmet şartları</string>
+    <string name="auth_minimum_age">Kaydolmak için en az %1$d yaşında olmanız gerekir.</string>
+    <string name="bot_unsupported">Henüz desteklenmiyor.</string>
+    <string name="bot_web_app_unsupported">Mini uygulamalar henüz desteklenmiyor.</string>
+    <string name="bot_action_failed">Bot işlemi tamamlanamadı.</string>
+    <string name="bot_ok">tamam</string>
+    <string name="bot_copy">Bot metni</string>
+    <string name="bot_copied">Panoya kopyalandı.</string>
+    <string name="bot_login_question">%1$s\'de %2$s olarak oturum açılsın mı?</string>
+    <string name="bot_login_allow">%1$s\'nin mesaj göndermesine izin ver</string>
+    <string name="bot_login">Giriş yap</string>
+    <string name="bot_share_phone_question">Telefon numaranız %1$s ile paylaşılsın mı?</string>
+    <string name="bot_share_phone">Paylaş</string>
+    <string name="bot_name_fallback">bot</string>
+    <string name="bot_show_keyboard">Bot klavyesini göster</string>
+    <string name="bot_show_ime">Sistem klavyesini göster</string>
+    <string name="bot_commands">Bot komutları</string>
+    <string name="bot_start">Başlat</string>
+    <string name="bot_restart">Yeniden başlat</string>
+    <string name="bot_command_menu_symbol">/</string>
+    <string-array name="demo_bot_text">
+        <item>Demo Botu</item>
+        <item>Bu çevrimdışı botla komutları ve klavyeleri deneyin.</item>
+        <item>Aşağıdaki düğmelerden birini deneyin veya /help\'ye dokunun.</item>
+        <item>Bot klavyesiyle bir konu seçin.</item>
+        <item>Bir konu seçin veya bir komut yazın</item>
+        <item>Bir düğmeyi denediğiniz için teşekkürler!</item>
+        <item>Bu Demo Bottan gelen bir uyarıdır.</item>
+        <item>Demo Bot\'tan merhaba!</item>
+        <item>/help, /menu veya klavye düğmelerinden herhangi birini deneyebilirsiniz.</item>
+    </string-array>
+    <string-array name="demo_bot_buttons">
+        <item>Merhaba de</item>
+        <item>Uyarıyı göster</item>
+        <item>Web sitesini ziyaret edin</item>
+        <item>Metni kopyala</item>
+        <item>Mini uygulamayı aç</item>
+        <item>Hakkında</item>
+        <item>İpuçları</item>
+        <item>Örnekler</item>
+        <item>Daha Fazla</item>
+    </string-array>
+    <string-array name="demo_bot_command_descriptions">
+        <item>Botu başlat</item>
+        <item>Yardım alın</item>
+        <item>Menüyü göster</item>
+    </string-array>
+    <string name="licenses_tgcalls_note">Bire bir arama sesi için paylaşılan kitaplık. Proje kaynağı derleme betiğini ve sabitlenmiş kitaplık kaynaklarını içerir.</string>
+    <string name="licenses_lgpl3">GNU Kısıtlı Genel Kamu Lisansı 3.0</string>
+    <string name="licenses_call_audio_deps_title">Ses bağımlılıklarını arayın</string>
+    <string name="licenses_call_audio_deps_note">WebRTC ve ses ve ağ kitaplıkları.</string>
+    <string name="licenses_call_audio_deps_terms">Üçüncü taraf lisansları ve bildirimleri</string>
+    <string name="chat_select">Sohbet seç</string>
+    <string name="chat_clear_selection">Seçimi temizle</string>
+    <plurals name="chat_selection_count">
+        <item quantity="one">%d sohbet seçildi</item>
+        <item quantity="other">%d sohbet seçildi</item>
+    </plurals>
+    <string name="chat_mark_read">Okundu olarak işaretle</string>
+    <string name="chat_mark_unread">Okunmadı olarak işaretle</string>
+    <string name="chat_pin">Sabitle</string>
+    <string name="chat_unpin">Sabitlemeyi kaldır</string>
+    <string name="chat_unarchive">Arşivden kaldır</string>
+    <string name="chat_action_error">Seçilen her sohbet için işlem tamamlanamadı.</string>
+    <string name="chat_mute_cancel">İptal</string>
+    <string name="chat_mute_duration">Şunun için sessize al:</string>
+    <string name="chat_mute_fifteen_minutes">15 dakika</string>
+    <string name="chat_mute_thirty_minutes">30 dakika</string>
+    <string name="chat_mute_one_hour">1 saat</string>
+    <string name="chat_mute_eight_hours">8 saat</string>
+    <string name="chat_mute_forever">sonsuza kadar</string>
+    <string name="export_language">tr</string>
+    <string name="export_chat_menu">Sohbet seçenekleri</string>
+    <string name="export_chat">Sohbeti dışa aktar</string>
+    <string name="export_chat_fallback">Sohbet</string>
+    <string name="export_period">Dönem</string>
+    <string name="export_last_day">Son 1 gün</string>
+    <string name="export_last_days">Son %d gün</string>
+    <string name="export_all">Hepsi</string>
+    <string name="export_custom">Özel aralık</string>
+    <string name="export_date_range">%1$s - %2$s</string>
+    <string name="export_all_through">%s boyunca</string>
+    <string name="export_format">Biçim</string>
+    <string name="export_html">HTML</string>
+    <string name="export_pdf">PDF\'ler</string>
+    <string name="export_include_media">Medyayı dahil et</string>
+    <string name="export_include_history">Silinen ve düzenlenen sürümleri dahil et</string>
+    <string name="export_start">İhracat</string>
+    <string name="export_cancel">İptal</string>
+    <string name="export_use_dates">Tarihleri kullan</string>
+    <string name="export_working">Sohbeti dışa aktarma</string>
+    <string name="export_progress">%s mesaj toplandı</string>
+    <string name="export_saved">Sohbet dışa aktarıldı</string>
+    <string name="export_failed">Bu sohbet dışa aktarılamadı. Tekrar deneyin.</string>
+    <string name="export_open">Açık</string>
+    <string name="export_share">Paylaş</string>
+    <string name="export_open_failed">Bu dışa aktarımı hiçbir uygulama açamadı.</string>
+    <string name="export_page">Sayfa %s</string>
+    <string name="export_empty">Bu dönemde mesaj yok.</string>
+    <string name="export_reply">Yanıtla</string>
+    <string name="export_reply_unavailable">Orijinal mesaj mevcut değil</string>
+    <string name="export_earlier_version">Önceki sürüm</string>
+    <string name="export_truncated_quote">%s…</string>
+    <string name="export_custom_reaction">Özel emoji</string>
+    <string name="export_paid_reaction">Yıldız</string>
+    <string name="export_reaction_count">%1$s × %2$s</string>
+    <string name="comments_title">Yorumlar</string>
+    <string name="comments_leave">Yorum bırakın</string>
+    <string name="comments_unread">Okunmamış</string>
+    <string name="comments_unavailable">Bu konu açılamadı.</string>
+    <plurals name="comments_count">
+        <item quantity="one">%s yorum</item>
+        <item quantity="other">%s yorum</item>
+    </plurals>
+    <plurals name="comments_replies_count">
+        <item quantity="one">%s yanıt</item>
+        <item quantity="other">%s yanıt</item>
+    </plurals>
+    <string name="local_database_encrypted">Yerel veritabanı: şifrelenmiş</string>
+    <string name="local_database_migrating">Yerel veritabanı: taşınıyor…</string>
+    <string name="local_database_restart">Yerel veritabanı: geçişi tamamlamak için yeniden başlatın</string>
+    <string name="local_database_archive_deferred">Yerel veritabanı: arşiv şifrelemesi yeniden başlatıldığında yeniden denenecek</string>
+    <string name="local_database_td_deferred">Yerel veritabanı: oturum şifrelemesi yeniden başlatıldığında yeniden denenecek</string>
+    <string name="local_database_archive_unavailable">Yerel veritabanı: arşiv açılamadı</string>
+    <string name="local_database_demo">Yerel veritabanı: demo verileri için şifrelenmemiş</string>
+    <string name="local_database_open_error">Yerel veritabanı açılamadı. Tekrar denemek için uygulamayı yeniden başlatın.</string>
+    <string name="local_database_key_lost_title">Yerel veritabanı anahtarı kullanılamıyor</string>
+    <string name="local_database_key_lost_body">Bu cihaz artık bu hesabın yerel veritabanının kilidini açamaz. Senkronize edilmiş sohbetlerinizi geri yüklemek için tekrar oturum açabilirsiniz.</string>
+    <string name="local_database_sign_in_again">Tekrar oturum açın</string>
+    <string name="local_database_reset_body">Bu işlem, kaydedilen silme işlemleri ve önceki düzenlemeler de dahil olmak üzere bu hesaba ilişkin yerel oturumu ve arşivi kaldırır. Diğer hesaplar saklanır.</string>
+    <string name="demo_try">Demoyu deneyin</string>
+    <string name="demo_label">Demo</string>
+    <string name="demo_log_out">Oturumu kapat</string>
+    <string name="demo_open_error">Demo açılamadı. Tekrar deneyin.</string>
+    <string name="demo_external_link">Demo modunda harici bağlantılar kullanılamaz.</string>
+    <string name="demo_storage_used">Kullanılan demo medya depolama alanı: %1$s</string>
+    <string name="demo_storage_unavailable">Demo medya depolama alanı kullanılamıyor</string>
+    <string name="demo_hide_badge">Demo rozetini gizle</string>
+    <string-array name="demo_chat_titles">
+        <item>Hafta Sonu Yürüyüşleri</item>
+        <item>Dizüstü Bilgisayar Değişiklik Günlüğü</item>
+        <item>Işık Çalışmaları</item>
+        <item>Yerel Bülten</item>
+        <item>Stüdyo Masası</item>
+        <item>Okuma Odası</item>
+        <item>Topluluk Masası</item>
+    </string-array>
+    <string-array name="demo_folder_names">
+        <item>Kişisel</item>
+        <item>iş</item>
+        <item>Kanallar</item>
+    </string-array>
+    <string-array name="demo_saved">
+        <item>Bu hafta kamerayla pratik yapabileceğiniz birkaç şey.</item>
+        <item>Her akşam aynı noktadan bir kare deneyin.</item>
+    </string-array>
+    <string-array name="demo_alex">
+        <item>Hala eve uzun yoldan mı gidiyorsun?</item>
+        <item>Evet. Işık suyun yanında daha iyidir.</item>
+        <item>Yaya köprüsünü alın. Korkuluk kamera ile eğililebilecek kadar alçaktır.</item>
+        <item>Küçük lensi getirdim.</item>
+        <item>Sonunda sırt yolunu buldunuz mu?</item>
+        <item>Sırttan görünüş</item>
+        <item>Bulutlar gelmeden hemen önce buldum.</item>
+        <item>Bu doğrudan fotoğraf duvarına gidiyor.</item>
+        <item>Dönüş yolunda su çok durgundu.</item>
+        <item>Yeri bir dahaki sefere sakladım.</item>
+        <item>Köprünün altındaki sesi kaydettiniz mi?</item>
+        <item>Sadece birkaç saniye. Kazıp çıkarabilirim.</item>
+        <item>Günün sessiz bir köşesi.</item>
+        <item>Keşke ışıklar biraz daha açık kalsaydı.</item>
+        <item>Bir dahaki sefere daha erken gidebiliriz.</item>
+        <item>İşte bahsettiğim kayıt.</item>
+        <item>Su kenarında kayıt</item>
+        <item>0:04 bu kısım</item>
+        <item>O küçük sıçrama, havalanan bir kuştu.</item>
+        <item>Yağmurun ilk damlaları olduğunu sanıyordum.</item>
+        <item>Rüzgar hemen ardından hızlandı.</item>
+        <item>İyi ki bir dakika daha kaldık.</item>
+        <item>Akşam renkleriyle küçük bir döngü yaptım.</item>
+        <item>Bir akşam rengi döngüsü</item>
+    </string-array>
+    <string-array name="demo_sam">
+        <item>Fotoğraf duvarında küçük bir yer bıraktım.</item>
+        <item>Aynı renklere ancak farklı şekillere sahip bir çift deneyin.</item>
+        <item>Sahilden işe yarayabilecek birkaç tane var.</item>
+        <item>Ortasını boş bırakalım.</item>
+        <item>Bir sonraki buluşmamızda parmak izlerini getirebilirim.</item>
+        <item>Avlu takası bu hafta sonu açılıyor.</item>
+        <item>Çerçeve bulmak için iyi bir yer gibi görünüyor.</item>
+        <item>Senin için iki seçenek sunacağım.</item>
+        <item>Fotoğraf duvarı için iki yön</item>
+        <item>Soyut çalışma</item>
+        <item>Renkler beklediğimden daha iyi birleşiyor.</item>
+        <item>Pencerenin yanındaki ikinciyi beğendim.</item>
+        <item>Sabahları orada ışık daha yumuşaktır.</item>
+        <item>Düzenleme hakkında hızlı bir düşünce</item>
+        <item>Küçük çerçeveyi biraz aşağı kaydırabilirim.</item>
+        <item>Aralarında ne kadar boşluk bırakmalıyız?</item>
+        <item>Duvar düzeni ve boyutları</item>
+        <item>Herhangi bir şeyi asmadan önce köşeleri işaretleyeceğim.</item>
+        <item>İyi fikir. Kâğıt üzerinde ayarlamak daha kolaydır.</item>
+        <item>Aralığı bir kez daha kontrol edeceğim.</item>
+        <item>Düzen paylaşıma hazır.</item>
+    </string-array>
+    <string-array name="demo_jordan">
+        <item>Daha hafif olan tripodu buldum.</item>
+        <item>Bu yan cebe sığacak.</item>
+        <item>Lens için bir bez getirmeyi unutmayın.</item>
+        <item>Zaten çantada.</item>
+        <item>Öğlen duyuru panosunda buluşalım.</item>
+        <item>Yol haritasını getireceğim.</item>
+        <item>Suyun yakınında kalan patikayı çizdim.</item>
+    </string-array>
+    <string-array name="demo_taylor">
+        <item>Okuma grubu için yer ayırdım.</item>
+        <item>Teşekkür ederim. Yedek bir kopya getiriyorum.</item>
+        <item>Pencerenin yanındaki masada olacağız.</item>
+    </string-array>
+    <string-array name="demo_rowan">
+        <item>Düzen, daha geniş kenar boşluklarıyla daha sakin hissettiriyor.</item>
+        <item>Küçük çizimleri başlığın dışına taşıdım.</item>
+        <item>Bir sonraki incelemeden önce bir kanıt gönderebilir misiniz?</item>
+        <item>Kanıtı öğle yemeğinden sonra göndereceğim.</item>
+    </string-array>
+    <string-array name="demo_casey">
+        <item>Avluda küçük bir tohum takası var.</item>
+        <item>Yedek fesleğen tohumum var.</item>
+        <item>Eğer uğrarsan bana bir zarf sakla.</item>
+    </string-array>
+    <string-array name="demo_walks">
+        <item>Bu hafta sonu kısa bir yürüyüşe ne dersiniz?</item>
+        <item>Kahvaltıdan sonra serbestim.</item>
+        <item>Suyu takip eden bir rota var.</item>
+        <item>Yol sırtın hemen önünde çatallanıyor.</item>
+        <item>Yoğunluk varsa sessiz tarafı seçelim.</item>
+        <item>Bu rotada öğle yemeği için duracak bir yer var.</item>
+        <item>Yolu kayıtlı notlarıma ekleyeceğim.</item>
+        <item>Kamera getirmeli miyiz?</item>
+        <item>Evet ama çantamı hafif tutuyorum.</item>
+        <item>Küçük bir tripod için yerim var.</item>
+        <item>Gökyüzü açıksa gözetleme yerinde durmalıyız.</item>
+        <item>Tahmin şu ana kadar iyi görünüyor.</item>
+        <item>Su ve birkaç atıştırmalık getireceğim.</item>
+        <item>İşte geçen seferki bakışlar.</item>
+        <item>Sırttan görünüş</item>
+        <item>Durmak için güzel bir yer olurdu.</item>
+        <item>Döngü ne kadar sürüyor?</item>
+        <item>Kolay bir tempoda iki saatin biraz altında.</item>
+        <item>Bu benim için işe yarıyor.</item>
+        <item>Köprüden her zaman geri dönebiliriz.</item>
+        <item>Bankların nerede olduğunu kontrol edeceğim.</item>
+        <item>Virajın hemen ötesinde bir tane var.</item>
+        <item>Duyuru panosunda buluşabiliriz.</item>
+        <item>Kapının yanındaki küçük tabela mı?</item>
+        <item>Evet, bu o.</item>
+        <item>Girişin resmini kaydettim.</item>
+        <item>O zamana kadar kapı açık olmalı.</item>
+        <item>Oraya birkaç dakika erken varabilirim.</item>
+        <item>Yoldaki renkleri kullanan kısa bir animasyon</item>
+        <item>O mavi bana oradaki suyu hatırlatıyor.</item>
+        <item>Bu sabah rotayı tekrar kontrol ettim.</item>
+        <item>Sırt her iki taraftan da açıktır.</item>
+        <item>Paketlemeden önce karar vermeliyiz.</item>
+        <item>Hızlı bir oylama yapalım.</item>
+        <item>Daha kısa bir gün için bir seçenek ekledim.</item>
+        <item>Bu hafta sonu nereye gitmeliyiz?</item>
+        <item>\@avery_linden can you bring the little map?</item>
+        <item>Yedek su getirebilirim.</item>
+    </string-array>
+    <string-array name="demo_updates">
+        <item>Sürüm 1.4 çıktı. Galeri daha hızlı açılır ve geri döndüğünüzde yerinizi korur.</item>
+        <item>Koleksiyon kapaklarında küçük bir gelişme: Kırpma konumu artık boyutlar arasında da geçerli.</item>
+        <item>Sürüm 1.4.1, aramadan uzun bir notu yeniden açtığınızda meydana gelen atlamayı düzeltir.</item>
+        <item>Bir notu başka bir koleksiyona taşıdığınızda artık taslaklar satır sonlarını koruyor.</item>
+        <item>Yükleme ilerlemesini göstermenin daha sessiz bir yolunu test ediyoruz.</item>
+        <item>Fotoğraflar için daha fazla alana sahip yeni kapak düzeni.</item>
+        <item>Sürüm 1.5, uzun not defterleri için bir dizin ekler.</item>
+        <item>Sürüm notları · #Tasarım</item>
+    </string-array>
+    <string-array name="demo_photos">
+        <item>Sıcak ve soğuk şekillerde bir çalışma.</item>
+        <item>Sırtın uzak tarafında ağır bulutlar.</item>
+        <item>Gelgitin geride bıraktığı desenler.</item>
+        <item>Bulutlu bir öğleden sonra için küçük bir renk çalışması.</item>
+        <item>Gün batımından hemen önce katmanlı sırtlar.</item>
+        <item>Rüzgar çıkmadan önce kıyı.</item>
+    </string-array>
+    <string-array name="demo_news">
+        <item>Avlu takası bu hafta sonu açılıyor. Takas yapmak için bir kitap, bir bitki kesimi veya birkaç tohum getirin.</item>
+        <item>Topluluk bahçesi, kapının yanına yedek kaplar için bir raf ekledi.</item>
+        <item>Okuma odası bu hafta bir saat sonra açık kalacak.</item>
+        <item>Onarım masası bu hafta sonu geri dönüyor. Gönüllüler küçük ev onarımlarına yardımcı olabilir.</item>
+    </string-array>
+    <string-array name="demo_studio">
+        <item>İncelememizden önce düzen notlarını sabitledim.</item>
+        <item>Çalışma düzeni</item>
+        <item>Başlıkları iki satır altında tutun.</item>
+        <item>ızgara-12</item>
+        <item>Taslak kapak hâlâ sürpriz.</item>
+        <item>Bırakın tempoyu fotoğraflar belirlesin.</item>
+        <item>Daha küçük önizleme için kırpma kılavuzunu kullanın.</item>
+        <item>İnceleme aydınlık odaya taşındı.</item>
+        <item>Dört örnek yayılımı ekledim.</item>
+        <item>Altyazılar paylaşılan kanıttadır.</item>
+        <item>Nihai kanıt incelemeye hazır.</item>
+    </string-array>
+    <string-array name="demo_reading">
+        <item>Son bölümü kahvaltı sırasında bitirdim.</item>
+        <item>İkinci kez okuduğumda sonu farklı geldi.</item>
+        <item>Buluşmadan önce hızlı bir test.</item>
+        <item>Bu soru beni ilk bölüme geri götürdü.</item>
+        <item>Konuştuğumuz yedek kopyayı getireceğim.</item>
+    </string-array>
+    <string-array name="demo_discussion">
+        <item>Yedek aletleri girişin yanına koyuyoruz.</item>
+        <item>Tamir masasında lambalar için yer var mı?</item>
+        <item>Evet, her ikisi de varsa lambayı ve fişini getirin.</item>
+        <item>Ödünç verebileceğim küçük bir dikiş takımım var.</item>
+        <item>Teşekkürler. Bunu kumaş masası için kullanabiliriz.</item>
+    </string-array>
+    <string-array name="demo_details">
+        <item>Eve yürüyerek giderken çantamda bir kamera bulunduruyorum.</item>
+        <item>Bir sonraki yürüyüş için rotalar, fotoğraflar ve planlar.</item>
+        <item>Küçük bir alan günlüğü için notları yayınlayın.</item>
+        <item>Işık, renk ve dokuya göre düzenlenmiş fotoğraflar.</item>
+        <item>Yerel bildirimler ve hafta sonu etkinlikleri.</item>
+        <item>Kanıtların ve devam eden çalışmaların paylaşılacağı bir yer.</item>
+        <item>Ödünç verilecek yedek bir kopyası olan küçük bir okuma grubu.</item>
+        <item>Mahalleden sorular ve güncellemeler.</item>
+        <item>Dağ yolu</item>
+        <item>Sahilde yürüyüş</item>
+        <item>Göl kenarında piknik</item>
+        <item>Ödünç alınan kitabın içinde ne vardı?</item>
+        <item>Preslenmiş bir yaprak</item>
+        <item>Bir bilet koçanı</item>
+        <item>Elle yazılmış bir harita</item>
+        <item>Kitap ilk açıldığında preslenen yaprak düşüyor.</item>
+        <item>Altyazıların hâlâ geçiş iznine ihtiyacı var.</item>
+        <item>Yinelenen kanıt bağlantısı. Bir sonraki mesajdaki sürümü kullanın.</item>
+        <item>Eğer haritanın yedek bir kopyasını getirebilirim</item>
+    </string-array>
+    <string-array name="demo_replies">
+        <item>Teşekkürler! Bir göz atacağım.</item>
+        <item>Bana iyi geliyor.</item>
+        <item>Anladım. Yakında görüşürüz!</item>
+    </string-array>
+    <string name="disclaimer_title">Sorumluluk reddi beyanı</string>
+    <string name="disclaimer_first_title">Başlamadan önce</string>
+    <string name="disclaimer_accept">Bunu okudum ve uygulamayı kullanma riski bana ait</string>
+    <string name="disclaimer_body">Bu, bir kişi tarafından oluşturulan resmi olmayan bir Telegram istemcisidir. Telegram API\'sini kullanır ve Telegram ekosisteminin bir parçasıdır ancak Telegram\'a bağlı değildir.\n\nMesajlarınız ve hesap verileriniz bu telefonda kalır ve yalnızca Telegram sunucularına gider. Uygulamanın kendine ait bir sunucusu, analitiği ve kendine ait bir reklamı yoktur; bazı halka açık kanallar Telegram\'ın sponsorlu mesajlarını gösterir. Yerel veritabanı, telefonun güvenli donanımında saklanan bir anahtarla şifrelenir.\n\nYine de hiçbir şey mükemmel değildir. Telefonunuzu ekran kilidiyle koruyun ve Telegram\'da iki adımlı doğrulamayı açın. Uygulama hiçbir garanti olmaksızın olduğu gibi sağlanmaktadır: Hataları bulduğumda düzeltirim, ancak asla başarısız olmayacağına söz veremem.</string>
+    <string name="disclaimer_unlock">Buraya kadar okuduysanız devam etmek için <annotation action="unlock">BURAYA</annotation> dokunun.</string>
+    <string name="disclaimer_close">Kapat</string>
+    <string name="file_download">Dosyayı indir</string>
+    <string name="file_cancel_download">İndirmeyi iptal et</string>
+    <string name="file_open_with">Şununla aç:</string>
+    <string name="file_save_to_downloads">İndirilenler\'e kaydet</string>
+    <string name="file_saved_to_downloads">İndirilenler\'e kaydedildi</string>
+    <string name="file_no_app">Bu dosyayı hiçbir uygulama açamıyor</string>
+    <string name="file_action_error">Dosya işlemi tamamlanamadı</string>
+    <string name="file_restricted">Bu dosya başka bir uygulamada açılamaz veya dışa aktarılamaz</string>
+    <string name="file_actions">Dosya eylemleri</string>
+    <string name="folder_all_chats">Tüm sohbetler</string>
+    <string name="folder_archive">Arşiv</string>
+    <plurals name="folder_unread_chats">
+        <item quantity="one">%d okunmamış sohbet</item>
+        <item quantity="other">%d okunmamış sohbet</item>
+    </plurals>
+    <plurals name="folder_muted_unread_chats">
+        <item quantity="one">%d sessize alınmış okunmamış sohbet</item>
+        <item quantity="other">%d sessize alınmış okunmamış sohbet</item>
+    </plurals>
+    <string name="licenses_intro">SufferedGram, MIT Lisansı altında açık kaynaktır. Aşağıdaki yazılım üzerine kurulmuştur; her parça kendi lisansını korur.</string>
+    <string name="licenses_show">Lisans metnini göster</string>
+    <string name="licenses_hide">Lisans metnini gizle</string>
+    <string name="licenses_app_note">Bu uygulamanın kendi kodu.</string>
+    <string name="licenses_mit">MİT Lisansı</string>
+    <string name="licenses_tdlib_note">Telegram Veritabanı Kütüphanesi: Telegram sunucularıyla konuşan istemci kütüphanesi.</string>
+    <string name="licenses_bsl">Yazılım Lisansını Artırın 1.0</string>
+    <string name="licenses_sqlcipher_note">Yerel ileti arşivini şifreler.</string>
+    <string name="licenses_bsd">BSD tarzı lisans</string>
+    <string name="licenses_libraries_title">Kütüphaneler</string>
+    <string name="licenses_libraries_note">OpenSSL (TDLib içinde), Android Jetpack (Compose, Activity, Lifecycle, Navigasyon, CameraX, Media3, SQLite, Profil Yükleyici), Kotlin, kotlinx.coroutines, kotlinx.collections.immutable, Coil ve Lottie.</string>
+    <string name="licenses_apache">Apache Lisansı 2.0</string>
+    <string name="licenses_font_note">Yazı tipi okuma.</string>
+    <string name="licenses_ofl">SIL Açık Yazı Tipi Lisansı 1.1</string>
+    <string name="external_link_title">Harici bir bağlantı açılsın mı?</string>
+    <string name="external_link_warning">Bu bağlantı SufferedGram\'nin dışına çıkıyor. Bağlantılar sahte giriş sayfalarına, dolandırıcılıklara veya izleyicilere yol açabilir ve bir bağlantının metni, gerçek adresini gizleyebilir. Yalnızca bu adrese güveniyorsanız açın:</string>
+    <string name="external_link_open">Açık</string>
+    <string name="external_link_copy">Kopyala</string>
+    <string name="external_link_cancel">İptal</string>
+    <string name="media_copy">Kopyala</string>
+    <string name="media_photo_clip">Fotoğraf</string>
+    <string name="media_photo_copied">Fotoğraf kopyalandı</string>
+    <string name="media_photo_copy_error">Fotoğraf kopyalanamadı</string>
+    <string name="media_open">Medyayı aç</string>
+    <string name="viewer_close">Medya görüntüleyiciyi kapat</string>
+    <string name="media_actions">Medya eylemleri</string>
+    <string name="media_date_time">%1$s, %2$s</string>
+    <string name="media_counter">%2$s\'nin %1$s\'si</string>
+    <string name="media_save">Galeriye kaydet</string>
+    <string name="media_saved">Galeriye kaydedildi</string>
+    <string name="media_share">Paylaş</string>
+    <string name="media_export_error">Bu medya kaydedilemedi veya paylaşılamadı.</string>
+    <string name="media_load_error">Bu medya yüklenemedi.</string>
+    <string name="media_nearby_error">Yakındaki medya yüklenemedi.</string>
+    <string name="viewer_play">Videoyu oynat</string>
+    <string name="viewer_pause">Videoyu duraklat</string>
+    <string name="media_seek">Video konumu</string>
+    <string name="attachment_open">Ekle</string>
+    <string name="attachment_media">Fotoğraf veya video</string>
+    <string name="attachment_file">Dosya</string>
+    <string name="attachment_prepare_error">Seçilen ekler hazırlanamadı.</string>
+    <string name="attachment_cancel">Yüklemeyi iptal et</string>
+    <string name="attachment_cancel_error">Bu yükleme iptal edilemedi.</string>
+    <string name="attachment_uploading">Yükleniyor</string>
+    <string name="attachment_upload_percent">%1$d%% yükleniyor</string>
+    <string name="video_note_fullscreen">Tam ekran</string>
+    <string name="video_note_fullscreen_close">Tam ekranı kapat</string>
+    <string name="media_source_sender">%1$s · %2$s</string>
+    <string name="media_preview_with_caption">%1$s, %2$s</string>
+    <string name="media_preview_album">Albüm</string>
+    <string name="message_selection_close">Seçimi temizle</string>
+    <plurals name="message_selection_count">
+        <item quantity="one">%s seçildi</item>
+        <item quantity="other">%s seçildi</item>
+    </plurals>
+    <string name="message_reactions_expand">Daha fazla tepki</string>
+    <string name="message_reactions_title">Tepkiler</string>
+    <string name="message_reaction_custom">Özel emoji</string>
+    <string name="message_reaction_placeholder">◇</string>
+    <string name="message_reaction_paid">Ücretli reaksiyon</string>
+    <string name="message_reaction_star">⭐</string>
+    <string name="message_reaction_error">Tepki değiştirilemedi.</string>
+    <string name="message_reaction_show_people">Kimin tepki verdiğini görün</string>
+    <string name="message_reaction_who">Kim tepki verdi</string>
+    <string name="message_reaction_people_empty">Gösterilecek tepki yok.</string>
+    <string name="message_reaction_people_unavailable">Tepki veren kişilerin listesi mevcut değil.</string>
+    <string name="message_reaction_people_error">Tepkiler yüklenemedi.</string>
+    <string name="message_action_load_error">Mesaj işlemleri yüklenemedi.</string>
+    <string name="message_action_forward">İlet</string>
+    <string name="message_forward_to">Şuraya ilet:</string>
+    <string name="message_forward_hide_sender">Gönderenin adını gizle</string>
+    <string name="message_forward_error">Mesajlar iletilemedi.</string>
+    <string name="message_forward_restricted">Seçim, iletilemeyen bir mesaj içeriyor.</string>
+    <string name="message_forward_success">İletilen</string>
+    <string name="message_forward_partial">Seçilen sohbetler genelinde %2$s mesajlarından %1$s iletildi.</string>
+    <string name="message_action_pin">Sabitle</string>
+    <string name="message_action_unpin">Sabitlemeyi kaldır</string>
+    <string name="message_pin_for_both">Her ikisi için de sabitle</string>
+    <string name="message_pin_for_me">Yalnızca benim için sabitle</string>
+    <string name="message_pin_notify">Üyelere bildir</string>
+    <string name="message_pin_error">Sabitlenen mesaj değiştirilemedi.</string>
+    <string name="message_pinned_title">Sabitlenmiş mesaj</string>
+    <string name="message_pinned_all">Tüm sabitlenmiş mesajlar</string>
+    <string name="message_pinned_empty">Sabitlenmiş mesaj yok.</string>
+    <string name="message_pinned_load_error">Sabitlenmiş mesajlar yüklenemedi.</string>
+    <string name="message_actions_cancel">İptal</string>
+    <string name="content_expired_photo">Süresi dolmuş fotoğraf</string>
+    <string name="content_expired_video">Süresi dolmuş video</string>
+    <string name="content_expired_video_note">Süresi dolmuş video mesajı</string>
+    <string name="content_expired_voice_note">Süresi dolmuş sesli mesaj</string>
+    <string name="content_live_location">Canlı konum</string>
+    <string name="content_animated_emoji">Animasyonlu emoji</string>
+    <string name="content_dice">Zar</string>
+    <string name="content_widget">Widget</string>
+    <string name="content_checklist">Kontrol listesi</string>
+    <string name="content_invoice">Fatura</string>
+    <string name="content_call">Ara</string>
+    <string name="content_group_call">Grup görüşmesi</string>
+    <string name="content_video_chat_scheduled">Görüntülü sohbet planlandı</string>
+    <string name="content_video_chat_invite">Görüntülü sohbet daveti</string>
+    <string name="content_poll_option_added">Anket seçeneği eklendi</string>
+    <string name="content_poll_option_removed">Anket seçeneği kaldırıldı</string>
+    <string name="content_chat_owner_left">Sohbet sahibi ayrıldı</string>
+    <string name="content_chat_owner_changed">Sohbet sahipliği aktarıldı</string>
+    <string name="content_content_protection_changed">İçerik koruması değiştirildi</string>
+    <string name="content_content_protection_request">İçerik korumasını devre dışı bırakma isteği</string>
+    <string name="content_community_added">Bir topluluğa sohbet eklendi</string>
+    <string name="content_community_removed">Bir topluluktan sohbet kaldırıldı</string>
+    <string name="content_chat_boost">Sohbet güçlendirildi</string>
+    <string name="content_suggest_profile_photo">Profil fotoğrafı önerisi</string>
+    <string name="content_suggest_birthdate">Doğum günü önerisi</string>
+    <string name="content_game_score">Oyun puanı</string>
+    <string name="content_managed_bot_created">Yönetilen bot oluşturuldu</string>
+    <string name="content_bot_invite">Bot daveti</string>
+    <string name="content_payment_successful">Ödeme tamamlandı</string>
+    <string name="content_payment_refunded">Ödeme iade edildi</string>
+    <string name="content_premium_gift">Premium hediye</string>
+    <string name="content_premium_gift_code">Premium hediye kodu</string>
+    <string name="content_giveaway_created">Çekiliş başladı</string>
+    <string name="content_giveaway">Hediye</string>
+    <string name="content_giveaway_completed">Çekiliş sona erdi</string>
+    <string name="content_giveaway_winners">Çekiliş kazananları</string>
+    <string name="content_gifted_stars">Yıldız hediyesi</string>
+    <string name="content_gifted_grams">Gram hediye</string>
+    <string name="content_giveaway_prize">Hediye ödülü</string>
+    <string name="content_wallet_transfer">Cüzdan aktarımı</string>
+    <string name="content_wallet_connect">Cüzdan bağlantı isteği</string>
+    <string name="content_gift">Hediye</string>
+    <string name="content_upgraded_gift">Yükseltilmiş hediye</string>
+    <string name="content_gift_refunded">Hediye geri ödendi</string>
+    <string name="content_gift_offer">Hediye satın alma teklifi</string>
+    <string name="content_gift_offer_rejected">Hediye satın alma teklifi reddedildi</string>
+    <string name="content_message_price_changed">Mesaj fiyatı değiştirildi</string>
+    <string name="content_free_messages_by_link">Bağlantı yoluyla ücretsiz mesajlara izin verilir</string>
+    <string name="content_checklist_updated">Kontrol listesi görevleri güncellendi</string>
+    <string name="content_checklist_tasks_added">Kontrol listesi görevleri eklendi</string>
+    <string name="content_suggested_post_failed">Önerilen yayın onayı başarısız oldu</string>
+    <string name="content_suggested_post_approved">Önerilen yayın onaylandı</string>
+    <string name="content_suggested_post_declined">Önerilen yayın reddedildi</string>
+    <string name="content_suggested_post_paid">Önerilen gönderi ödendi</string>
+    <string name="content_suggested_post_refunded">Önerilen yayın geri ödendi</string>
+    <string name="content_users_shared">Kişiler paylaşıldı</string>
+    <string name="content_chat_shared">Sohbet paylaşıldı</string>
+    <string name="content_bot_access">Botun mesaj göndermesine izin verildi</string>
+    <string name="content_web_app_data">Web uygulaması verileri</string>
+    <string name="content_passport_data">Pasaport verileri paylaşıldı</string>
+    <string name="content_proximity_alert">Konum yakınlığı uyarısı</string>
+    <string name="content_video_call">Görüntülü görüşme</string>
+    <string name="content_missed_call">Cevapsız arama</string>
+    <string name="content_missed_video_call">Cevapsız video görüşmesi</string>
+    <string name="content_missed_group_call">Cevapsız grup görüşmesi</string>
+    <string name="content_group_video_call">Grup görüntülü görüşmesi</string>
+    <string name="content_dice_result">%1$s %2$d</string>
+    <string name="content_game_score_value">Maç skoru: %1$d</string>
+    <string name="message_edit">Düzenle</string>
+    <string name="message_editing">Düzenleme</string>
+    <string name="message_edit_cancel">Düzenlemeyi iptal et</string>
+    <string name="message_edit_error">Mesaj düzenlenemedi</string>
+    <string name="message_delete">Sil</string>
+    <string name="message_delete_self">Benim için sil</string>
+    <string name="message_delete_all">Herkes için sil</string>
+    <string name="message_deleted_snackbar">Silindi</string>
+    <string name="message_delete_undo">Geri al</string>
+    <string name="message_delete_error">Mesajlar silinemedi</string>
+    <string name="message_select">Mesaj seç</string>
+    <string name="message_forward_comment">Yorum ekle</string>
+    <string name="message_reactions_collapse">Daha az tepki göster</string>
+    <string name="message_selection_copy_header">%1$s - %2$s</string>
+    <string name="settings_folders_bottom">Alt sekmeler</string>
+    <string name="message_not_found">Mesaj bulunamadı</string>
+    <string name="next_unread_channel">Sonraki okunmamış kanal: %1$s</string>
+    <string name="no_unread_channels">Artık okunmamış kanal yok</string>
+    <string name="next_channel_loading">Okunmamış kanallar aranıyor…</string>
+    <string name="next_channel_load_error">Okunmamış kanallar yüklenemedi</string>
+    <string name="next_channel_folder_changed">Sohbet klasörü değiştirildi</string>
+    <string name="notification_quiet_voice">Sesli mesajlar sırasında bildirim seslerini kapat</string>
+    <string name="notification_voice_playback_channel">Ses çalma sırasında %1$s</string>
+    <string name="notification_background_connection">Arka plan bağlantısı</string>
+    <string name="notification_background_channel_description">Bağlantıyı gelen mesajlara açık tutar. Bu bildirimi kapatabilirsiniz: mesajlar gelmeye devam ediyor.</string>
+    <string name="notification_background_hide">Bağlantı bildirimini gizle</string>
+    <string name="notification_background_hide_hint">Sistem ayarlarını açar: Bildirimi oradan kapatın. Mesajlar gelmeye devam ediyor.</string>
+    <string name="notification_background_running">Gelen mesajları dinleme</string>
+    <string name="notification_private_chats">Özel sohbetler</string>
+    <string name="notification_groups">Gruplar</string>
+    <string name="notification_channels">Kanallar</string>
+    <string name="notification_new_message">Yeni mesaj</string>
+    <string name="notification_new_messages">Yeni mesajlar</string>
+    <string name="notification_sender_in_chat">%2$s\'de %1$s</string>
+    <string name="notification_reply">Yanıtla</string>
+    <string name="notification_mark_read">Okundu olarak işaretle</string>
+    <string name="notification_reply_failed">Yanıt gönderilemedi</string>
+    <string name="notification_mark_read_failed">İletiler okundu olarak işaretlenemedi</string>
+    <string name="notification_battery_title">Arka planda dağıtıma izin ver</string>
+    <string name="notification_battery_explanation">Ekran kapalıyken mesaj alabilmesi için bu uygulamanın pil kısıtlaması olmadan çalışmasına izin verin.</string>
+    <string name="notification_battery_continue">Devam et</string>
+    <string name="notification_battery_skip">Atla</string>
+    <string name="original_already_in_gallery">Zaten galeride</string>
+    <string name="original_gallery_save_result">%1$s. Zaten galeride: %2$s</string>
+    <string name="playback_seek_back">1 saniye geri</string>
+    <string name="playback_seek_forward">1 saniye ileri sar</string>
+    <string name="playback_seek_back_short">-1 sn</string>
+    <string name="playback_seek_forward_short">+1 sn</string>
+    <string name="media_speed_value">%1$sx</string>
+    <string name="media_speed_change">Oynatma hızı %1$s. Değiştirmek için dokunun, ince ayar yapmak için basılı tutun.</string>
+    <string name="media_speed_picker">Oynatma hızı</string>
+    <string name="media_speed_close">Kapat</string>
+    <string name="settings_speed_step">Hız adımı</string>
+    <string name="settings_maximum_speed">Maksimum hız</string>
+    <string name="media_volume">Medya sesi</string>
+    <string name="media_volume_state">Medya sesi %1$s. Ayarlamak için basılı tutun.</string>
+    <string name="media_volume_muted">sessiz</string>
+    <string name="media_volume_mute">Sessiz</string>
+    <string name="media_volume_unmute">Sesi aç</string>
+    <string name="poll_preview">📊 %1$s</string>
+    <string name="poll_create">Anket oluştur</string>
+    <string name="poll_question">Soru</string>
+    <string name="poll_option">Cevap seçeneği</string>
+    <string name="poll_anonymous">İsimsiz anket</string>
+    <string name="poll_public">Kamuoyu yoklaması</string>
+    <string name="poll_type_line">%1$s · %2$s</string>
+    <string name="poll_anonymous_setting">İsimsiz</string>
+    <string name="poll_multiple">Çoklu yanıtlar</string>
+    <string name="poll_quiz">Sınav</string>
+    <string name="poll_closed">Kapalı</string>
+    <string name="poll_closing">Kapanış</string>
+    <string name="poll_countdown">%1$d:%2$02d</string>
+    <string name="poll_countdown_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="poll_vote">Oy ver</string>
+    <string name="poll_retract">Oyu geri çek</string>
+    <string name="poll_stop">Anketi durdur</string>
+    <string name="poll_stop_confirm">Anket durdurulduğunda oylama herkese kapatılır.</string>
+    <string name="poll_vote_failed">Oyunuz güncellenemedi.</string>
+    <string name="poll_stop_failed">Anket durdurulamadı.</string>
+    <string name="poll_correct">Doğru cevap</string>
+    <string name="poll_incorrect">Yanlış cevap</string>
+    <string name="poll_your_vote">Oyunuz</string>
+    <string name="poll_explanation">Açıklama (isteğe bağlı)</string>
+    <string name="poll_explanation_lines">En fazla üç satır kullanın.</string>
+    <string name="poll_view_votes">Oyları görüntüle</string>
+    <string name="poll_votes_unavailable">Seçmen listesi mevcut değil.</string>
+    <string name="poll_voters_failed">Seçmenler yüklenemedi.</string>
+    <string name="poll_load_more">Daha fazla seçmen yükle</string>
+    <string name="poll_no_votes">Henüz seçmen yok</string>
+    <string name="poll_add_option">Seçenek ekle</string>
+    <string name="poll_remove_option">Seçeneği kaldır</string>
+    <string name="poll_move_up">Seçeneği yukarı taşı</string>
+    <string name="poll_move_down">Seçeneği aşağı taşı</string>
+    <string name="poll_add_failed">Seçenek eklenemedi.</string>
+    <string name="poll_allow_adding">Seçmenlerin seçenek eklemesine izin verin</string>
+    <string name="poll_option_added">Anket seçeneği eklendi: %1$s</string>
+    <string name="poll_option_deleted">Anket seçeneği kaldırıldı: %1$s</string>
+    <string name="poll_close_timer">Zamanlayıcıyı kapat</string>
+    <string name="poll_no_timer">Kapalı</string>
+    <string name="poll_one_minute">1 dakika</string>
+    <string name="poll_five_minutes">5 dakika</string>
+    <string name="poll_one_hour">1 saat</string>
+    <string name="poll_one_day">1 gün</string>
+    <string name="poll_character_count">%1$s / %2$s</string>
+    <string name="poll_result">%1$s%% (%2$s)</string>
+    <string name="poll_export_option">%1$s (%2$s)</string>
+    <plurals name="poll_voters">
+        <item quantity="one">%s seçmen</item>
+        <item quantity="other">%s seçmen</item>
+    </plurals>
+    <string name="profile_open">Profili aç</string>
+    <string name="profile_title">Profil</string>
+    <string name="profile_online">çevrimiçi</string>
+    <string name="profile_bot">bot</string>
+    <string name="profile_seen_today">en son %1$s\'de görüldü</string>
+    <string name="profile_seen_yesterday">en son dün %1$s\'de görüldü</string>
+    <string name="profile_seen_date">en son görülen %1$s</string>
+    <string name="profile_recently">en son yakın zamanda görüldü</string>
+    <string name="profile_within_week">en son bir hafta içinde görüldü</string>
+    <string name="profile_within_month">en son bir ay içinde görüldü</string>
+    <string name="profile_long_ago">en son uzun zaman önce görüldü</string>
+    <plurals name="profile_members">
+        <item quantity="one">%1$s üye</item>
+        <item quantity="other">%1$s üye</item>
+    </plurals>
+    <plurals name="profile_members_online">
+        <item quantity="one">%1$s üye, %2$s çevrimiçi</item>
+        <item quantity="other">%1$s üye, %2$s çevrimiçi</item>
+    </plurals>
+    <plurals name="profile_subscribers">
+        <item quantity="one">%1$s abone</item>
+        <item quantity="other">%1$s abone</item>
+    </plurals>
+    <plurals name="profile_common_groups">
+        <item quantity="one">%1$s grup ortak</item>
+        <item quantity="other">%1$s ortak grup</item>
+    </plurals>
+    <string name="profile_action_one">%1$s %2$s\'dir</string>
+    <string name="profile_action_two">%1$s ve %2$s, %3$s\'dir</string>
+    <string name="profile_action_someone">Birisi %1$s</string>
+    <string name="profile_action_many">%1$s insanlar %2$s\'dir</string>
+    <string name="profile_action_typing">yazarak</string>
+    <string name="profile_action_record_video">video mesajı kaydetme</string>
+    <string name="profile_action_record_voice">sesli mesaj kaydetme</string>
+    <string name="profile_action_send_video">video gönderme</string>
+    <string name="profile_action_send_voice">sesli mesaj gönderme</string>
+    <string name="profile_action_send_photo">fotoğraf gönderme</string>
+    <string name="profile_action_send_file">dosya gönderme</string>
+    <string name="profile_action_sticker">çıkartma seçme</string>
+    <string name="profile_action_location">yer seçme</string>
+    <string name="profile_action_contact">bir kişiyi seçme</string>
+    <string name="profile_action_game">oyun oynamak</string>
+    <string name="profile_action_animation">animasyon izlemek</string>
+    <string name="profile_mute">Sessize al</string>
+    <string name="profile_unmute">Sesi aç</string>
+    <string name="profile_mute_error">Bildirim ayarları değiştirilemedi.</string>
+    <string name="profile_load_error">Ayrıntılar yüklenemedi.</string>
+    <string name="profile_phone">Telefon</string>
+    <string name="profile_phone_value">+%1$s</string>
+    <string name="profile_reveal_phone">Ortaya çıkarmak için dokunun</string>
+    <string name="profile_copy">Kopyala</string>
+    <string name="profile_username">Kullanıcı adı</string>
+    <string name="profile_bio">Biyografi</string>
+    <string name="profile_description">Açıklama</string>
+    <string name="profile_birthdate">Doğum tarihi</string>
+    <string name="profile_personal_channel">Kişisel kanal</string>
+    <string name="profile_business_location">İşletme konumu</string>
+    <string name="profile_business_hours">Çalışma saatleri</string>
+    <string name="profile_hour_range">%1$s - %2$s</string>
+    <string name="profile_day_time">%1$s %2$s</string>
+    <string name="profile_groups">Ortak gruplar</string>
+    <string name="profile_no_groups">Ortak grup yok</string>
+    <string name="profile_public_link">Herkese açık bağlantı</string>
+    <string name="profile_invite_link">Bağlantıyı davet et</string>
+    <string name="profile_share_contact">Kişiyi paylaş</string>
+    <string name="profile_share_link">Bağlantıyı paylaş</string>
+    <string name="profile_search_chats">Sohbetlerde ara</string>
+    <string name="profile_no_chats">Eşleşen sohbet yok</string>
+    <string name="profile_share_error">Kişi paylaşılamadı.</string>
+    <string name="profile_share_sent">Kişi paylaşıldı</string>
+    <string name="profile_photo_open">Profil fotoğraflarını görüntüle</string>
+    <string name="profile_photo">Profil fotoğrafı</string>
+    <string name="profile_photo_count">%1$s / %2$s</string>
+    <string name="profile_photo_error">Daha fazla fotoğraf yüklenemedi.</string>
+    <string name="profile_mention_error">Bu bahsetme açılamadı.</string>
+    <string name="voice_record_pause">Kaydı duraklat</string>
+    <string name="voice_record_resume">Kaydı sürdür</string>
+    <string name="record_target_lock">Kilit</string>
+    <string name="record_target_cancel">İptal</string>
+    <string name="rich_unsupported_block">[Desteklenmeyen blok]</string>
+    <string name="rich_details">Ayrıntılar</string>
+    <string name="rich_quote">Alıntı</string>
+    <string name="rich_related_articles">İlgili makaleler</string>
+    <string name="rich_expand">Bölümü genişlet</string>
+    <string name="rich_collapse">Bölümü daralt</string>
+    <string name="rich_expanded_marker">▾</string>
+    <string name="rich_collapsed_marker">▸</string>
+    <string name="rich_open_map">Haritalarda aç</string>
+    <string name="rich_no_map_app">Harita uygulaması yok</string>
+    <string name="rich_audio_downloading">Ses indiriliyor</string>
+    <string name="rich_audio_seek">Ses ara</string>
+    <string name="rich_list_bullet">•</string>
+    <string name="rich_list_checked">☑</string>
+    <string name="rich_list_unchecked">☐</string>
+    <string name="save_selected_media">Medyayı kaydet</string>
+    <string name="save_selected_media_cancel">İptal</string>
+    <string name="save_selected_media_progress">%2$s\'nin %1$s\'si kaydediliyor…</string>
+    <plurals name="save_selected_media_saved">
+        <item quantity="one">%s dosya kaydedildi</item>
+        <item quantity="other">%s dosya kaydedildi</item>
+    </plurals>
+    <string name="save_selected_media_failed">%1$s kaydedildi, %2$s başarısız oldu</string>
+    <string name="save_selected_media_protected">%1$s, %2$s korumalı</string>
+    <string name="album_actions">Albüm işlemleri</string>
+    <string name="album_select">Albüm seç</string>
+    <string name="saved_messages">Kayıtlı Mesajlar</string>
+    <string name="send_options">Gönderme seçenekleri</string>
+    <string name="send_without_sound">Sessiz gönder</string>
+    <string name="schedule_message">Mesajı planla</string>
+    <string name="schedule_choose_time">Zamanı seçin</string>
+    <string name="schedule_when_online">Çevrimiçi olduğunda</string>
+    <string name="scheduled_messages">Planlanmış mesajlar</string>
+    <string name="scheduled_empty">Planlanmış mesaj yok</string>
+    <string name="scheduled_processing">Video işleme bittiğinde</string>
+    <string name="scheduled_edit">Metni düzenle</string>
+    <string name="scheduled_save">Kaydet</string>
+    <string name="scheduled_send_now">Şimdi gönder</string>
+    <string name="scheduled_cancel">İptal</string>
+    <string name="scheduled_delete">Sil</string>
+    <string name="scheduled_send_now_title">Bu mesaj şimdi gönderilsin mi?</string>
+    <string name="scheduled_delete_title">Bu planlanmış mesaj silinsin mi?</string>
+    <string name="scheduled_action_error">Planlanan mesaj güncellenemedi.</string>
+    <string name="message_sent_silently">Sessizce gönderildi</string>
+    <string name="message_was_scheduled">planlanmış</string>
+    <string name="attachment_remove_selection">Seçilen ekleri kaldır</string>
+    <plurals name="attachment_selected">
+        <item quantity="one">%s ek seçildi</item>
+        <item quantity="other">%s ek seçildi</item>
+    </plurals>
+    <string name="search_in_this_chat">Bu sohbette</string>
+    <string name="search_all_chats">Tüm sohbetler</string>
+    <string name="search_public_posts">Herkese açık gönderiler</string>
+    <string name="search_load_more">Daha fazlasını yükle</string>
+    <string name="search_title">Ara</string>
+    <string name="search_clear">Aramayı temizle</string>
+    <string name="search_recent">Son sohbetler</string>
+    <string name="search_local">Sohbetler ve kişiler</string>
+    <string name="search_global">Küresel</string>
+    <string name="search_private">Özel sohbetler</string>
+    <string name="search_channels">Kanallar</string>
+    <string name="search_groups">Gruplar</string>
+    <string name="search_bots">Botlar</string>
+    <string name="search_archive">Arşiv</string>
+    <string name="search_show_all">Tümünü göster</string>
+    <string name="search_all_results">Tüm sonuçlar</string>
+    <string name="search_no_recent">Yakın zamanda sohbet yok</string>
+    <string name="search_no_results">Sonuç yok</string>
+    <string name="search_failed">Bazı sonuçlar yüklenemedi.</string>
+    <string name="search_open_failed">Bu sohbet açılamadı.</string>
+    <string name="search_unknown_chat">Bilinmeyen sohbet</string>
+    <string name="search_ellipsis">…</string>
+    <string name="selection_panel_setting">Seçim paneli</string>
+    <string name="selection_panel_left">Sol</string>
+    <string name="selection_panel_right">Sağ</string>
+    <string name="selection_panel_center">Merkez</string>
+    <string name="notes_refused_by_user">%1$s sesli ve görüntülü mesajları kabul etmiyor</string>
+    <string name="chat_premium_only">Yalnızca Premium aboneler %1$s mesaj gönderebilir</string>
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_folders">Klasörler</string>
+    <string name="settings_folders_left">Sol ray</string>
+    <string name="settings_folders_right">Sağ ray</string>
+    <string name="settings_folders_top">Üst sekmeler</string>
+    <string name="settings_category_account">Hesap</string>
+    <string name="settings_category_chats">Sohbetler</string>
+    <string name="settings_category_media">Medya ve oynatma</string>
+    <string name="settings_category_notifications">Bildirimler ve arka plan</string>
+    <string name="settings_category_storage">Depolama ve veriler</string>
+    <string name="settings_category_privacy">Gizlilik ve güvenlik</string>
+    <string name="settings_category_about">Hakkında</string>
+    <string name="settings_archive_size">Arşiv boyutu</string>
+    <string name="settings_switch_accounts_hint">Hesapları değiştirin veya ekleyin</string>
+    <string name="settings_search_quiet_voice">bildirimler ses çalma ses kapatma titreşim</string>
+    <string name="settings_search_label">Ayarlarda ara</string>
+    <string name="settings_search_clear">Aramayı temizle</string>
+    <string name="settings_search_empty">Hiçbir ayar bulunamadı</string>
+    <string name="settings_search_accounts">geçiş yap giriş yap giriş yap profil ekle</string>
+    <string name="settings_search_demo_badge">demo etiketi ekran görüntüsü</string>
+    <string name="settings_search_log_out">demodan çıkış yap</string>
+    <string name="settings_search_delete_account">kaldır kapat devre dışı bırak</string>
+    <string name="settings_search_folders">sekmeler ray sol sağ üst alt düzen</string>
+    <string name="settings_search_selection">eylemler araç çubuğu hizalama konumu sol sağ orta</string>
+    <string name="settings_search_speed">ses video oynatma hızı</string>
+    <string name="settings_search_stickers">animasyon animasyonlu emoji</string>
+    <string name="settings_search_frame_rate">yuvarlak daire kamera fps 30 60 kaydediyor</string>
+    <string name="settings_search_connection">bildirimler teslim ön plan hizmeti dinleme pili</string>
+    <string name="settings_search_hide_connection">arka plan android sistem uyarıları</string>
+    <string name="settings_search_gallery">fotoğrafları indir, videoları, görüntüleri kaydet</string>
+    <string name="settings_search_archive">depolama alanı geri yükleme düzenleme geçmişi saklama silinmiş mesajlar</string>
+    <string name="settings_search_archive_size">önbelleğe kaydedilen medya disk alanı kullanımı</string>
+    <string name="settings_search_cache">depolama saklama süresinin sona erdiği gün indirmeleri</string>
+    <string name="settings_search_cache_size">disk alanı önbellek dosyalarının kullanımı</string>
+    <string name="settings_search_clear_cache">boş disk alanı indirilen dosyaları kaldır</string>
+    <string name="settings_search_database">şifreleme şifrelenmiş yerel güvenli depolama geçişi</string>
+    <string name="settings_search_disclaimer">şartlar yasal gizlilik</string>
+    <string name="settings_search_font">yazı tipi disleksi açıkdisleksik atkinson okunabilirliği</string>
+    <string name="settings_search_text_size">yazı tipi ölçeği yakınlaştırma okuması daha büyük</string>
+    <string name="settings_search_spacing">yazı tipi okuma disleksi satır yüksekliği</string>
+    <string name="settings_search_motion">animasyon hareketi</string>
+    <string name="settings_search_palette">renk teması görünüm koyu ışık kontrast renk körü</string>
+    <string name="settings_search_haptics">titreşimli dokunma geri bildirimi</string>
+    <string name="settings_search_whats_new">güncelleme değişiklikleri sürüm notları sürümü</string>
+    <string name="settings_search_licenses">yazı tipi atıf açık kaynak ve telif hakkı tdlib</string>
+    <string name="incoming_share_title">Sohbet etmek için paylaşın</string>
+    <string name="incoming_share_copying">Paylaşılan içerik okunuyor…</string>
+    <string name="incoming_share_opening">Sohbet açılıyor…</string>
+    <string name="incoming_share_empty">Bu paylaşımda metin veya dosya yok.</string>
+    <string name="incoming_share_disclaimer">Paylaşıma devam etmek için sorumluluk reddi beyanını kabul edin.</string>
+    <string name="incoming_share_sign_in">Paylaşıma devam etmek için oturum açın.</string>
+    <string name="incoming_share_demo">Demo modu. Demo sohbetlerinde paylaşabilirsiniz.</string>
+    <string name="incoming_share_shortcut_unavailable">Bu sohbet kullanılamıyor. Devam etmek için bir sohbet seçin.</string>
+    <plurals name="incoming_share_files_failed">
+        <item quantity="one">%s paylaşılan dosya açılamadı.</item>
+        <item quantity="other">%s paylaşılan dosya açılamadı.</item>
+    </plurals>
+    <string name="stickers_autoplay">Otomatik oynatma çıkartmaları</string>
+    <string name="stickers_open">Çıkartmaları aç</string>
+    <string name="stickers_close">Çıkartmaları kapat</string>
+    <string name="stickers_recent">Son çıkartmalar</string>
+    <string name="stickers_recent_empty">Yeni çıkartma yok</string>
+    <string name="stickers_set_empty">Bu çıkartma seti boş</string>
+    <string name="stickers_load_error">Çıkartmalar yüklenemedi</string>
+    <string name="stickers_view_set">Çıkartma setini görüntüle</string>
+    <string name="stickers_add_set">Çıkartma seti ekle</string>
+    <string name="stickers_remove_set">Çıkartma setini kaldır</string>
+    <string name="stickers_change_error">Çıkartma seti güncellenemedi</string>
+    <string name="storage_save_private_gallery">Özel sohbetlerden medyayı galeriye kaydedin</string>
+    <string name="storage_channel_cache">Kanal medya önbelleği</string>
+    <string name="storage_cache_one_day">1 gün</string>
+    <string name="storage_cache_two_days">2 gün</string>
+    <string name="storage_cache_seven_days">7 gün</string>
+    <string name="storage_tdlib_used">Kullanılan TDLib depolama alanı: %1$s</string>
+    <string name="storage_tdlib_unavailable">TDLib depolama alanı kullanılamıyor</string>
+    <string name="storage_channel_clear">Kanal önbelleğini şimdi temizleyin</string>
+    <string name="storage_channel_clearing">Kanal önbelleği temizleniyor…</string>
+    <string name="storage_channel_clear_failed">Kanal önbelleği temizlenemedi</string>
+    <string name="storage_archive_dialog_title">Silinen mesajları sakla özelliği kapatılsın mı?</string>
+    <string name="storage_archive_dialog_body">Zaten mesaj arşivinde kayıtlı olan medyanın tutulup tutulmayacağını seçin.</string>
+    <string name="storage_archive_keep">Mevcut medyayı koruyun</string>
+    <string name="storage_archive_delete">Mevcut medyayı sil</string>
+    <string name="timecode_reply_title">%1$s\'de yanıtla</string>
+    <string name="timecode_reply_hint">%1$s\'de yanıtla…</string>
+    <string name="timecode_reply_voice">Sesli mesaj</string>
+    <string name="timecode_reply_video_note">Video mesajı</string>
+    <string name="timecode_reply_audio">Ses dosyası</string>
+    <string name="timecode_reply_detail">%1$s · %2$s</string>
+    <string name="timecode_reply_send">%1$s zaman koduyla gönder</string>
+    <string name="timecode_reply_sent">Gönderildi</string>
+    <string name="timecode_reply_failed">Yanıt gönderilemedi</string>
+    <string name="timecode_reply_spoken">%3$s\'den %2$s\'ye %1$s\'ye yanıt ver</string>
+    <string name="timecode_reply_spoken_parts">%1$s %2$s</string>
+    <plurals name="timecode_hours">
+        <item quantity="one">%d saat</item>
+        <item quantity="other">%d saat</item>
+    </plurals>
+    <plurals name="timecode_minutes">
+        <item quantity="one">%d dakika</item>
+        <item quantity="other">%d dakika</item>
+    </plurals>
+    <plurals name="timecode_seconds">
+        <item quantity="one">%d saniye</item>
+        <item quantity="other">%d saniye</item>
+    </plurals>
+    <string name="unread_reactions_mark_read">Tepkileri okundu olarak işaretleme</string>
+    <string name="unread_reactions_error">Okunmamış tepkiler yüklenemedi</string>
+    <string name="unread_reactions_mark_error">Tepkiler okundu olarak işaretlenemedi</string>
+    <string name="notification_reactions">Tepkiler</string>
+    <string name="notification_new_reaction">Yeni tepki</string>
+    <string name="reaction_to_text">%1$s, %2$s\'yi \"%3$s\"ye tepki gösterdi</string>
+    <string name="reaction_to_poll">%1$s, \"%3$s\" anketinize %2$s şeklinde tepki verdi</string>
+    <string name="reaction_to_photo">%1$s, fotoğrafınıza %2$s şeklinde tepki verdi</string>
+    <string name="reaction_to_video">%1$s, videonuza %2$s tepki verdi</string>
+    <string name="reaction_to_gif">%1$s, %2$s\'yi GIF\'inize tepki gösterdi</string>
+    <string name="reaction_to_voice">%1$s, sesli mesajınıza %2$s şeklinde tepki verdi</string>
+    <string name="reaction_to_video_note">%1$s, video mesajınıza %2$s şeklinde tepki verdi</string>
+    <string name="reaction_to_sticker">%1$s, çıkartmanıza %2$s şeklinde tepki verdi</string>
+    <string name="reaction_to_sticker_emoji">%1$s, %3$s çıkartmanıza %2$s tepkisi verdi</string>
+    <string name="reaction_to_audio">%1$s, %2$s\'yi sesinize tepki gösterdi</string>
+    <string name="reaction_to_file">%1$s, dosyanıza %2$s tepkisi verdi</string>
+    <string name="reaction_to_location">%1$s konumunuza %2$s tepki verdi</string>
+    <string name="reaction_to_contact">%1$s, kişinize %2$s şeklinde tepki verdi</string>
+    <string name="reaction_to_message">%1$s mesajınıza %2$s şeklinde tepki verdi</string>
+    <plurals name="unread_reactions_badge">
+        <item quantity="one">Okunmamış tepkiler içeren %d mesaj</item>
+        <item quantity="other">Okunmamış tepkiler içeren %d mesaj</item>
+    </plurals>
+    <plurals name="unread_reactions_jump">
+        <item quantity="one">Okunmamış tepkiye git, %d mesaj</item>
+        <item quantity="other">En eski okunmamış tepkiye git, %d mesaj</item>
+    </plurals>
+    <string name="settings_video_note_frame_rate">Video mesajı kare hızı</string>
+    <string name="settings_video_note_fps">%1$d fps</string>
+    <string name="whats_new_label">Güncellendi</string>
+    <string name="whats_new_title">Yenilikler</string>
+    <string name="whats_new_done">Devam et</string>
+    <string name="whats_new_timecode_title">Bir anda cevap ver</string>
+    <string name="whats_new_timecode_body">Sesli mesaj, yuvarlak video veya video oynatılırken ve oynatma duraklatılırken yazmaya başlayın. Gönder\'in yanındaki saat düğmesi o anda yanıt verir; Yanıtları onsuz gönderin. Oraya atlamak için mesajdaki zaman koduna dokunun.</string>
+    <string name="whats_new_seek_title">Bir saniye geri veya ileri</string>
+    <string name="whats_new_seek_body">Oynatıcıdaki ve video görüntüleyicideki −1 s ve +1 s düğmeleri bir saniye hareket eder. Devam etmek için birini tutun.</string>
+    <string name="whats_new_settings_title">Ayarlar tek sayfada</string>
+    <string name="whats_new_settings_body">Artık her ayar, net ayırıcılara sahip bölümler halinde tek bir sayfada yer alıyor. Arama bunlardan herhangi birini ismine göre bulur.</string>
+    <string name="whats_new_files_title">Kendi dosyalarınız aynı anda açılır</string>
+    <string name="whats_new_files_body">Bu telefondan gönderdiğiniz bir dosya, ikinci bir indirme işlemine gerek kalmadan orijinalinden açılır. Yalnızca orijinalin kaybolması durumunda indirilir.</string>
+    <string name="profile_actions">Profil seçenekleri</string>
+    <string name="profile_block">Kullanıcıyı engelle</string>
+    <string name="profile_unblock">Kullanıcının engelini kaldır</string>
+    <string name="profile_block_confirm">%1$s adlı kullanıcının mesajları ve aramaları engellensin mi?</string>
+    <string name="profile_unblock_confirm">%1$s adlı kullanıcının mesajlarına ve aramalarına tekrar izin verilsin mi?</string>
+    <string name="profile_block_error">Engellenenler listesi güncellenemedi.</string>
+    <string name="profile_report">Kullanıcıyı bildir</string>
+    <string name="profile_report_confirm">%1$s adlı kullanıcı Telegram moderatörlerine bildirilsin mi?</string>
+    <string name="profile_report_emoji_status">Telegram Premium aboneleri emoji durumu ayarlayabilir.</string>
+    <string name="profile_report_details">Ek bilgiler</string>
+    <string name="profile_report_select_messages">Bildirilecek mesajları seç</string>
+    <string name="profile_report_message_notice">Telegram moderatörleri seçtiğiniz mesajları inceleyebilir.</string>
+    <string name="profile_report_no_messages">Bildirilebilecek yakın tarihli mesaj yok.</string>
+    <string name="profile_report_submit">Bildir</string>
+    <string name="profile_report_sent">Bildirim gönderildi.</string>
+    <string name="profile_report_error">Bildirim gönderilemedi.</string>
+    <string name="profile_report_demo">Demo bildirimi tamamlandı.</string>
+    <string name="profile_report_demo_notice">Bu bir çevrimdışı demodur.</string>
+    <string name="profile_report_spam_confirm">%1$s adlı kullanıcı Telegram’a spam nedeniyle bildirilsin mi?</string>
+</resources>

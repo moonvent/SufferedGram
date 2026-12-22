@@ -1,0 +1,1296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="request_error">अनुरोध विफल (त्रुटि %1$d)</string>
+    <string name="phone_placeholder">&lt;देश कोड&gt; &lt;संख्या&gt;</string>
+    <string name="phone_with_destination">%1$s (+%2$s)</string>
+    <string name="author_preview">%1$s: %2$s</string>
+    <string name="mention_count">@ %1$s</string>
+    <string name="mention_badge">@</string>
+    <string name="unread_badge">•</string>
+    <string name="avatar_unknown">?</string>
+    <string name="auth_missing_keys">टेलीग्राम एपीआई कुंजियाँ गायब हैं</string>
+    <string name="auth_add_keys">Secrets.properties में TG_API_ID और TG_API_HASH जोड़ें और ऐप को फिर से बनाएं।</string>
+    <string name="auth_connecting">जुड़ रहा है</string>
+    <string name="auth_signing_out">साइन आउट हो रहा है</string>
+    <string name="auth_sign_in_title">साइन इन करें</string>
+    <string name="auth_phone_instruction">अपना फ़ोन नंबर उसके देश कोड के साथ दर्ज करें। धन चिह्न वैकल्पिक है.</string>
+    <string name="auth_phone">फ़ोन नंबर</string>
+    <string name="auth_get_code">कोड प्राप्त करें</string>
+    <string name="auth_code_title">सत्यापन कोड</string>
+    <string name="auth_code">कोड</string>
+    <string name="continue_action">जारी रखें</string>
+    <string name="auth_password_title">दो-चरणीय सत्यापन</string>
+    <string name="auth_password_instruction">अपना टेलीग्राम पासवर्ड दर्ज करें।</string>
+    <string name="auth_password">पासवर्ड</string>
+    <string name="auth_sign_in">साइन इन करें</string>
+    <string name="auth_verification_required">अतिरिक्त सत्यापन आवश्यक है</string>
+    <string name="auth_password_hint">संकेत: %1$s</string>
+    <string name="auth_tdlib_load_error">TDLib लोड नहीं हो सका.</string>
+    <string name="auth_device_verification">एसएमएस भेजने के लिए डिवाइस सत्यापन आवश्यक है। आधिकारिक टेलीग्राम ऐप में जारी रखें।</string>
+    <string name="auth_email_address">एक ईमेल पता आवश्यक है. आधिकारिक टेलीग्राम ऐप में जारी रखें।</string>
+    <string name="auth_email_code">एक ईमेल कोड आवश्यक है. आधिकारिक टेलीग्राम ऐप में जारी रखें।</string>
+    <string name="auth_other_device">किसी अन्य डिवाइस पर पुष्टि आवश्यक है. आधिकारिक टेलीग्राम ऐप में जारी रखें।</string>
+    <string name="auth_unsupported">इस साइन-इन विधि के लिए आधिकारिक टेलीग्राम ऐप का उपयोग करें।</string>
+    <string name="auth_code_telegram">टेलीग्राम ऐप पर कोड भेजा गया</string>
+    <string name="auth_code_sms">एसएमएस द्वारा भेजा गया कोड</string>
+    <string name="auth_code_word">एसएमएस द्वारा भेजा गया कोड वर्ड</string>
+    <string name="auth_code_phrase">कोड वाक्यांश एसएमएस द्वारा भेजा गया</string>
+    <string name="auth_code_call">आपको फ़ोन द्वारा कोड प्राप्त होगा</string>
+    <string name="auth_code_missed_call">आने वाले फ़ोन नंबर के अंतिम अंक दर्ज करें</string>
+    <string name="auth_code_flash_call">पूरा आने वाला फ़ोन नंबर दर्ज करें</string>
+    <string name="auth_code_fragment">कोड फ्रैगमेंट पर उपलब्ध है</string>
+    <string name="auth_code_prompt">अपना सत्यापन कोड दर्ज करें</string>
+    <string name="auth_first_letter">पहला अक्षर: %1$s</string>
+    <string name="auth_first_word">पहला शब्द: %1$s</string>
+    <string name="chats_waiting_for_network">नेटवर्क का इंतजार है...</string>
+    <string name="chats_connecting">कनेक्ट हो रहा है...</string>
+    <string name="chats_updating">अद्यतन किया जा रहा है...</string>
+    <string name="chat_muted">मौन</string>
+    <string name="menu">मेनू</string>
+    <string name="sign_out">साइन आउट करें</string>
+    <string name="chats_empty">कोई चैट नहीं</string>
+    <string name="retry">पुनः प्रयास करें</string>
+    <string name="dismiss">बंद करें</string>
+    <string name="pinned">पिन किया गया</string>
+    <string name="back">वापस</string>
+    <string name="video_note">वीडियो संदेश</string>
+    <string name="voice_note">ध्वनि संदेश</string>
+    <string name="media_play">चलाएँ</string>
+    <string name="media_pause">विराम</string>
+    <string name="media_open_message">चल रहा मैसेज खोलें</string>
+    <string name="media_close">प्लेयर बंद करें</string>
+    <string name="media_retry">प्लेबैक का पुनः प्रयास करें</string>
+    <string name="media_buffering">बफ़रिंग</string>
+    <string name="voice_downloading">ध्वनि संदेश डाउनलोड हो रहा है</string>
+    <string name="voice_unlistened">अनसुना ध्वनि संदेश</string>
+    <string name="voice_seek">वॉइस मैसेज में आगे या पीछे जाएँ</string>
+    <string name="video_unviewed">न देखा गया वीडियो संदेश</string>
+    <string name="video_downloading">वीडियो संदेश डाउनलोड हो रहा है</string>
+    <string name="video_seek">वीडियो मैसेज में आगे या पीछे जाएँ</string>
+    <string name="video_record">वीडियो संदेश रिकॉर्ड करें</string>
+    <string name="video_record_flip">कैमरा बदलें</string>
+    <string name="video_record_error">वीडियो संदेश रिकॉर्ड नहीं किया जा सका.</string>
+    <string name="video_permission_title">कैमरा और माइक्रोफ़ोन का उपयोग</string>
+    <string name="video_permission_rationale">वीडियो संदेश रिकॉर्ड करने के लिए कैमरे और माइक्रोफ़ोन तक पहुंच की अनुमति दें।</string>
+    <string name="switch_to_video">वीडियो संदेशों पर स्विच करें</string>
+    <string name="switch_to_voice">ध्वनि संदेशों पर स्विच करें</string>
+    <string name="voice_record">ध्वनि संदेश रिकॉर्ड करें</string>
+    <string name="voice_record_cancel">रिकॉर्डिंग रद्द करें</string>
+    <string name="voice_record_send">ध्वनि संदेश भेजें</string>
+    <string name="voice_record_slide">रद्द करने के लिए स्लाइड करें</string>
+    <string name="voice_record_lock_hint">लॉक करने के लिए ऊपर की ओर स्लाइड करें</string>
+    <string name="voice_record_error">ध्वनि संदेश रिकॉर्ड नहीं किया जा सका.</string>
+    <string name="voice_permission_title">माइक्रोफ़ोन पहुंच</string>
+    <string name="voice_permission_rationale">जब आप माइक्रोफ़ोन बटन दबाए रखें तो ध्वनि संदेशों को रिकॉर्ड करने के लिए माइक्रोफ़ोन एक्सेस की अनुमति दें।</string>
+    <string name="voice_permission_allow">जारी रखें</string>
+    <string name="voice_permission_settings">सेटिंग्स खोलें</string>
+    <string name="voice_permission_cancel">रद्द करें</string>
+    <string name="rich_text">स्वरूपित पाठ</string>
+    <string name="draft">ड्राफ्ट</string>
+    <string name="photo">फ़ोटो</string>
+    <string name="video">वीडियो</string>
+    <string name="sticker">स्टीकर</string>
+    <string name="file">फ़ाइल</string>
+    <string name="animation">GIF</string>
+    <string name="audio">ऑडियो</string>
+    <string name="paid_media">पेड मीडिया</string>
+    <string name="location">स्थान</string>
+    <string name="contact">संपर्क करें</string>
+    <string name="poll">मतदान</string>
+    <string name="story">कहानी</string>
+    <string name="game">खेल</string>
+    <string name="message_pinned">संदेश पिन किया गया</string>
+    <string name="chat_created">चैट बनाई गई</string>
+    <string name="chat_title_changed">चैट का शीर्षक बदल गया</string>
+    <string name="chat_photo_changed">चैट फ़ोटो बदल गया</string>
+    <string name="chat_joined">सदस्य चैट में शामिल हुए</string>
+    <string name="chat_left">एक सदस्य ने चैट छोड़ दी</string>
+    <string name="message_unsupported">असमर्थित संदेश</string>
+    <string name="draft_preview">ड्राफ्ट: %1$s</string>
+    <string name="you">आप</string>
+    <string name="user_unknown">अज्ञात उपयोगकर्ता</string>
+    <string name="sender_unknown">अज्ञात प्रेषक</string>
+    <string name="untitled_chat">शीर्षक रहित चैट</string>
+    <plurals name="auth_code_length">
+        <item quantity="one">%d अक्षर</item>
+        <item quantity="other">%d अक्षर</item>
+    </plurals>
+    <string name="message_today">आज</string>
+    <string name="message_yesterday">कल</string>
+    <string name="message_unread_divider">अपठित संदेश</string>
+    <string name="message_empty">कोई संदेश नहीं</string>
+    <string name="message_loading_error">संदेश लोड नहीं हो सका.</string>
+    <string name="message_unavailable">यह संदेश अनुपलब्ध है.</string>
+    <string name="message_reply">उत्तर</string>
+    <string name="message_copy">पाठ कॉपी करें</string>
+    <string name="message_reply_cancel">उत्तर रद्द करें</string>
+    <string name="message_reply_unavailable">मूल संदेश अनुपलब्ध है</string>
+    <string name="message_reply_loading">मूल संदेश</string>
+    <string name="message_forwarded">%1$s से अग्रेषित</string>
+    <string name="message_compose">संदेश</string>
+    <string name="message_send">भेजें</string>
+    <string name="message_send_error">संदेश नहीं भेज सका (त्रुटि %1$d)।</string>
+    <string name="message_jump_latest">नवीनतम पर जाएं</string>
+    <string name="message_count">%s</string>
+    <string name="message_edited">संपादित</string>
+    <string name="message_sending">भेजा जा रहा है</string>
+    <string name="message_sent">भेजा गया</string>
+    <string name="message_read">पढ़ लिया गया</string>
+    <string name="message_failed">भेजना विफल</string>
+    <string name="message_duration">%1$d:%2$02d</string>
+    <string name="message_duration_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="message_sticker_emoji">%1$s स्टीकर</string>
+    <string name="message_audio_detail">%1$s (%2$s)</string>
+    <string name="message_location_coordinates">स्थान (%1$.4f, %2$.4f)</string>
+    <string name="message_labeled_value">%1$s: %2$s</string>
+    <string name="message_service">सेवा संदेश</string>
+    <string name="message_joined">एक सदस्य चैट में शामिल हुआ</string>
+    <string name="message_title_changed">चैट का शीर्षक बदलकर %1$s कर दिया गया</string>
+    <string name="message_photo_removed">चैट फ़ोटो हटा दी गई</string>
+    <string name="message_chat_upgraded">ग्रुप अपग्रेड किया गया</string>
+    <string name="message_background_changed">चैट का बैकग्राउंड बदल गया</string>
+    <string name="message_theme_changed">चैट थीम बदल गई</string>
+    <string name="message_auto_delete_changed">ऑटो-डिलीट टाइमर बदल गया</string>
+    <string name="message_topic_created">विषय बनाया गया</string>
+    <string name="message_topic_changed">विषय अद्यतन किया गया</string>
+    <string name="message_contact_registered">एक संपर्क टेलीग्राम से जुड़ा</string>
+    <string name="message_video_chat_started">वीडियो चैट शुरू हुई</string>
+    <string name="message_video_chat_ended">वीडियो चैट समाप्त हो गई</string>
+    <string name="message_screenshot">स्क्रीनशॉट लिया गया</string>
+    <string name="message_spoiler_mask">•</string>
+    <string name="message_media_spoiler">मीडिया को प्रकट करने के लिए टैप करें</string>
+    <plurals name="message_view_count">
+        <item quantity="one">%s दृश्य</item>
+        <item quantity="other">%s बार देखा गया</item>
+    </plurals>
+    <plurals name="message_jump_unread">
+        <item quantity="one">नवीनतम पर जाएँ, %d अपठित संदेश</item>
+        <item quantity="other">नवीनतम, %d अपठित संदेशों पर जाएँ</item>
+    </plurals>
+    <string name="send_reply_plain">बिना टाइमस्टैम्प के उत्तर दें</string>
+    <string name="viewer_source_gone">संदेश अनुपलब्ध है या उसमें कोई देखने योग्य मीडिया नहीं है.</string>
+    <string name="viewer_incomplete">फ़ाइल पूर्ण होने से पहले ही स्थानांतरण समाप्त हो गया.</string>
+    <string name="viewer_transfer_error">TDLib त्रुटि %1$d - %2$s</string>
+    <string name="viewer_superseded">एक अन्य स्थानांतरण ने प्लेबैक को बाधित कर दिया। समाप्त होने के बाद पुनः प्रयास करें.</string>
+    <string name="viewer_image_error">इस छवि को डिकोड नहीं किया जा सकता. फ़ाइल क्षतिग्रस्त या असमर्थित हो सकती है.</string>
+    <string name="viewer_missing">फ़ाइल गुम है या पहुंच खो गई है.</string>
+    <string name="viewer_player_error">प्लेबैक विफल - %1$s</string>
+    <string name="viewer_codec_error">यह डिवाइस वीडियो (%1$s) को डिकोड नहीं कर सका।</string>
+    <string name="viewer_download_first">संपूर्ण वीडियो डाउनलोड करें और चलाएं</string>
+    <string name="viewer_retry_failed">पुनः प्रयास विफल रहा. %1$s</string>
+    <string name="stickers_recommended">अनुशंसित</string>
+    <string name="sticker_preview">स्टिकर का पूर्वावलोकन करें</string>
+    <string name="contact_developer">डेवलपर से संपर्क करें</string>
+    <string name="developer_bot_summary">बग की रिपोर्ट करें या @%1$s के माध्यम से बदलाव का सुझाव दें</string>
+    <string name="developer_bot_opening">सहायता चैट खोली जा रही है...</string>
+    <string name="developer_bot_error">समर्थन बॉट नहीं खुल सका. कृपया पुन: प्रयास करें।</string>
+    <string name="settings_search_developer">फीडबैक समर्थन बग रिपोर्ट सुझाव सहायता बॉट</string>
+    <string name="message_open_comment">टिप्पणी खोलें</string>
+    <string name="attachment_take_photo">फ़ोटो लें</string>
+    <string name="attachment_record_video">वीडियो रिकॉर्ड करें</string>
+    <string name="attachment_camera_failed">मीडिया कैप्चर नहीं कर सका. जांचें कि एक कैमरा ऐप उपलब्ध है।</string>
+    <string name="attachment_camera_permission">फ़ोटो लेने या वीडियो रिकॉर्ड करने के लिए कैमरे की पहुंच की अनुमति दें।</string>
+    <string name="settings_voice_microphone">डिफ़ॉल्ट रिकॉर्डिंग माइक्रोफ़ोन</string>
+    <string name="settings_voice_microphone_auto">सिस्टम डिफ़ॉल्ट</string>
+    <string name="settings_voice_microphone_phone">फ़ोन माइक्रोफ़ोन</string>
+    <string name="settings_voice_microphone_bluetooth">ब्लूटूथ हेडसेट</string>
+    <string name="settings_voice_microphone_wired">वायर्ड हेडसेट</string>
+    <string name="settings_voice_microphone_usb">यूएसबी माइक्रोफोन</string>
+    <string name="settings_search_voice_microphone">वॉयस रिकॉर्डिंग ऑडियो इनपुट माइक्रोफोन हेडसेट ब्लूटूथ यूएसबी</string>
+    <string name="settings_voice_microphone_reconnect">यदि आप अपना डिफ़ॉल्ट माइक्रोफ़ोन डिस्कनेक्ट करते हैं, तो रिकॉर्डिंग दूसरे इनपुट का उपयोग करती है। इसे फिर से स्वचालित रूप से उपयोग करने के लिए पुनः कनेक्ट करें।</string>
+    <string name="recording_choose_microphone">माइक्रोफ़ोन चुनें</string>
+    <string name="voice_microphone_unavailable">चयनित माइक्रोफ़ोन पर स्विच नहीं किया जा सका.</string>
+    <string name="accessibility_title">अभिगम्यता</string>
+    <string name="accessibility_font">फ़ॉन्ट</string>
+    <string name="accessibility_font_system">सिस्टम</string>
+    <string name="accessibility_font_atkinson">एटकिंसन हाइपरलेजिबल</string>
+    <string name="accessibility_font_dyslexic">ओपनडिस्लेक्सिक</string>
+    <string name="accessibility_font_preview">तेज, भूरी लोमडी आलसी कुत्ते के उपर कूद गई।</string>
+    <string name="accessibility_text_size">पाठ का आकार</string>
+    <string name="accessibility_percent">%1$d%%</string>
+    <string name="accessibility_spacing">अतिरिक्त अक्षर और पंक्ति रिक्ति</string>
+    <string name="accessibility_reduce_motion">गति कम करें</string>
+    <string name="accessibility_system_motion">Android सेटिंग में एनिमेशन बंद हैं</string>
+    <string name="accessibility_palette">रंग पैलेट</string>
+    <string name="accessibility_palette_default">डिफ़ॉल्ट</string>
+    <string name="accessibility_palette_red_green">लाल-हरा सुरक्षित</string>
+    <string name="accessibility_palette_blue_yellow">नीला-पीला सुरक्षित</string>
+    <string name="accessibility_palette_high_contrast">उच्च कंट्रास्ट</string>
+    <string name="accessibility_haptics">हैप्टिक्स</string>
+    <string name="accessibility_licenses">लाइसेंस</string>
+    <string name="accessibility_license_error">इस लाइसेंस को पढ़ा नहीं जा सका.</string>
+    <string name="accessibility_record_voice">ध्वनि संदेश रिकॉर्ड करें (शुरू करने के लिए टैप करें, भेजने के लिए टैप करें)</string>
+    <string name="accessibility_record_video">वीडियो संदेश रिकॉर्ड करें (शुरू करने के लिए टैप करें, भेजने के लिए टैप करें)</string>
+    <string name="accessibility_disclaimer_unlock">इस लिंक को सक्रिय करें</string>
+    <string name="accessibility_incoming_read">पढ़ लिया गया</string>
+    <string name="accessibility_incoming_unread">अपठित</string>
+    <string name="accessibility_album">मीडिया एल्बम</string>
+    <string name="accessibility_rich_message">समृद्ध संदेश</string>
+    <string name="accessibility_delete_unavailable">यह संदेश हटाया नहीं जा सकता.</string>
+    <string name="accessibility_react">प्रतिक्रिया</string>
+    <plurals name="accessibility_reaction_count">
+        <item quantity="one">%1$s, %2$d प्रतिक्रिया</item>
+        <item quantity="other">%1$s, %2$d प्रतिक्रियाएं</item>
+    </plurals>
+    <string name="accessibility_play_sticker">स्टिकर चलाएँ</string>
+    <string name="accessibility_play_animation">एनीमेशन चलायें</string>
+    <string name="accessibility_playback_position">%2$s का %1$s</string>
+    <plurals name="accessibility_chat_mentions">
+        <item quantity="one">%d अपठित उल्लेख</item>
+        <item quantity="other">%d अपठित उल्लेख</item>
+    </plurals>
+    <plurals name="accessibility_chat_unread">
+        <item quantity="one">%d अपठित संदेश</item>
+        <item quantity="other">%d अपठित संदेश</item>
+    </plurals>
+    <string name="account_delete_title">खाता हटाएँ</string>
+    <string name="account_delete_consequences">आपका टेलीग्राम खाता और उससे जुड़े सभी संदेश, संपर्क और चैट हर ऐप और डिवाइस पर टेलीग्राम के सर्वर से स्थायी रूप से हटा दिए जाएंगे। आप इसे पूर्ववत नहीं कर सकते.</string>
+    <string name="account_delete_groups">आपके द्वारा बनाए गए समूह और चैनल अपने निर्माता के बिना रहेंगे। अन्य लोगों के पास अभी भी आपके द्वारा भेजे गए संदेशों की प्रतियां हो सकती हैं।</string>
+    <string name="account_delete_web">इसके बजाय वेब पर हटाएँ</string>
+    <string name="account_delete_web_error">ब्राउज़र में खाता विलोपन पृष्ठ नहीं खुल सका.</string>
+    <string name="account_delete_reason">कारण (वैकल्पिक)</string>
+    <string name="account_delete_type_confirmation">पुष्टि करने के लिए %1$s टाइप करें</string>
+    <string name="account_delete_password">2-चरणीय सत्यापन पासवर्ड</string>
+    <string name="account_delete_working">खाता हटाने का अनुरोध किया जा रहा है...</string>
+    <string name="account_delete_confirm_title">खाता स्थायी रूप से हटाएँ?</string>
+    <string name="account_delete_cancel">रद्द करें</string>
+    <string name="account_delete_password_required">जारी रखने के लिए अपना टेलीग्राम 2-चरणीय सत्यापन पासवर्ड दर्ज करें।</string>
+    <string name="account_delete_password_retry">टेलीग्राम उस पासवर्ड को सत्यापित नहीं कर सका. अपना वर्तमान 2-चरणीय सत्यापन पासवर्ड दर्ज करें और पुनः प्रयास करें।</string>
+    <string name="account_delete_scheduled">टेलीग्राम ने सात दिनों तक की सुरक्षा प्रतीक्षा के बाद विलोपन निर्धारित किया है। यदि आप इसे रद्द करना चाहते हैं तो टेलीग्राम के संदेश का अनुसरण करें। सर्वर प्रतिक्रिया (%1$s)।</string>
+    <string name="account_delete_too_recent">टेलीग्राम ने विलोपन को अवरुद्ध कर दिया क्योंकि यह सत्र या पासवर्ड परिवर्तन बहुत हाल ही में हुआ था। सर्वर की प्रतीक्षा अवधि (%1$s) के बाद पुनः प्रयास करें।</string>
+    <string name="account_delete_server_error">टेलीग्राम खाता नहीं हटा सका. सर्वर प्रतिक्रिया (%1$s)।</string>
+    <string name="account_delete_cleanup_title">खाता हटा दिया गया</string>
+    <string name="account_delete_cleanup_error">इस डिवाइस से कुछ खाता डेटा हटाया नहीं जा सका. इसे साफ़ करने का पुनः प्रयास करें.</string>
+    <string name="accounts_title">लेखा</string>
+    <string name="accounts_add">खाता जोड़ें</string>
+    <string name="accounts_active">सक्रिय</string>
+    <string name="accounts_numbered">खाता %1$d</string>
+    <string name="accounts_phone">+%1$s</string>
+    <string name="accounts_limit">आप अधिकतम %1$d खाते जोड़ सकते हैं</string>
+    <string name="accounts_duplicate">यह खाता पहले ही जोड़ा जा चुका है</string>
+    <string name="accounts_cancel_login">साइन-इन रद्द करें</string>
+    <string name="accounts_identity_loading">मौजूदा खाता विवरण अभी भी लोड हो रहे हैं. शीघ्र ही पुनः प्रयास करें.</string>
+    <string name="accounts_save_error">खाता सेटिंग सहेजी नहीं जा सकीं</string>
+    <plurals name="accounts_unread">
+        <item quantity="one">%d अपठित चैट</item>
+        <item quantity="other">%d अपठित चैट</item>
+    </plurals>
+    <string name="ad_label">विज्ञापन</string>
+    <string name="ad_label_recommended">अनुशंसित</string>
+    <string name="ad_menu">विज्ञापन विकल्प</string>
+    <string name="ad_about">इस विज्ञापन के बारे में</string>
+    <string name="ad_report">रिपोर्ट विज्ञापन</string>
+    <string name="ad_about_text">टेलीग्राम कई ग्राहकों वाले सार्वजनिक चैनलों में प्रायोजित संदेश दिखाता है। टेलीग्राम उन्हें चैनल के लिए चुनता है; SufferedGram केवल उन्हें प्रदर्शित करता है और उनसे कुछ भी प्राप्त नहीं करता है।</string>
+    <string name="ad_about_ok">ठीक है</string>
+    <string name="ad_report_cancel">रद्द करें</string>
+    <string name="ad_reported">धन्यवाद, विज्ञापन की सूचना दी गई</string>
+    <string name="ad_hidden">विज्ञापन आपके लिए छिपे हुए हैं</string>
+    <string name="ad_premium_required">विज्ञापनों को छिपाने के लिए टेलीग्राम प्रीमियम की आवश्यकता होती है</string>
+    <string name="ad_report_failed">विज्ञापन की रिपोर्ट नहीं की जा सकी</string>
+    <string name="archive_keep_messages">हटाए गए संदेश रखें</string>
+    <string name="archive_size">पुरालेख का आकार: %1$s</string>
+    <string name="archive_loading">लोड हो रहा है...</string>
+    <string name="archive_deleted">हटा दिया गया</string>
+    <string name="archive_edit_history">इतिहास संपादित करें</string>
+    <string name="archive_album_item">संपादित आइटम %1$d</string>
+    <string name="archive_history_empty">कोई संस्करण संग्रहीत नहीं</string>
+    <string name="archive_version_time">%1$s · %2$s</string>
+    <string name="archive_current_version">वर्तमान · %1$s</string>
+    <string name="archive_play_media">सहेजा गया मीडिया चलाएं</string>
+    <string name="archive_saved_media">मीडिया को बचाया</string>
+    <string name="archive_close">बंद करें</string>
+    <string name="archive_observed_activity">गतिविधि का अवलोकन किया</string>
+    <string name="archive_no_activity">अभी तक कोई गतिविधि नहीं देखी गई</string>
+    <string name="archive_active">%1$s · सक्रिय %2$s (%3$s)</string>
+    <string name="archive_activity_today">%1$s</string>
+    <string name="archive_activity_yesterday">कल %1$s पर</string>
+    <string name="archive_activity_date">%1$s और %2$s</string>
+    <string name="archive_event_online">ऑनलाइन</string>
+    <string name="archive_event_offline">अंतिम बार ऑनलाइन</string>
+    <string name="archive_event_message">एक संदेश भेजा</string>
+    <string name="archive_event_read">एक संदेश पढ़ें</string>
+    <string name="archive_event_typing">टाइपिंग</string>
+    <string name="archive_event_recording_voice">ध्वनि संदेश रिकॉर्ड करना</string>
+    <string name="archive_event_recording_video">एक वीडियो रिकॉर्ड करना</string>
+    <string name="archive_event_sending_voice">ध्वनि संदेश भेजना</string>
+    <string name="archive_event_sending_video">एक वीडियो भेज रहा हूँ</string>
+    <string name="archive_event_sending_photo">एक फोटो भेज रहा हूँ</string>
+    <string name="archive_event_sending_file">एक फ़ाइल भेज रहा हूँ</string>
+    <string name="archive_event_choosing_sticker">एक स्टिकर चुनना</string>
+    <string name="archive_event_choosing_location">एक स्थान चुनना</string>
+    <string name="archive_event_choosing_contact">एक संपर्क चुनना</string>
+    <string name="archive_event_playing_game">एक खेल खेलना</string>
+    <string name="archive_event_watching_animation">एनिमेशन देखना</string>
+    <string name="archive_activity_entry">%1$s · %2$s</string>
+    <string name="archive_event_with_duration">%2$s के लिए %1$s</string>
+    <string name="archive_duration_seconds">%1$d एस</string>
+    <string name="archive_duration_minutes">%1$d मि</string>
+    <string name="archive_duration_hours">%1$d h %2$d मि</string>
+    <string name="archive_media_size">सहेजा गया मीडिया: %1$s</string>
+    <string name="attachment_as_media">मीडिया के रूप में</string>
+    <string name="attachment_as_files">फ़ाइलों के रूप में</string>
+    <string name="auth_test_servers">टेलीग्राम परीक्षण सर्वर</string>
+    <string name="auth_use_regular_servers">नियमित सर्वर का उपयोग करें</string>
+    <string name="auth_code_test">परीक्षण लॉगिन कोड दर्ज करें. कोई एसएमएस नहीं भेजा गया.</string>
+    <string name="auth_server_save_error">सर्वर चयन सहेजा नहीं जा सका. पुनः प्रयास करें।</string>
+    <string name="auth_sign_up">साइन अप करें</string>
+    <string name="auth_first_name">पहला नाम</string>
+    <string name="auth_last_name_optional">अंतिम नाम (वैकल्पिक)</string>
+    <string name="auth_terms_of_service">सेवा की शर्तें</string>
+    <string name="auth_minimum_age">साइन अप करने के लिए आपकी आयु कम से कम %1$d वर्ष होनी चाहिए।</string>
+    <string name="bot_unsupported">अभी तक समर्थित नहीं है.</string>
+    <string name="bot_web_app_unsupported">मिनी ऐप्स अभी समर्थित नहीं हैं.</string>
+    <string name="bot_action_failed">बॉट कार्रवाई पूरी नहीं हो सकी.</string>
+    <string name="bot_ok">ठीक है</string>
+    <string name="bot_copy">बॉट पाठ</string>
+    <string name="bot_copied">क्लिपबोर्ड पर कॉपी किया गया.</string>
+    <string name="bot_login_question">%1$s में %2$s के रूप में लॉग इन करें?</string>
+    <string name="bot_login_allow">%1$s को संदेश भेजने की अनुमति दें</string>
+    <string name="bot_login">लॉग इन करें</string>
+    <string name="bot_share_phone_question">%1$s के साथ अपना फ़ोन नंबर साझा करें?</string>
+    <string name="bot_share_phone">साझा करें</string>
+    <string name="bot_name_fallback">बॉट</string>
+    <string name="bot_show_keyboard">बॉट कीबोर्ड दिखाएँ</string>
+    <string name="bot_show_ime">सिस्टम कीबोर्ड दिखाएँ</string>
+    <string name="bot_commands">बॉट आदेश</string>
+    <string name="bot_start">प्रारंभ करें</string>
+    <string name="bot_restart">पुनः प्रारंभ करें</string>
+    <string name="bot_command_menu_symbol">/</string>
+    <string-array name="demo_bot_text">
+        <item>डेमो बॉट</item>
+        <item>इस ऑफ़लाइन बॉट के साथ कमांड और कीबोर्ड आज़माएं।</item>
+        <item>नीचे एक बटन आज़माएँ, या /help टैप करें।</item>
+        <item>बॉट कीबोर्ड से कोई विषय चुनें.</item>
+        <item>कोई विषय चुनें या कोई आदेश टाइप करें</item>
+        <item>एक बटन आज़माने के लिए धन्यवाद!</item>
+        <item>यह डेमो बॉट की ओर से एक अलर्ट है।</item>
+        <item>डेमो बॉट की ओर से नमस्कार!</item>
+        <item>आप /help, /menu, या कोई भी कीबोर्ड बटन आज़मा सकते हैं।</item>
+    </string-array>
+    <string-array name="demo_bot_buttons">
+        <item>नमस्ते कहो</item>
+        <item>अलर्ट दिखाएँ</item>
+        <item>वेबसाइट पर जाएँ</item>
+        <item>पाठ कॉपी करें</item>
+        <item>मिनी ऐप खोलें</item>
+        <item>के बारे में</item>
+        <item>युक्तियाँ</item>
+        <item>उदाहरण</item>
+        <item>अधिक</item>
+    </string-array>
+    <string-array name="demo_bot_command_descriptions">
+        <item>बॉट प्रारंभ करें</item>
+        <item>सहायता प्राप्त करें</item>
+        <item>मेनू दिखाएँ</item>
+    </string-array>
+    <string name="licenses_tgcalls_note">वन-टू-वन कॉल ऑडियो के लिए साझा लाइब्रेरी। प्रोजेक्ट स्रोत में बिल्ड स्क्रिप्ट और पिन किए गए लाइब्रेरी स्रोत शामिल हैं।</string>
+    <string name="licenses_lgpl3">जीएनयू लेसर जनरल पब्लिक लाइसेंस 3.0</string>
+    <string name="licenses_call_audio_deps_title">ऑडियो निर्भरता को कॉल करें</string>
+    <string name="licenses_call_audio_deps_note">WebRTC और इसकी ऑडियो और नेटवर्किंग लाइब्रेरी।</string>
+    <string name="licenses_call_audio_deps_terms">तृतीय-पक्ष लाइसेंस और नोटिस</string>
+    <string name="chat_select">चैट चुनें</string>
+    <string name="chat_clear_selection">स्पष्ट चयन</string>
+    <plurals name="chat_selection_count">
+        <item quantity="one">%d चैट चयनित</item>
+        <item quantity="other">%d चैट चयनित</item>
+    </plurals>
+    <string name="chat_mark_read">पढ़ा गया के रूप में चिह्नित करें</string>
+    <string name="chat_mark_unread">अपठित के रूप में चिह्नित करें</string>
+    <string name="chat_pin">पिन</string>
+    <string name="chat_unpin">अनपिन करें</string>
+    <string name="chat_unarchive">असंग्रहीत करें</string>
+    <string name="chat_action_error">प्रत्येक चयनित चैट के लिए कार्रवाई पूरी नहीं की जा सकी.</string>
+    <string name="chat_mute_cancel">रद्द करें</string>
+    <string name="chat_mute_duration">के लिए म्यूट करें</string>
+    <string name="chat_mute_fifteen_minutes">15 मिनट</string>
+    <string name="chat_mute_thirty_minutes">30 मिनट</string>
+    <string name="chat_mute_one_hour">1 घंटा</string>
+    <string name="chat_mute_eight_hours">8 घंटे</string>
+    <string name="chat_mute_forever">हमेशा के लिए</string>
+    <string name="export_language">इं</string>
+    <string name="export_chat_menu">चैट विकल्प</string>
+    <string name="export_chat">चैट निर्यात करें</string>
+    <string name="export_chat_fallback">बातचीत</string>
+    <string name="export_period">अवधि</string>
+    <string name="export_last_day">अंतिम 1 दिन</string>
+    <string name="export_last_days">पिछले %d दिन</string>
+    <string name="export_all">सब</string>
+    <string name="export_custom">कस्टम रेंज</string>
+    <string name="export_date_range">%1$s - %2$s</string>
+    <string name="export_all_through">पूरे %s के माध्यम से</string>
+    <string name="export_format">प्रारूप</string>
+    <string name="export_html">एचटीएमएल</string>
+    <string name="export_pdf">पीडीएफ</string>
+    <string name="export_include_media">मीडिया शामिल करें</string>
+    <string name="export_include_history">हटाए गए और संपादित संस्करण शामिल करें</string>
+    <string name="export_start">निर्यात करें</string>
+    <string name="export_cancel">रद्द करें</string>
+    <string name="export_use_dates">खजूर का प्रयोग करें</string>
+    <string name="export_working">चैट निर्यात करना</string>
+    <string name="export_progress">%s संदेश एकत्रित किये गये</string>
+    <string name="export_saved">चैट निर्यात की गई</string>
+    <string name="export_failed">इस चैट को निर्यात नहीं किया जा सका. पुनः प्रयास करें।</string>
+    <string name="export_open">खुला</string>
+    <string name="export_share">साझा करें</string>
+    <string name="export_open_failed">कोई भी ऐप इस निर्यात को नहीं खोल सका.</string>
+    <string name="export_page">पेज %s</string>
+    <string name="export_empty">इस अवधि में कोई संदेश नहीं.</string>
+    <string name="export_reply">उत्तर</string>
+    <string name="export_reply_unavailable">मूल संदेश अनुपलब्ध है</string>
+    <string name="export_earlier_version">पूर्व संस्करण</string>
+    <string name="export_truncated_quote">%s...</string>
+    <string name="export_custom_reaction">कस्टम इमोजी</string>
+    <string name="export_paid_reaction">सितारा</string>
+    <string name="export_reaction_count">%1$s × %2$s</string>
+    <string name="comments_title">टिप्पणियाँ</string>
+    <string name="comments_leave">एक टिप्पणी छोड़ें</string>
+    <string name="comments_unread">अपठित</string>
+    <string name="comments_unavailable">यह थ्रेड नहीं खुल सका.</string>
+    <plurals name="comments_count">
+        <item quantity="one">%s टिप्पणी</item>
+        <item quantity="other">%s टिप्पणियाँ</item>
+    </plurals>
+    <plurals name="comments_replies_count">
+        <item quantity="one">%s उत्तर</item>
+        <item quantity="other">%s उत्तर</item>
+    </plurals>
+    <string name="local_database_encrypted">स्थानीय डेटाबेस: एन्क्रिप्टेड</string>
+    <string name="local_database_migrating">स्थानीय डेटाबेस: माइग्रेट हो रहा है...</string>
+    <string name="local_database_restart">स्थानीय डेटाबेस: माइग्रेशन समाप्त करने के लिए पुनरारंभ करें</string>
+    <string name="local_database_archive_deferred">स्थानीय डेटाबेस: संग्रह एन्क्रिप्शन पुनः आरंभ करने पर पुनः प्रयास करेगा</string>
+    <string name="local_database_td_deferred">स्थानीय डेटाबेस: सत्र एन्क्रिप्शन पुनरारंभ पर पुनः प्रयास करेगा</string>
+    <string name="local_database_archive_unavailable">स्थानीय डेटाबेस: संग्रह खोला नहीं जा सका</string>
+    <string name="local_database_demo">स्थानीय डेटाबेस: डेमो डेटा के लिए एन्क्रिप्टेड नहीं है</string>
+    <string name="local_database_open_error">स्थानीय डेटाबेस नहीं खुल सका. पुनः प्रयास करने के लिए ऐप को पुनरारंभ करें।</string>
+    <string name="local_database_key_lost_title">स्थानीय डेटाबेस कुंजी अनुपलब्ध है</string>
+    <string name="local_database_key_lost_body">यह डिवाइस अब इस खाते के स्थानीय डेटाबेस को अनलॉक नहीं कर सकता. आप अपनी सिंक की गई चैट को पुनर्स्थापित करने के लिए फिर से साइन इन कर सकते हैं।</string>
+    <string name="local_database_sign_in_again">पुनः साइन इन करें</string>
+    <string name="local_database_reset_body">यह इस खाते के लिए स्थानीय सत्र और संग्रह को हटा देता है, जिसमें सहेजे गए विलोपन और पहले के संपादन शामिल हैं। अन्य खाते रखे जाते हैं।</string>
+    <string name="demo_try">डेमो आज़माएं</string>
+    <string name="demo_label">डेमो</string>
+    <string name="demo_log_out">लॉग आउट करें</string>
+    <string name="demo_open_error">डेमो नहीं खुल सका. पुनः प्रयास करें।</string>
+    <string name="demo_external_link">डेमो मोड में बाहरी लिंक उपलब्ध नहीं हैं।</string>
+    <string name="demo_storage_used">प्रयुक्त डेमो मीडिया भंडारण: %1$s</string>
+    <string name="demo_storage_unavailable">डेमो मीडिया भंडारण अनुपलब्ध है</string>
+    <string name="demo_hide_badge">डेमो बैज छिपाएँ</string>
+    <string-array name="demo_chat_titles">
+        <item>सप्ताहांत की सैर</item>
+        <item>नोटबुक चेंजलॉग</item>
+        <item>प्रकाश अध्ययन</item>
+        <item>स्थानीय बुलेटिन</item>
+        <item>स्टूडियो टेबल</item>
+        <item>वाचनालय</item>
+        <item>सामुदायिक डेस्क</item>
+    </string-array>
+    <string-array name="demo_folder_names">
+        <item>निजी</item>
+        <item>काम</item>
+        <item>चैनल</item>
+    </string-array>
+    <string-array name="demo_saved">
+        <item>इस सप्ताह कैमरे के साथ अभ्यास करने योग्य कुछ चीज़ें।</item>
+        <item>हर शाम एक ही स्थान से एक फ़्रेम आज़माएँ।</item>
+    </string-array>
+    <string-array name="demo_alex">
+        <item>क्या आप अभी भी घर जाने के लिए लंबा रास्ता तय कर रहे हैं?</item>
+        <item>हाँ। पानी से रोशनी बेहतर होती है.</item>
+        <item>फ़ुटब्रिज ले लो. रेलिंग इतनी नीची है कि कैमरे के साथ उस पर झुकना संभव है।</item>
+        <item>मैं छोटा लेंस लाया।</item>
+        <item>क्या आपको अंत में रिज पथ मिला?</item>
+        <item>रिज से दृश्य</item>
+        <item>बादलों के आने से ठीक पहले यह मिला।</item>
+        <item>वह सीधे फोटो वॉल पर जा रहा है.</item>
+        <item>वापसी के रास्ते में पानी अभी भी था।</item>
+        <item>मैंने अगली बार के लिए स्थान बचा लिया।</item>
+        <item>क्या आपने पुल के नीचे की आवाज़ रिकॉर्ड की?</item>
+        <item>बस कुछ सेकंड. मैं इसे खोदकर निकाल सकता हूं.</item>
+        <item>दिन का एक शांत कोना.</item>
+        <item>मैं चाहता हूं कि रोशनी थोड़ी देर और जलती रहे।</item>
+        <item>हम अगली बार पहले जा सकते हैं।</item>
+        <item>यहां वह रिकॉर्डिंग है जिसका मैंने उल्लेख किया है।</item>
+        <item>पानी द्वारा रिकॉर्डिंग</item>
+        <item>0:04 यह भाग</item>
+        <item>वह छोटी सी फुहार एक पक्षी के उड़ने जैसी थी।</item>
+        <item>मुझे लगा कि यह बारिश की पहली बूँदें हैं।</item>
+        <item>उसके तुरंत बाद हवा तेज़ हो गई।</item>
+        <item>अच्छी बात है कि हम एक मिनट और रुके।</item>
+        <item>मैंने शाम के रंगों के साथ एक छोटा सा लूप बनाया।</item>
+        <item>एक शाम का रंग पाश</item>
+    </string-array>
+    <string-array name="demo_sam">
+        <item>मैंने फोटो वॉल पर एक छोटी सी जगह छोड़ दी।</item>
+        <item>एक ही रंग लेकिन अलग-अलग आकार वाली जोड़ी आज़माएं।</item>
+        <item>मेरे पास तट से कुछ हैं जो काम आ सकते हैं।</item>
+        <item>आइए केंद्र को साफ़ छोड़ दें।</item>
+        <item>जब हम अगली बार मिलेंगे तो मैं प्रिंट ला सकता हूं।</item>
+        <item>प्रांगण विनिमय इस सप्ताह के अंत में खुलता है।</item>
+        <item>फ़्रेम ढूंढने के लिए यह एक अच्छी जगह लगती है।</item>
+        <item>मैं आपके लिए दो विकल्प लाऊंगा।</item>
+        <item>फोटो दीवार के लिए दो दिशाएँ</item>
+        <item>सार अध्ययन</item>
+        <item>रंग मेरी अपेक्षा से कहीं बेहतर ढंग से एक-दूसरे से जुड़ते हैं।</item>
+        <item>मुझे खिड़की के बगल वाला दूसरा वाला पसंद है।</item>
+        <item>वहां सुबह के समय रोशनी धीमी होती है.</item>
+        <item>व्यवस्था के बारे में एक त्वरित विचार</item>
+        <item>मैं छोटे फ्रेम को थोड़ा नीचे खिसका सकता हूं।</item>
+        <item>हमें उनके बीच कितनी जगह छोड़नी चाहिए?</item>
+        <item>दीवार का लेआउट और आयाम</item>
+        <item>कुछ भी लटकाने से पहले मैं कोनों को चिह्नित कर दूंगा।</item>
+        <item>अच्छा विचार है. कागज पर समायोजन करना आसान है।</item>
+        <item>मैं एक बार फिर रिक्ति की जाँच करूँगा।</item>
+        <item>लेआउट साझा करने के लिए तैयार है.</item>
+    </string-array>
+    <string-array name="demo_jordan">
+        <item>मुझे हल्का तिपाई मिला।</item>
+        <item>वह साइड पॉकेट में फिट होगा.</item>
+        <item>लेंस के लिए एक कपड़ा लाना याद रखें।</item>
+        <item>पहले से ही बैग में.</item>
+        <item>दोपहर को नोटिस बोर्ड पर मिलें।</item>
+        <item>मैं पगडंडी का नक्शा लाऊंगा.</item>
+        <item>मैंने वह रास्ता खींचा जो पानी के पास रहता है।</item>
+    </string-array>
+    <string-array name="demo_taylor">
+        <item>मैंने पढ़ने वाले समूह के लिए एक सीट बचा ली।</item>
+        <item>धन्यवाद. मैं एक अतिरिक्त प्रति ला रहा हूँ।</item>
+        <item>हम खिड़की के पास टेबल पर होंगे।</item>
+    </string-array>
+    <string-array name="demo_rowan">
+        <item>व्यापक मार्जिन के साथ लेआउट शांत महसूस होता है।</item>
+        <item>मैंने छोटे चित्रों को हेडर से बाहर कर दिया।</item>
+        <item>क्या आप अगली समीक्षा से पहले कोई प्रमाण भेज सकते हैं?</item>
+        <item>मैं दोपहर के भोजन के बाद सबूत भेजूंगा।</item>
+    </string-array>
+    <string-array name="demo_casey">
+        <item>आँगन में थोड़ी सी बीज अदला-बदली है।</item>
+        <item>मेरे पास अतिरिक्त तुलसी के बीज हैं।</item>
+        <item>यदि आप रुकें तो मेरे लिए एक लिफाफा बचाकर रख लें।</item>
+    </string-array>
+    <string-array name="demo_walks">
+        <item>इस सप्ताह के अंत में थोड़ी सैर के बारे में क्या ख्याल है?</item>
+        <item>मैं नाश्ते के बाद फ्री हूं।</item>
+        <item>वहाँ एक मार्ग है जो पानी का अनुसरण करता है।</item>
+        <item>पगडंडी रिज से ठीक पहले मुड़ती है।</item>
+        <item>यदि व्यस्त हो तो आइए शांत पक्ष चुनें।</item>
+        <item>उस रास्ते पर दोपहर के भोजन के लिए रुकने की जगह है।</item>
+        <item>मैं अपने सहेजे गए नोट्स में पथ जोड़ दूंगा।</item>
+        <item>क्या हमें कैमरा लाना चाहिए?</item>
+        <item>हां, लेकिन मैं अपना बैग हल्का रख रहा हूं।</item>
+        <item>मेरे पास एक छोटे तिपाई के लिए जगह है।</item>
+        <item>अगर आसमान साफ ​​हो तो हमें निगरानी बंद कर देनी चाहिए।</item>
+        <item>अब तक का पूर्वानुमान अच्छा लग रहा है.</item>
+        <item>मैं पानी और कुछ नाश्ता लाऊंगा।</item>
+        <item>यहाँ पिछली बार का लुकआउट है।</item>
+        <item>रिज से दृश्य</item>
+        <item>रुकने के लिए वह एक सुंदर जगह होगी।</item>
+        <item>लूप कितना लंबा है?</item>
+        <item>आसान गति से दो घंटे से थोड़ा कम।</item>
+        <item>वह मेरे लिए काम करता है.</item>
+        <item>हम कभी भी पुल पर वापस मुड़ सकते हैं।</item>
+        <item>मैं जाँच करूँगा कि बेंच कहाँ हैं।</item>
+        <item>मोड़ के ठीक परे एक है।</item>
+        <item>हम नोटिस बोर्ड पर मिल सकते हैं.</item>
+        <item>गेट के पास छोटा सा चिन्ह?</item>
+        <item>हाँ, वही है.</item>
+        <item>मैंने प्रवेश द्वार की एक तस्वीर सहेजी।</item>
+        <item>तब तक गेट खुल जाना चाहिए.</item>
+        <item>मैं वहां कुछ मिनट पहले पहुंच सकता हूं.</item>
+        <item>पथ से रंगों का उपयोग करते हुए एक लघु एनीमेशन</item>
+        <item>वह नीला रंग मुझे वहां के पानी की याद दिलाता है।</item>
+        <item>मैंने आज सुबह फिर से मार्ग की जाँच की।</item>
+        <item>रिज दोनों ओर से खुला है।</item>
+        <item>हमें पैकिंग से पहले निर्णय लेना चाहिए.</item>
+        <item>आइए जल्दी से वोट करें।</item>
+        <item>मैंने छोटे दिन के लिए एक विकल्प जोड़ा।</item>
+        <item>इस सप्ताहांत हमें कहाँ जाना चाहिए?</item>
+        <item>\@avery_linden can you bring the little map?</item>
+        <item>मैं अतिरिक्त पानी ला सकता हूँ.</item>
+    </string-array>
+    <string-array name="demo_updates">
+        <item>संस्करण 1.4 आ गया है। गैलरी तेजी से खुलती है और आपके वापस लौटने पर आपकी जगह बरकरार रखती है।</item>
+        <item>संग्रह कवर के लिए एक छोटा सा सुधार: फसल की स्थिति अब सभी आकारों में होती है।</item>
+        <item>जब आप खोज से एक लंबा नोट दोबारा खोलते हैं तो संस्करण 1.4.1 एक जंप को ठीक करता है।</item>
+        <item>जब आप किसी नोट को किसी अन्य संग्रह में ले जाते हैं तो ड्राफ्ट अब अपना लाइन ब्रेक बनाए रखते हैं।</item>
+        <item>हम अपलोड प्रगति दिखाने के लिए एक शांत तरीके का परीक्षण कर रहे हैं।</item>
+        <item>नया कवर लेआउट, तस्वीरों के लिए अधिक जगह के साथ।</item>
+        <item>संस्करण 1.5 लंबी नोटबुक के लिए एक सूचकांक जोड़ता है।</item>
+        <item>रिलीज़ नोट्स · #डिज़ाइन</item>
+    </string-array>
+    <string-array name="demo_photos">
+        <item>गर्म और ठंडे आकार में एक अध्ययन.</item>
+        <item>पर्वतमाला के सुदूर किनारे पर घने बादल।</item>
+        <item>ज्वार द्वारा पीछे छोड़े गए पैटर्न।</item>
+        <item>बादल भरी दोपहर के लिए एक छोटा रंग अध्ययन।</item>
+        <item>शाम ढलने से ठीक पहले स्तरित पर्वतमालाएँ।</item>
+        <item>हवा चलने से पहले ही किनारा लग गया।</item>
+    </string-array>
+    <string-array name="demo_news">
+        <item>प्रांगण विनिमय इस सप्ताह के अंत में खुलता है। व्यापार के लिए एक किताब, एक पौधे की कटाई, या कुछ बीज लाएँ।</item>
+        <item>सामुदायिक उद्यान ने गेट के बगल में अतिरिक्त बर्तनों के लिए एक शेल्फ जोड़ा है।</item>
+        <item>इस सप्ताह वाचनालय एक घंटे बाद खुला रहेगा।</item>
+        <item>मरम्मत तालिका इस सप्ताह के अंत में वापस आ जाएगी। स्वयंसेवक छोटी घरेलू मरम्मत में मदद कर सकते हैं।</item>
+    </string-array>
+    <string-array name="demo_studio">
+        <item>मैंने हमारी समीक्षा से पहले लेआउट नोट्स को पिन कर दिया।</item>
+        <item>कार्यशील लेआउट</item>
+        <item>कैप्शन को दो पंक्तियों के नीचे रखें.</item>
+        <item>ग्रिड-12</item>
+        <item>ड्राफ्ट कवर अभी भी आश्चर्यचकित करने वाला है।</item>
+        <item>तस्वीरों को गति निर्धारित करने दें.</item>
+        <item>छोटे पूर्वावलोकन के लिए क्रॉप गाइड का उपयोग करें।</item>
+        <item>समीक्षा को उज्ज्वल कमरे में ले जाया गया।</item>
+        <item>मैंने चार नमूना स्प्रेड जोड़े।</item>
+        <item>साझा किए गए सबूत में कैप्शन हैं।</item>
+        <item>अंतिम प्रमाण समीक्षा के लिए तैयार है।</item>
+    </string-array>
+    <string-array name="demo_reading">
+        <item>मैंने नाश्ते पर आखिरी अध्याय ख़त्म किया।</item>
+        <item>जब मैंने इसे दूसरी बार पढ़ा तो अंत अलग लगा।</item>
+        <item>मिलने से पहले त्वरित प्रश्नोत्तरी।</item>
+        <item>उस प्रश्न ने मुझे पहले अध्याय पर वापस भेज दिया।</item>
+        <item>मैं वह अतिरिक्त प्रति लाऊंगा जिस पर हमने चर्चा की थी।</item>
+    </string-array>
+    <string-array name="demo_discussion">
+        <item>हम अतिरिक्त उपकरण प्रवेश द्वार के पास रखते हैं।</item>
+        <item>क्या मरम्मत टेबल में लैंप के लिए जगह है?</item>
+        <item>हाँ, यदि आपके पास लैंप और उसका प्लग दोनों हैं तो लाएँ।</item>
+        <item>मेरे पास एक छोटी सी सिलाई किट है जिसे मैं उधार दे सकता हूँ।</item>
+        <item>धन्यवाद. हम उसका उपयोग फैब्रिक टेबल के लिए कर सकते हैं।</item>
+    </string-array>
+    <string-array name="demo_details">
+        <item>मैं घर जाते समय अपने बैग में एक कैमरा रखता हूँ।</item>
+        <item>अगली सैर के लिए मार्ग, फ़ोटो और योजनाएँ।</item>
+        <item>एक लघु फ़ील्ड जर्नल के लिए रिलीज़ नोट्स।</item>
+        <item>प्रकाश, रंग और बनावट के आधार पर तस्वीरें व्यवस्थित की गईं।</item>
+        <item>स्थानीय नोटिस और सप्ताहांत कार्यक्रम।</item>
+        <item>सबूत साझा करने और प्रगति पर काम करने का स्थान।</item>
+        <item>एक छोटा पढ़ने वाला समूह जिसके पास उधार देने के लिए एक अतिरिक्त प्रति है।</item>
+        <item>आस-पड़ोस से प्रश्न और अपडेट.</item>
+        <item>पहाड़ी पगडंडी</item>
+        <item>समुद्रतट की सैर</item>
+        <item>झील के किनारे पिकनिक</item>
+        <item>उधार ली गई किताब के अंदर क्या छिपा था?</item>
+        <item>एक दबा हुआ पत्ता</item>
+        <item>एक टिकट ठूंठ</item>
+        <item>एक हस्तलिखित नक्शा</item>
+        <item>जब किताब पहली बार खोली जाती है तो दबा हुआ पत्ता बाहर गिर जाता है।</item>
+        <item>कैप्शन को अभी भी पास की आवश्यकता है।</item>
+        <item>डुप्लिकेट प्रूफ़ लिंक. अगले संदेश में संस्करण का उपयोग करें.</item>
+        <item>यदि मैं मानचित्र की एक अतिरिक्त प्रति ला सकता हूँ</item>
+    </string-array>
+    <string-array name="demo_replies">
+        <item>धन्यवाद! मैं एक नज़र मार लूँगा।</item>
+        <item>मुझे अच्छा लगता है.</item>
+        <item>समझ गया। जल्द ही फिर मिलेंगे!</item>
+    </string-array>
+    <string name="disclaimer_title">अस्वीकरण</string>
+    <string name="disclaimer_first_title">शुरू करने से पहले</string>
+    <string name="disclaimer_accept">मैंने इसे पढ़ा है और ऐप का उपयोग अपने जोखिम पर करता हूं</string>
+    <string name="disclaimer_body">यह एक अनौपचारिक टेलीग्राम क्लाइंट है, जिसे एक व्यक्ति ने बनाया है। यह टेलीग्राम एपीआई का उपयोग करता है और टेलीग्राम पारिस्थितिकी तंत्र का हिस्सा है, लेकिन यह टेलीग्राम से संबद्ध नहीं है।\n\nआपके संदेश और खाता डेटा इस फ़ोन पर रहते हैं और केवल टेलीग्राम के सर्वर पर जाते हैं। ऐप का अपना कोई सर्वर नहीं है, कोई एनालिटिक्स नहीं है और न ही अपना कोई विज्ञापन है; कुछ सार्वजनिक चैनल टेलीग्राम से प्रायोजित संदेश दिखाते हैं। स्थानीय डेटाबेस को फ़ोन के सुरक्षित हार्डवेयर में रखी एक कुंजी के साथ एन्क्रिप्ट किया गया है।\n\nफिर भी, कुछ भी पूर्ण नहीं है। अपने फ़ोन को स्क्रीन लॉक से सुरक्षित रखें और टेलीग्राम में दो-चरणीय सत्यापन चालू करें। ऐप बिना किसी वारंटी के वैसे ही प्रदान किया जाता है: बग मिलने पर मैं उन्हें ठीक कर देता हूं, लेकिन मैं यह वादा नहीं कर सकता कि यह कभी भी विफल नहीं होगा।</string>
+    <string name="disclaimer_unlock">अगर आपने यहाँ तक पढ़ लिया है, तो आगे बढ़ने के लिए <annotation action="unlock">यहाँ</annotation> टैप करें।</string>
+    <string name="disclaimer_close">बंद करें</string>
+    <string name="file_download">फ़ाइल डाउनलोड करें</string>
+    <string name="file_cancel_download">डाउनलोड रद्द करें</string>
+    <string name="file_open_with">के साथ खोलें</string>
+    <string name="file_save_to_downloads">डाउनलोड में सहेजें</string>
+    <string name="file_saved_to_downloads">डाउनलोड में सहेजा गया</string>
+    <string name="file_no_app">कोई भी ऐप इस फ़ाइल को नहीं खोल सकता</string>
+    <string name="file_action_error">फ़ाइल कार्रवाई पूरी नहीं हो सकी</string>
+    <string name="file_restricted">यह फ़ाइल किसी अन्य ऐप में नहीं खोली जा सकती या निर्यात नहीं की जा सकती</string>
+    <string name="file_actions">फ़ाइल क्रियाएँ</string>
+    <string name="folder_all_chats">सभी चैट</string>
+    <string name="folder_archive">पुरालेख</string>
+    <plurals name="folder_unread_chats">
+        <item quantity="one">%d अपठित चैट</item>
+        <item quantity="other">%d अपठित चैट</item>
+    </plurals>
+    <plurals name="folder_muted_unread_chats">
+        <item quantity="one">%d म्यूट की गई अपठित चैट</item>
+        <item quantity="other">%d म्यूट की गई अपठित चैट</item>
+    </plurals>
+    <string name="licenses_intro">SufferedGram MIT लाइसेंस के तहत खुला स्रोत है। इसे नीचे दिए गए सॉफ़्टवेयर पर बनाया गया है; प्रत्येक भाग अपना स्वयं का लाइसेंस रखता है।</string>
+    <string name="licenses_show">लाइसेंस पाठ दिखाएँ</string>
+    <string name="licenses_hide">लाइसेंस टेक्स्ट छिपाएँ</string>
+    <string name="licenses_app_note">इस ऐप का अपना कोड है.</string>
+    <string name="licenses_mit">एमआईटी लाइसेंस</string>
+    <string name="licenses_tdlib_note">टेलीग्राम डेटाबेस लाइब्रेरी: क्लाइंट लाइब्रेरी जो टेलीग्राम के सर्वर से बात करती है।</string>
+    <string name="licenses_bsl">बूस्ट सॉफ़्टवेयर लाइसेंस 1.0</string>
+    <string name="licenses_sqlcipher_note">संदेशों के स्थानीय संग्रह को एन्क्रिप्ट करता है।</string>
+    <string name="licenses_bsd">बीएसडी-शैली लाइसेंस</string>
+    <string name="licenses_libraries_title">पुस्तकालय</string>
+    <string name="licenses_libraries_note">ओपनएसएसएल (TDLib के अंदर), एंड्रॉइड जेटपैक (कम्पोज़, एक्टिविटी, लाइफसाइकल, नेविगेशन, कैमराएक्स, मीडिया3, SQLite, प्रोफाइल इंस्टालर), कोटलिन, kotlinx.coroutines, kotlinx.collections.immutable, Coil और Lottie।</string>
+    <string name="licenses_apache">अपाचे लाइसेंस 2.0</string>
+    <string name="licenses_font_note">फ़ॉन्ट पढ़ना.</string>
+    <string name="licenses_ofl">एसआईएल ओपन फ़ॉन्ट लाइसेंस 1.1</string>
+    <string name="external_link_title">कोई बाहरी लिंक खोलें?</string>
+    <string name="external_link_warning">यह लिंक SufferedGram के बाहर जाता है। लिंक नकली लॉगिन पेज, घोटाले या ट्रैकर्स का कारण बन सकते हैं, और लिंक का टेक्स्ट उसका वास्तविक पता छिपा सकता है। इसे तभी खोलें जब आपको इस पते पर भरोसा हो:</string>
+    <string name="external_link_open">खुला</string>
+    <string name="external_link_copy">प्रतिलिपि</string>
+    <string name="external_link_cancel">रद्द करें</string>
+    <string name="media_copy">प्रतिलिपि</string>
+    <string name="media_photo_clip">फ़ोटो</string>
+    <string name="media_photo_copied">फोटो कॉपी किया गया</string>
+    <string name="media_photo_copy_error">फ़ोटो कॉपी नहीं किया जा सका</string>
+    <string name="media_open">मीडिया खोलें</string>
+    <string name="viewer_close">मीडिया व्यूअर बंद करें</string>
+    <string name="media_actions">मीडिया कार्रवाई</string>
+    <string name="media_date_time">%1$s, %2$s</string>
+    <string name="media_counter">%2$s का %1$s</string>
+    <string name="media_save">गैलरी में सहेजें</string>
+    <string name="media_saved">गैलरी में सहेजा गया</string>
+    <string name="media_share">साझा करें</string>
+    <string name="media_export_error">इस मीडिया को सहेजा या साझा नहीं किया जा सका.</string>
+    <string name="media_load_error">इस मीडिया को लोड नहीं किया जा सका.</string>
+    <string name="media_nearby_error">आस-पास का मीडिया लोड नहीं किया जा सका.</string>
+    <string name="viewer_play">वीडियो चलाएं</string>
+    <string name="viewer_pause">वीडियो रोकें</string>
+    <string name="media_seek">वीडियो स्थिति</string>
+    <string name="attachment_open">संलग्न करें</string>
+    <string name="attachment_media">फोटो या वीडियो</string>
+    <string name="attachment_file">फ़ाइल</string>
+    <string name="attachment_prepare_error">चयनित अनुलग्नक तैयार नहीं किये जा सके.</string>
+    <string name="attachment_cancel">अपलोड रद्द करें</string>
+    <string name="attachment_cancel_error">यह अपलोड रद्द नहीं किया जा सका.</string>
+    <string name="attachment_uploading">अपलोड हो रहा है</string>
+    <string name="attachment_upload_percent">%1$d%% अपलोड हो रहा है</string>
+    <string name="video_note_fullscreen">पूर्ण स्क्रीन</string>
+    <string name="video_note_fullscreen_close">पूर्ण स्क्रीन बंद करें</string>
+    <string name="media_source_sender">%1$s · %2$s</string>
+    <string name="media_preview_with_caption">%1$s, %2$s</string>
+    <string name="media_preview_album">एलबम</string>
+    <string name="message_selection_close">स्पष्ट चयन</string>
+    <plurals name="message_selection_count">
+        <item quantity="one">%s चयनित</item>
+        <item quantity="other">%s चयनित</item>
+    </plurals>
+    <string name="message_reactions_expand">अधिक प्रतिक्रियाएँ</string>
+    <string name="message_reactions_title">प्रतिक्रियाएँ</string>
+    <string name="message_reaction_custom">कस्टम इमोजी</string>
+    <string name="message_reaction_placeholder">◇</string>
+    <string name="message_reaction_paid">भुगतान प्रतिक्रिया</string>
+    <string name="message_reaction_star">⭐</string>
+    <string name="message_reaction_error">प्रतिक्रिया नहीं बदल सका.</string>
+    <string name="message_reaction_show_people">देखें किसने प्रतिक्रिया दी</string>
+    <string name="message_reaction_who">जिसने प्रतिक्रिया व्यक्त की</string>
+    <string name="message_reaction_people_empty">दिखाने के लिए कोई प्रतिक्रिया नहीं.</string>
+    <string name="message_reaction_people_unavailable">प्रतिक्रिया देने वाले लोगों की सूची अनुपलब्ध है.</string>
+    <string name="message_reaction_people_error">प्रतिक्रियाएँ लोड नहीं की जा सकीं.</string>
+    <string name="message_action_load_error">संदेश क्रियाएँ लोड नहीं हो सकीं.</string>
+    <string name="message_action_forward">फ़ॉरवर्ड करें</string>
+    <string name="message_forward_to">को अग्रेषित करें</string>
+    <string name="message_forward_hide_sender">प्रेषक का नाम छिपाएँ</string>
+    <string name="message_forward_error">संदेशों को अग्रेषित नहीं किया जा सका.</string>
+    <string name="message_forward_restricted">चयन में एक संदेश है जिसे अग्रेषित नहीं किया जा सकता।</string>
+    <string name="message_forward_success">अग्रेषित किया गया</string>
+    <string name="message_forward_partial">चयनित चैट में %2$s संदेशों में से %1$s अग्रेषित किया गया।</string>
+    <string name="message_action_pin">पिन</string>
+    <string name="message_action_unpin">अनपिन करें</string>
+    <string name="message_pin_for_both">दोनों के लिए पिन करें</string>
+    <string name="message_pin_for_me">केवल मेरे लिए पिन करें</string>
+    <string name="message_pin_notify">सदस्यों को सूचित करें</string>
+    <string name="message_pin_error">पिन किया गया संदेश नहीं बदला जा सका.</string>
+    <string name="message_pinned_title">पिन किया गया संदेश</string>
+    <string name="message_pinned_all">सभी पिन किए गए संदेश</string>
+    <string name="message_pinned_empty">कोई पिन किया हुआ संदेश नहीं.</string>
+    <string name="message_pinned_load_error">पिन किए गए संदेश लोड नहीं किए जा सके.</string>
+    <string name="message_actions_cancel">रद्द करें</string>
+    <string name="content_expired_photo">ख़त्म हो चुकी फ़ोटो</string>
+    <string name="content_expired_video">समाप्त वीडियो</string>
+    <string name="content_expired_video_note">वीडियो संदेश समाप्त हो गया</string>
+    <string name="content_expired_voice_note">ध्वनि संदेश समाप्त हो गया</string>
+    <string name="content_live_location">लाइव लोकेशन</string>
+    <string name="content_animated_emoji">एनिमेटेड इमोजी</string>
+    <string name="content_dice">पासा</string>
+    <string name="content_widget">विजेट</string>
+    <string name="content_checklist">चेकलिस्ट</string>
+    <string name="content_invoice">चालान</string>
+    <string name="content_call">बुलाओ</string>
+    <string name="content_group_call">समूह कॉल</string>
+    <string name="content_video_chat_scheduled">वीडियो चैट शेड्यूल की गई</string>
+    <string name="content_video_chat_invite">वीडियो चैट आमंत्रण</string>
+    <string name="content_poll_option_added">पोल विकल्प जोड़ा गया</string>
+    <string name="content_poll_option_removed">पोल विकल्प हटा दिया गया</string>
+    <string name="content_chat_owner_left">चैट मालिक चला गया</string>
+    <string name="content_chat_owner_changed">चैट का स्वामित्व हस्तांतरित</string>
+    <string name="content_content_protection_changed">सामग्री सुरक्षा बदल गई</string>
+    <string name="content_content_protection_request">सामग्री सुरक्षा अक्षम करने का अनुरोध</string>
+    <string name="content_community_added">चैट को समुदाय में जोड़ा गया</string>
+    <string name="content_community_removed">चैट को एक समुदाय से हटा दिया गया</string>
+    <string name="content_chat_boost">चैट को बढ़ावा दिया गया</string>
+    <string name="content_suggest_profile_photo">प्रोफ़ाइल फ़ोटो सुझाव</string>
+    <string name="content_suggest_birthdate">जन्मदिन का सुझाव</string>
+    <string name="content_game_score">गेम स्कोर</string>
+    <string name="content_managed_bot_created">प्रबंधित बॉट बनाया गया</string>
+    <string name="content_bot_invite">बॉट आमंत्रण</string>
+    <string name="content_payment_successful">भुगतान पूरा हो गया</string>
+    <string name="content_payment_refunded">भुगतान वापस कर दिया गया</string>
+    <string name="content_premium_gift">प्रीमियम उपहार</string>
+    <string name="content_premium_gift_code">प्रीमियम उपहार कोड</string>
+    <string name="content_giveaway_created">उपहार देना शुरू किया गया</string>
+    <string name="content_giveaway">उपहार</string>
+    <string name="content_giveaway_completed">उपहार समाप्त हो गया</string>
+    <string name="content_giveaway_winners">उपहार विजेता</string>
+    <string name="content_gifted_stars">सितारे उपहार</string>
+    <string name="content_gifted_grams">ग्राम उपहार</string>
+    <string name="content_giveaway_prize">उपहार स्वरूप पुरस्कार</string>
+    <string name="content_wallet_transfer">बटुआ स्थानांतरण</string>
+    <string name="content_wallet_connect">वॉलेट कनेक्शन अनुरोध</string>
+    <string name="content_gift">उपहार</string>
+    <string name="content_upgraded_gift">उन्नत उपहार</string>
+    <string name="content_gift_refunded">उपहार वापस कर दिया गया</string>
+    <string name="content_gift_offer">उपहार खरीद प्रस्ताव</string>
+    <string name="content_gift_offer_rejected">उपहार खरीद प्रस्ताव अस्वीकार कर दिया गया</string>
+    <string name="content_message_price_changed">संदेश का मूल्य बदल गया</string>
+    <string name="content_free_messages_by_link">लिंक के माध्यम से निःशुल्क संदेशों की अनुमति है</string>
+    <string name="content_checklist_updated">चेकलिस्ट कार्य अपडेट किए गए</string>
+    <string name="content_checklist_tasks_added">चेकलिस्ट कार्य जोड़े गए</string>
+    <string name="content_suggested_post_failed">सुझाया गया पोस्ट अनुमोदन विफल रहा</string>
+    <string name="content_suggested_post_approved">सुझाया गया पोस्ट स्वीकृत</string>
+    <string name="content_suggested_post_declined">सुझाया गया पोस्ट अस्वीकार कर दिया गया</string>
+    <string name="content_suggested_post_paid">सुझाया गया पोस्ट सशुल्क है</string>
+    <string name="content_suggested_post_refunded">सुझाई गई पोस्ट वापस कर दी गई</string>
+    <string name="content_users_shared">संपर्क साझा किए गए</string>
+    <string name="content_chat_shared">चैट साझा की गई</string>
+    <string name="content_bot_access">बॉट को संदेश भेजने की अनुमति दी गई</string>
+    <string name="content_web_app_data">वेब ऐप डेटा</string>
+    <string name="content_passport_data">पासपोर्ट डेटा साझा किया गया</string>
+    <string name="content_proximity_alert">स्थान निकटता चेतावनी</string>
+    <string name="content_video_call">वीडियो कॉल</string>
+    <string name="content_missed_call">मिस्ड कॉल</string>
+    <string name="content_missed_video_call">वीडियो कॉल छूट गई</string>
+    <string name="content_missed_group_call">ग्रुप कॉल छूट गई</string>
+    <string name="content_group_video_call">समूह वीडियो कॉल</string>
+    <string name="content_dice_result">%1$s %2$d</string>
+    <string name="content_game_score_value">गेम स्कोर: %1$d</string>
+    <string name="message_edit">संपादित करें</string>
+    <string name="message_editing">संपादन</string>
+    <string name="message_edit_cancel">संपादन रद्द करें</string>
+    <string name="message_edit_error">संदेश संपादित नहीं किया जा सका</string>
+    <string name="message_delete">हटाएँ</string>
+    <string name="message_delete_self">मेरे लिए हटाएं</string>
+    <string name="message_delete_all">सभी के लिए हटाएँ</string>
+    <string name="message_deleted_snackbar">हटा दिया गया</string>
+    <string name="message_delete_undo">पूर्ववत करें</string>
+    <string name="message_delete_error">संदेशों को हटाया नहीं जा सका</string>
+    <string name="message_select">संदेश चुनें</string>
+    <string name="message_forward_comment">एक टिप्पणी जोड़ें</string>
+    <string name="message_reactions_collapse">कम प्रतिक्रियाएँ दिखाएँ</string>
+    <string name="message_selection_copy_header">%1$s - %2$s</string>
+    <string name="settings_folders_bottom">नीचे के टैब</string>
+    <string name="message_not_found">संदेश नहीं मिला</string>
+    <string name="next_unread_channel">अगला अपठित चैनल: %1$s</string>
+    <string name="no_unread_channels">अब कोई अपठित चैनल नहीं</string>
+    <string name="next_channel_loading">अपठित चैनल खोज रहे हैं...</string>
+    <string name="next_channel_load_error">अपठित चैनल लोड नहीं किये जा सके</string>
+    <string name="next_channel_folder_changed">चैट फ़ोल्डर बदला गया</string>
+    <string name="notification_quiet_voice">ध्वनि संदेशों के दौरान अधिसूचना ध्वनियाँ म्यूट करें</string>
+    <string name="notification_voice_playback_channel">वॉयस प्लेबैक के दौरान %1$s</string>
+    <string name="notification_background_connection">पृष्ठभूमि कनेक्शन</string>
+    <string name="notification_background_channel_description">आने वाले संदेशों के लिए कनेक्शन खुला रखता है. आप इस अधिसूचना को बंद कर सकते हैं: संदेश आते रहते हैं।</string>
+    <string name="notification_background_hide">कनेक्शन अधिसूचना छिपाएँ</string>
+    <string name="notification_background_hide_hint">सिस्टम सेटिंग्स खोलता है: वहां अधिसूचना बंद करें। संदेश आते रहते हैं.</string>
+    <string name="notification_background_running">आने वाले संदेशों को सुनना</string>
+    <string name="notification_private_chats">निजी चैट</string>
+    <string name="notification_groups">समूह</string>
+    <string name="notification_channels">चैनल</string>
+    <string name="notification_new_message">नया संदेश</string>
+    <string name="notification_new_messages">नए संदेश</string>
+    <string name="notification_sender_in_chat">%1$s में %2$s</string>
+    <string name="notification_reply">उत्तर</string>
+    <string name="notification_mark_read">पढ़ा गया के रूप में चिह्नित करें</string>
+    <string name="notification_reply_failed">उत्तर नहीं भेजा जा सका</string>
+    <string name="notification_mark_read_failed">संदेशों को पठित के रूप में चिह्नित नहीं किया जा सका</string>
+    <string name="notification_battery_title">पृष्ठभूमि वितरण की अनुमति दें</string>
+    <string name="notification_battery_explanation">इस ऐप को बिना बैटरी प्रतिबंध के चलने दें ताकि स्क्रीन बंद होने पर भी यह संदेश प्राप्त कर सके।</string>
+    <string name="notification_battery_continue">जारी रखें</string>
+    <string name="notification_battery_skip">छोड़ें</string>
+    <string name="original_already_in_gallery">पहले से ही गैलरी में</string>
+    <string name="original_gallery_save_result">%1$s. पहले से ही गैलरी में: %2$s</string>
+    <string name="playback_seek_back">1 सेकंड पीछे</string>
+    <string name="playback_seek_forward">1 सेकंड आगे बढ़ाएं</string>
+    <string name="playback_seek_back_short">-1 एस</string>
+    <string name="playback_seek_forward_short">+1 एस</string>
+    <string name="media_speed_value">%1$sx</string>
+    <string name="media_speed_change">प्लेबैक गति %1$s। बदलने के लिए टैप करें, फाइन-ट्यून करने के लिए दबाए रखें।</string>
+    <string name="media_speed_picker">प्लेबैक गति</string>
+    <string name="media_speed_close">बंद करें</string>
+    <string name="settings_speed_step">गति कदम</string>
+    <string name="settings_maximum_speed">अधिकतम गति</string>
+    <string name="media_volume">मीडिया वॉल्यूम</string>
+    <string name="media_volume_state">मीडिया वॉल्यूम %1$s। बदलने के लिए दबाकर रखें।</string>
+    <string name="media_volume_muted">मौन</string>
+    <string name="media_volume_mute">मूक</string>
+    <string name="media_volume_unmute">अनम्यूट करें</string>
+    <string name="poll_preview">📊 %1$s</string>
+    <string name="poll_create">पोल बनाएं</string>
+    <string name="poll_question">प्रश्न</string>
+    <string name="poll_option">उत्तर विकल्प</string>
+    <string name="poll_anonymous">अनाम सर्वेक्षण</string>
+    <string name="poll_public">सार्वजनिक सर्वेक्षण</string>
+    <string name="poll_type_line">%1$s · %2$s</string>
+    <string name="poll_anonymous_setting">गुमनाम</string>
+    <string name="poll_multiple">एकाधिक उत्तर</string>
+    <string name="poll_quiz">प्रश्नोत्तरी</string>
+    <string name="poll_closed">बंद</string>
+    <string name="poll_closing">समापन</string>
+    <string name="poll_countdown">%1$d:%2$02d</string>
+    <string name="poll_countdown_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="poll_vote">वोट करें</string>
+    <string name="poll_retract">वोट वापस लें</string>
+    <string name="poll_stop">मतदान बंद करो</string>
+    <string name="poll_stop_confirm">एक बार मतदान बंद हो जाने के बाद, मतदान सभी के लिए बंद हो जाता है।</string>
+    <string name="poll_vote_failed">आपका वोट अपडेट नहीं किया जा सका.</string>
+    <string name="poll_stop_failed">मतदान नहीं रोका जा सका.</string>
+    <string name="poll_correct">सही उत्तर</string>
+    <string name="poll_incorrect">ग़लत उत्तर</string>
+    <string name="poll_your_vote">आपका वोट</string>
+    <string name="poll_explanation">स्पष्टीकरण (वैकल्पिक)</string>
+    <string name="poll_explanation_lines">अधिकतम तीन पंक्तियों का प्रयोग करें.</string>
+    <string name="poll_view_votes">वोट देखें</string>
+    <string name="poll_votes_unavailable">मतदाता सूची अनुपलब्ध है.</string>
+    <string name="poll_voters_failed">मतदाताओं को लोड नहीं किया जा सका.</string>
+    <string name="poll_load_more">अधिक मतदाता लोड करें</string>
+    <string name="poll_no_votes">अभी तक कोई मतदाता नहीं</string>
+    <string name="poll_add_option">विकल्प जोड़ें</string>
+    <string name="poll_remove_option">विकल्प हटाएँ</string>
+    <string name="poll_move_up">विकल्प को ऊपर ले जाएँ</string>
+    <string name="poll_move_down">विकल्प को नीचे ले जाएँ</string>
+    <string name="poll_add_failed">विकल्प नहीं जोड़ा जा सका.</string>
+    <string name="poll_allow_adding">मतदाताओं को विकल्प जोड़ने दें</string>
+    <string name="poll_option_added">पोल विकल्प जोड़ा गया: %1$s</string>
+    <string name="poll_option_deleted">पोल विकल्प हटा दिया गया: %1$s</string>
+    <string name="poll_close_timer">टाइमर बंद करें</string>
+    <string name="poll_no_timer">बंद</string>
+    <string name="poll_one_minute">1 मिनट</string>
+    <string name="poll_five_minutes">5 मिनट</string>
+    <string name="poll_one_hour">1 घंटा</string>
+    <string name="poll_one_day">1 दिन</string>
+    <string name="poll_character_count">%1$s / %2$s</string>
+    <string name="poll_result">%1$s%% (%2$s)</string>
+    <string name="poll_export_option">%1$s (%2$s)</string>
+    <plurals name="poll_voters">
+        <item quantity="one">%s मतदाता</item>
+        <item quantity="other">%s मतदाता</item>
+    </plurals>
+    <string name="profile_open">प्रोफ़ाइल खोलें</string>
+    <string name="profile_title">प्रोफाइल</string>
+    <string name="profile_online">ऑनलाइन</string>
+    <string name="profile_bot">बॉट</string>
+    <string name="profile_seen_today">आखिरी बार %1$s पर देखा गया</string>
+    <string name="profile_seen_yesterday">आखिरी बार कल %1$s पर देखा गया</string>
+    <string name="profile_seen_date">आखिरी बार %1$s देखा गया</string>
+    <string name="profile_recently">आखिरी बार हाल ही में देखा गया</string>
+    <string name="profile_within_week">आखिरी बार एक सप्ताह के भीतर देखा गया</string>
+    <string name="profile_within_month">आखिरी बार एक महीने के भीतर देखा गया</string>
+    <string name="profile_long_ago">आखिरी बार बहुत समय पहले देखा गया था</string>
+    <plurals name="profile_members">
+        <item quantity="one">%1$s सदस्य</item>
+        <item quantity="other">%1$s सदस्य</item>
+    </plurals>
+    <plurals name="profile_members_online">
+        <item quantity="one">%1$s सदस्य, %2$s ऑनलाइन</item>
+        <item quantity="other">%1$s सदस्य, %2$s ऑनलाइन</item>
+    </plurals>
+    <plurals name="profile_subscribers">
+        <item quantity="one">%1$s ग्राहक</item>
+        <item quantity="other">%1$s ग्राहक</item>
+    </plurals>
+    <plurals name="profile_common_groups">
+        <item quantity="one">%1$s समूह सामान्य है</item>
+        <item quantity="other">%1$s समूह समान</item>
+    </plurals>
+    <string name="profile_action_one">%1$s, %2$s है</string>
+    <string name="profile_action_two">%1$s और %2$s %3$s हैं</string>
+    <string name="profile_action_someone">कोई %1$s है</string>
+    <string name="profile_action_many">%1$s लोग %2$s हैं</string>
+    <string name="profile_action_typing">टाइपिंग</string>
+    <string name="profile_action_record_video">एक वीडियो संदेश रिकॉर्ड करना</string>
+    <string name="profile_action_record_voice">ध्वनि संदेश रिकॉर्ड करना</string>
+    <string name="profile_action_send_video">एक वीडियो भेज रहा हूँ</string>
+    <string name="profile_action_send_voice">ध्वनि संदेश भेजना</string>
+    <string name="profile_action_send_photo">एक फोटो भेज रहा हूँ</string>
+    <string name="profile_action_send_file">एक फ़ाइल भेज रहा हूँ</string>
+    <string name="profile_action_sticker">एक स्टिकर चुनना</string>
+    <string name="profile_action_location">एक स्थान चुनना</string>
+    <string name="profile_action_contact">एक संपर्क चुनना</string>
+    <string name="profile_action_game">एक खेल खेलना</string>
+    <string name="profile_action_animation">एक एनीमेशन देखना</string>
+    <string name="profile_mute">सूचनाएँ म्यूट करें</string>
+    <string name="profile_unmute">सूचनाएँ अनम्यूट करें</string>
+    <string name="profile_mute_error">सूचना सेटिंग नहीं बदली जा सकी.</string>
+    <string name="profile_load_error">विवरण लोड नहीं किया जा सका.</string>
+    <string name="profile_phone">फ़ोन</string>
+    <string name="profile_phone_value">+%1$s</string>
+    <string name="profile_reveal_phone">प्रकट करने के लिए टैप करें</string>
+    <string name="profile_copy">प्रतिलिपि</string>
+    <string name="profile_username">उपयोगकर्ता नाम</string>
+    <string name="profile_bio">बायो</string>
+    <string name="profile_description">विवरण</string>
+    <string name="profile_birthdate">जन्मतिथि</string>
+    <string name="profile_personal_channel">व्यक्तिगत चैनल</string>
+    <string name="profile_business_location">व्यावसायिक स्थान</string>
+    <string name="profile_business_hours">खुलने का समय</string>
+    <string name="profile_hour_range">%1$s - %2$s</string>
+    <string name="profile_day_time">%1$s %2$s</string>
+    <string name="profile_groups">समान समूह</string>
+    <string name="profile_no_groups">कोई समूह समान नहीं</string>
+    <string name="profile_public_link">सार्वजनिक लिंक</string>
+    <string name="profile_invite_link">लिंक आमंत्रित करें</string>
+    <string name="profile_share_contact">संपर्क साझा करें</string>
+    <string name="profile_share_link">लिंक साझा करें</string>
+    <string name="profile_search_chats">चैट खोजें</string>
+    <string name="profile_no_chats">कोई मेल खाती चैट नहीं</string>
+    <string name="profile_share_error">संपर्क साझा नहीं किया जा सका.</string>
+    <string name="profile_share_sent">संपर्क साझा किया गया</string>
+    <string name="profile_photo_open">प्रोफ़ाइल फ़ोटो देखें</string>
+    <string name="profile_photo">प्रोफ़ाइल फ़ोटो</string>
+    <string name="profile_photo_count">%1$s / %2$s</string>
+    <string name="profile_photo_error">अधिक फ़ोटो लोड नहीं किए जा सके.</string>
+    <string name="profile_mention_error">इस उल्लेख को खोला नहीं जा सका.</string>
+    <string name="voice_record_pause">रिकॉर्डिंग रोकें</string>
+    <string name="voice_record_resume">रिकॉर्डिंग फिर से शुरू करें</string>
+    <string name="record_target_lock">ताला</string>
+    <string name="record_target_cancel">रद्द करें</string>
+    <string name="rich_unsupported_block">[असमर्थित ब्लॉक]</string>
+    <string name="rich_details">विवरण</string>
+    <string name="rich_quote">उद्धरण</string>
+    <string name="rich_related_articles">संबंधित लेख</string>
+    <string name="rich_expand">अनुभाग का विस्तार करें</string>
+    <string name="rich_collapse">अनुभाग संक्षिप्त करें</string>
+    <string name="rich_expanded_marker">▾</string>
+    <string name="rich_collapsed_marker">▸</string>
+    <string name="rich_open_map">मानचित्रों में खोलें</string>
+    <string name="rich_no_map_app">कोई मानचित्र ऐप उपलब्ध नहीं है</string>
+    <string name="rich_audio_downloading">ऑडियो डाउनलोड हो रहा है</string>
+    <string name="rich_audio_seek">ऑडियो खोजें</string>
+    <string name="rich_list_bullet">•</string>
+    <string name="rich_list_checked">☑</string>
+    <string name="rich_list_unchecked">☐</string>
+    <string name="save_selected_media">मीडिया बचाओ</string>
+    <string name="save_selected_media_cancel">रद्द करें</string>
+    <string name="save_selected_media_progress">%2$s का %1$s सहेजा जा रहा है...</string>
+    <plurals name="save_selected_media_saved">
+        <item quantity="one">%s फ़ाइल सहेजी गई</item>
+        <item quantity="other">%s फ़ाइलें सहेजी गईं</item>
+    </plurals>
+    <string name="save_selected_media_failed">सहेजा गया %1$s, %2$s विफल रहा</string>
+    <string name="save_selected_media_protected">%1$s, %2$s संरक्षित</string>
+    <string name="album_actions">एल्बम क्रियाएँ</string>
+    <string name="album_select">एल्बम चुनें</string>
+    <string name="saved_messages">सहेजे गए संदेश</string>
+    <string name="send_options">विकल्प भेजें</string>
+    <string name="send_without_sound">बिना ध्वनि के भेजें</string>
+    <string name="schedule_message">संदेश शेड्यूल करें</string>
+    <string name="schedule_choose_time">समय चुनें</string>
+    <string name="schedule_when_online">जब ऑनलाइन</string>
+    <string name="scheduled_messages">अनुसूचित संदेश</string>
+    <string name="scheduled_empty">कोई निर्धारित संदेश नहीं</string>
+    <string name="scheduled_processing">जब वीडियो प्रोसेसिंग समाप्त हो जाती है</string>
+    <string name="scheduled_edit">पाठ संपादित करें</string>
+    <string name="scheduled_save">सहेजें</string>
+    <string name="scheduled_send_now">अभी भेजें</string>
+    <string name="scheduled_cancel">रद्द करें</string>
+    <string name="scheduled_delete">हटाएँ</string>
+    <string name="scheduled_send_now_title">यह संदेश अभी भेजें?</string>
+    <string name="scheduled_delete_title">यह शेड्यूल किया गया संदेश हटाएं?</string>
+    <string name="scheduled_action_error">निर्धारित संदेश अद्यतन नहीं किया जा सका.</string>
+    <string name="message_sent_silently">चुपचाप भेज दिया</string>
+    <string name="message_was_scheduled">अनुसूचित</string>
+    <string name="attachment_remove_selection">चयनित अनुलग्नक हटाएँ</string>
+    <plurals name="attachment_selected">
+        <item quantity="one">%s अनुलग्नक चयनित</item>
+        <item quantity="other">%s अनुलग्नक चयनित</item>
+    </plurals>
+    <string name="search_in_this_chat">इस चैट में</string>
+    <string name="search_all_chats">सभी चैट</string>
+    <string name="search_public_posts">सार्वजनिक पोस्ट</string>
+    <string name="search_load_more">और अधिक लोड करें</string>
+    <string name="search_title">खोजें</string>
+    <string name="search_clear">स्पष्ट खोज</string>
+    <string name="search_recent">हाल की चैट</string>
+    <string name="search_local">चैट और संपर्क</string>
+    <string name="search_global">वैश्विक</string>
+    <string name="search_private">निजी चैट</string>
+    <string name="search_channels">चैनल</string>
+    <string name="search_groups">समूह</string>
+    <string name="search_bots">बॉट</string>
+    <string name="search_archive">पुरालेख</string>
+    <string name="search_show_all">सब दिखाओ</string>
+    <string name="search_all_results">सभी परिणाम</string>
+    <string name="search_no_recent">कोई हालिया चैट नहीं</string>
+    <string name="search_no_results">कोई परिणाम नहीं</string>
+    <string name="search_failed">कुछ परिणाम लोड नहीं किये जा सके.</string>
+    <string name="search_open_failed">यह चैट नहीं खुल सकी.</string>
+    <string name="search_unknown_chat">अज्ञात चैट</string>
+    <string name="search_ellipsis">…</string>
+    <string name="selection_panel_setting">चयन पैनल</string>
+    <string name="selection_panel_left">वाम</string>
+    <string name="selection_panel_right">ठीक है</string>
+    <string name="selection_panel_center">केंद्र</string>
+    <string name="notes_refused_by_user">%1$s ध्वनि और वीडियो संदेश स्वीकार नहीं करता है</string>
+    <string name="chat_premium_only">केवल प्रीमियम ग्राहक ही %1$s संदेश भेज सकते हैं</string>
+    <string name="settings_title">सेटिंग्स</string>
+    <string name="settings_folders">फ़ोल्डर</string>
+    <string name="settings_folders_left">बायां रेल</string>
+    <string name="settings_folders_right">दाहिनी रेल</string>
+    <string name="settings_folders_top">शीर्ष टैब</string>
+    <string name="settings_category_account">खाता</string>
+    <string name="settings_category_chats">चैट</string>
+    <string name="settings_category_media">मीडिया और प्लेबैक</string>
+    <string name="settings_category_notifications">सूचनाएं और पृष्ठभूमि</string>
+    <string name="settings_category_storage">भंडारण और डेटा</string>
+    <string name="settings_category_privacy">गोपनीयता और सुरक्षा</string>
+    <string name="settings_category_about">के बारे में</string>
+    <string name="settings_archive_size">पुरालेख आकार</string>
+    <string name="settings_switch_accounts_hint">खाते बदलें या जोड़ें</string>
+    <string name="settings_search_quiet_voice">सूचनाएं आवाज प्लेबैक ध्वनि मूक कंपन</string>
+    <string name="settings_search_label">सेटिंग में खोजें</string>
+    <string name="settings_search_clear">खोज मिटाएँ</string>
+    <string name="settings_search_empty">कोई सेटिंग नहीं मिली</string>
+    <string name="settings_search_accounts">स्विच साइन इन लॉगिन प्रोफ़ाइल जोड़ें</string>
+    <string name="settings_search_demo_badge">डेमो लेबल स्क्रीनशॉट</string>
+    <string name="settings_search_log_out">डेमो साइन आउट करें</string>
+    <string name="settings_search_delete_account">हटाएँ बंद करें निष्क्रिय करें</string>
+    <string name="settings_search_folders">टैब रेल बाएँ दाएँ ऊपर नीचे लेआउट</string>
+    <string name="settings_search_selection">क्रियाएँ टूलबार संरेखण स्थिति बाएँ दाएँ केंद्र</string>
+    <string name="settings_search_speed">आवाज ऑडियो वीडियो प्लेबैक दर</string>
+    <string name="settings_search_stickers">एनीमेशन एनिमेटेड इमोजी</string>
+    <string name="settings_search_frame_rate">रिकॉर्डिंग राउंड सर्कल कैमरा एफपीएस 30 60</string>
+    <string name="settings_search_connection">अधिसूचना वितरण अग्रभूमि सेवा सुनने वाली बैटरी</string>
+    <string name="settings_search_hide_connection">पृष्ठभूमि एंड्रॉइड सिस्टम अलर्ट</string>
+    <string name="settings_search_gallery">फोटो, वीडियो, छवियाँ डाउनलोड करें, सहेजें</string>
+    <string name="settings_search_archive">भंडारण पुनर्स्थापन संपादन इतिहास प्रतिधारण हटाए गए संदेश</string>
+    <string name="settings_search_archive_size">कैश सहेजे गए मीडिया डिस्क स्थान का उपयोग</string>
+    <string name="settings_search_cache">भंडारण प्रतिधारण समाप्ति दिवस डाउनलोड</string>
+    <string name="settings_search_cache_size">डिस्क स्थान कैश फ़ाइलों का उपयोग</string>
+    <string name="settings_search_clear_cache">खाली डिस्क स्थान डाउनलोड की गई फ़ाइलों को हटा दें</string>
+    <string name="settings_search_database">एन्क्रिप्शन एन्क्रिप्टेड स्थानीय सुरक्षित भंडारण माइग्रेशन</string>
+    <string name="settings_search_disclaimer">शर्तें कानूनी गोपनीयता</string>
+    <string name="settings_search_font">टाइपफेस डिस्लेक्सिया ओपनडिस्लेक्सिक एटकिंसन पठनीयता</string>
+    <string name="settings_search_text_size">फ़ॉन्ट स्केल ज़ूम रीडिंग बड़ी</string>
+    <string name="settings_search_spacing">फ़ॉन्ट रीडिंग डिस्लेक्सिया लाइन ऊंचाई</string>
+    <string name="settings_search_motion">एनिमेशन आंदोलन</string>
+    <string name="settings_search_palette">रंग थीम उपस्थिति गहरा प्रकाश कंट्रास्ट कलरब्लाइंड</string>
+    <string name="settings_search_haptics">कंपन स्पर्श प्रतिक्रिया</string>
+    <string name="settings_search_whats_new">अद्यतन परिवर्तन रिलीज़ नोट्स संस्करण</string>
+    <string name="settings_search_licenses">फॉन्ट एट्रिब्यूशन ओपन सोर्स एमआईटी कॉपीराइट टीडीलिब</string>
+    <string name="incoming_share_title">चैट करने के लिए साझा करें</string>
+    <string name="incoming_share_copying">साझा सामग्री पढ़ रहा है...</string>
+    <string name="incoming_share_opening">चैट खुल रही है...</string>
+    <string name="incoming_share_empty">इस शेयर में कोई टेक्स्ट या फ़ाइलें नहीं हैं.</string>
+    <string name="incoming_share_disclaimer">साझा करना जारी रखने के लिए अस्वीकरण स्वीकार करें।</string>
+    <string name="incoming_share_sign_in">साझाकरण जारी रखने के लिए साइन इन करें.</string>
+    <string name="incoming_share_demo">डेमो मोड. आप डेमो चैट साझा कर सकते हैं।</string>
+    <string name="incoming_share_shortcut_unavailable">वह चैट अनुपलब्ध है. जारी रखने के लिए कोई चैट चुनें.</string>
+    <plurals name="incoming_share_files_failed">
+        <item quantity="one">%s साझा फ़ाइल खोली नहीं जा सकी.</item>
+        <item quantity="other">%s साझा फ़ाइलें नहीं खोली जा सकीं.</item>
+    </plurals>
+    <string name="stickers_autoplay">ऑटोप्ले स्टिकर</string>
+    <string name="stickers_open">स्टिकर खोलें</string>
+    <string name="stickers_close">स्टिकर बंद करें</string>
+    <string name="stickers_recent">हाल के स्टिकर</string>
+    <string name="stickers_recent_empty">कोई हालिया स्टिकर नहीं</string>
+    <string name="stickers_set_empty">यह स्टिकर सेट खाली है</string>
+    <string name="stickers_load_error">स्टिकर लोड नहीं किए जा सके</string>
+    <string name="stickers_view_set">स्टीकर सेट देखें</string>
+    <string name="stickers_add_set">स्टीकर सेट जोड़ें</string>
+    <string name="stickers_remove_set">स्टीकर सेट निकालें</string>
+    <string name="stickers_change_error">स्टिकर सेट अपडेट नहीं किया जा सका</string>
+    <string name="storage_save_private_gallery">मीडिया को निजी चैट से गैलरी में सहेजें</string>
+    <string name="storage_channel_cache">चैनल मीडिया कैश</string>
+    <string name="storage_cache_one_day">1 दिन</string>
+    <string name="storage_cache_two_days">2 दिन</string>
+    <string name="storage_cache_seven_days">7 दिन</string>
+    <string name="storage_tdlib_used">TDLib भंडारण का उपयोग किया गया: %1$s</string>
+    <string name="storage_tdlib_unavailable">TDLib भंडारण अनुपलब्ध है</string>
+    <string name="storage_channel_clear">अभी चैनल कैश साफ़ करें</string>
+    <string name="storage_channel_clearing">चैनल कैश साफ़ किया जा रहा है…</string>
+    <string name="storage_channel_clear_failed">चैनल कैश साफ़ नहीं किया जा सका</string>
+    <string name="storage_archive_dialog_title">हटाए गए संदेश रखें बंद करें?</string>
+    <string name="storage_archive_dialog_body">चुनें कि मीडिया को संदेश संग्रह में पहले से ही सहेजा रखा जाए या नहीं।</string>
+    <string name="storage_archive_keep">मौजूदा मीडिया रखें</string>
+    <string name="storage_archive_delete">मौजूदा मीडिया हटाएं</string>
+    <string name="timecode_reply_title">%1$s पर उत्तर दें</string>
+    <string name="timecode_reply_hint">%1$s पर उत्तर दें...</string>
+    <string name="timecode_reply_voice">ध्वनि संदेश</string>
+    <string name="timecode_reply_video_note">वीडियो संदेश</string>
+    <string name="timecode_reply_audio">ऑडियो फ़ाइल</string>
+    <string name="timecode_reply_detail">%1$s · %2$s</string>
+    <string name="timecode_reply_send">टाइमकोड %1$s के साथ भेजें</string>
+    <string name="timecode_reply_sent">भेजा गया</string>
+    <string name="timecode_reply_failed">उत्तर नहीं भेजा जा सका</string>
+    <string name="timecode_reply_spoken">%3$s से %1$s पर %2$s पर उत्तर दें</string>
+    <string name="timecode_reply_spoken_parts">%1$s %2$s</string>
+    <plurals name="timecode_hours">
+        <item quantity="one">%d घंटा</item>
+        <item quantity="other">%d घंटे</item>
+    </plurals>
+    <plurals name="timecode_minutes">
+        <item quantity="one">%d मिनट</item>
+        <item quantity="other">%d मिनट</item>
+    </plurals>
+    <plurals name="timecode_seconds">
+        <item quantity="one">%d सेकंड</item>
+        <item quantity="other">%d सेकंड</item>
+    </plurals>
+    <string name="unread_reactions_mark_read">प्रतिक्रियाओं को पढ़ा हुआ चिह्नित करें</string>
+    <string name="unread_reactions_error">अपठित प्रतिक्रियाएँ लोड नहीं की जा सकीं</string>
+    <string name="unread_reactions_mark_error">प्रतिक्रियाओं को पठित के रूप में चिह्नित नहीं किया जा सका</string>
+    <string name="notification_reactions">प्रतिक्रियाएँ</string>
+    <string name="notification_new_reaction">नई प्रतिक्रिया</string>
+    <string name="reaction_to_text">%1$s ने %2$s को \"%3$s\" पर प्रतिक्रिया दी</string>
+    <string name="reaction_to_poll">%1$s ने आपके पोल \"%3$s\" पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_photo">%1$s ने आपकी तस्वीर पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_video">%1$s ने आपके वीडियो पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_gif">%1$s ने आपके GIF पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_voice">%1$s ने आपके ध्वनि संदेश पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_video_note">%1$s ने आपके वीडियो संदेश पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_sticker">%1$s ने आपके स्टिकर पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_sticker_emoji">%1$s ने आपके %3$s स्टिकर पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_audio">%1$s ने आपके ऑडियो पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_file">%1$s ने आपकी फ़ाइल पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_location">%1$s ने आपके स्थान पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_contact">%1$s ने आपके संपर्क पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <string name="reaction_to_message">%1$s ने आपके संदेश पर %2$s प्रतिक्रिया व्यक्त की</string>
+    <plurals name="unread_reactions_badge">
+        <item quantity="one">अपठित प्रतिक्रियाओं वाला %d संदेश</item>
+        <item quantity="other">अपठित प्रतिक्रियाओं वाले %d संदेश</item>
+    </plurals>
+    <plurals name="unread_reactions_jump">
+        <item quantity="one">अपठित प्रतिक्रिया, %d संदेश पर जाएँ</item>
+        <item quantity="other">सबसे पुरानी अपठित प्रतिक्रिया, %d संदेशों पर जाएँ</item>
+    </plurals>
+    <string name="settings_video_note_frame_rate">वीडियो संदेश फ़्रेम दर</string>
+    <string name="settings_video_note_fps">%1$d एफपीएस</string>
+    <string name="whats_new_label">अद्यतन किया गया</string>
+    <string name="whats_new_title">नया क्या है</string>
+    <string name="whats_new_done">जारी रखें</string>
+    <string name="whats_new_timecode_title">एक क्षण में उत्तर दें</string>
+    <string name="whats_new_timecode_body">ध्वनि संदेश, गोल वीडियो या वीडियो चलने और प्लेबैक रुकने के दौरान टाइप करना प्रारंभ करें। उस क्षण उत्तर भेजें के आगे वाला घड़ी बटन; इसके बिना उत्तर भेजें. किसी संदेश में जाने के लिए टाइमकोड पर टैप करें।</string>
+    <string name="whats_new_seek_title">एक सेकंड पीछे या आगे</string>
+    <string name="whats_new_seek_body">प्लेयर और वीडियो व्यूअर में −1 s और +1 s बटन एक सेकंड में चलते हैं। चलते रहने के लिए एक को पकड़ें।</string>
+    <string name="whats_new_settings_title">एक पृष्ठ पर सेटिंग्स</string>
+    <string name="whats_new_settings_body">प्रत्येक सेटिंग अब एक पृष्ठ पर, स्पष्ट डिवाइडर वाले अनुभागों में है। खोज से उनमें से कोई भी नाम से मिल जाता है।</string>
+    <string name="whats_new_files_title">आपकी अपनी फ़ाइलें एक ही बार में खुल जाती हैं</string>
+    <string name="whats_new_files_body">आपके द्वारा इस फ़ोन से भेजी गई फ़ाइल मूल से खुलती है, बिना किसी दूसरे डाउनलोड के। यह तभी डाउनलोड होता है जब मूल गायब हो जाता है।</string>
+    <string name="profile_actions">प्रोफ़ाइल विकल्प</string>
+    <string name="profile_block">यूज़र को ब्लॉक करें</string>
+    <string name="profile_unblock">यूज़र को अनब्लॉक करें</string>
+    <string name="profile_block_confirm">क्या %1$s के मैसेज और कॉल ब्लॉक करें?</string>
+    <string name="profile_unblock_confirm">क्या %1$s के मैसेज और कॉल फिर से आने दें?</string>
+    <string name="profile_block_error">ब्लॉक सूची अपडेट नहीं हो सकी।</string>
+    <string name="profile_report">यूज़र की रिपोर्ट करें</string>
+    <string name="profile_report_confirm">क्या %1$s की रिपोर्ट Telegram के मॉडरेटर को भेजें?</string>
+    <string name="profile_report_emoji_status">Telegram Premium का कोई भी यूज़र इमोजी स्टेटस सेट कर सकता है।</string>
+    <string name="profile_report_details">अतिरिक्त जानकारी</string>
+    <string name="profile_report_select_messages">रिपोर्ट करने के लिए मैसेज चुनें</string>
+    <string name="profile_report_message_notice">Telegram के मॉडरेटर आपके चुने हुए मैसेज देख सकते हैं।</string>
+    <string name="profile_report_no_messages">रिपोर्ट करने के लिए कोई हाल का मैसेज उपलब्ध नहीं है।</string>
+    <string name="profile_report_submit">रिपोर्ट करें</string>
+    <string name="profile_report_sent">रिपोर्ट भेज दी गई।</string>
+    <string name="profile_report_error">रिपोर्ट नहीं भेजी जा सकी।</string>
+    <string name="profile_report_demo">डेमो रिपोर्ट पूरी हुई।</string>
+    <string name="profile_report_demo_notice">यह एक ऑफ़लाइन डेमो है।</string>
+    <string name="profile_report_spam_confirm">क्या %1$s की स्पैम की रिपोर्ट Telegram को भेजें?</string>
+</resources>

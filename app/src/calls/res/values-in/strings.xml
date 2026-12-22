@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">Panggilan suara</string>
+    <string name="call_incoming">Panggilan suara masuk</string>
+    <string name="call_connecting">Menghubungkan</string>
+    <string name="call_ringing">Berdering</string>
+    <string name="call_exchanging_keys">Bertukar kunci</string>
+    <string name="call_connected">Terhubung</string>
+    <string name="call_ending">Mengakhiri panggilan</string>
+    <string name="call_ended">Panggilan berakhir</string>
+    <string name="call_ended_missed">Panggilan berakhir: tidak terjawab</string>
+    <string name="call_ended_declined">Panggilan berakhir: ditolak</string>
+    <string name="call_ended_disconnected">Panggilan berakhir: terputus</string>
+    <string name="call_ended_hung_up">Panggilan berakhir: menutup telepon</string>
+    <string name="call_ended_group">Panggilan berakhir: dipindahkan ke panggilan grup</string>
+    <string name="call_error">Panggilan gagal</string>
+    <string name="call_demo_unavailable">Panggilan suara tidak tersedia di akun demo.</string>
+    <string name="call_unknown_peer">Penelepon tidak dikenal</string>
+    <string name="call_microphone_required">Izinkan akses mikrofon untuk memulai atau menerima panggilan.</string>
+    <string name="call_audio_unavailable">Audio panggilan tidak tersedia di build ini.</string>
+    <string name="call_mute">Bisu</string>
+    <string name="call_speaker">Pembicara</string>
+    <string name="call_accept">Terima</string>
+    <string name="call_decline">Tolak</string>
+    <string name="call_hang_up">Tutup telepon</string>
+    <string name="call_account">Akun: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">Panggilan masuk</string>
+    <string name="call_ongoing_channel">Panggilan yang sedang berlangsung</string>
+    <string name="call_reconnecting">Menghubungkan kembali…</string>
+    <string name="call_audio_failed">Audio panggilan terputus.</string>
+    <string name="call_audio_incompatible">Tidak ada versi audio panggilan yang kompatibel yang dinegosiasikan.</string>
+</resources>

@@ -24,6 +24,8 @@ import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -47,44 +49,49 @@ private fun File.videoInfo() = MediaMetadataRetriever().use { retriever ->
     )
 }
 
-// Consumes the source and transfers ownership of the returned files to the sender.
-internal suspend fun prepareVideoNotes(context: Context, raw: File): List<RecordedVideoNote> {
-    val outputs = mutableListOf(raw)
-    val notes = mutableListOf<RecordedVideoNote>()
+// Consumes the source and transfers ownership of each clip as soon as it is ready to send.
+internal fun prepareVideoNotes(context: Context, raw: File): Flow<RecordedVideoNote> = flow {
+    val outputs = mutableSetOf(raw)
     try {
         val captured = withContext(Dispatchers.IO) { raw.videoInfo() }
         Log.d(CAMERA_TAG, "CameraX recorded ${captured.width}x${captured.height}, ${captured.fps ?: "unknown"} fps")
-        for (range in videoNoteClips(captured.durationMs)) {
+        val keyframeClips = if (captured.squareForVideoNote && captured.durationMs > VIDEO_NOTE_LIMIT_MS) {
+            withContext(Dispatchers.IO) { videoNoteKeyframeClips(raw, captured.durationMs) }
+        } else null
+        val ranges = keyframeClips?.map { (startUs, endUs) -> startUs / 1000 to endUs / 1000 }
+            ?: videoNoteClips(captured.durationMs)
+        for ((index, range) in ranges.withIndex()) {
             val file = if (range == null && captured.squareForVideoNote) raw else {
                 val clip = withContext(Dispatchers.IO) {
                     raw.parentFile!!.newRecordingFile("crop-", ".mp4").also(outputs::add)
                 }
-                val clipping = range?.let { (start, end) ->
-                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start).setEndPositionMs(end).build()
+                val copied = keyframeClips?.get(index)?.let { (startUs, endUs) ->
+                    withContext(Dispatchers.IO) { copyVideoNoteClip(raw, clip, startUs, endUs) }
+                } == true
+                if (!copied) {
+                    val clipping = range?.let { (start, end) ->
+                        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start).setEndPositionMs(end).build()
+                    }
+                    cropVideoNote(context, raw, clip, clipping)
                 }
-                cropVideoNote(context, raw, clip, clipping)
                 clip
             }
-            withContext(Dispatchers.IO) {
+            val note = withContext(Dispatchers.IO) {
                 val result = if (file == raw) captured else file.videoInfo()
                 check(result.squareForVideoNote)
                 if (result.durationMs < 350) throw IOException("Video note clip is empty")
                 val thumbnail = raw.parentFile!!.newRecordingFile("thumb-", ".jpg").also(outputs::add)
                 writeVideoNoteThumbnail(file, thumbnail)
-                notes += RecordedVideoNote(
+                RecordedVideoNote(
                     file, thumbnail, (result.durationMs / 1000.0).roundToInt().coerceIn(1, 60), result.width
                 )
             }
+            outputs.remove(note.file)
+            outputs.remove(note.thumbnail)
+            emit(note)
         }
-        return notes
-    } catch (failure: Throwable) {
-        notes.clear()
-        throw failure
     } finally {
-        withContext(Dispatchers.IO + NonCancellable) {
-            val retained = notes.flatMap { listOf(it.file, it.thumbnail) }.toSet()
-            outputs.filterNot { it in retained }.forEach(File::delete)
-        }
+        withContext(Dispatchers.IO + NonCancellable) { outputs.forEach(File::delete) }
     }
 }
 

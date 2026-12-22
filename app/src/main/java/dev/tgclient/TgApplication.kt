@@ -60,6 +60,10 @@ class TgApplication : Application(), CameraXConfig.Provider {
     lateinit var graph: AppGraph
         private set
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base.withAppLanguage())
+    }
+
     override fun getCameraXConfig(): CameraXConfig = CameraXConfig.Builder.fromConfig(Camera2Config.defaultConfig())
         .setAvailableCamerasLimiter(videoNoteCameraLimiter)
         .setMinimumLoggingLevel(Log.ERROR)

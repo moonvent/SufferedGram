@@ -1,0 +1,1296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="request_error">Nabigo ang kahilingan (error %1$d)</string>
+    <string name="phone_placeholder">&lt;country code&gt; &lt;number&gt;</string>
+    <string name="phone_with_destination">%1$s (+%2$s)</string>
+    <string name="author_preview">%1$s: %2$s</string>
+    <string name="mention_count">@ %1$s</string>
+    <string name="mention_badge">@</string>
+    <string name="unread_badge">•</string>
+    <string name="avatar_unknown">?</string>
+    <string name="auth_missing_keys">Nawawala ang mga key ng Telegram API</string>
+    <string name="auth_add_keys">Magdagdag ng TG_API_ID at TG_API_HASH sa secrets.properties at muling buuin ang app.</string>
+    <string name="auth_connecting">Kumokonekta</string>
+    <string name="auth_signing_out">Nagsa-sign out</string>
+    <string name="auth_sign_in_title">Mag-sign in</string>
+    <string name="auth_phone_instruction">Ilagay ang iyong numero ng telepono kasama ang country code nito. Opsyonal ang plus sign.</string>
+    <string name="auth_phone">Numero ng telepono</string>
+    <string name="auth_get_code">Kunin ang code</string>
+    <string name="auth_code_title">Verification code</string>
+    <string name="auth_code">Code</string>
+    <string name="continue_action">Magpatuloy</string>
+    <string name="auth_password_title">Dalawang hakbang na pag-verify</string>
+    <string name="auth_password_instruction">Ipasok ang iyong password sa Telegram.</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_sign_in">Mag-sign in</string>
+    <string name="auth_verification_required">Kinakailangan ang karagdagang pag-verify</string>
+    <string name="auth_password_hint">Pahiwatig: %1$s</string>
+    <string name="auth_tdlib_load_error">Hindi ma-load ang TDLib.</string>
+    <string name="auth_device_verification">Kinakailangan ang pag-verify ng device upang magpadala ng SMS. Magpatuloy sa opisyal na Telegram app.</string>
+    <string name="auth_email_address">Kinakailangan ang isang email address. Magpatuloy sa opisyal na Telegram app.</string>
+    <string name="auth_email_code">Kinakailangan ang isang email code. Magpatuloy sa opisyal na Telegram app.</string>
+    <string name="auth_other_device">Kinakailangan ang kumpirmasyon sa isa pang device. Magpatuloy sa opisyal na Telegram app.</string>
+    <string name="auth_unsupported">Gamitin ang opisyal na Telegram app para sa paraan ng pag-sign in na ito.</string>
+    <string name="auth_code_telegram">Ipinadala ang code sa Telegram app</string>
+    <string name="auth_code_sms">Code na ipinadala sa pamamagitan ng SMS</string>
+    <string name="auth_code_word">Code na salita na ipinadala sa pamamagitan ng SMS</string>
+    <string name="auth_code_phrase">Code phrase na ipinadala sa pamamagitan ng SMS</string>
+    <string name="auth_code_call">Matatanggap mo ang code sa pamamagitan ng telepono</string>
+    <string name="auth_code_missed_call">Ilagay ang mga huling digit ng papasok na numero ng telepono</string>
+    <string name="auth_code_flash_call">Ilagay ang buong papasok na numero ng telepono</string>
+    <string name="auth_code_fragment">Available ang code sa Fragment</string>
+    <string name="auth_code_prompt">Ilagay ang iyong verification code</string>
+    <string name="auth_first_letter">Unang titik: %1$s</string>
+    <string name="auth_first_word">Unang salita: %1$s</string>
+    <string name="chats_waiting_for_network">Naghihintay ng network...</string>
+    <string name="chats_connecting">Kumokonekta...</string>
+    <string name="chats_updating">Ina-update...</string>
+    <string name="chat_muted">Naka-mute</string>
+    <string name="menu">Menu</string>
+    <string name="sign_out">Mag-sign out</string>
+    <string name="chats_empty">Walang chat</string>
+    <string name="retry">Subukan muli</string>
+    <string name="dismiss">Isara</string>
+    <string name="pinned">Naka-pin</string>
+    <string name="back">Bumalik</string>
+    <string name="video_note">Mensahe ng video</string>
+    <string name="voice_note">Mensahe ng boses</string>
+    <string name="media_play">I-play</string>
+    <string name="media_pause">I-pause</string>
+    <string name="media_open_message">Buksan ang kasalukuyang pini-play na mensahe</string>
+    <string name="media_close">Isara ang manlalaro</string>
+    <string name="media_retry">Subukang muli ang pag-playback</string>
+    <string name="media_buffering">Buffering</string>
+    <string name="voice_downloading">Nagda-download ng voice message</string>
+    <string name="voice_unlistened">Hindi pinakinggan na voice message</string>
+    <string name="voice_seek">Posisyon sa mensahe ng boses</string>
+    <string name="video_unviewed">Hindi natingnang mensahe ng video</string>
+    <string name="video_downloading">Nagda-download ng video message</string>
+    <string name="video_seek">Posisyon sa mensahe ng video</string>
+    <string name="video_record">Mag-record ng mensahe ng video</string>
+    <string name="video_record_flip">Lumipat ng camera</string>
+    <string name="video_record_error">Hindi makapag-record ng video message.</string>
+    <string name="video_permission_title">Access sa camera at mikropono</string>
+    <string name="video_permission_rationale">Payagan ang access ng camera at mikropono upang mag-record ng mga video message.</string>
+    <string name="switch_to_video">Lumipat sa mga video message</string>
+    <string name="switch_to_voice">Lumipat sa mga voice message</string>
+    <string name="voice_record">Mag-record ng voice message</string>
+    <string name="voice_record_cancel">Kanselahin ang pagre-record</string>
+    <string name="voice_record_send">Magpadala ng voice message</string>
+    <string name="voice_record_slide">I-slide para kanselahin</string>
+    <string name="voice_record_lock_hint">I-slide pataas para i-lock</string>
+    <string name="voice_record_error">Hindi makapag-record ng voice message.</string>
+    <string name="voice_permission_title">Access sa mikropono</string>
+    <string name="voice_permission_rationale">Pahintulutan ang mikropono ng access na mag-record ng mga voice message kapag hinawakan mo ang button ng mikropono.</string>
+    <string name="voice_permission_allow">Magpatuloy</string>
+    <string name="voice_permission_settings">Buksan ang mga setting</string>
+    <string name="voice_permission_cancel">Kanselahin</string>
+    <string name="rich_text">Naka-format na teksto</string>
+    <string name="draft">Draft</string>
+    <string name="photo">Larawan</string>
+    <string name="video">Video</string>
+    <string name="sticker">Sticker</string>
+    <string name="file">file</string>
+    <string name="animation">GIF</string>
+    <string name="audio">Audio</string>
+    <string name="paid_media">May bayad na media</string>
+    <string name="location">Lokasyon</string>
+    <string name="contact">Makipag-ugnayan</string>
+    <string name="poll">Poll</string>
+    <string name="story">Kwento</string>
+    <string name="game">Laro</string>
+    <string name="message_pinned">Naka-pin ang mensahe</string>
+    <string name="chat_created">Nagawa ang chat</string>
+    <string name="chat_title_changed">Binago ang pamagat ng chat</string>
+    <string name="chat_photo_changed">Binago ang larawan ng chat</string>
+    <string name="chat_joined">Ang mga miyembro ay sumali sa chat</string>
+    <string name="chat_left">Umalis sa chat ang isang miyembro</string>
+    <string name="message_unsupported">Hindi sinusuportahang mensahe</string>
+    <string name="draft_preview">Draft: %1$s</string>
+    <string name="you">Ikaw</string>
+    <string name="user_unknown">Hindi kilalang user</string>
+    <string name="sender_unknown">Hindi kilalang nagpadala</string>
+    <string name="untitled_chat">Walang pamagat na chat</string>
+    <plurals name="auth_code_length">
+        <item quantity="one">%d karakter</item>
+        <item quantity="other">%d character</item>
+    </plurals>
+    <string name="message_today">Ngayong araw</string>
+    <string name="message_yesterday">Kahapon</string>
+    <string name="message_unread_divider">Mga hindi pa nababasang mensahe</string>
+    <string name="message_empty">Walang mensahe</string>
+    <string name="message_loading_error">Hindi ma-load ang mga mensahe.</string>
+    <string name="message_unavailable">Hindi available ang mensaheng ito.</string>
+    <string name="message_reply">Sumagot</string>
+    <string name="message_copy">Kopyahin ang text</string>
+    <string name="message_reply_cancel">Kanselahin ang tugon</string>
+    <string name="message_reply_unavailable">Hindi available ang orihinal na mensahe</string>
+    <string name="message_reply_loading">Orihinal na mensahe</string>
+    <string name="message_forwarded">Ipinasa mula sa %1$s</string>
+    <string name="message_compose">Mensahe</string>
+    <string name="message_send">Ipadala</string>
+    <string name="message_send_error">Hindi maipadala ang mensahe (error %1$d).</string>
+    <string name="message_jump_latest">Tumalon sa pinakabago</string>
+    <string name="message_count">%s</string>
+    <string name="message_edited">Na-edit</string>
+    <string name="message_sending">Nagpapadala</string>
+    <string name="message_sent">Ipinadala</string>
+    <string name="message_read">Nabasa na</string>
+    <string name="message_failed">Nabigo ang pagpapadala</string>
+    <string name="message_duration">%1$d:%2$02d</string>
+    <string name="message_duration_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="message_sticker_emoji">Sticker ng %1$s</string>
+    <string name="message_audio_detail">%1$s (%2$s)</string>
+    <string name="message_location_coordinates">Lokasyon (%1$.4f, %2$.4f)</string>
+    <string name="message_labeled_value">%1$s: %2$s</string>
+    <string name="message_service">Mensahe ng serbisyo</string>
+    <string name="message_joined">Isang miyembro ang sumali sa chat</string>
+    <string name="message_title_changed">Binago ang pamagat ng chat sa %1$s</string>
+    <string name="message_photo_removed">Inalis ang larawan sa chat</string>
+    <string name="message_chat_upgraded">Na-upgrade ang pangkat</string>
+    <string name="message_background_changed">Binago ang background ng chat</string>
+    <string name="message_theme_changed">Binago ang tema ng chat</string>
+    <string name="message_auto_delete_changed">Binago ang auto-delete timer</string>
+    <string name="message_topic_created">Nagawa ang paksa</string>
+    <string name="message_topic_changed">Na-update ang paksa</string>
+    <string name="message_contact_registered">Isang contact ang sumali sa Telegram</string>
+    <string name="message_video_chat_started">Nagsimula ang video chat</string>
+    <string name="message_video_chat_ended">Natapos ang video chat</string>
+    <string name="message_screenshot">Kinuha ang screenshot</string>
+    <string name="message_spoiler_mask">•</string>
+    <string name="message_media_spoiler">I-tap para ipakita ang media</string>
+    <plurals name="message_view_count">
+        <item quantity="one">%s view</item>
+        <item quantity="other">%s view</item>
+    </plurals>
+    <plurals name="message_jump_unread">
+        <item quantity="one">Tumalon sa pinakabago, %d hindi pa nababasang mensahe</item>
+        <item quantity="other">Tumalon sa pinakabago, %d hindi pa nababasang mensahe</item>
+    </plurals>
+    <string name="send_reply_plain">Tumugon nang walang timestamp</string>
+    <string name="viewer_source_gone">Ang mensahe ay hindi magagamit o walang nakikitang media.</string>
+    <string name="viewer_incomplete">Natapos ang paglipat bago makumpleto ang file.</string>
+    <string name="viewer_transfer_error">TDLib error %1$d - %2$s</string>
+    <string name="viewer_superseded">Naantala ng isa pang paglilipat ang pag-playback. Subukan muli pagkatapos nito.</string>
+    <string name="viewer_image_error">Hindi ma-decode ang larawang ito. Maaaring masira o hindi suportado ang file.</string>
+    <string name="viewer_missing">Nawawala ang file o nawala ang access.</string>
+    <string name="viewer_player_error">Nabigo ang pag-playback - %1$s</string>
+    <string name="viewer_codec_error">Hindi ma-decode ng device na ito ang video (%1$s).</string>
+    <string name="viewer_download_first">I-download ang buong video at i-play</string>
+    <string name="viewer_retry_failed">Nabigo ang muling subukan. %1$s</string>
+    <string name="stickers_recommended">Inirerekomenda</string>
+    <string name="sticker_preview">I-preview ang sticker</string>
+    <string name="contact_developer">Makipag-ugnayan sa developer</string>
+    <string name="developer_bot_summary">Mag-ulat ng bug o magmungkahi ng pagbabago sa pamamagitan ng @%1$s</string>
+    <string name="developer_bot_opening">Binubuksan ang chat ng suporta...</string>
+    <string name="developer_bot_error">Hindi mabuksan ang support bot. Pakisubukang muli.</string>
+    <string name="settings_search_developer">feedback suporta sa bug ulat mungkahi tulong bot</string>
+    <string name="message_open_comment">Buksan ang komento</string>
+    <string name="attachment_take_photo">Kumuha ng larawan</string>
+    <string name="attachment_record_video">Mag-record ng video</string>
+    <string name="attachment_camera_failed">Hindi makuha ang media. Tingnan kung may available na camera app.</string>
+    <string name="attachment_camera_permission">Payagan ang access ng camera na kumuha ng mga larawan o mag-record ng video.</string>
+    <string name="settings_voice_microphone">Default na mikropono sa pag-record</string>
+    <string name="settings_voice_microphone_auto">Default ng system</string>
+    <string name="settings_voice_microphone_phone">Mikropono ng telepono</string>
+    <string name="settings_voice_microphone_bluetooth">Bluetooth headset</string>
+    <string name="settings_voice_microphone_wired">Naka-wire na headset</string>
+    <string name="settings_voice_microphone_usb">USB mikropono</string>
+    <string name="settings_search_voice_microphone">voice recording audio input microphone headset bluetooth usb</string>
+    <string name="settings_voice_microphone_reconnect">Kung ididiskonekta mo ang iyong default na mikropono, ang pag-record ay gumagamit ng isa pang input. Ikonekta itong muli upang awtomatiko itong magamit muli.</string>
+    <string name="recording_choose_microphone">Pumili ng mikropono</string>
+    <string name="voice_microphone_unavailable">Hindi makalipat sa napiling mikropono.</string>
+    <string name="accessibility_title">Accessibility</string>
+    <string name="accessibility_font">Font</string>
+    <string name="accessibility_font_system">Sistema</string>
+    <string name="accessibility_font_atkinson">Atkinson Hyperlegible</string>
+    <string name="accessibility_font_dyslexic">OpenDyslexic</string>
+    <string name="accessibility_font_preview">Ang mabilis na brown fox ay tumalon sa ibabaw ng tamad na aso.</string>
+    <string name="accessibility_text_size">Laki ng text</string>
+    <string name="accessibility_percent">%1$d%%</string>
+    <string name="accessibility_spacing">Dagdag na letra at line spacing</string>
+    <string name="accessibility_reduce_motion">Bawasan ang paggalaw</string>
+    <string name="accessibility_system_motion">Naka-off ang mga animation sa mga setting ng Android</string>
+    <string name="accessibility_palette">Palette ng kulay</string>
+    <string name="accessibility_palette_default">Default</string>
+    <string name="accessibility_palette_red_green">Ligtas na pula-berde</string>
+    <string name="accessibility_palette_blue_yellow">Asul-dilaw na ligtas</string>
+    <string name="accessibility_palette_high_contrast">Mataas na contrast</string>
+    <string name="accessibility_haptics">Haptics</string>
+    <string name="accessibility_licenses">Mga lisensya</string>
+    <string name="accessibility_license_error">Hindi mabasa ang lisensyang ito.</string>
+    <string name="accessibility_record_voice">Mag-record ng voice message (i-tap para magsimula, i-tap para ipadala)</string>
+    <string name="accessibility_record_video">Mag-record ng mensahe ng video (i-tap para magsimula, i-tap para ipadala)</string>
+    <string name="accessibility_disclaimer_unlock">I-activate ang link na ITO</string>
+    <string name="accessibility_incoming_read">Nabasa na</string>
+    <string name="accessibility_incoming_unread">Hindi pa nababasa</string>
+    <string name="accessibility_album">Album ng media</string>
+    <string name="accessibility_rich_message">Mayaman na mensahe</string>
+    <string name="accessibility_delete_unavailable">Hindi matatanggal ang mensaheng ito.</string>
+    <string name="accessibility_react">Magreact</string>
+    <plurals name="accessibility_reaction_count">
+        <item quantity="one">%1$s, reaksyon ng %2$d</item>
+        <item quantity="other">%1$s, %2$d reaksyon</item>
+    </plurals>
+    <string name="accessibility_play_sticker">Maglaro ng sticker</string>
+    <string name="accessibility_play_animation">Maglaro ng animation</string>
+    <string name="accessibility_playback_position">%1$s ng %2$s</string>
+    <plurals name="accessibility_chat_mentions">
+        <item quantity="one">%d hindi pa nababasang pagbanggit</item>
+        <item quantity="other">%d hindi pa nababasang pagbanggit</item>
+    </plurals>
+    <plurals name="accessibility_chat_unread">
+        <item quantity="one">%d hindi pa nababasang mensahe</item>
+        <item quantity="other">%d hindi pa nababasang mensahe</item>
+    </plurals>
+    <string name="account_delete_title">Tanggalin ang account</string>
+    <string name="account_delete_consequences">Ang iyong Telegram account at lahat ng mensahe, contact at chat na nauugnay dito ay permanenteng tatanggalin mula sa mga server ng Telegram sa bawat app at device. Hindi mo ito maa-undo.</string>
+    <string name="account_delete_groups">Mananatili ang mga grupo at channel na ginawa mo nang wala ang kanilang lumikha. Maaaring may mga kopya pa rin ng mga mensaheng ipinadala mo sa kanila ang ibang tao.</string>
+    <string name="account_delete_web">Tanggalin na lang sa web</string>
+    <string name="account_delete_web_error">Hindi mabuksan ang page ng pagtanggal ng account sa isang browser.</string>
+    <string name="account_delete_reason">Dahilan (opsyonal)</string>
+    <string name="account_delete_type_confirmation">I-type ang %1$s para kumpirmahin</string>
+    <string name="account_delete_password">2-step na password sa pag-verify</string>
+    <string name="account_delete_working">Humihiling sa pagtanggal ng account...</string>
+    <string name="account_delete_confirm_title">Permanenteng tanggalin ang account?</string>
+    <string name="account_delete_cancel">Kanselahin</string>
+    <string name="account_delete_password_required">Ilagay ang iyong Telegram 2-step verification password upang magpatuloy.</string>
+    <string name="account_delete_password_retry">Hindi ma-verify ng Telegram ang password na iyon. Ilagay ang iyong kasalukuyang 2-step na password sa pag-verify at subukang muli.</string>
+    <string name="account_delete_scheduled">Ang Telegram ay naka-iskedyul na tanggalin pagkatapos ng seguridad na paghihintay ng hanggang pitong araw. Sundin ang mensahe mula sa Telegram kung gusto mong kanselahin ito. Tugon ng server (%1$s).</string>
+    <string name="account_delete_too_recent">Hinarangan ng Telegram ang pagtanggal dahil ang sesyon o pagbabago ng password na ito ay masyadong bago. Subukang muli pagkatapos ng panahon ng paghihintay ng server (%1$s).</string>
+    <string name="account_delete_server_error">Hindi ma-delete ng Telegram ang account. Tugon ng server (%1$s).</string>
+    <string name="account_delete_cleanup_title">Na-delete ang account</string>
+    <string name="account_delete_cleanup_error">Ang ilang data ng account ay hindi maalis sa device na ito. Subukang muli upang tapusin ang pag-clear nito.</string>
+    <string name="accounts_title">Mga account</string>
+    <string name="accounts_add">Magdagdag ng account</string>
+    <string name="accounts_active">Aktibo</string>
+    <string name="accounts_numbered">Account %1$d</string>
+    <string name="accounts_phone">+%1$s</string>
+    <string name="accounts_limit">Maaari kang magdagdag ng hanggang %1$d account</string>
+    <string name="accounts_duplicate">Ang account na ito ay naidagdag na</string>
+    <string name="accounts_cancel_login">Kanselahin ang pag-sign in</string>
+    <string name="accounts_identity_loading">Naglo-load pa rin ang mga kasalukuyang detalye ng account. Subukan muli sa ilang sandali.</string>
+    <string name="accounts_save_error">Hindi ma-save ang mga setting ng account</string>
+    <plurals name="accounts_unread">
+        <item quantity="one">%d hindi pa nababasang chat</item>
+        <item quantity="other">%d hindi pa nababasang chat</item>
+    </plurals>
+    <string name="ad_label">Ad</string>
+    <string name="ad_label_recommended">Inirerekomenda</string>
+    <string name="ad_menu">Mga pagpipilian sa ad</string>
+    <string name="ad_about">Tungkol sa ad na ito</string>
+    <string name="ad_report">Mag-ulat ng ad</string>
+    <string name="ad_about_text">Ang Telegram ay nagpapakita ng mga naka-sponsor na mensahe sa mga pampublikong channel na may maraming mga subscriber. Pinipili sila ng Telegram para sa channel; Ang SufferedGram ay ipinapakita lamang ang mga ito at walang nakukuha mula sa kanila.</string>
+    <string name="ad_about_ok">OK</string>
+    <string name="ad_report_cancel">Kanselahin</string>
+    <string name="ad_reported">Salamat, naiulat ang ad</string>
+    <string name="ad_hidden">Nakatago ang mga ad para sa iyo</string>
+    <string name="ad_premium_required">Ang pagtatago ng mga ad ay nangangailangan ng Telegram Premium</string>
+    <string name="ad_report_failed">Hindi maiulat ang ad</string>
+    <string name="archive_keep_messages">Panatilihin ang mga tinanggal na mensahe</string>
+    <string name="archive_size">Laki ng archive: %1$s</string>
+    <string name="archive_loading">Naglo-load…</string>
+    <string name="archive_deleted">tinanggal</string>
+    <string name="archive_edit_history">I-edit ang kasaysayan</string>
+    <string name="archive_album_item">Na-edit na item %1$d</string>
+    <string name="archive_history_empty">Walang mga bersyon na nakaimbak</string>
+    <string name="archive_version_time">%1$s · %2$s</string>
+    <string name="archive_current_version">Kasalukuyan · %1$s</string>
+    <string name="archive_play_media">I-play ang naka-save na media</string>
+    <string name="archive_saved_media">Naka-save na media</string>
+    <string name="archive_close">Isara</string>
+    <string name="archive_observed_activity">Naobserbahang aktibidad</string>
+    <string name="archive_no_activity">Wala pang aktibidad na naobserbahan</string>
+    <string name="archive_active">%1$s · aktibong %2$s (%3$s)</string>
+    <string name="archive_activity_today">%1$s</string>
+    <string name="archive_activity_yesterday">kahapon sa %1$s</string>
+    <string name="archive_activity_date">%1$s at %2$s</string>
+    <string name="archive_event_online">online</string>
+    <string name="archive_event_offline">huling online</string>
+    <string name="archive_event_message">nagpadala ng mensahe</string>
+    <string name="archive_event_read">magbasa ng mensahe</string>
+    <string name="archive_event_typing">pagta-type</string>
+    <string name="archive_event_recording_voice">nagre-record ng voice message</string>
+    <string name="archive_event_recording_video">nagre-record ng video</string>
+    <string name="archive_event_sending_voice">pagpapadala ng voice message</string>
+    <string name="archive_event_sending_video">nagpapadala ng video</string>
+    <string name="archive_event_sending_photo">nagpapadala ng litrato</string>
+    <string name="archive_event_sending_file">pagpapadala ng file</string>
+    <string name="archive_event_choosing_sticker">pagpili ng sticker</string>
+    <string name="archive_event_choosing_location">pagpili ng lokasyon</string>
+    <string name="archive_event_choosing_contact">pagpili ng contact</string>
+    <string name="archive_event_playing_game">naglalaro</string>
+    <string name="archive_event_watching_animation">nanonood ng mga animation</string>
+    <string name="archive_activity_entry">%1$s · %2$s</string>
+    <string name="archive_event_with_duration">%1$s para sa %2$s</string>
+    <string name="archive_duration_seconds">%1$d s</string>
+    <string name="archive_duration_minutes">%1$d min</string>
+    <string name="archive_duration_hours">%1$d h %2$d min</string>
+    <string name="archive_media_size">Naka-save na media: %1$s</string>
+    <string name="attachment_as_media">Bilang media</string>
+    <string name="attachment_as_files">Bilang mga file</string>
+    <string name="auth_test_servers">Mga server ng pagsubok sa Telegram</string>
+    <string name="auth_use_regular_servers">Gumamit ng mga regular na server</string>
+    <string name="auth_code_test">Ilagay ang test login code. Walang SMS na ipinadala.</string>
+    <string name="auth_server_save_error">Hindi ma-save ang pagpili ng server. Subukan muli.</string>
+    <string name="auth_sign_up">Mag-sign up</string>
+    <string name="auth_first_name">Pangalan</string>
+    <string name="auth_last_name_optional">Apelyido (opsyonal)</string>
+    <string name="auth_terms_of_service">Mga tuntunin ng serbisyo</string>
+    <string name="auth_minimum_age">Dapat ay hindi bababa sa %1$d taong gulang ka upang mag-sign up.</string>
+    <string name="bot_unsupported">Hindi pa sinusuportahan.</string>
+    <string name="bot_web_app_unsupported">Hindi pa sinusuportahan ang mga mini app.</string>
+    <string name="bot_action_failed">Hindi makumpleto ang pagkilos ng bot.</string>
+    <string name="bot_ok">OK</string>
+    <string name="bot_copy">Bot text</string>
+    <string name="bot_copied">Kinopya sa clipboard.</string>
+    <string name="bot_login_question">Mag-log in sa %1$s bilang %2$s?</string>
+    <string name="bot_login_allow">Payagan ang %1$s na magpadala ng mga mensahe</string>
+    <string name="bot_login">Mag-log in</string>
+    <string name="bot_share_phone_question">Ibahagi ang iyong numero ng telepono sa %1$s?</string>
+    <string name="bot_share_phone">Ibahagi</string>
+    <string name="bot_name_fallback">ang bot</string>
+    <string name="bot_show_keyboard">Ipakita ang keyboard ng bot</string>
+    <string name="bot_show_ime">Ipakita ang keyboard ng system</string>
+    <string name="bot_commands">Mga utos ng bot</string>
+    <string name="bot_start">Magsimula</string>
+    <string name="bot_restart">I-restart</string>
+    <string name="bot_command_menu_symbol">/</string>
+    <string-array name="demo_bot_text">
+        <item>Demo Bot</item>
+        <item>Subukan ang mga command at keyboard gamit ang offline na bot na ito.</item>
+        <item>Subukan ang isang button sa ibaba, o i-tap ang /help.</item>
+        <item>Pumili ng paksa gamit ang bot keyboard.</item>
+        <item>Pumili ng paksa o mag-type ng command</item>
+        <item>Salamat sa pagsubok ng isang button!</item>
+        <item>Isa itong alerto mula sa Demo Bot.</item>
+        <item>Kamusta mula sa Demo Bot!</item>
+        <item>Maaari mong subukan ang /help, /menu, o alinman sa mga pindutan ng keyboard.</item>
+    </string-array>
+    <string-array name="demo_bot_buttons">
+        <item>Kamustahin</item>
+        <item>Ipakita ang alerto</item>
+        <item>Bisitahin ang website</item>
+        <item>Kopyahin ang text</item>
+        <item>Buksan ang mini app</item>
+        <item>Tungkol sa</item>
+        <item>Mga tip</item>
+        <item>Mga halimbawa</item>
+        <item>Higit pa</item>
+    </string-array>
+    <string-array name="demo_bot_command_descriptions">
+        <item>Simulan ang bot</item>
+        <item>Humingi ng tulong</item>
+        <item>Ipakita ang menu</item>
+    </string-array>
+    <string name="licenses_tgcalls_note">Nakabahaging library para sa one-to-one call audio. Kasama sa source ng proyekto ang build script at pinned library source.</string>
+    <string name="licenses_lgpl3">GNU Lesser General Public License 3.0</string>
+    <string name="licenses_call_audio_deps_title">Tumawag sa mga dependency ng audio</string>
+    <string name="licenses_call_audio_deps_note">WebRTC at mga audio at networking library nito.</string>
+    <string name="licenses_call_audio_deps_terms">Mga lisensya at abiso ng third-party</string>
+    <string name="chat_select">Pumili ng chat</string>
+    <string name="chat_clear_selection">I-clear ang pagpili</string>
+    <plurals name="chat_selection_count">
+        <item quantity="one">%d chat ang napili</item>
+        <item quantity="other">%d chat ang napili</item>
+    </plurals>
+    <string name="chat_mark_read">Markahan bilang nabasa</string>
+    <string name="chat_mark_unread">Markahan bilang hindi pa nababasa</string>
+    <string name="chat_pin">Pin</string>
+    <string name="chat_unpin">I-unpin</string>
+    <string name="chat_unarchive">Alisin sa archive</string>
+    <string name="chat_action_error">Hindi makumpleto ang pagkilos para sa bawat napiling chat.</string>
+    <string name="chat_mute_cancel">Kanselahin</string>
+    <string name="chat_mute_duration">I-mute para sa</string>
+    <string name="chat_mute_fifteen_minutes">15 minuto</string>
+    <string name="chat_mute_thirty_minutes">30 minuto</string>
+    <string name="chat_mute_one_hour">1 oras</string>
+    <string name="chat_mute_eight_hours">8 oras</string>
+    <string name="chat_mute_forever">Magpakailanman</string>
+    <string name="export_language">en</string>
+    <string name="export_chat_menu">Mga pagpipilian sa chat</string>
+    <string name="export_chat">I-export ang chat</string>
+    <string name="export_chat_fallback">Chat</string>
+    <string name="export_period">Panahon</string>
+    <string name="export_last_day">Huling 1 araw</string>
+    <string name="export_last_days">Huling %d araw</string>
+    <string name="export_all">Lahat</string>
+    <string name="export_custom">Custom na hanay</string>
+    <string name="export_date_range">%1$s - %2$s</string>
+    <string name="export_all_through">Lahat hanggang %s</string>
+    <string name="export_format">Format</string>
+    <string name="export_html">HTML</string>
+    <string name="export_pdf">PDF</string>
+    <string name="export_include_media">Isama ang media</string>
+    <string name="export_include_history">Isama ang mga tinanggal at na-edit na bersyon</string>
+    <string name="export_start">I-export</string>
+    <string name="export_cancel">Kanselahin</string>
+    <string name="export_use_dates">Gumamit ng mga petsa</string>
+    <string name="export_working">Ini-export ang chat</string>
+    <string name="export_progress">Nakolekta ang %s na mensahe</string>
+    <string name="export_saved">Na-export ang chat</string>
+    <string name="export_failed">Hindi ma-export ang chat na ito. Subukan muli.</string>
+    <string name="export_open">Bukas</string>
+    <string name="export_share">Ibahagi</string>
+    <string name="export_open_failed">Walang app ang makakapagbukas ng pag-export na ito.</string>
+    <string name="export_page">Pahina %s</string>
+    <string name="export_empty">Walang mensahe sa panahong ito.</string>
+    <string name="export_reply">Sumagot</string>
+    <string name="export_reply_unavailable">Hindi available ang orihinal na mensahe</string>
+    <string name="export_earlier_version">Naunang bersyon</string>
+    <string name="export_truncated_quote">%s…</string>
+    <string name="export_custom_reaction">Custom na emoji</string>
+    <string name="export_paid_reaction">Bituin</string>
+    <string name="export_reaction_count">%1$s × %2$s</string>
+    <string name="comments_title">Mga komento</string>
+    <string name="comments_leave">Mag-iwan ng komento</string>
+    <string name="comments_unread">Hindi pa nababasa</string>
+    <string name="comments_unavailable">Hindi mabuksan ang thread na ito.</string>
+    <plurals name="comments_count">
+        <item quantity="one">%s komento</item>
+        <item quantity="other">%s komento</item>
+    </plurals>
+    <plurals name="comments_replies_count">
+        <item quantity="one">%s tugon</item>
+        <item quantity="other">%s tugon</item>
+    </plurals>
+    <string name="local_database_encrypted">Lokal na database: naka-encrypt</string>
+    <string name="local_database_migrating">Lokal na database: migrate...</string>
+    <string name="local_database_restart">Lokal na database: i-restart upang tapusin ang paglipat</string>
+    <string name="local_database_archive_deferred">Lokal na database: ang archive encryption ay muling susubukan sa pag-restart</string>
+    <string name="local_database_td_deferred">Lokal na database: ang session encryption ay muling susubukan sa pag-restart</string>
+    <string name="local_database_archive_unavailable">Lokal na database: hindi mabuksan ang archive</string>
+    <string name="local_database_demo">Lokal na database: hindi naka-encrypt para sa demo data</string>
+    <string name="local_database_open_error">Hindi mabuksan ang lokal na database. I-restart ang app upang muling subukan.</string>
+    <string name="local_database_key_lost_title">Hindi available ang lokal na database key</string>
+    <string name="local_database_key_lost_body">Hindi na maa-unlock ng device na ito ang lokal na database ng account na ito. Maaari kang mag-sign in muli upang ibalik ang iyong mga naka-sync na chat.</string>
+    <string name="local_database_sign_in_again">Mag-sign in muli</string>
+    <string name="local_database_reset_body">Inaalis nito ang lokal na session at archive para sa account na ito, kasama ang mga naka-save na pagtanggal at mga naunang pag-edit. Ang iba pang mga account ay pinananatili.</string>
+    <string name="demo_try">Subukan ang demo</string>
+    <string name="demo_label">Demo</string>
+    <string name="demo_log_out">Log out</string>
+    <string name="demo_open_error">Hindi mabuksan ang demo. Subukan muli.</string>
+    <string name="demo_external_link">Ang mga panlabas na link ay hindi magagamit sa demo mode.</string>
+    <string name="demo_storage_used">Demo media storage na ginamit: %1$s</string>
+    <string name="demo_storage_unavailable">Hindi available ang imbakan ng demo media</string>
+    <string name="demo_hide_badge">Itago ang demo badge</string>
+    <string-array name="demo_chat_titles">
+        <item>Mga Weekend Walk</item>
+        <item>Notebook Changelog</item>
+        <item>Banayad na Pag-aaral</item>
+        <item>Ang Lokal na Bulletin</item>
+        <item>Studio Table</item>
+        <item>Reading Room</item>
+        <item>Desk ng Komunidad</item>
+    </string-array>
+    <string-array name="demo_folder_names">
+        <item>Personal</item>
+        <item>Trabaho</item>
+        <item>Mga channel</item>
+    </string-array>
+    <string-array name="demo_saved">
+        <item>Ilang bagay na dapat i-practice gamit ang camera ngayong linggo.</item>
+        <item>Subukan ang isang frame mula sa parehong lugar tuwing gabi.</item>
+    </string-array>
+    <string-array name="demo_alex">
+        <item>Malayo pa ba ang tinatahak mo pauwi?</item>
+        <item>Oo. Mas maganda ang liwanag sa tabi ng tubig.</item>
+        <item>Sumakay sa footbridge. Ang rehas ay sapat na mababa upang sumandal gamit ang isang camera.</item>
+        <item>Dinala ko ang maliit na lens.</item>
+        <item>Nahanap mo ba ang landas ng tagaytay sa dulo?</item>
+        <item>Ang tanawin mula sa tagaytay</item>
+        <item>Natagpuan ito bago pumasok ang mga ulap.</item>
+        <item>Dumiretso iyon sa photo wall.</item>
+        <item>Ang tubig ay nasa daan pabalik.</item>
+        <item>Iniligtas ko ang lugar para sa susunod na pagkakataon.</item>
+        <item>Na-record mo ba ang tunog sa ilalim ng tulay?</item>
+        <item>Ilang segundo lang. Kaya kong hukayin ito.</item>
+        <item>Isang tahimik na sulok ng araw.</item>
+        <item>Nais kong manatili ang mga ilaw nang kaunti pa.</item>
+        <item>Pwede naman tayong pumunta ng mas maaga sa susunod.</item>
+        <item>Eto yung recording na nabanggit ko.</item>
+        <item>Pagre-record sa pamamagitan ng tubig</item>
+        <item>0:04 ang bahaging ito</item>
+        <item>Ang maliit na splash na iyon ay isang ibon na umaalis.</item>
+        <item>Akala ko ito ang unang patak ng ulan.</item>
+        <item>Lumakas kaagad ang hangin pagkatapos noon.</item>
+        <item>Buti na lang nanatili kami ng isang minuto.</item>
+        <item>Gumawa ako ng isang maliit na loop sa mga kulay ng gabi.</item>
+        <item>Isang loop ng kulay ng gabi</item>
+    </string-array>
+    <string-array name="demo_sam">
+        <item>Iniwan ko ang isang maliit na silid sa dingding ng larawan.</item>
+        <item>Subukan ang isang pares na may parehong kulay ngunit magkaibang hugis.</item>
+        <item>Mayroon akong ilang mula sa baybayin na maaaring gumana.</item>
+        <item>Iwanan nating malinaw ang gitna.</item>
+        <item>Maaari kong dalhin ang mga kopya sa susunod nating pagkikita.</item>
+        <item>Magbubukas ang courtyard exchange ngayong weekend.</item>
+        <item>Mukhang magandang lugar iyon para maghanap ng frame.</item>
+        <item>Kukuha ako ng dalawang pagpipilian para sa iyo.</item>
+        <item>Dalawang direksyon para sa dingding ng larawan</item>
+        <item>Abstract na pag-aaral</item>
+        <item>Ang mga kulay ay nagsasama-sama nang mas mahusay kaysa sa inaasahan ko.</item>
+        <item>Gusto ko ang pangalawa sa tabi ng bintana.</item>
+        <item>Mas malambot ang liwanag doon sa umaga.</item>
+        <item>Isang mabilis na pag-iisip tungkol sa pag-aayos</item>
+        <item>Maaari kong ilipat ang mas maliit na frame pababa nang kaunti.</item>
+        <item>Gaano karaming espasyo ang dapat nating iwanan sa pagitan nila?</item>
+        <item>Ang layout ng dingding at mga sukat</item>
+        <item>I\'ll mark the corners before we hang anything.</item>
+        <item>Magandang ideya. Mas madaling mag-adjust sa papel.</item>
+        <item>Susuriin ko muli ang puwang.</item>
+        <item>Ang layout ay handa nang ibahagi.</item>
+    </string-array>
+    <string-array name="demo_jordan">
+        <item>Nakita ko ang mas magaan na tripod.</item>
+        <item>Kasya yan sa side pocket.</item>
+        <item>Tandaan na magdala ng tela para sa lens.</item>
+        <item>Nasa bag na.</item>
+        <item>Magkita sa pamamagitan ng notice board sa tanghali.</item>
+        <item>Dadalhin ko ang trail map.</item>
+        <item>Iginuhit ko ang landas na nananatili malapit sa tubig.</item>
+    </string-array>
+    <string-array name="demo_taylor">
+        <item>Nag-save ako ng upuan para sa reading group.</item>
+        <item>salamat po. Nagdadala ako ng ekstrang kopya.</item>
+        <item>Dun kami sa table malapit sa bintana.</item>
+    </string-array>
+    <string-array name="demo_rowan">
+        <item>Mas kalmado ang layout na may mas malawak na margin.</item>
+        <item>Inilipat ko ang maliliit na ilustrasyon mula sa header.</item>
+        <item>Maaari ka bang magpadala ng patunay bago ang susunod na pagsusuri?</item>
+        <item>Ipapadala ko ang patunay pagkatapos ng tanghalian.</item>
+    </string-array>
+    <string-array name="demo_casey">
+        <item>Mayroong isang maliit na pagpapalit ng binhi sa looban.</item>
+        <item>Mayroon akong ekstrang basil seeds.</item>
+        <item>Itabi mo ako ng sobre kung dadaan ka.</item>
+    </string-array>
+    <string-array name="demo_walks">
+        <item>Paano ang isang maikling lakad ngayong katapusan ng linggo?</item>
+        <item>Libre ako pagkatapos ng almusal.</item>
+        <item>May ruta na sumusunod sa tubig.</item>
+        <item>Ang trail ay nagsasawang bago ang tagaytay.</item>
+        <item>Piliin natin ang tahimik na bahagi kung ito ay magiging abala.</item>
+        <item>Ang rutang iyon ay may titigilan para sa tanghalian.</item>
+        <item>Idaragdag ko ang path sa aking mga naka-save na tala.</item>
+        <item>Dapat ba tayong magdala ng camera?</item>
+        <item>Oo, ngunit pinapanatili kong magaan ang aking bag.</item>
+        <item>Mayroon akong silid para sa isang maliit na tripod.</item>
+        <item>Dapat tayong huminto sa pagbabantay kung maaliwalas ang kalangitan.</item>
+        <item>Mukhang maganda ang forecast sa ngayon.</item>
+        <item>Magdadala ako ng tubig at ilang meryenda.</item>
+        <item>Narito ang pagbabantay mula sa huling pagkakataon.</item>
+        <item>Ang tanawin mula sa tagaytay</item>
+        <item>Iyon ay magiging isang magandang lugar upang huminto.</item>
+        <item>Gaano katagal ang loop?</item>
+        <item>Kaunti sa ilalim ng dalawang oras sa isang madaling bilis.</item>
+        <item>Gumagana iyon para sa akin.</item>
+        <item>Lagi tayong makakabalik sa tulay.</item>
+        <item>Titingnan ko kung nasaan ang mga bangko.</item>
+        <item>Mayroong isa sa kabila ng liko.</item>
+        <item>Pwede tayong magkita sa notice board.</item>
+        <item>Ang maliit na karatula sa tabi ng gate?</item>
+        <item>Oo, iyon ang isa.</item>
+        <item>Nag-save ako ng larawan ng pasukan.</item>
+        <item>Dapat bukas na ang gate.</item>
+        <item>Makakarating ako ng ilang minuto ng maaga.</item>
+        <item>Isang maikling animation gamit ang mga kulay mula sa trail</item>
+        <item>Ang asul na iyon ay nagpapaalala sa akin ng tubig doon.</item>
+        <item>Sinuri ko muli ang ruta kaninang umaga.</item>
+        <item>Ang tagaytay ay bukas mula sa magkabilang panig.</item>
+        <item>Dapat tayong magpasya bago mag-impake.</item>
+        <item>Kumuha tayo ng mabilis na pagboto.</item>
+        <item>Nagdagdag ako ng opsyon para sa mas maikling araw.</item>
+        <item>Saan tayo pupunta ngayong weekend?</item>
+        <item>\@avery_linden can you bring the little map?</item>
+        <item>Maaari akong magdala ng ekstrang tubig.</item>
+    </string-array>
+    <string-array name="demo_updates">
+        <item>Ang bersyon 1.4 ay lumabas. Ang gallery ay nagbubukas nang mas mabilis at pinapanatili ang iyong lugar kapag bumalik ka.</item>
+        <item>Ang isang maliit na pagpapabuti para sa mga saklaw ng koleksyon: ang posisyon ng crop ngayon ay nagdadala sa iba\'t ibang laki.</item>
+        <item>Ang Bersyon 1.4.1 ay nag-aayos ng isang pagtalon kapag binuksan mo muli ang isang mahabang tala mula sa paghahanap.</item>
+        <item>Pinapanatili na ngayon ng mga draft ang kanilang mga line break kapag inilipat mo ang isang tala sa isa pang koleksyon.</item>
+        <item>Sinusubukan namin ang isang mas tahimik na paraan upang ipakita ang pag-usad ng pag-upload.</item>
+        <item>Bagong layout ng cover, na may mas maraming puwang para sa mga litrato.</item>
+        <item>Bersyon 1.5 ay nagdaragdag ng index para sa mahahabang notebook.</item>
+        <item>Mga tala sa paglabas · #Design</item>
+    </string-array>
+    <string-array name="demo_photos">
+        <item>Isang pag-aaral sa mainit at malamig na mga hugis.</item>
+        <item>Malakas na ulap sa dulong bahagi ng tagaytay.</item>
+        <item>Mga pattern na naiwan ng tubig.</item>
+        <item>Isang maliit na pag-aaral ng kulay para sa maulap na hapon.</item>
+        <item>Layered ridges bago magtakipsilim.</item>
+        <item>Ang dalampasigan bago lumakas ang hangin.</item>
+    </string-array>
+    <string-array name="demo_news">
+        <item>Magbubukas ang courtyard exchange ngayong weekend. Magdala ng libro, pagputol ng halaman, o ilang buto para ipagpalit.</item>
+        <item>Ang hardin ng komunidad ay nagdagdag ng isang istante para sa mga ekstrang kaldero sa tabi ng gate.</item>
+        <item>Ang silid ng pagbabasa ay mananatiling bukas makalipas ang isang oras sa linggong ito.</item>
+        <item>Ang talahanayan ng pag-aayos ay babalik ngayong katapusan ng linggo. Makakatulong ang mga boluntaryo sa maliliit na pagkukumpuni sa bahay.</item>
+    </string-array>
+    <string-array name="demo_studio">
+        <item>Pinin ko ang mga tala ng layout bago ang aming pagsusuri.</item>
+        <item>Paggawa ng layout</item>
+        <item>Panatilihin ang mga caption sa ilalim ng dalawang linya.</item>
+        <item>grid-12</item>
+        <item>Sorpresa pa rin ang draft cover.</item>
+        <item>Hayaang itakda ng mga litrato ang bilis.</item>
+        <item>Gamitin ang gabay sa pag-crop para sa mas maliit na preview.</item>
+        <item>Inilipat ang pagsusuri sa maliwanag na silid.</item>
+        <item>Idinagdag ko ang apat na sample spread.</item>
+        <item>Ang mga caption ay nasa nakabahaging patunay.</item>
+        <item>Ang huling patunay ay handa na para sa pagsusuri.</item>
+    </string-array>
+    <string-array name="demo_reading">
+        <item>Tinapos ko ang huling kabanata sa almusal.</item>
+        <item>Iba ang naging ending nung binasa ko ito sa pangalawang pagkakataon.</item>
+        <item>Quick quiz bago tayo magkita.</item>
+        <item>Ang tanong na iyon ay nagpabalik sa akin sa unang kabanata.</item>
+        <item>Dadalhin ko ang ekstrang kopya na aming napag-usapan.</item>
+    </string-array>
+    <string-array name="demo_discussion">
+        <item>Inilalagay namin ang mga ekstrang kasangkapan sa tabi ng pasukan.</item>
+        <item>May puwang ba ang mesa sa pagkukumpuni para sa mga lamp?</item>
+        <item>Oo, dalhin ang lampara at ang plug nito kung mayroon kang pareho.</item>
+        <item>May maliit akong sewing kit na pwede kong ipahiram.</item>
+        <item>Salamat. Magagamit natin iyon para sa mesa ng tela.</item>
+    </string-array>
+    <string-array name="demo_details">
+        <item>Nagtatago ako ng camera sa aking bag para sa paglalakad pauwi.</item>
+        <item>Mga ruta, larawan, at plano para sa susunod na lakad.</item>
+        <item>Mga tala sa paglabas para sa isang maliit na field journal.</item>
+        <item>Nakaayos ang mga larawan sa paligid ng liwanag, kulay, at texture.</item>
+        <item>Mga lokal na abiso at mga kaganapan sa katapusan ng linggo.</item>
+        <item>Isang lugar upang magbahagi ng mga patunay at kasalukuyang ginagawa.</item>
+        <item>Isang maliit na grupo ng pagbabasa na may ekstrang kopya na ipahiram.</item>
+        <item>Mga tanong at update mula sa kapitbahayan.</item>
+        <item>Tugaygayan sa bundok</item>
+        <item>paglalakad sa dalampasigan</item>
+        <item>Picnic sa tabi ng lawa</item>
+        <item>Ano ang nakalagay sa loob ng hiniram na libro?</item>
+        <item>Isang pinindot na dahon</item>
+        <item>Isang ticket stub</item>
+        <item>Isang sulat-kamay na mapa</item>
+        <item>Nalaglag ang pinindot na dahon nang unang mabuksan ang libro.</item>
+        <item>Kailangan pa rin ng pass ang mga caption.</item>
+        <item>Duplicate na link na patunay. Gamitin ang bersyon sa susunod na mensahe.</item>
+        <item>Maaari akong magdala ng ekstrang kopya ng mapa kung</item>
+    </string-array>
+    <string-array name="demo_replies">
+        <item>Salamat! titingnan ko.</item>
+        <item>Mukhang maganda sa akin.</item>
+        <item>Nakuha ko. See you soon!</item>
+    </string-array>
+    <string name="disclaimer_title">Disclaimer</string>
+    <string name="disclaimer_first_title">Bago ka magsimula</string>
+    <string name="disclaimer_accept">Nabasa ko na ito at ginagamit ko ang app sa sarili kong panganib</string>
+    <string name="disclaimer_body">Ito ay isang hindi opisyal na kliyente ng Telegram, na ginawa ng isang tao. Ginagamit nito ang Telegram API at bahagi ng Telegram ecosystem, ngunit hindi ito kaakibat sa Telegram.\n\nAng iyong mga mensahe at data ng account ay mananatili sa teleponong ito at mapupunta lamang sa mga server ng Telegram. Ang app ay walang sariling mga server, walang analytics at walang sariling mga ad; ang ilang mga pampublikong channel ay nagpapakita ng mga naka-sponsor na mensahe mula sa Telegram. Ang lokal na database ay naka-encrypt gamit ang isang susi na nakatago sa secure na hardware ng telepono.\n\nGayunpaman, walang perpekto. Protektahan ang iyong telepono gamit ang lock ng screen at i-on ang two-step na pag-verify sa Telegram. Ang app ay ibinigay nang walang garantiya: Inaayos ko ang mga bug kapag nakita ko ang mga ito, ngunit hindi ko maipapangako na hindi ito mabibigo.</string>
+    <string name="disclaimer_unlock">Kung nakabasa ka hanggang dito, i-tap ang <annotation action="unlock">DITO</annotation> para magpatuloy.</string>
+    <string name="disclaimer_close">Isara</string>
+    <string name="file_download">Mag-download ng file</string>
+    <string name="file_cancel_download">Kanselahin ang pag-download</string>
+    <string name="file_open_with">Buksan sa</string>
+    <string name="file_save_to_downloads">I-save sa Mga Download</string>
+    <string name="file_saved_to_downloads">Na-save sa Mga Download</string>
+    <string name="file_no_app">Walang app ang makakapagbukas ng file na ito</string>
+    <string name="file_action_error">Hindi makumpleto ang pagkilos ng file</string>
+    <string name="file_restricted">Ang file na ito ay hindi mabubuksan sa ibang app o ma-export</string>
+    <string name="file_actions">Mga aksyon sa file</string>
+    <string name="folder_all_chats">Lahat ng chat</string>
+    <string name="folder_archive">Archive</string>
+    <plurals name="folder_unread_chats">
+        <item quantity="one">%d hindi pa nababasang chat</item>
+        <item quantity="other">%d hindi pa nababasang chat</item>
+    </plurals>
+    <plurals name="folder_muted_unread_chats">
+        <item quantity="one">%d naka-mute na hindi pa nababasang chat</item>
+        <item quantity="other">%d naka-mute na hindi pa nababasang mga chat</item>
+    </plurals>
+    <string name="licenses_intro">Ang SufferedGram ay open source sa ilalim ng MIT License. Ito ay binuo sa software sa ibaba; bawat bahagi ay may sariling lisensya.</string>
+    <string name="licenses_show">Ipakita ang teksto ng lisensya</string>
+    <string name="licenses_hide">Itago ang text ng lisensya</string>
+    <string name="licenses_app_note">Sariling code ng app na ito.</string>
+    <string name="licenses_mit">Lisensya ng MIT</string>
+    <string name="licenses_tdlib_note">Telegram Database Library: ang client library na nakikipag-usap sa mga server ng Telegram.</string>
+    <string name="licenses_bsl">Boost Software License 1.0</string>
+    <string name="licenses_sqlcipher_note">Ine-encrypt ang lokal na archive ng mga mensahe.</string>
+    <string name="licenses_bsd">BSD-style na lisensya</string>
+    <string name="licenses_libraries_title">Mga aklatan</string>
+    <string name="licenses_libraries_note">OpenSSL (sa loob ng TDLib), Android Jetpack (Compose, Activity, Lifecycle, Navigation, CameraX, Media3, SQLite, Profile Installer), Kotlin, kotlinx.coroutines, kotlinx.collections.immutable, Coil at Lottie.</string>
+    <string name="licenses_apache">Lisensya ng Apache 2.0</string>
+    <string name="licenses_font_note">Binabasa ang font.</string>
+    <string name="licenses_ofl">SIL Open Font License 1.1</string>
+    <string name="external_link_title">Magbukas ng panlabas na link?</string>
+    <string name="external_link_warning">Ang link na ito ay humahantong sa labas ng SufferedGram. Maaaring humantong ang mga link sa mga pekeng pahina sa pag-log in, mga scam o tagasubaybay, at maaaring itago ng text ng isang link ang tunay na address nito. Buksan lamang ito kung pinagkakatiwalaan mo ang address na ito:</string>
+    <string name="external_link_open">Bukas</string>
+    <string name="external_link_copy">Kopyahin</string>
+    <string name="external_link_cancel">Kanselahin</string>
+    <string name="media_copy">Kopyahin</string>
+    <string name="media_photo_clip">Larawan</string>
+    <string name="media_photo_copied">Kinopya ang larawan</string>
+    <string name="media_photo_copy_error">Hindi makopya ang larawan</string>
+    <string name="media_open">Buksan ang media</string>
+    <string name="viewer_close">Isara ang media viewer</string>
+    <string name="media_actions">Mga aksyon sa media</string>
+    <string name="media_date_time">%1$s, %2$s</string>
+    <string name="media_counter">%1$s ng %2$s</string>
+    <string name="media_save">I-save sa gallery</string>
+    <string name="media_saved">Na-save sa gallery</string>
+    <string name="media_share">Ibahagi</string>
+    <string name="media_export_error">Hindi mai-save o maibahagi ang media na ito.</string>
+    <string name="media_load_error">Hindi ma-load ang media na ito.</string>
+    <string name="media_nearby_error">Hindi ma-load ang malapit na media.</string>
+    <string name="viewer_play">I-play ang video</string>
+    <string name="viewer_pause">I-pause ang video</string>
+    <string name="media_seek">Posisyon ng video</string>
+    <string name="attachment_open">Kalakip</string>
+    <string name="attachment_media">Larawan o video</string>
+    <string name="attachment_file">file</string>
+    <string name="attachment_prepare_error">Hindi maihanda ang mga napiling attachment.</string>
+    <string name="attachment_cancel">Kanselahin ang pag-upload</string>
+    <string name="attachment_cancel_error">Hindi makansela ang pag-upload na ito.</string>
+    <string name="attachment_uploading">Nag-a-upload</string>
+    <string name="attachment_upload_percent">Ina-upload ang %1$d%%</string>
+    <string name="video_note_fullscreen">Buong screen</string>
+    <string name="video_note_fullscreen_close">Isara ang buong screen</string>
+    <string name="media_source_sender">%1$s · %2$s</string>
+    <string name="media_preview_with_caption">%1$s, %2$s</string>
+    <string name="media_preview_album">Album</string>
+    <string name="message_selection_close">I-clear ang pagpili</string>
+    <plurals name="message_selection_count">
+        <item quantity="one">%s ang napili</item>
+        <item quantity="other">%s ang napili</item>
+    </plurals>
+    <string name="message_reactions_expand">Higit pang mga reaksyon</string>
+    <string name="message_reactions_title">Mga reaksyon</string>
+    <string name="message_reaction_custom">Custom na emoji</string>
+    <string name="message_reaction_placeholder">◇</string>
+    <string name="message_reaction_paid">Bayad na reaksyon</string>
+    <string name="message_reaction_star">⭐</string>
+    <string name="message_reaction_error">Hindi mabago ang reaksyon.</string>
+    <string name="message_reaction_show_people">Tingnan kung sino ang nag-react</string>
+    <string name="message_reaction_who">Sino ang nag-react</string>
+    <string name="message_reaction_people_empty">Walang ipapakitang reaksyon.</string>
+    <string name="message_reaction_people_unavailable">Hindi available ang listahan ng mga taong nag-react.</string>
+    <string name="message_reaction_people_error">Hindi ma-load ang mga reaksyon.</string>
+    <string name="message_action_load_error">Hindi ma-load ang mga pagkilos ng mensahe.</string>
+    <string name="message_action_forward">I-forward</string>
+    <string name="message_forward_to">Ipasa sa</string>
+    <string name="message_forward_hide_sender">Itago ang pangalan ng nagpadala</string>
+    <string name="message_forward_error">Hindi maipasa ang mga mensahe.</string>
+    <string name="message_forward_restricted">Ang pagpili ay naglalaman ng isang mensahe na hindi maipapasa.</string>
+    <string name="message_forward_success">Ipinasa</string>
+    <string name="message_forward_partial">Ipinasa ang %1$s ng %2$s na mga mensahe sa mga napiling chat.</string>
+    <string name="message_action_pin">Pin</string>
+    <string name="message_action_unpin">I-unpin</string>
+    <string name="message_pin_for_both">I-pin para sa dalawa</string>
+    <string name="message_pin_for_me">Pin lang para sa akin</string>
+    <string name="message_pin_notify">Abisuhan ang mga miyembro</string>
+    <string name="message_pin_error">Hindi mabago ang naka-pin na mensahe.</string>
+    <string name="message_pinned_title">Naka-pin na mensahe</string>
+    <string name="message_pinned_all">Lahat ng naka-pin na mensahe</string>
+    <string name="message_pinned_empty">Walang naka-pin na mensahe.</string>
+    <string name="message_pinned_load_error">Hindi ma-load ang mga naka-pin na mensahe.</string>
+    <string name="message_actions_cancel">Kanselahin</string>
+    <string name="content_expired_photo">Nag-expire na larawan</string>
+    <string name="content_expired_video">Nag-expire na video</string>
+    <string name="content_expired_video_note">Nag-expire na video message</string>
+    <string name="content_expired_voice_note">Nag-expire na voice message</string>
+    <string name="content_live_location">Live na lokasyon</string>
+    <string name="content_animated_emoji">Animated na emoji</string>
+    <string name="content_dice">Dice</string>
+    <string name="content_widget">Widget</string>
+    <string name="content_checklist">Checklist</string>
+    <string name="content_invoice">Invoice</string>
+    <string name="content_call">Tumawag</string>
+    <string name="content_group_call">Panggrupong tawag</string>
+    <string name="content_video_chat_scheduled">Naka-iskedyul ang video chat</string>
+    <string name="content_video_chat_invite">Imbitasyon sa video chat</string>
+    <string name="content_poll_option_added">Idinagdag ang opsyon sa botohan</string>
+    <string name="content_poll_option_removed">Inalis ang opsyon sa poll</string>
+    <string name="content_chat_owner_left">Umalis ang may-ari ng chat</string>
+    <string name="content_chat_owner_changed">Nailipat ang pagmamay-ari sa chat</string>
+    <string name="content_content_protection_changed">Ang proteksyon ng nilalaman ay nagbago</string>
+    <string name="content_content_protection_request">Kahilingan na huwag paganahin ang proteksyon ng nilalaman</string>
+    <string name="content_community_added">Naidagdag ang chat sa isang komunidad</string>
+    <string name="content_community_removed">Inalis ang chat sa isang komunidad</string>
+    <string name="content_chat_boost">Na-boost ang chat</string>
+    <string name="content_suggest_profile_photo">Mungkahi ng larawan sa profile</string>
+    <string name="content_suggest_birthdate">Mungkahi sa kaarawan</string>
+    <string name="content_game_score">Iskor ng laro</string>
+    <string name="content_managed_bot_created">Nagawa ang pinamamahalaang bot</string>
+    <string name="content_bot_invite">Imbitasyon ng bot</string>
+    <string name="content_payment_successful">Nakumpleto ang pagbabayad</string>
+    <string name="content_payment_refunded">Na-refund ang bayad</string>
+    <string name="content_premium_gift">Premium na regalo</string>
+    <string name="content_premium_gift_code">Premium na gift code</string>
+    <string name="content_giveaway_created">Nagsimula na ang giveaway</string>
+    <string name="content_giveaway">Giveaway</string>
+    <string name="content_giveaway_completed">Natapos ang giveaway</string>
+    <string name="content_giveaway_winners">Mga nanalo sa giveaway</string>
+    <string name="content_gifted_stars">Regalo ng mga bituin</string>
+    <string name="content_gifted_grams">Gram na regalo</string>
+    <string name="content_giveaway_prize">Giveaway na premyo</string>
+    <string name="content_wallet_transfer">Paglipat ng pitaka</string>
+    <string name="content_wallet_connect">Kahilingan sa koneksyon sa pitaka</string>
+    <string name="content_gift">Regalo</string>
+    <string name="content_upgraded_gift">Na-upgrade na regalo</string>
+    <string name="content_gift_refunded">Na-refund ang regalo</string>
+    <string name="content_gift_offer">Alok sa pagbili ng regalo</string>
+    <string name="content_gift_offer_rejected">Tinanggihan ang alok sa pagbili ng regalo</string>
+    <string name="content_message_price_changed">Nagbago ang presyo ng mensahe</string>
+    <string name="content_free_messages_by_link">Pinapayagan ang mga libreng mensahe sa pamamagitan ng link</string>
+    <string name="content_checklist_updated">Na-update ang mga gawain sa checklist</string>
+    <string name="content_checklist_tasks_added">Idinagdag ang mga gawain sa checklist</string>
+    <string name="content_suggested_post_failed">Nabigo ang iminungkahing pag-apruba sa post</string>
+    <string name="content_suggested_post_approved">Naaprubahan ang iminungkahing post</string>
+    <string name="content_suggested_post_declined">Tinanggihan ang iminungkahing post</string>
+    <string name="content_suggested_post_paid">Iminungkahing post paid</string>
+    <string name="content_suggested_post_refunded">Na-refund ang iminungkahing post</string>
+    <string name="content_users_shared">Mga contact na ibinahagi</string>
+    <string name="content_chat_shared">Ibinahagi ang chat</string>
+    <string name="content_bot_access">Pinapayagan ang bot na magpadala ng mga mensahe</string>
+    <string name="content_web_app_data">Data ng web app</string>
+    <string name="content_passport_data">Ibinahagi ang data ng pasaporte</string>
+    <string name="content_proximity_alert">Alerto sa kalapitan ng lokasyon</string>
+    <string name="content_video_call">Video call</string>
+    <string name="content_missed_call">Missed call</string>
+    <string name="content_missed_video_call">Hindi nasagot na video call</string>
+    <string name="content_missed_group_call">Hindi nasagot na tawag sa grupo</string>
+    <string name="content_group_video_call">Panggrupong video call</string>
+    <string name="content_dice_result">%1$s %2$d</string>
+    <string name="content_game_score_value">Iskor ng laro: %1$d</string>
+    <string name="message_edit">I-edit</string>
+    <string name="message_editing">Pag-edit</string>
+    <string name="message_edit_cancel">Kanselahin ang pag-edit</string>
+    <string name="message_edit_error">Hindi ma-edit ang mensahe</string>
+    <string name="message_delete">Tanggalin</string>
+    <string name="message_delete_self">Delete para sa akin</string>
+    <string name="message_delete_all">Tanggalin para sa lahat</string>
+    <string name="message_deleted_snackbar">Tinanggal</string>
+    <string name="message_delete_undo">I-undo</string>
+    <string name="message_delete_error">Hindi matanggal ang mga mensahe</string>
+    <string name="message_select">Pumili ng mensahe</string>
+    <string name="message_forward_comment">Magdagdag ng komento</string>
+    <string name="message_reactions_collapse">Magpakita ng mas kaunting mga reaksyon</string>
+    <string name="message_selection_copy_header">%1$s - %2$s</string>
+    <string name="settings_folders_bottom">Mga tab sa ibaba</string>
+    <string name="message_not_found">Hindi nakita ang mensahe</string>
+    <string name="next_unread_channel">Susunod na hindi pa nababasang channel: %1$s</string>
+    <string name="no_unread_channels">Wala nang mga hindi pa nababasang channel</string>
+    <string name="next_channel_loading">Naghahanap ng mga hindi pa nababasang channel…</string>
+    <string name="next_channel_load_error">Hindi ma-load ang mga hindi pa nababasang channel</string>
+    <string name="next_channel_folder_changed">Binago ang folder ng chat</string>
+    <string name="notification_quiet_voice">I-mute ang mga tunog ng notification sa panahon ng mga voice message</string>
+    <string name="notification_voice_playback_channel">%1$s habang nag-playback ng boses</string>
+    <string name="notification_background_connection">Koneksyon sa background</string>
+    <string name="notification_background_channel_description">Pinapanatiling bukas ang koneksyon para sa mga papasok na mensahe. Maaari mong i-off ang notification na ito: patuloy na dumarating ang mga mensahe.</string>
+    <string name="notification_background_hide">Itago ang notification ng koneksyon</string>
+    <string name="notification_background_hide_hint">Binubuksan ang mga setting ng system: i-off ang notification doon. Patuloy na dumarating ang mga mensahe.</string>
+    <string name="notification_background_running">Nakikinig sa mga papasok na mensahe</string>
+    <string name="notification_private_chats">Mga pribadong chat</string>
+    <string name="notification_groups">Mga grupo</string>
+    <string name="notification_channels">Mga channel</string>
+    <string name="notification_new_message">Bagong mensahe</string>
+    <string name="notification_new_messages">Mga bagong mensahe</string>
+    <string name="notification_sender_in_chat">%1$s sa %2$s</string>
+    <string name="notification_reply">Sumagot</string>
+    <string name="notification_mark_read">Markahan bilang nabasa</string>
+    <string name="notification_reply_failed">Hindi makapagpadala ng tugon</string>
+    <string name="notification_mark_read_failed">Hindi mamarkahan ang mga mensahe bilang nabasa na</string>
+    <string name="notification_battery_title">Payagan ang paghahatid sa background</string>
+    <string name="notification_battery_explanation">Payagan ang app na ito na tumakbo nang walang mga paghihigpit sa baterya upang makatanggap ito ng mga mensahe habang naka-off ang screen.</string>
+    <string name="notification_battery_continue">Magpatuloy</string>
+    <string name="notification_battery_skip">Laktawan</string>
+    <string name="original_already_in_gallery">Nasa gallery na</string>
+    <string name="original_gallery_save_result">%1$s. Nasa gallery na: %2$s</string>
+    <string name="playback_seek_back">Bumalik ng 1 segundo</string>
+    <string name="playback_seek_forward">Pasulong ng 1 segundo</string>
+    <string name="playback_seek_back_short">-1 s</string>
+    <string name="playback_seek_forward_short">+1 s</string>
+    <string name="media_speed_value">%1$sx</string>
+    <string name="media_speed_change">Bilis ng playback %1$s. I-tap para baguhin, i-hold para fine-tune.</string>
+    <string name="media_speed_picker">Bilis ng playback</string>
+    <string name="media_speed_close">Isara</string>
+    <string name="settings_speed_step">Bilis ng hakbang</string>
+    <string name="settings_maximum_speed">Pinakamataas na bilis</string>
+    <string name="media_volume">Volume ng media</string>
+    <string name="media_volume_state">Volume ng media %1$s. Pindutin nang matagal para baguhin.</string>
+    <string name="media_volume_muted">naka-mute</string>
+    <string name="media_volume_mute">I-mute</string>
+    <string name="media_volume_unmute">I-unmute</string>
+    <string name="poll_preview">📊 %1$s</string>
+    <string name="poll_create">Gumawa ng poll</string>
+    <string name="poll_question">Tanong</string>
+    <string name="poll_option">Opsyon sa sagot</string>
+    <string name="poll_anonymous">Anonymous na poll</string>
+    <string name="poll_public">Pampublikong poll</string>
+    <string name="poll_type_line">%1$s · %2$s</string>
+    <string name="poll_anonymous_setting">Anonymous</string>
+    <string name="poll_multiple">Maramihang sagot</string>
+    <string name="poll_quiz">Pagsusulit</string>
+    <string name="poll_closed">sarado</string>
+    <string name="poll_closing">Pagsasara</string>
+    <string name="poll_countdown">%1$d:%2$02d</string>
+    <string name="poll_countdown_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="poll_vote">Bumoto</string>
+    <string name="poll_retract">Bawiin ang boto</string>
+    <string name="poll_stop">Itigil ang poll</string>
+    <string name="poll_stop_confirm">Kapag itinigil ang botohan, sarado na ang pagboto para sa lahat.</string>
+    <string name="poll_vote_failed">Hindi ma-update ang iyong boto.</string>
+    <string name="poll_stop_failed">Hindi mapigil ang poll.</string>
+    <string name="poll_correct">Tamang sagot</string>
+    <string name="poll_incorrect">Maling sagot</string>
+    <string name="poll_your_vote">Iyong boto</string>
+    <string name="poll_explanation">Paliwanag (opsyonal)</string>
+    <string name="poll_explanation_lines">Gumamit ng hindi hihigit sa tatlong linya.</string>
+    <string name="poll_view_votes">Tingnan ang mga boto</string>
+    <string name="poll_votes_unavailable">Hindi available ang listahan ng mga botante.</string>
+    <string name="poll_voters_failed">Hindi ma-load ang mga botante.</string>
+    <string name="poll_load_more">Mag-load ng mas maraming botante</string>
+    <string name="poll_no_votes">Wala pang botante</string>
+    <string name="poll_add_option">Magdagdag ng opsyon</string>
+    <string name="poll_remove_option">Alisin ang opsyon</string>
+    <string name="poll_move_up">Ilipat ang opsyon pataas</string>
+    <string name="poll_move_down">Ilipat ang opsyon pababa</string>
+    <string name="poll_add_failed">Hindi maidagdag ang opsyon.</string>
+    <string name="poll_allow_adding">Hayaang magdagdag ng mga opsyon ang mga botante</string>
+    <string name="poll_option_added">Idinagdag ang opsyon sa botohan: %1$s</string>
+    <string name="poll_option_deleted">Inalis ang opsyon sa botohan: %1$s</string>
+    <string name="poll_close_timer">Isara ang timer</string>
+    <string name="poll_no_timer">Naka-off</string>
+    <string name="poll_one_minute">1 minuto</string>
+    <string name="poll_five_minutes">5 minuto</string>
+    <string name="poll_one_hour">1 oras</string>
+    <string name="poll_one_day">1 araw</string>
+    <string name="poll_character_count">%1$s / %2$s</string>
+    <string name="poll_result">%1$s%% (%2$s)</string>
+    <string name="poll_export_option">%1$s (%2$s)</string>
+    <plurals name="poll_voters">
+        <item quantity="one">%s botante</item>
+        <item quantity="other">%s botante</item>
+    </plurals>
+    <string name="profile_open">Buksan ang profile</string>
+    <string name="profile_title">Profile</string>
+    <string name="profile_online">online</string>
+    <string name="profile_bot">bot</string>
+    <string name="profile_seen_today">huling nakita sa %1$s</string>
+    <string name="profile_seen_yesterday">huling nakita kahapon sa %1$s</string>
+    <string name="profile_seen_date">huling nakita %1$s</string>
+    <string name="profile_recently">huling nakita kamakailan</string>
+    <string name="profile_within_week">huling nakita sa loob ng isang linggo</string>
+    <string name="profile_within_month">huling nakita sa loob ng isang buwan</string>
+    <string name="profile_long_ago">huling nakita matagal na ang nakalipas</string>
+    <plurals name="profile_members">
+        <item quantity="one">%1$s miyembro</item>
+        <item quantity="other">%1$s miyembro</item>
+    </plurals>
+    <plurals name="profile_members_online">
+        <item quantity="one">%1$s miyembro, %2$s online</item>
+        <item quantity="other">%1$s miyembro, %2$s online</item>
+    </plurals>
+    <plurals name="profile_subscribers">
+        <item quantity="one">%1$s subscriber</item>
+        <item quantity="other">%1$s subscriber</item>
+    </plurals>
+    <plurals name="profile_common_groups">
+        <item quantity="one">%1$s pangkat na magkakatulad</item>
+        <item quantity="other">%1$s magkakatulad na grupo</item>
+    </plurals>
+    <string name="profile_action_one">Ang %1$s ay %2$s</string>
+    <string name="profile_action_two">Ang %1$s at %2$s ay %3$s</string>
+    <string name="profile_action_someone">May isang %1$s</string>
+    <string name="profile_action_many">%1$s ang mga tao ay %2$s</string>
+    <string name="profile_action_typing">pagta-type</string>
+    <string name="profile_action_record_video">pag-record ng isang video message</string>
+    <string name="profile_action_record_voice">nagre-record ng voice message</string>
+    <string name="profile_action_send_video">nagpapadala ng video</string>
+    <string name="profile_action_send_voice">pagpapadala ng voice message</string>
+    <string name="profile_action_send_photo">nagpapadala ng litrato</string>
+    <string name="profile_action_send_file">pagpapadala ng file</string>
+    <string name="profile_action_sticker">pagpili ng sticker</string>
+    <string name="profile_action_location">pagpili ng lokasyon</string>
+    <string name="profile_action_contact">pagpili ng contact</string>
+    <string name="profile_action_game">naglalaro</string>
+    <string name="profile_action_animation">nanonood ng animation</string>
+    <string name="profile_mute">I-mute</string>
+    <string name="profile_unmute">I-unmute</string>
+    <string name="profile_mute_error">Hindi mabago ang mga setting ng notification.</string>
+    <string name="profile_load_error">Hindi ma-load ang mga detalye.</string>
+    <string name="profile_phone">Telepono</string>
+    <string name="profile_phone_value">+%1$s</string>
+    <string name="profile_reveal_phone">I-tap para ipakita</string>
+    <string name="profile_copy">Kopyahin</string>
+    <string name="profile_username">Username</string>
+    <string name="profile_bio">Bio</string>
+    <string name="profile_description">Paglalarawan</string>
+    <string name="profile_birthdate">Petsa ng kapanganakan</string>
+    <string name="profile_personal_channel">Personal na channel</string>
+    <string name="profile_business_location">Lokasyon ng negosyo</string>
+    <string name="profile_business_hours">Mga oras ng pagbubukas</string>
+    <string name="profile_hour_range">%1$s - %2$s</string>
+    <string name="profile_day_time">%1$s %2$s</string>
+    <string name="profile_groups">Mga grupong magkakatulad</string>
+    <string name="profile_no_groups">Walang magkakatulad na grupo</string>
+    <string name="profile_public_link">Pampublikong link</string>
+    <string name="profile_invite_link">Link ng imbitasyon</string>
+    <string name="profile_share_contact">Ibahagi ang contact</string>
+    <string name="profile_share_link">Ibahagi ang link</string>
+    <string name="profile_search_chats">Maghanap ng mga chat</string>
+    <string name="profile_no_chats">Walang tugmang chat</string>
+    <string name="profile_share_error">Hindi maibahagi ang contact.</string>
+    <string name="profile_share_sent">Ibinahagi ang contact</string>
+    <string name="profile_photo_open">Tingnan ang mga larawan sa profile</string>
+    <string name="profile_photo">Larawan sa profile</string>
+    <string name="profile_photo_count">%1$s / %2$s</string>
+    <string name="profile_photo_error">Hindi makapag-load ng higit pang mga larawan.</string>
+    <string name="profile_mention_error">Hindi mabuksan ang pagbanggit na ito.</string>
+    <string name="voice_record_pause">I-pause ang pagre-record</string>
+    <string name="voice_record_resume">Ipagpatuloy ang pagre-record</string>
+    <string name="record_target_lock">Lock</string>
+    <string name="record_target_cancel">Kanselahin</string>
+    <string name="rich_unsupported_block">[Hindi sinusuportahang block]</string>
+    <string name="rich_details">Mga Detalye</string>
+    <string name="rich_quote">Quote</string>
+    <string name="rich_related_articles">Mga kaugnay na artikulo</string>
+    <string name="rich_expand">Palawakin ang seksyon</string>
+    <string name="rich_collapse">I-collapse ang seksyon</string>
+    <string name="rich_expanded_marker">▾</string>
+    <string name="rich_collapsed_marker">▸</string>
+    <string name="rich_open_map">Buksan sa mga mapa</string>
+    <string name="rich_no_map_app">Walang available na maps app</string>
+    <string name="rich_audio_downloading">Nagda-download ng audio</string>
+    <string name="rich_audio_seek">Maghanap ng audio</string>
+    <string name="rich_list_bullet">•</string>
+    <string name="rich_list_checked">☑</string>
+    <string name="rich_list_unchecked">☐</string>
+    <string name="save_selected_media">I-save ang media</string>
+    <string name="save_selected_media_cancel">Kanselahin</string>
+    <string name="save_selected_media_progress">Sine-save ang %1$s ng %2$s…</string>
+    <plurals name="save_selected_media_saved">
+        <item quantity="one">Nai-save ang %s file</item>
+        <item quantity="other">Nai-save ang %s file</item>
+    </plurals>
+    <string name="save_selected_media_failed">Na-save ang %1$s, nabigo ang %2$s</string>
+    <string name="save_selected_media_protected">%1$s, %2$s protektado</string>
+    <string name="album_actions">Mga pagkilos sa album</string>
+    <string name="album_select">Pumili ng album</string>
+    <string name="saved_messages">Mga Naka-save na Mensahe</string>
+    <string name="send_options">Magpadala ng mga opsyon</string>
+    <string name="send_without_sound">Ipadala nang walang tunog</string>
+    <string name="schedule_message">Mag-iskedyul ng mensahe</string>
+    <string name="schedule_choose_time">Pumili ng oras</string>
+    <string name="schedule_when_online">Kapag online</string>
+    <string name="scheduled_messages">Mga naka-iskedyul na mensahe</string>
+    <string name="scheduled_empty">Walang nakaiskedyul na mensahe</string>
+    <string name="scheduled_processing">Kapag natapos na ang pagpoproseso ng video</string>
+    <string name="scheduled_edit">I-edit ang text</string>
+    <string name="scheduled_save">I-save</string>
+    <string name="scheduled_send_now">Ipadala na</string>
+    <string name="scheduled_cancel">Kanselahin</string>
+    <string name="scheduled_delete">Tanggalin</string>
+    <string name="scheduled_send_now_title">Ipadala ang mensaheng ito ngayon?</string>
+    <string name="scheduled_delete_title">Tanggalin ang nakaiskedyul na mensaheng ito?</string>
+    <string name="scheduled_action_error">Hindi ma-update ang naka-iskedyul na mensahe.</string>
+    <string name="message_sent_silently">Ipinadala ng tahimik</string>
+    <string name="message_was_scheduled">Naka-iskedyul</string>
+    <string name="attachment_remove_selection">Alisin ang mga napiling attachment</string>
+    <plurals name="attachment_selected">
+        <item quantity="one">%s attachment ang napili</item>
+        <item quantity="other">%s attachment ang napili</item>
+    </plurals>
+    <string name="search_in_this_chat">Sa chat na ito</string>
+    <string name="search_all_chats">Lahat ng chat</string>
+    <string name="search_public_posts">Mga pampublikong post</string>
+    <string name="search_load_more">Mag-load pa</string>
+    <string name="search_title">Maghanap</string>
+    <string name="search_clear">I-clear ang paghahanap</string>
+    <string name="search_recent">Mga kamakailang chat</string>
+    <string name="search_local">Mga chat at contact</string>
+    <string name="search_global">Global</string>
+    <string name="search_private">Mga pribadong chat</string>
+    <string name="search_channels">Mga channel</string>
+    <string name="search_groups">Mga grupo</string>
+    <string name="search_bots">Mga bot</string>
+    <string name="search_archive">Archive</string>
+    <string name="search_show_all">Ipakita ang lahat</string>
+    <string name="search_all_results">Lahat ng resulta</string>
+    <string name="search_no_recent">Walang kamakailang mga chat</string>
+    <string name="search_no_results">Walang resulta</string>
+    <string name="search_failed">Hindi ma-load ang ilang resulta.</string>
+    <string name="search_open_failed">Hindi mabuksan ang chat na ito.</string>
+    <string name="search_unknown_chat">Hindi kilalang chat</string>
+    <string name="search_ellipsis">…</string>
+    <string name="selection_panel_setting">Panel ng pagpili</string>
+    <string name="selection_panel_left">Kaliwa</string>
+    <string name="selection_panel_right">Tama</string>
+    <string name="selection_panel_center">Gitna</string>
+    <string name="notes_refused_by_user">Hindi tumatanggap ang %1$s ng mga voice at video message</string>
+    <string name="chat_premium_only">Ang mga Premium subscriber lang ang makakapagmensahe sa %1$s</string>
+    <string name="settings_title">Mga setting</string>
+    <string name="settings_folders">Mga folder</string>
+    <string name="settings_folders_left">Kaliwang riles</string>
+    <string name="settings_folders_right">Kanang riles</string>
+    <string name="settings_folders_top">Mga nangungunang tab</string>
+    <string name="settings_category_account">Account</string>
+    <string name="settings_category_chats">Mga chat</string>
+    <string name="settings_category_media">Media at pag-playback</string>
+    <string name="settings_category_notifications">Mga abiso at background</string>
+    <string name="settings_category_storage">Imbakan at data</string>
+    <string name="settings_category_privacy">Pagkapribado at seguridad</string>
+    <string name="settings_category_about">Tungkol sa</string>
+    <string name="settings_archive_size">Laki ng archive</string>
+    <string name="settings_switch_accounts_hint">Lumipat o magdagdag ng mga account</string>
+    <string name="settings_search_quiet_voice">mga notification voice playback tunog mute vibration</string>
+    <string name="settings_search_label">Maghanap sa mga setting</string>
+    <string name="settings_search_clear">I-clear ang paghahanap</string>
+    <string name="settings_search_empty">Walang nakitang mga setting</string>
+    <string name="settings_search_accounts">switch sign in login magdagdag ng profile</string>
+    <string name="settings_search_demo_badge">screenshot ng demo label</string>
+    <string name="settings_search_log_out">mag-sign out demo</string>
+    <string name="settings_search_delete_account">tanggalin malapit i-deactivate</string>
+    <string name="settings_search_folders">tabs rail kaliwa kanan itaas ibaba layout</string>
+    <string name="settings_search_selection">actions toolbar alignment position kaliwa kanan gitna</string>
+    <string name="settings_search_speed">rate ng pag-playback ng voice audio video</string>
+    <string name="settings_search_stickers">animation na animated na emoji</string>
+    <string name="settings_search_frame_rate">nagre-record ng bilog na bilog na camera fps 30 60</string>
+    <string name="settings_search_connection">mga notification paghahatid ng foreground service na nakikinig na baterya</string>
+    <string name="settings_search_hide_connection">background android system alerto</string>
+    <string name="settings_search_gallery">mag-download ng mga larawan ng mga video na nag-iimbak ng mga larawan</string>
+    <string name="settings_search_archive">imbakan ibalik ang mga pag-edit sa kasaysayan pagpapanatili ng mga tinanggal na mensahe</string>
+    <string name="settings_search_archive_size">cache na naka-save na paggamit ng espasyo sa disk ng media</string>
+    <string name="settings_search_cache">pag-download ng mga araw ng pag-expire ng pagpapanatili ng storage</string>
+    <string name="settings_search_cache_size">paggamit ng mga file ng cache ng disk space</string>
+    <string name="settings_search_clear_cache">libreng puwang sa disk alisin ang mga na-download na file</string>
+    <string name="settings_search_database">naka-encrypt na naka-encrypt na lokal na ligtas na paglipat ng imbakan</string>
+    <string name="settings_search_disclaimer">mga tuntuning legal na privacy</string>
+    <string name="settings_search_font">typeface dyslexia opendyslexic atkinson readability</string>
+    <string name="settings_search_text_size">font scale zoom pagbabasa mas malaki</string>
+    <string name="settings_search_spacing">font reading dyslexia line taas</string>
+    <string name="settings_search_motion">paggalaw ng mga animation</string>
+    <string name="settings_search_palette">kulay tema hitsura madilim na liwanag contrast colorblind</string>
+    <string name="settings_search_haptics">feedback ng vibration touch</string>
+    <string name="settings_search_whats_new">i-update ang mga pagbabago sa bersyon ng mga tala ng release</string>
+    <string name="settings_search_licenses">font attribution open source mit copyright tdlib</string>
+    <string name="incoming_share_title">Ibahagi para makipag-chat</string>
+    <string name="incoming_share_copying">Binabasa ang nakabahaging nilalaman...</string>
+    <string name="incoming_share_opening">Binubuksan ang chat…</string>
+    <string name="incoming_share_empty">Ang bahaging ito ay walang teksto o mga file.</string>
+    <string name="incoming_share_disclaimer">Tanggapin ang disclaimer upang magpatuloy sa pagbabahagi.</string>
+    <string name="incoming_share_sign_in">Mag-sign in upang magpatuloy sa pagbabahagi.</string>
+    <string name="incoming_share_demo">Demo mode. Maaari mong ibahagi sa mga demo chat.</string>
+    <string name="incoming_share_shortcut_unavailable">Hindi available ang chat na iyon. Pumili ng chat upang magpatuloy.</string>
+    <plurals name="incoming_share_files_failed">
+        <item quantity="one">%s nakabahaging file ay hindi mabuksan.</item>
+        <item quantity="other">Hindi mabuksan ang %s nakabahaging file.</item>
+    </plurals>
+    <string name="stickers_autoplay">Mga sticker ng autoplay</string>
+    <string name="stickers_open">Buksan ang mga sticker</string>
+    <string name="stickers_close">Isara ang mga sticker</string>
+    <string name="stickers_recent">Mga kamakailang sticker</string>
+    <string name="stickers_recent_empty">Walang mga kamakailang sticker</string>
+    <string name="stickers_set_empty">Walang laman ang sticker set na ito</string>
+    <string name="stickers_load_error">Hindi ma-load ang mga sticker</string>
+    <string name="stickers_view_set">Tingnan ang set ng sticker</string>
+    <string name="stickers_add_set">Magdagdag ng set ng sticker</string>
+    <string name="stickers_remove_set">Alisin ang set ng sticker</string>
+    <string name="stickers_change_error">Hindi ma-update ang set ng sticker</string>
+    <string name="storage_save_private_gallery">I-save ang media mula sa mga pribadong chat patungo sa gallery</string>
+    <string name="storage_channel_cache">Cache ng media ng channel</string>
+    <string name="storage_cache_one_day">1 araw</string>
+    <string name="storage_cache_two_days">2 araw</string>
+    <string name="storage_cache_seven_days">7 araw</string>
+    <string name="storage_tdlib_used">TDLib storage na ginamit: %1$s</string>
+    <string name="storage_tdlib_unavailable">Hindi available ang imbakan ng TDLib</string>
+    <string name="storage_channel_clear">I-clear ang cache ng channel ngayon</string>
+    <string name="storage_channel_clearing">Ni-clear ang cache ng channel...</string>
+    <string name="storage_channel_clear_failed">Hindi ma-clear ang cache ng channel</string>
+    <string name="storage_archive_dialog_title">I-off ang Panatilihin ang mga tinanggal na mensahe?</string>
+    <string name="storage_archive_dialog_body">Piliin kung panatilihing naka-save na ang media sa archive ng mensahe.</string>
+    <string name="storage_archive_keep">Panatilihin ang umiiral na media</string>
+    <string name="storage_archive_delete">Tanggalin ang umiiral na media</string>
+    <string name="timecode_reply_title">Sumagot sa %1$s</string>
+    <string name="timecode_reply_hint">Tumugon sa %1$s…</string>
+    <string name="timecode_reply_voice">Mensahe ng boses</string>
+    <string name="timecode_reply_video_note">Mensahe ng video</string>
+    <string name="timecode_reply_audio">Audio file</string>
+    <string name="timecode_reply_detail">%1$s · %2$s</string>
+    <string name="timecode_reply_send">Ipadala gamit ang timecode %1$s</string>
+    <string name="timecode_reply_sent">Ipinadala</string>
+    <string name="timecode_reply_failed">Hindi makapagpadala ng tugon</string>
+    <string name="timecode_reply_spoken">Tumugon sa %1$s sa %2$s mula sa %3$s</string>
+    <string name="timecode_reply_spoken_parts">%1$s %2$s</string>
+    <plurals name="timecode_hours">
+        <item quantity="one">%d oras</item>
+        <item quantity="other">%d oras</item>
+    </plurals>
+    <plurals name="timecode_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="other">%d minuto</item>
+    </plurals>
+    <plurals name="timecode_seconds">
+        <item quantity="one">%d segundo</item>
+        <item quantity="other">%d segundo</item>
+    </plurals>
+    <string name="unread_reactions_mark_read">Markahan ang mga reaksyon bilang nabasa</string>
+    <string name="unread_reactions_error">Hindi ma-load ang mga hindi pa nababasang reaksyon</string>
+    <string name="unread_reactions_mark_error">Hindi mamarkahan ang mga reaksyon bilang nabasa</string>
+    <string name="notification_reactions">Mga reaksyon</string>
+    <string name="notification_new_reaction">Bagong reaksyon</string>
+    <string name="reaction_to_text">Nag-react ang %1$s ng %2$s sa \"%3$s\"</string>
+    <string name="reaction_to_poll">Nag-react ang %1$s ng %2$s sa iyong poll na \"%3$s\"</string>
+    <string name="reaction_to_photo">Nag-react ang %1$s ng %2$s sa iyong larawan</string>
+    <string name="reaction_to_video">Nag-react ang %1$s ng %2$s sa iyong video</string>
+    <string name="reaction_to_gif">Nag-react ang %1$s ng %2$s sa iyong GIF</string>
+    <string name="reaction_to_voice">Nag-react ang %1$s ng %2$s sa iyong voice message</string>
+    <string name="reaction_to_video_note">Nag-react ang %1$s ng %2$s sa iyong video message</string>
+    <string name="reaction_to_sticker">Nag-react ang %1$s ng %2$s sa iyong sticker</string>
+    <string name="reaction_to_sticker_emoji">Nag-react ang %1$s ng %2$s sa iyong sticker ng %3$s</string>
+    <string name="reaction_to_audio">Nag-react ang %1$s ng %2$s sa iyong audio</string>
+    <string name="reaction_to_file">Nag-react ang %1$s ng %2$s sa iyong file</string>
+    <string name="reaction_to_location">Nag-react ang %1$s ng %2$s sa iyong lokasyon</string>
+    <string name="reaction_to_contact">Nag-react ang %1$s ng %2$s sa iyong contact</string>
+    <string name="reaction_to_message">Nag-react ang %1$s ng %2$s sa iyong mensahe</string>
+    <plurals name="unread_reactions_badge">
+        <item quantity="one">%d mensahe na may mga hindi pa nababasang reaksyon</item>
+        <item quantity="other">%d mensahe na may hindi pa nababasang mga reaksyon</item>
+    </plurals>
+    <plurals name="unread_reactions_jump">
+        <item quantity="one">Pumunta sa hindi pa nababasang reaksyon, %d mensahe</item>
+        <item quantity="other">Pumunta sa pinakalumang hindi pa nababasang reaksyon, %d mensahe</item>
+    </plurals>
+    <string name="settings_video_note_frame_rate">Frame rate ng mensahe ng video</string>
+    <string name="settings_video_note_fps">%1$d fps</string>
+    <string name="whats_new_label">Na-update</string>
+    <string name="whats_new_title">Ano ang bago</string>
+    <string name="whats_new_done">Magpatuloy</string>
+    <string name="whats_new_timecode_title">Sagot saglit</string>
+    <string name="whats_new_timecode_body">Magsimulang mag-type habang nagpe-play at naka-pause ang isang voice message, round video o video. Ang pindutan ng orasan sa tabi ng Magpadala ng mga tugon sa sandaling iyon; Magpadala ng mga tugon nang wala ito. Mag-tap ng timecode sa isang mensahe para tumalon doon.</string>
+    <string name="whats_new_seek_title">Isang segundo pabalik o pasulong</string>
+    <string name="whats_new_seek_body">Ang −1 s at +1 s na button sa player at ang video viewer ay gumagalaw ng isang segundo. Hawakan ang isa upang magpatuloy.</string>
+    <string name="whats_new_settings_title">Mga setting sa isang pahina</string>
+    <string name="whats_new_settings_body">Ang bawat setting ay nasa isang pahina na ngayon, sa mga seksyon na may malinaw na mga divider. Hinahanap ng paghahanap ang alinman sa kanila sa pamamagitan ng pangalan.</string>
+    <string name="whats_new_files_title">Ang iyong sariling mga file ay bumukas nang sabay-sabay</string>
+    <string name="whats_new_files_body">Ang isang file na ipinadala mo mula sa teleponong ito ay bubukas mula sa orihinal, na walang pangalawang pag-download. Nagda-download lang ito kung wala na ang orihinal.</string>
+    <string name="profile_actions">Mga opsyon sa profile</string>
+    <string name="profile_block">I-block ang user</string>
+    <string name="profile_unblock">I-unblock ang user</string>
+    <string name="profile_block_confirm">I-block ang mga mensahe at tawag mula kay %1$s?</string>
+    <string name="profile_unblock_confirm">Payagan ulit ang mga mensahe at tawag mula kay %1$s?</string>
+    <string name="profile_block_error">Hindi na-update ang listahan ng mga naka-block.</string>
+    <string name="profile_report">I-report ang user</string>
+    <string name="profile_report_confirm">I-report si %1$s sa mga moderator ng Telegram?</string>
+    <string name="profile_report_emoji_status">Maaaring magtakda ng emoji status ang sinumang may Telegram Premium.</string>
+    <string name="profile_report_details">Karagdagang detalye</string>
+    <string name="profile_report_select_messages">Piliin ang mga mensaheng ire-report</string>
+    <string name="profile_report_message_notice">Maaaring suriin ng mga moderator ng Telegram ang mga pinili mong mensahe.</string>
+    <string name="profile_report_no_messages">Walang kamakailang mensaheng puwedeng i-report.</string>
+    <string name="profile_report_submit">I-report</string>
+    <string name="profile_report_sent">Naipadala ang report.</string>
+    <string name="profile_report_error">Hindi naipadala ang report.</string>
+    <string name="profile_report_demo">Tapos na ang demo report.</string>
+    <string name="profile_report_demo_notice">Isa itong offline na demo.</string>
+    <string name="profile_report_spam_confirm">I-report si %1$s sa Telegram dahil sa spam?</string>
+</resources>

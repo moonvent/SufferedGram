@@ -1,0 +1,1322 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="request_error">Solicitud fallida (error %1$d)</string>
+    <string name="phone_placeholder">&lt;código de país&gt; &lt;número&gt;</string>
+    <string name="phone_with_destination">%1$s (+%2$s)</string>
+    <string name="author_preview">%1$s: %2$s</string>
+    <string name="mention_count">@ %1$s</string>
+    <string name="mention_badge">@</string>
+    <string name="unread_badge">•</string>
+    <string name="avatar_unknown">?</string>
+    <string name="auth_missing_keys">Faltan claves API de Telegram</string>
+    <string name="auth_add_keys">Agregue TG_API_ID y TG_API_HASH a secrets.properties y reconstruya la aplicación.</string>
+    <string name="auth_connecting">Conectando</string>
+    <string name="auth_signing_out">Cerrar sesión</string>
+    <string name="auth_sign_in_title">Iniciar sesión</string>
+    <string name="auth_phone_instruction">Ingrese su número de teléfono con su código de país. El signo más es opcional.</string>
+    <string name="auth_phone">Número de teléfono</string>
+    <string name="auth_get_code">Obtener código</string>
+    <string name="auth_code_title">Código de verificación</string>
+    <string name="auth_code">Código</string>
+    <string name="continue_action">Continuar</string>
+    <string name="auth_password_title">Verificación en dos pasos</string>
+    <string name="auth_password_instruction">Ingresa tu contraseña de Telegram.</string>
+    <string name="auth_password">Contraseña</string>
+    <string name="auth_sign_in">Iniciar sesión</string>
+    <string name="auth_verification_required">Se requiere verificación adicional</string>
+    <string name="auth_password_hint">Pista: %1$s</string>
+    <string name="auth_tdlib_load_error">No se pudo cargar TDLib.</string>
+    <string name="auth_device_verification">Se requiere verificación del dispositivo para enviar un SMS. Continúa en la aplicación oficial de Telegram.</string>
+    <string name="auth_email_address">Se requiere una dirección de correo electrónico. Continúa en la aplicación oficial de Telegram.</string>
+    <string name="auth_email_code">Se requiere un código de correo electrónico. Continúa en la aplicación oficial de Telegram.</string>
+    <string name="auth_other_device">Se requiere confirmación en otro dispositivo. Continúa en la aplicación oficial de Telegram.</string>
+    <string name="auth_unsupported">Utilice la aplicación oficial de Telegram para este método de inicio de sesión.</string>
+    <string name="auth_code_telegram">Código enviado a la aplicación Telegram</string>
+    <string name="auth_code_sms">Código enviado por SMS</string>
+    <string name="auth_code_word">Palabra clave enviada por SMS</string>
+    <string name="auth_code_phrase">Frase clave enviada por SMS</string>
+    <string name="auth_code_call">Recibirás el código por teléfono</string>
+    <string name="auth_code_missed_call">Ingrese los últimos dígitos del número de teléfono entrante</string>
+    <string name="auth_code_flash_call">Ingrese el número de teléfono entrante completo</string>
+    <string name="auth_code_fragment">Código disponible en Fragmento</string>
+    <string name="auth_code_prompt">Ingresa tu código de verificación</string>
+    <string name="auth_first_letter">Primera letra: %1$s</string>
+    <string name="auth_first_word">Primera palabra: %1$s</string>
+    <string name="chats_waiting_for_network">Esperando red...</string>
+    <string name="chats_connecting">Conectando...</string>
+    <string name="chats_updating">Actualizando...</string>
+    <string name="chat_muted">silenciado</string>
+    <string name="menu">Menú</string>
+    <string name="sign_out">Cerrar sesión</string>
+    <string name="chats_empty">Sin chats</string>
+    <string name="retry">Reintentar</string>
+    <string name="dismiss">Cerrar</string>
+    <string name="pinned">Fijado</string>
+    <string name="back">Atrás</string>
+    <string name="video_note">mensaje de vídeo</string>
+    <string name="voice_note">Mensaje de voz</string>
+    <string name="media_play">Reproducir</string>
+    <string name="media_pause">Pausa</string>
+    <string name="media_open_message">Abrir mensaje en reproducción</string>
+    <string name="media_close">Cerrar jugador</string>
+    <string name="media_retry">Reintentar la reproducción</string>
+    <string name="media_buffering">Almacenamiento en búfer</string>
+    <string name="voice_downloading">Descargando mensaje de voz</string>
+    <string name="voice_unlistened">Mensaje de voz no escuchado</string>
+    <string name="voice_seek">Posición del mensaje de voz</string>
+    <string name="video_unviewed">Mensaje de vídeo no visto</string>
+    <string name="video_downloading">Descargando mensaje de vídeo</string>
+    <string name="video_seek">Posición del mensaje de video</string>
+    <string name="video_record">Grabar mensaje de vídeo</string>
+    <string name="video_record_flip">Cambiar de cámara</string>
+    <string name="video_record_error">No se pudo grabar un mensaje de video.</string>
+    <string name="video_permission_title">Acceso a cámara y micrófono.</string>
+    <string name="video_permission_rationale">Permita el acceso a la cámara y al micrófono para grabar mensajes de video.</string>
+    <string name="switch_to_video">Cambiar a mensajes de vídeo</string>
+    <string name="switch_to_voice">Cambiar a mensajes de voz</string>
+    <string name="voice_record">Grabar mensaje de voz</string>
+    <string name="voice_record_cancel">Cancelar grabación</string>
+    <string name="voice_record_send">Enviar mensaje de voz</string>
+    <string name="voice_record_slide">Deslizar para cancelar</string>
+    <string name="voice_record_lock_hint">Deslice hacia arriba para bloquear</string>
+    <string name="voice_record_error">No se pudo grabar un mensaje de voz.</string>
+    <string name="voice_permission_title">Acceso al micrófono</string>
+    <string name="voice_permission_rationale">Permita el acceso al micrófono para grabar mensajes de voz cuando mantiene presionado el botón del micrófono.</string>
+    <string name="voice_permission_allow">Continuar</string>
+    <string name="voice_permission_settings">Abrir configuración</string>
+    <string name="voice_permission_cancel">Cancelar</string>
+    <string name="rich_text">Texto formateado</string>
+    <string name="draft">Borrador</string>
+    <string name="photo">Foto</string>
+    <string name="video">Vídeo</string>
+    <string name="sticker">Pegatina</string>
+    <string name="file">Archivo</string>
+    <string name="animation">GIF</string>
+    <string name="audio">Audio</string>
+    <string name="paid_media">Medios pagados</string>
+    <string name="location">Ubicación</string>
+    <string name="contact">Contacto</string>
+    <string name="poll">Encuesta</string>
+    <string name="story">historia</string>
+    <string name="game">juego</string>
+    <string name="message_pinned">Mensaje fijado</string>
+    <string name="chat_created">Chat creado</string>
+    <string name="chat_title_changed">El título del chat cambió</string>
+    <string name="chat_photo_changed">La foto del chat cambió</string>
+    <string name="chat_joined">Los miembros se unieron al chat.</string>
+    <string name="chat_left">Un miembro abandonó el chat.</string>
+    <string name="message_unsupported">Mensaje no admitido</string>
+    <string name="draft_preview">Borrador: %1$s</string>
+    <string name="you">tu</string>
+    <string name="user_unknown">Usuario desconocido</string>
+    <string name="sender_unknown">Remitente desconocido</string>
+    <string name="untitled_chat">Charla sin título</string>
+    <plurals name="auth_code_length">
+        <item quantity="one">%d personaje</item>
+        <item quantity="many">%d caracteres</item>
+        <item quantity="other">%d caracteres</item>
+    </plurals>
+    <string name="message_today">hoy</string>
+    <string name="message_yesterday">ayer</string>
+    <string name="message_unread_divider">Mensajes no leídos</string>
+    <string name="message_empty">Sin mensajes</string>
+    <string name="message_loading_error">No se pudieron cargar mensajes.</string>
+    <string name="message_unavailable">Este mensaje no está disponible.</string>
+    <string name="message_reply">Responder</string>
+    <string name="message_copy">Copiar texto</string>
+    <string name="message_reply_cancel">Cancelar respuesta</string>
+    <string name="message_reply_unavailable">Mensaje original no disponible</string>
+    <string name="message_reply_loading">mensaje original</string>
+    <string name="message_forwarded">Reenviado desde %1$s</string>
+    <string name="message_compose">Mensaje</string>
+    <string name="message_send">enviar</string>
+    <string name="message_send_error">No se pudo enviar el mensaje (error %1$d).</string>
+    <string name="message_jump_latest">Saltar a lo último</string>
+    <string name="message_count">%s</string>
+    <string name="message_edited">Editado</string>
+    <string name="message_sending">Enviando</string>
+    <string name="message_sent">Enviado</string>
+    <string name="message_read">Leído</string>
+    <string name="message_failed">Envío fallido</string>
+    <string name="message_duration">%1$d:%2$02d</string>
+    <string name="message_duration_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="message_sticker_emoji">Pegatina %1$s</string>
+    <string name="message_audio_detail">%1$s (%2$s)</string>
+    <string name="message_location_coordinates">Ubicación (%1$.4f, %2$.4f)</string>
+    <string name="message_labeled_value">%1$s: %2$s</string>
+    <string name="message_service">Mensaje de servicio</string>
+    <string name="message_joined">Un miembro se unió al chat.</string>
+    <string name="message_title_changed">El título del chat cambió a %1$s.</string>
+    <string name="message_photo_removed">Foto de chat eliminada</string>
+    <string name="message_chat_upgraded">Grupo actualizado</string>
+    <string name="message_background_changed">El fondo del chat cambió</string>
+    <string name="message_theme_changed">El tema del chat cambió</string>
+    <string name="message_auto_delete_changed">Se cambió el temporizador de eliminación automática</string>
+    <string name="message_topic_created">Tema creado</string>
+    <string name="message_topic_changed">Tema actualizado</string>
+    <string name="message_contact_registered">Un contacto se unió a Telegram</string>
+    <string name="message_video_chat_started">Se inició el chat de vídeo</string>
+    <string name="message_video_chat_ended">El chat de vídeo finalizó</string>
+    <string name="message_screenshot">Captura de pantalla tomada</string>
+    <string name="message_spoiler_mask">•</string>
+    <string name="message_media_spoiler">Toca para revelar medios</string>
+    <plurals name="message_view_count">
+        <item quantity="one">%s vista</item>
+        <item quantity="many">%s vistas</item>
+        <item quantity="other">%s vistas</item>
+    </plurals>
+    <plurals name="message_jump_unread">
+        <item quantity="one">Saltar al último mensaje, %d no leído</item>
+        <item quantity="many">Saltar a los últimos %d mensajes no leídos</item>
+        <item quantity="other">Saltar a los últimos %d mensajes no leídos</item>
+    </plurals>
+    <string name="send_reply_plain">Responder sin marca de tiempo</string>
+    <string name="viewer_source_gone">El mensaje no está disponible o no tiene medios visibles.</string>
+    <string name="viewer_incomplete">La transferencia finalizó antes de que se completara el archivo.</string>
+    <string name="viewer_transfer_error">Error TDLib %1$d - %2$s</string>
+    <string name="viewer_superseded">Otra transferencia interrumpió la reproducción. Vuelva a intentarlo después de que termine.</string>
+    <string name="viewer_image_error">No se puede decodificar esta imagen. El archivo puede estar dañado o no ser compatible.</string>
+    <string name="viewer_missing">Falta el archivo o se perdió el acceso.</string>
+    <string name="viewer_player_error">Falló la reproducción - %1$s</string>
+    <string name="viewer_codec_error">Este dispositivo no pudo decodificar el video (%1$s).</string>
+    <string name="viewer_download_first">Descarga el vídeo completo y reprodúcelo.</string>
+    <string name="viewer_retry_failed">El reintento falló. %1$s</string>
+    <string name="stickers_recommended">Recomendado</string>
+    <string name="sticker_preview">Vista previa de la pegatina</string>
+    <string name="contact_developer">Contactar con el desarrollador</string>
+    <string name="developer_bot_summary">Informar un error o sugerir un cambio a través de @%1$s</string>
+    <string name="developer_bot_opening">Abriendo chat de soporte...</string>
+    <string name="developer_bot_error">No se pudo abrir el bot de soporte. Por favor inténtalo de nuevo.</string>
+    <string name="settings_search_developer">comentarios soporte informe de error sugerencia ayuda bot</string>
+    <string name="message_open_comment">Abrir comentario</string>
+    <string name="attachment_take_photo">tomar foto</string>
+    <string name="attachment_record_video">Grabar vídeo</string>
+    <string name="attachment_camera_failed">No se pudieron capturar los medios. Comprueba que haya una aplicación de cámara disponible.</string>
+    <string name="attachment_camera_permission">Permitir el acceso a la cámara para tomar fotografías o grabar videos.</string>
+    <string name="settings_voice_microphone">Micrófono de grabación predeterminado</string>
+    <string name="settings_voice_microphone_auto">Valor predeterminado del sistema</string>
+    <string name="settings_voice_microphone_phone">micrófono del teléfono</string>
+    <string name="settings_voice_microphone_bluetooth">auriculares bluetooth</string>
+    <string name="settings_voice_microphone_wired">Auriculares con cable</string>
+    <string name="settings_voice_microphone_usb">micrófono USB</string>
+    <string name="settings_search_voice_microphone">grabación de voz entrada de audio micrófono auriculares bluetooth usb</string>
+    <string name="settings_voice_microphone_reconnect">Si desconecta su micrófono predeterminado, la grabación utiliza otra entrada. Vuelva a conectarlo para usarlo nuevamente automáticamente.</string>
+    <string name="recording_choose_microphone">Elige micrófono</string>
+    <string name="voice_microphone_unavailable">No se pudo cambiar al micrófono seleccionado.</string>
+    <string name="accessibility_title">Accesibilidad</string>
+    <string name="accessibility_font">fuente</string>
+    <string name="accessibility_font_system">Sistema</string>
+    <string name="accessibility_font_atkinson">Atkinson hiperlegible</string>
+    <string name="accessibility_font_dyslexic">AbiertoDisléxico</string>
+    <string name="accessibility_font_preview">El veloz zorro marrón salta sobre el perro perezoso.</string>
+    <string name="accessibility_text_size">Tamaño del texto</string>
+    <string name="accessibility_percent">%1$d%%</string>
+    <string name="accessibility_spacing">Espacio adicional entre letras y líneas</string>
+    <string name="accessibility_reduce_motion">Reducir el movimiento</string>
+    <string name="accessibility_system_motion">Las animaciones están desactivadas en la configuración de Android.</string>
+    <string name="accessibility_palette">paleta de colores</string>
+    <string name="accessibility_palette_default">Predeterminado</string>
+    <string name="accessibility_palette_red_green">Caja fuerte rojo-verde</string>
+    <string name="accessibility_palette_blue_yellow">Caja fuerte azul-amarilla</string>
+    <string name="accessibility_palette_high_contrast">Alto contraste</string>
+    <string name="accessibility_haptics">hápticos</string>
+    <string name="accessibility_licenses">Licencias</string>
+    <string name="accessibility_license_error">No se pudo leer esta licencia.</string>
+    <string name="accessibility_record_voice">Grabar mensaje de voz (toque para comenzar, toque para enviar)</string>
+    <string name="accessibility_record_video">Grabar mensaje de video (toque para comenzar, toque para enviar)</string>
+    <string name="accessibility_disclaimer_unlock">Activa ESTE enlace</string>
+    <string name="accessibility_incoming_read">Leído</string>
+    <string name="accessibility_incoming_unread">No leído</string>
+    <string name="accessibility_album">Álbum multimedia</string>
+    <string name="accessibility_rich_message">mensaje rico</string>
+    <string name="accessibility_delete_unavailable">Este mensaje no se puede eliminar.</string>
+    <string name="accessibility_react">reaccionar</string>
+    <plurals name="accessibility_reaction_count">
+        <item quantity="one">%1$s, reacción %2$d</item>
+        <item quantity="many">%1$s, reacciones %2$d</item>
+        <item quantity="other">%1$s, reacciones %2$d</item>
+    </plurals>
+    <string name="accessibility_play_sticker">Jugar pegatina</string>
+    <string name="accessibility_play_animation">Reproducir animación</string>
+    <string name="accessibility_playback_position">%1$s de %2$s</string>
+    <plurals name="accessibility_chat_mentions">
+        <item quantity="one">%d mención no leída</item>
+        <item quantity="many">%d menciones no leídas</item>
+        <item quantity="other">%d menciones no leídas</item>
+    </plurals>
+    <plurals name="accessibility_chat_unread">
+        <item quantity="one">%d mensaje no leído</item>
+        <item quantity="many">%d mensajes no leídos</item>
+        <item quantity="other">%d mensajes no leídos</item>
+    </plurals>
+    <string name="account_delete_title">Eliminar cuenta</string>
+    <string name="account_delete_consequences">Su cuenta de Telegram y todos los mensajes, contactos y chats asociados a ella se eliminarán permanentemente de los servidores de Telegram en todas las aplicaciones y dispositivos. No puedes deshacer esto.</string>
+    <string name="account_delete_groups">Los grupos y canales que creaste permanecerán sin su creador. Es posible que otras personas todavía tengan copias de los mensajes que les enviaste.</string>
+    <string name="account_delete_web">Eliminar en la web en su lugar</string>
+    <string name="account_delete_web_error">No se pudo abrir la página de eliminación de cuenta en un navegador.</string>
+    <string name="account_delete_reason">Razón (opcional)</string>
+    <string name="account_delete_type_confirmation">Escriba %1$s para confirmar</string>
+    <string name="account_delete_password">Contraseña de verificación en 2 pasos</string>
+    <string name="account_delete_working">Solicitando la eliminación de la cuenta...</string>
+    <string name="account_delete_confirm_title">¿Eliminar cuenta permanentemente?</string>
+    <string name="account_delete_cancel">Cancelar</string>
+    <string name="account_delete_password_required">Ingrese su contraseña de verificación en dos pasos de Telegram para continuar.</string>
+    <string name="account_delete_password_retry">Telegram no pudo verificar esa contraseña. Ingrese su contraseña actual de verificación en dos pasos e inténtelo nuevamente.</string>
+    <string name="account_delete_scheduled">Telegram ha programado la eliminación después de una espera de seguridad de hasta siete días. Sigue el mensaje de Telegram si quieres cancelarlo. Respuesta del servidor (%1$s).</string>
+    <string name="account_delete_too_recent">Telegram bloqueó la eliminación porque esta sesión o cambio de contraseña era demasiado reciente. Vuelva a intentarlo después del período de espera del servidor (%1$s).</string>
+    <string name="account_delete_server_error">Telegram no pudo eliminar la cuenta. Respuesta del servidor (%1$s).</string>
+    <string name="account_delete_cleanup_title">Cuenta eliminada</string>
+    <string name="account_delete_cleanup_error">Algunos datos de la cuenta no se pudieron eliminar de este dispositivo. Vuelva a intentar terminar de borrarlo.</string>
+    <string name="accounts_title">Cuentas</string>
+    <string name="accounts_add">Agregar cuenta</string>
+    <string name="accounts_active">Activo</string>
+    <string name="accounts_numbered">Cuenta %1$d</string>
+    <string name="accounts_phone">+%1$s</string>
+    <string name="accounts_limit">Puede agregar hasta cuentas %1$d</string>
+    <string name="accounts_duplicate">Esta cuenta ya está agregada</string>
+    <string name="accounts_cancel_login">Cancelar inicio de sesión</string>
+    <string name="accounts_identity_loading">Los detalles de la cuenta existente aún se están cargando. Vuelve a intentarlo en breve.</string>
+    <string name="accounts_save_error">No se pudo guardar la configuración de la cuenta</string>
+    <plurals name="accounts_unread">
+        <item quantity="one">%d chat no leído</item>
+        <item quantity="many">%d chats no leídos</item>
+        <item quantity="other">%d chats no leídos</item>
+    </plurals>
+    <string name="ad_label">Anuncio</string>
+    <string name="ad_label_recommended">Recomendado</string>
+    <string name="ad_menu">Opciones de anuncios</string>
+    <string name="ad_about">Acerca de este anuncio</string>
+    <string name="ad_report">Denunciar anuncio</string>
+    <string name="ad_about_text">Telegram muestra mensajes patrocinados en canales públicos con muchos suscriptores. Telegram los elige para el canal; SufferedGram sólo los muestra y no obtiene nada de ellos.</string>
+    <string name="ad_about_ok">bien</string>
+    <string name="ad_report_cancel">Cancelar</string>
+    <string name="ad_reported">Gracias, el anuncio fue reportado.</string>
+    <string name="ad_hidden">Los anuncios están ocultos para ti</string>
+    <string name="ad_premium_required">Ocultar anuncios necesita Telegram Premium</string>
+    <string name="ad_report_failed">No se pudo reportar el anuncio</string>
+    <string name="archive_keep_messages">Mantener mensajes eliminados</string>
+    <string name="archive_size">Tamaño del archivo: %1$s</string>
+    <string name="archive_loading">Cargando…</string>
+    <string name="archive_deleted">eliminado</string>
+    <string name="archive_edit_history">Editar historial</string>
+    <string name="archive_album_item">Elemento editado %1$d</string>
+    <string name="archive_history_empty">No hay versiones almacenadas</string>
+    <string name="archive_version_time">%1$s · %2$s</string>
+    <string name="archive_current_version">Actual · %1$s</string>
+    <string name="archive_play_media">Reproducir medios guardados</string>
+    <string name="archive_saved_media">Medios guardados</string>
+    <string name="archive_close">Cerrar</string>
+    <string name="archive_observed_activity">Actividad observada</string>
+    <string name="archive_no_activity">Aún no se observa actividad</string>
+    <string name="archive_active">%1$s · activo %2$s (%3$s)</string>
+    <string name="archive_activity_today">%1$s</string>
+    <string name="archive_activity_yesterday">ayer en %1$s</string>
+    <string name="archive_activity_date">%1$s en %2$s</string>
+    <string name="archive_event_online">en línea</string>
+    <string name="archive_event_offline">último en línea</string>
+    <string name="archive_event_message">envió un mensaje</string>
+    <string name="archive_event_read">leer un mensaje</string>
+    <string name="archive_event_typing">escribiendo</string>
+    <string name="archive_event_recording_voice">grabar un mensaje de voz</string>
+    <string name="archive_event_recording_video">grabando un vídeo</string>
+    <string name="archive_event_sending_voice">enviando un mensaje de voz</string>
+    <string name="archive_event_sending_video">enviando un vídeo</string>
+    <string name="archive_event_sending_photo">enviando una foto</string>
+    <string name="archive_event_sending_file">enviando un archivo</string>
+    <string name="archive_event_choosing_sticker">elegir una pegatina</string>
+    <string name="archive_event_choosing_location">eligiendo una ubicación</string>
+    <string name="archive_event_choosing_contact">elegir un contacto</string>
+    <string name="archive_event_playing_game">jugando un juego</string>
+    <string name="archive_event_watching_animation">viendo animaciones</string>
+    <string name="archive_activity_entry">%1$s · %2$s</string>
+    <string name="archive_event_with_duration">%1$s para %2$s</string>
+    <string name="archive_duration_seconds">%1$d s</string>
+    <string name="archive_duration_minutes">%1$d min</string>
+    <string name="archive_duration_hours">%1$d h %2$d min</string>
+    <string name="archive_media_size">Medios guardados: %1$s</string>
+    <string name="attachment_as_media">Como medios</string>
+    <string name="attachment_as_files">Como archivos</string>
+    <string name="auth_test_servers">Servidores de prueba de Telegram</string>
+    <string name="auth_use_regular_servers">Utilice servidores regulares</string>
+    <string name="auth_code_test">Ingrese el código de inicio de sesión de prueba. No se envía ningún SMS.</string>
+    <string name="auth_server_save_error">No se pudo guardar la selección del servidor. Intentar otra vez.</string>
+    <string name="auth_sign_up">Regístrate</string>
+    <string name="auth_first_name">nombre</string>
+    <string name="auth_last_name_optional">Apellido (opcional)</string>
+    <string name="auth_terms_of_service">Términos de servicio</string>
+    <string name="auth_minimum_age">Debes tener al menos %1$d años para registrarte.</string>
+    <string name="bot_unsupported">Aún no es compatible.</string>
+    <string name="bot_web_app_unsupported">Las miniaplicaciones aún no son compatibles.</string>
+    <string name="bot_action_failed">No se pudo completar la acción del bot.</string>
+    <string name="bot_ok">bien</string>
+    <string name="bot_copy">Texto del robot</string>
+    <string name="bot_copied">Copiado al portapapeles.</string>
+    <string name="bot_login_question">¿Iniciar sesión en %1$s como %2$s?</string>
+    <string name="bot_login_allow">Permitir que %1$s envíe mensajes</string>
+    <string name="bot_login">Iniciar sesión</string>
+    <string name="bot_share_phone_question">¿Compartes tu número de teléfono con %1$s?</string>
+    <string name="bot_share_phone">Compartir</string>
+    <string name="bot_name_fallback">el robot</string>
+    <string name="bot_show_keyboard">Mostrar teclado de robot</string>
+    <string name="bot_show_ime">Mostrar teclado del sistema</string>
+    <string name="bot_commands">Comandos de robots</string>
+    <string name="bot_start">Empezar</string>
+    <string name="bot_restart">Reiniciar</string>
+    <string name="bot_command_menu_symbol">/</string>
+    <string-array name="demo_bot_text">
+        <item>Robot de demostración</item>
+        <item>Pruebe comandos y teclados con este bot sin conexión.</item>
+        <item>Pruebe un botón a continuación o toque /help.</item>
+        <item>Elija un tema con el teclado del bot.</item>
+        <item>Elija un tema o escriba un comando</item>
+        <item>¡Gracias por probar un botón!</item>
+        <item>Esta es una alerta de Demo Bot.</item>
+        <item>¡Hola desde Demo Bot!</item>
+        <item>Puedes probar /help, /menu o cualquiera de los botones del teclado.</item>
+    </string-array>
+    <string-array name="demo_bot_buttons">
+        <item>saludar</item>
+        <item>Mostrar alerta</item>
+        <item>Visitar sitio web</item>
+        <item>Copiar texto</item>
+        <item>Abrir miniaplicación</item>
+        <item>Acerca de</item>
+        <item>Consejos</item>
+        <item>Ejemplos</item>
+        <item>Más</item>
+    </string-array>
+    <string-array name="demo_bot_command_descriptions">
+        <item>iniciar el robot</item>
+        <item>obtener ayuda</item>
+        <item>mostrar el menú</item>
+    </string-array>
+    <string name="licenses_tgcalls_note">Biblioteca compartida para audio de llamadas individuales. La fuente del proyecto incluye el script de compilación y las fuentes de la biblioteca fijadas.</string>
+    <string name="licenses_lgpl3">Licencia pública general reducida GNU 3.0</string>
+    <string name="licenses_call_audio_deps_title">Llamar a las dependencias de audio</string>
+    <string name="licenses_call_audio_deps_note">WebRTC y sus bibliotecas de audio y redes.</string>
+    <string name="licenses_call_audio_deps_terms">Licencias y avisos de terceros</string>
+    <string name="chat_select">Seleccionar chat</string>
+    <string name="chat_clear_selection">Borrar selección</string>
+    <plurals name="chat_selection_count">
+        <item quantity="one">%d chat seleccionado</item>
+        <item quantity="many">%d chats seleccionados</item>
+        <item quantity="other">%d chats seleccionados</item>
+    </plurals>
+    <string name="chat_mark_read">Marcar como leído</string>
+    <string name="chat_mark_unread">Marcar como no leído</string>
+    <string name="chat_pin">Alfiler</string>
+    <string name="chat_unpin">Desanclar</string>
+    <string name="chat_unarchive">Desarchivar</string>
+    <string name="chat_action_error">No se pudo completar la acción para cada chat seleccionado.</string>
+    <string name="chat_mute_cancel">Cancelar</string>
+    <string name="chat_mute_duration">Silenciar para</string>
+    <string name="chat_mute_fifteen_minutes">15 minutos</string>
+    <string name="chat_mute_thirty_minutes">30 minutos</string>
+    <string name="chat_mute_one_hour">1 hora</string>
+    <string name="chat_mute_eight_hours">8 horas</string>
+    <string name="chat_mute_forever">Para siempre</string>
+    <string name="export_language">es</string>
+    <string name="export_chat_menu">Opciones de chat</string>
+    <string name="export_chat">Exportar chat</string>
+    <string name="export_chat_fallback">Charla</string>
+    <string name="export_period">Periodo</string>
+    <string name="export_last_day">Último 1 día</string>
+    <string name="export_last_days">Últimos %d días</string>
+    <string name="export_all">Todos</string>
+    <string name="export_custom">Rango personalizado</string>
+    <string name="export_date_range">%1$s - %2$s</string>
+    <string name="export_all_through">Durante %s</string>
+    <string name="export_format">Formato</string>
+    <string name="export_html">HTML</string>
+    <string name="export_pdf">PDF</string>
+    <string name="export_include_media">incluir medios</string>
+    <string name="export_include_history">Incluir versiones eliminadas y editadas</string>
+    <string name="export_start">Exportar</string>
+    <string name="export_cancel">Cancelar</string>
+    <string name="export_use_dates">Usar fechas</string>
+    <string name="export_working">Exportando chat</string>
+    <string name="export_progress">%s mensajes recopilados</string>
+    <string name="export_saved">Chat exportado</string>
+    <string name="export_failed">No se pudo exportar este chat. Intentar otra vez.</string>
+    <string name="export_open">Abierto</string>
+    <string name="export_share">Compartir</string>
+    <string name="export_open_failed">Ninguna aplicación pudo abrir esta exportación.</string>
+    <string name="export_page">Página %s</string>
+    <string name="export_empty">No hay mensajes en este período.</string>
+    <string name="export_reply">Responder</string>
+    <string name="export_reply_unavailable">Mensaje original no disponible</string>
+    <string name="export_earlier_version">Versión anterior</string>
+    <string name="export_truncated_quote">%s…</string>
+    <string name="export_custom_reaction">emojis personalizados</string>
+    <string name="export_paid_reaction">estrella</string>
+    <string name="export_reaction_count">%1$s × %2$s</string>
+    <string name="comments_title">Comentarios</string>
+    <string name="comments_leave">Deja un comentario</string>
+    <string name="comments_unread">No leído</string>
+    <string name="comments_unavailable">No se pudo abrir este hilo.</string>
+    <plurals name="comments_count">
+        <item quantity="one">%s comentario</item>
+        <item quantity="many">%s comentarios</item>
+        <item quantity="other">%s comentarios</item>
+    </plurals>
+    <plurals name="comments_replies_count">
+        <item quantity="one">%s respuesta</item>
+        <item quantity="many">%s respuestas</item>
+        <item quantity="other">%s respuestas</item>
+    </plurals>
+    <string name="local_database_encrypted">Base de datos local: cifrada</string>
+    <string name="local_database_migrating">Base de datos local: migrando…</string>
+    <string name="local_database_restart">Base de datos local: reiniciar para finalizar la migración</string>
+    <string name="local_database_archive_deferred">Base de datos local: el cifrado del archivo se volverá a intentar al reiniciar</string>
+    <string name="local_database_td_deferred">Base de datos local: el cifrado de la sesión se volverá a intentar al reiniciar</string>
+    <string name="local_database_archive_unavailable">Base de datos local: no se pudo abrir el archivo</string>
+    <string name="local_database_demo">Base de datos local: no cifrada para datos de demostración</string>
+    <string name="local_database_open_error">No se pudo abrir la base de datos local. Reinicie la aplicación para volver a intentarlo.</string>
+    <string name="local_database_key_lost_title">Clave de base de datos local no disponible</string>
+    <string name="local_database_key_lost_body">Este dispositivo ya no puede desbloquear la base de datos local de esta cuenta. Puedes iniciar sesión nuevamente para restaurar tus chats sincronizados.</string>
+    <string name="local_database_sign_in_again">Iniciar sesión nuevamente</string>
+    <string name="local_database_reset_body">Esto elimina la sesión local y el archivo de esta cuenta, incluidas las eliminaciones guardadas y las ediciones anteriores. Se mantienen otras cuentas.</string>
+    <string name="demo_try">Pruebe la demostración</string>
+    <string name="demo_label">Demostración</string>
+    <string name="demo_log_out">Cerrar sesión</string>
+    <string name="demo_open_error">No se pudo abrir la demostración. Intentar otra vez.</string>
+    <string name="demo_external_link">Los enlaces externos no están disponibles en el modo de demostración.</string>
+    <string name="demo_storage_used">Almacenamiento de medios de demostración utilizado: %1$s</string>
+    <string name="demo_storage_unavailable">Almacenamiento de medios de demostración no disponible</string>
+    <string name="demo_hide_badge">Ocultar insignia de demostración</string>
+    <string-array name="demo_chat_titles">
+        <item>Paseos de fin de semana</item>
+        <item>Registro de cambios del cuaderno</item>
+        <item>Estudios de luz</item>
+        <item>El boletín local</item>
+        <item>Mesa de estudio</item>
+        <item>Sala de lectura</item>
+        <item>Escritorio comunitario</item>
+    </string-array>
+    <string-array name="demo_folder_names">
+        <item>personales</item>
+        <item>trabajo</item>
+        <item>Canales</item>
+    </string-array>
+    <string-array name="demo_saved">
+        <item>Algunas cosas para practicar con la cámara esta semana.</item>
+        <item>Pruebe un cuadro desde el mismo lugar todas las noches.</item>
+    </string-array>
+    <string-array name="demo_alex">
+        <item>¿Sigues recorriendo el largo camino a casa?</item>
+        <item>Sí. La luz es mejor junto al agua.</item>
+        <item>Tome la pasarela. La barandilla es lo suficientemente baja como para inclinarse con una cámara.</item>
+        <item>Traje la lente pequeña.</item>
+        <item>¿Encontraste al final el camino de la cresta?</item>
+        <item>La vista desde la cresta</item>
+        <item>Lo encontré justo antes de que aparecieran las nubes.</item>
+        <item>Eso va directamente a la pared de fotos.</item>
+        <item>El agua estaba muy tranquila en el camino de regreso.</item>
+        <item>Guardé el lugar para la próxima vez.</item>
+        <item>¿Grabaste el sonido debajo del puente?</item>
+        <item>Sólo unos segundos. Puedo desenterrarlo.</item>
+        <item>Un rincón tranquilo del día.</item>
+        <item>Ojalá las luces permanecieran encendidas un poco más.</item>
+        <item>Podemos ir antes la próxima vez.</item>
+        <item>Aquí está la grabación que mencioné.</item>
+        <item>Grabación junto al agua</item>
+        <item>0:04 esta parte</item>
+        <item>Ese pequeño chapuzón fue un pájaro alzando el vuelo.</item>
+        <item>Pensé que eran las primeras gotas de lluvia.</item>
+        <item>El viento arreció inmediatamente después de eso.</item>
+        <item>Menos mal que nos quedamos un minuto más.</item>
+        <item>Hice un pequeño bucle con los colores de la noche.</item>
+        <item>Un bucle de colores de noche</item>
+    </string-array>
+    <string-array name="demo_sam">
+        <item>Dejé un pequeño espacio en la pared de fotos.</item>
+        <item>Prueba un par con los mismos colores pero con diferentes formas.</item>
+        <item>Tengo algunos de la costa que podrían funcionar.</item>
+        <item>Dejemos el centro despejado.</item>
+        <item>Puedo traer las huellas la próxima vez que nos veamos.</item>
+        <item>El intercambio de patio abre este fin de semana.</item>
+        <item>Suena como un buen lugar para encontrar un marco.</item>
+        <item>Te mostraré dos opciones.</item>
+        <item>Dos direcciones para el muro fotográfico.</item>
+        <item>estudio abstracto</item>
+        <item>Los colores combinan mejor de lo que esperaba.</item>
+        <item>Me gusta el segundo al lado de la ventana.</item>
+        <item>Allí la luz es más suave por la mañana.</item>
+        <item>Un pensamiento rápido sobre el arreglo.</item>
+        <item>Puedo bajar un poco el marco más pequeño.</item>
+        <item>¿Cuánto espacio debemos dejar entre ellos?</item>
+        <item>El diseño y las dimensiones de la pared.</item>
+        <item>Marcaré las esquinas antes de colgar algo.</item>
+        <item>Buena idea. Es más fácil de ajustar en papel.</item>
+        <item>Comprobaré el espacio una vez más.</item>
+        <item>El diseño está listo para compartir.</item>
+    </string-array>
+    <string-array name="demo_jordan">
+        <item>Encontré el trípode más ligero.</item>
+        <item>Eso cabe en el bolsillo lateral.</item>
+        <item>Recuerda traer un paño para la lente.</item>
+        <item>Ya en la bolsa.</item>
+        <item>Reúnase junto al tablón de anuncios al mediodía.</item>
+        <item>Traeré el mapa del sendero.</item>
+        <item>Dibujé el camino que queda cerca del agua.</item>
+    </string-array>
+    <string-array name="demo_taylor">
+        <item>Guardé un asiento para el grupo de lectura.</item>
+        <item>Gracias. Traigo una copia de repuesto.</item>
+        <item>Estaremos en la mesa cerca de la ventana.</item>
+    </string-array>
+    <string-array name="demo_rowan">
+        <item>El diseño parece más tranquilo con márgenes más amplios.</item>
+        <item>Saqué las pequeñas ilustraciones del encabezado.</item>
+        <item>¿Podrías enviar una prueba antes de la próxima revisión?</item>
+        <item>Enviaré la prueba después del almuerzo.</item>
+    </string-array>
+    <string-array name="demo_casey">
+        <item>Hay un pequeño intercambio de semillas en el patio.</item>
+        <item>Me sobran semillas de albahaca.</item>
+        <item>Guárdame un sobre si pasas por aquí.</item>
+    </string-array>
+    <string-array name="demo_walks">
+        <item>¿Qué tal una caminata corta este fin de semana?</item>
+        <item>Estoy libre después del desayuno.</item>
+        <item>Hay una ruta que sigue el agua.</item>
+        <item>El sendero se bifurca justo antes de la cresta.</item>
+        <item>Elijamos el lado tranquilo si hay mucha gente.</item>
+        <item>Esa ruta tiene alguna parada para almorzar.</item>
+        <item>Agregaré la ruta a mis notas guardadas.</item>
+        <item>¿Deberíamos traer una cámara?</item>
+        <item>Sí, pero mantendré mi bolso liviano.</item>
+        <item>Tengo espacio para un trípode pequeño.</item>
+        <item>Conviene detenerse en el mirador si el cielo está despejado.</item>
+        <item>Las previsiones son buenas hasta el momento.</item>
+        <item>Traeré agua y algunos bocadillos.</item>
+        <item>Aquí está el puesto de observación de la última vez.</item>
+        <item>La vista desde la cresta</item>
+        <item>Sería un hermoso lugar para detenerse.</item>
+        <item>¿Cuánto dura el bucle?</item>
+        <item>Algo menos de dos horas a ritmo suave.</item>
+        <item>Eso funciona para mí.</item>
+        <item>Siempre podemos volver atrás en el puente.</item>
+        <item>Comprobaré dónde están los bancos.</item>
+        <item>Hay uno justo más allá de la curva.</item>
+        <item>Podemos encontrarnos en el tablón de anuncios.</item>
+        <item>¿El pequeño cartel al lado de la puerta?</item>
+        <item>Sí, ese es el indicado.</item>
+        <item>Guardé una foto de la entrada.</item>
+        <item>La puerta debería estar abierta para entonces.</item>
+        <item>Puedo llegar unos minutos antes.</item>
+        <item>Una breve animación usando colores del sendero.</item>
+        <item>Ese azul me recuerda al agua de allí.</item>
+        <item>Esta mañana volví a comprobar la ruta.</item>
+        <item>La cresta está abierta por ambos lados.</item>
+        <item>Deberíamos decidir antes de hacer las maletas.</item>
+        <item>Hagamos una votación rápida.</item>
+        <item>Agregué una opción para un día más corto.</item>
+        <item>¿Dónde deberíamos ir este fin de semana?</item>
+        <item>\@avery_linden can you bring the little map?</item>
+        <item>Puedo traer agua de repuesto.</item>
+    </string-array>
+    <string-array name="demo_updates">
+        <item>La versión 1.4 ya está disponible. La galería se abre más rápido y conserva tu lugar cuando regresas.</item>
+        <item>Una pequeña mejora para las cubiertas de colección: la posición del cultivo ahora se traslada a todos los tamaños.</item>
+        <item>La versión 1.4.1 corrige un salto al volver a abrir una nota larga desde la búsqueda.</item>
+        <item>Los borradores ahora mantienen sus saltos de línea cuando mueves una nota a otra colección.</item>
+        <item>Estamos probando una forma más silenciosa de mostrar el progreso de la carga.</item>
+        <item>Nuevo diseño de portada, con más espacio para fotografías.</item>
+        <item>La versión 1.5 agrega un índice para cuadernos largos.</item>
+        <item>Notas de la versión · #Diseño</item>
+    </string-array>
+    <string-array name="demo_photos">
+        <item>Un estudio de formas cálidas y frescas.</item>
+        <item>Nubes densas en el otro lado de la cresta.</item>
+        <item>Patrones que deja la marea.</item>
+        <item>Un pequeño estudio de color para una tarde nublada.</item>
+        <item>Crestas estratificadas justo antes del anochecer.</item>
+        <item>La orilla antes de que se levantara el viento.</item>
+    </string-array>
+    <string-array name="demo_news">
+        <item>El intercambio de patio abre este fin de semana. Traiga un libro, un esqueje de planta o algunas semillas para intercambiar.</item>
+        <item>El jardín comunitario ha añadido un estante para macetas de repuesto junto a la puerta.</item>
+        <item>La sala de lectura permanecerá abierta una hora más tarde esta semana.</item>
+        <item>La mesa de reparación vuelve este fin de semana. Los voluntarios pueden ayudar con pequeñas reparaciones del hogar.</item>
+    </string-array>
+    <string-array name="demo_studio">
+        <item>Fijé las notas de diseño antes de nuestra revisión.</item>
+        <item>Diseño de trabajo</item>
+        <item>Mantenga los subtítulos en dos líneas.</item>
+        <item>cuadrícula-12</item>
+        <item>El borrador de la portada sigue siendo una sorpresa.</item>
+        <item>Deja que las fotografías marquen el ritmo.</item>
+        <item>Utilice la guía de recorte para obtener una vista previa más pequeña.</item>
+        <item>La revisión se trasladó a la habitación luminosa.</item>
+        <item>Agregué los cuatro pliegos de muestra.</item>
+        <item>Los subtítulos están en la prueba compartida.</item>
+        <item>La prueba final está lista para su revisión.</item>
+    </string-array>
+    <string-array name="demo_reading">
+        <item>Terminé el último capítulo durante el desayuno.</item>
+        <item>El final se sintió diferente cuando lo leí por segunda vez.</item>
+        <item>Prueba rápida antes de encontrarnos.</item>
+        <item>Esa pregunta me envió de regreso al primer capítulo.</item>
+        <item>Traeré la copia de repuesto que discutimos.</item>
+    </string-array>
+    <string-array name="demo_discussion">
+        <item>Dejamos las herramientas de repuesto junto a la entrada.</item>
+        <item>¿La mesa de reparación tiene espacio para lámparas?</item>
+        <item>Sí, trae la lámpara y su enchufe si tienes ambos.</item>
+        <item>Tengo un pequeño costurero que puedo prestar.</item>
+        <item>Gracias. Podríamos usarlo para la mesa de tela.</item>
+    </string-array>
+    <string-array name="demo_details">
+        <item>Guardo una cámara en mi bolso para caminar a casa.</item>
+        <item>Rutas, fotos y planes para el próximo paseo.</item>
+        <item>Notas de publicación para un pequeño diario de campo.</item>
+        <item>Fotografías organizadas en torno a la luz, el color y la textura.</item>
+        <item>Avisos locales y eventos de fin de semana.</item>
+        <item>Un lugar para compartir pruebas y trabajos en progreso.</item>
+        <item>Un pequeño grupo de lectura con un ejemplar de repuesto para prestar.</item>
+        <item>Preguntas y actualizaciones del vecindario.</item>
+        <item>Sendero de montaña</item>
+        <item>Paseo por la playa</item>
+        <item>Picnic junto al lago</item>
+        <item>¿Qué había dentro del libro prestado?</item>
+        <item>una hoja prensada</item>
+        <item>un talón de boleto</item>
+        <item>Un mapa escrito a mano</item>
+        <item>La hoja prensada se cae cuando se abre el libro por primera vez.</item>
+        <item>Los subtítulos todavía necesitan un pase.</item>
+        <item>Enlace de prueba duplicado. Utilice la versión del siguiente mensaje.</item>
+        <item>Puedo traer una copia de repuesto del mapa si</item>
+    </string-array>
+    <string-array name="demo_replies">
+        <item>¡Gracias! Voy a echar un vistazo.</item>
+        <item>Me parece bien.</item>
+        <item>Entiendo. ¡Nos vemos pronto!</item>
+    </string-array>
+    <string name="disclaimer_title">Descargo de responsabilidad</string>
+    <string name="disclaimer_first_title">Antes de empezar</string>
+    <string name="disclaimer_accept">He leído esto y uso la aplicación bajo mi propia responsabilidad.</string>
+    <string name="disclaimer_body">Este es un cliente de Telegram no oficial, creado por una sola persona. Utiliza la API de Telegram y es parte del ecosistema de Telegram, pero no está afiliado a Telegram.\n\nTus mensajes y datos de cuenta permanecen en este teléfono y van solo a los servidores de Telegram. La aplicación no tiene servidores propios, ni análisis ni anuncios propios; Algunos canales públicos muestran mensajes patrocinados de Telegram. La base de datos local está cifrada con una clave guardada en el hardware seguro del teléfono.\n\nAún así, nada es perfecto. Protege tu teléfono con un bloqueo de pantalla y activa la verificación en dos pasos en Telegram. La aplicación se proporciona tal cual, sin garantías: soluciono los errores cuando los encuentro, pero no puedo prometer que nunca fallará.</string>
+    <string name="disclaimer_unlock">Si has leído hasta aquí, toca <annotation action="unlock">AQUÍ</annotation> para continuar.</string>
+    <string name="disclaimer_close">Cerrar</string>
+    <string name="file_download">Descargar archivo</string>
+    <string name="file_cancel_download">Cancelar descarga</string>
+    <string name="file_open_with">abrir con</string>
+    <string name="file_save_to_downloads">Guardar en Descargas</string>
+    <string name="file_saved_to_downloads">Guardado en Descargas</string>
+    <string name="file_no_app">Ninguna aplicación puede abrir este archivo</string>
+    <string name="file_action_error">No se pudo completar la acción del archivo</string>
+    <string name="file_restricted">Este archivo no se puede abrir en otra aplicación ni exportar</string>
+    <string name="file_actions">Acciones de archivo</string>
+    <string name="folder_all_chats">Todos los chats</string>
+    <string name="folder_archive">Archivo</string>
+    <plurals name="folder_unread_chats">
+        <item quantity="one">%d chat no leído</item>
+        <item quantity="many">%d chats no leídos</item>
+        <item quantity="other">%d chats no leídos</item>
+    </plurals>
+    <plurals name="folder_muted_unread_chats">
+        <item quantity="one">%d chat silenciado y no leído</item>
+        <item quantity="many">%d chats silenciados no leídos</item>
+        <item quantity="other">%d chats silenciados no leídos</item>
+    </plurals>
+    <string name="licenses_intro">SufferedGram es de código abierto bajo la licencia MIT. Se basa en el software siguiente; cada parte mantiene su propia licencia.</string>
+    <string name="licenses_show">Mostrar texto de licencia</string>
+    <string name="licenses_hide">Ocultar texto de licencia</string>
+    <string name="licenses_app_note">El código propio de esta aplicación.</string>
+    <string name="licenses_mit">Licencia MIT</string>
+    <string name="licenses_tdlib_note">Biblioteca de bases de datos de Telegram: la biblioteca del cliente que se comunica con los servidores de Telegram.</string>
+    <string name="licenses_bsl">Licencia de software de impulso 1.0</string>
+    <string name="licenses_sqlcipher_note">Cifra el archivo local de mensajes.</string>
+    <string name="licenses_bsd">Licencia estilo BSD</string>
+    <string name="licenses_libraries_title">Bibliotecas</string>
+    <string name="licenses_libraries_note">OpenSSL (dentro de TDLib), Android Jetpack (Redacción, Actividad, Ciclo de vida, Navegación, CameraX, Media3, SQLite, Instalador de perfiles), Kotlin, kotlinx.coroutines, kotlinx.collections.immutable, Coil y Lottie.</string>
+    <string name="licenses_apache">Licencia Apache 2.0</string>
+    <string name="licenses_font_note">Fuente de lectura.</string>
+    <string name="licenses_ofl">Licencia de fuente abierta SIL 1.1</string>
+    <string name="external_link_title">¿Abrir un enlace externo?</string>
+    <string name="external_link_warning">Este enlace conduce fuera de SufferedGram. Los enlaces pueden conducir a páginas de inicio de sesión falsas, estafas o rastreadores, y el texto de un enlace puede ocultar su dirección real. Ábrelo sólo si confías en esta dirección:</string>
+    <string name="external_link_open">Abierto</string>
+    <string name="external_link_copy">Copiar</string>
+    <string name="external_link_cancel">Cancelar</string>
+    <string name="media_copy">Copiar</string>
+    <string name="media_photo_clip">Foto</string>
+    <string name="media_photo_copied">Foto copiada</string>
+    <string name="media_photo_copy_error">No se pudo copiar la foto</string>
+    <string name="media_open">medios abiertos</string>
+    <string name="viewer_close">Cerrar visor de medios</string>
+    <string name="media_actions">Acciones de medios</string>
+    <string name="media_date_time">%1$s, %2$s</string>
+    <string name="media_counter">%1$s de %2$s</string>
+    <string name="media_save">Guardar en la galería</string>
+    <string name="media_saved">Guardado en la galería</string>
+    <string name="media_share">Compartir</string>
+    <string name="media_export_error">No se pudo guardar ni compartir este medio.</string>
+    <string name="media_load_error">No se pudo cargar este medio.</string>
+    <string name="media_nearby_error">No se pudieron cargar medios cercanos.</string>
+    <string name="viewer_play">Reproducir vídeo</string>
+    <string name="viewer_pause">Pausar vídeo</string>
+    <string name="media_seek">Posición del vídeo</string>
+    <string name="attachment_open">Adjuntar</string>
+    <string name="attachment_media">Foto o vídeo</string>
+    <string name="attachment_file">Archivo</string>
+    <string name="attachment_prepare_error">No se pudieron preparar los archivos adjuntos seleccionados.</string>
+    <string name="attachment_cancel">Cancelar carga</string>
+    <string name="attachment_cancel_error">No se pudo cancelar esta carga.</string>
+    <string name="attachment_uploading">Subiendo</string>
+    <string name="attachment_upload_percent">Subiendo %1$d%%</string>
+    <string name="video_note_fullscreen">Pantalla completa</string>
+    <string name="video_note_fullscreen_close">Cerrar pantalla completa</string>
+    <string name="media_source_sender">%1$s · %2$s</string>
+    <string name="media_preview_with_caption">%1$s, %2$s</string>
+    <string name="media_preview_album">Álbum</string>
+    <string name="message_selection_close">Borrar selección</string>
+    <plurals name="message_selection_count">
+        <item quantity="one">%s seleccionado</item>
+        <item quantity="many">%s seleccionados</item>
+        <item quantity="other">%s seleccionados</item>
+    </plurals>
+    <string name="message_reactions_expand">Más reacciones</string>
+    <string name="message_reactions_title">Reacciones</string>
+    <string name="message_reaction_custom">emojis personalizados</string>
+    <string name="message_reaction_placeholder">◇</string>
+    <string name="message_reaction_paid">Reacción pagada</string>
+    <string name="message_reaction_star">⭐</string>
+    <string name="message_reaction_error">No se pudo cambiar la reacción.</string>
+    <string name="message_reaction_show_people">Mira quién reaccionó</string>
+    <string name="message_reaction_who">quien reacciono</string>
+    <string name="message_reaction_people_empty">No hay reacciones que mostrar.</string>
+    <string name="message_reaction_people_unavailable">La lista de personas que reaccionaron no está disponible.</string>
+    <string name="message_reaction_people_error">No se pudieron cargar las reacciones.</string>
+    <string name="message_action_load_error">No se pudieron cargar las acciones del mensaje.</string>
+    <string name="message_action_forward">Reenviar</string>
+    <string name="message_forward_to">Reenviar a</string>
+    <string name="message_forward_hide_sender">Ocultar nombre del remitente</string>
+    <string name="message_forward_error">No se pudieron reenviar los mensajes.</string>
+    <string name="message_forward_restricted">La selección contiene un mensaje que no se puede reenviar.</string>
+    <string name="message_forward_success">reenviado</string>
+    <string name="message_forward_partial">Reenviado %1$s de mensajes %2$s a través de los chats seleccionados.</string>
+    <string name="message_action_pin">Alfiler</string>
+    <string name="message_action_unpin">Desanclar</string>
+    <string name="message_pin_for_both">Pin para ambos</string>
+    <string name="message_pin_for_me">Pin solo para mi</string>
+    <string name="message_pin_notify">Notificar a los miembros</string>
+    <string name="message_pin_error">No se pudo cambiar el mensaje fijado.</string>
+    <string name="message_pinned_title">Mensaje fijado</string>
+    <string name="message_pinned_all">Todos los mensajes fijados</string>
+    <string name="message_pinned_empty">No hay mensajes fijados.</string>
+    <string name="message_pinned_load_error">No se pudieron cargar los mensajes anclados.</string>
+    <string name="message_actions_cancel">Cancelar</string>
+    <string name="content_expired_photo">Foto caducada</string>
+    <string name="content_expired_video">Vídeo caducado</string>
+    <string name="content_expired_video_note">Mensaje de vídeo caducado</string>
+    <string name="content_expired_voice_note">Mensaje de voz caducado</string>
+    <string name="content_live_location">Ubicación en vivo</string>
+    <string name="content_animated_emoji">emojis animados</string>
+    <string name="content_dice">dados</string>
+    <string name="content_widget">widget</string>
+    <string name="content_checklist">Lista de verificación</string>
+    <string name="content_invoice">factura</string>
+    <string name="content_call">llamar</string>
+    <string name="content_group_call">llamada grupal</string>
+    <string name="content_video_chat_scheduled">Video chat programado</string>
+    <string name="content_video_chat_invite">Invitación a videochat</string>
+    <string name="content_poll_option_added">Opción de encuesta agregada</string>
+    <string name="content_poll_option_removed">Opción de encuesta eliminada</string>
+    <string name="content_chat_owner_left">El dueño del chat se fue</string>
+    <string name="content_chat_owner_changed">Propiedad del chat transferida</string>
+    <string name="content_content_protection_changed">La protección del contenido cambió</string>
+    <string name="content_content_protection_request">Solicitud para deshabilitar la protección de contenido</string>
+    <string name="content_community_added">Chat agregado a una comunidad</string>
+    <string name="content_community_removed">Chat eliminado de una comunidad</string>
+    <string name="content_chat_boost">Chat impulsado</string>
+    <string name="content_suggest_profile_photo">Sugerencia de foto de perfil</string>
+    <string name="content_suggest_birthdate">sugerencia de cumpleaños</string>
+    <string name="content_game_score">Puntuación del juego</string>
+    <string name="content_managed_bot_created">Bot administrado creado</string>
+    <string name="content_bot_invite">invitación de robot</string>
+    <string name="content_payment_successful">Pago completado</string>
+    <string name="content_payment_refunded">Pago reembolsado</string>
+    <string name="content_premium_gift">regalo premium</string>
+    <string name="content_premium_gift_code">Código de regalo premium</string>
+    <string name="content_giveaway_created">Sorteo iniciado</string>
+    <string name="content_giveaway">Sorteo</string>
+    <string name="content_giveaway_completed">Sorteo finalizado</string>
+    <string name="content_giveaway_winners">Ganadores del sorteo</string>
+    <string name="content_gifted_stars">Regalo de estrellas</string>
+    <string name="content_gifted_grams">regalo de gramos</string>
+    <string name="content_giveaway_prize">premio del sorteo</string>
+    <string name="content_wallet_transfer">Transferencia de billetera</string>
+    <string name="content_wallet_connect">Solicitud de conexión de billetera</string>
+    <string name="content_gift">Regalo</string>
+    <string name="content_upgraded_gift">Regalo mejorado</string>
+    <string name="content_gift_refunded">Regalo reembolsado</string>
+    <string name="content_gift_offer">Oferta de compra de regalo</string>
+    <string name="content_gift_offer_rejected">Oferta de compra de regalo rechazada</string>
+    <string name="content_message_price_changed">El precio del mensaje cambió</string>
+    <string name="content_free_messages_by_link">Mensajes gratuitos permitidos a través de enlace.</string>
+    <string name="content_checklist_updated">Tareas de lista de verificación actualizadas</string>
+    <string name="content_checklist_tasks_added">Tareas de lista de verificación agregadas</string>
+    <string name="content_suggested_post_failed">Error en la aprobación de la publicación sugerida</string>
+    <string name="content_suggested_post_approved">Publicación sugerida aprobada</string>
+    <string name="content_suggested_post_declined">Publicación sugerida rechazada</string>
+    <string name="content_suggested_post_paid">Post pago sugerido</string>
+    <string name="content_suggested_post_refunded">Publicación sugerida reembolsada</string>
+    <string name="content_users_shared">Contactos compartidos</string>
+    <string name="content_chat_shared">Chat compartido</string>
+    <string name="content_bot_access">Bot autorizado a enviar mensajes</string>
+    <string name="content_web_app_data">datos de aplicaciones web</string>
+    <string name="content_passport_data">Datos del pasaporte compartidos</string>
+    <string name="content_proximity_alert">Alerta de proximidad de ubicación</string>
+    <string name="content_video_call">Videollamada</string>
+    <string name="content_missed_call">llamada perdida</string>
+    <string name="content_missed_video_call">videollamada perdida</string>
+    <string name="content_missed_group_call">Llamada grupal perdida</string>
+    <string name="content_group_video_call">Videollamada grupal</string>
+    <string name="content_dice_result">%1$s %2$d</string>
+    <string name="content_game_score_value">Puntuación del juego: %1$d</string>
+    <string name="message_edit">Editar</string>
+    <string name="message_editing">Edición</string>
+    <string name="message_edit_cancel">Cancelar edición</string>
+    <string name="message_edit_error">No se pudo editar el mensaje</string>
+    <string name="message_delete">Eliminar</string>
+    <string name="message_delete_self">eliminar por mi</string>
+    <string name="message_delete_all">Eliminar para todos</string>
+    <string name="message_deleted_snackbar">Eliminado</string>
+    <string name="message_delete_undo">Deshacer</string>
+    <string name="message_delete_error">No se pudieron eliminar mensajes</string>
+    <string name="message_select">Seleccionar mensaje</string>
+    <string name="message_forward_comment">Añadir un comentario</string>
+    <string name="message_reactions_collapse">Mostrar menos reacciones</string>
+    <string name="message_selection_copy_header">%1$s - %2$s</string>
+    <string name="settings_folders_bottom">Pestañas inferiores</string>
+    <string name="message_not_found">Mensaje no encontrado</string>
+    <string name="next_unread_channel">Siguiente canal no leído: %1$s</string>
+    <string name="no_unread_channels">No más canales no leídos</string>
+    <string name="next_channel_loading">Buscando canales no leídos...</string>
+    <string name="next_channel_load_error">No se pudieron cargar canales no leídos</string>
+    <string name="next_channel_folder_changed">Carpeta de chat cambiada</string>
+    <string name="notification_quiet_voice">Silenciar los sonidos de notificación durante los mensajes de voz</string>
+    <string name="notification_voice_playback_channel">%1$s durante la reproducción de voz</string>
+    <string name="notification_background_connection">Conexión en segundo plano</string>
+    <string name="notification_background_channel_description">Mantiene la conexión abierta para mensajes entrantes. Puedes desactivar esta notificación: los mensajes siguen llegando.</string>
+    <string name="notification_background_hide">Ocultar la notificación de conexión</string>
+    <string name="notification_background_hide_hint">Abre la configuración del sistema: desactiva la notificación allí. Siguen llegando mensajes.</string>
+    <string name="notification_background_running">Escuchar mensajes entrantes</string>
+    <string name="notification_private_chats">charlas privadas</string>
+    <string name="notification_groups">Grupos</string>
+    <string name="notification_channels">Canales</string>
+    <string name="notification_new_message">Nuevo mensaje</string>
+    <string name="notification_new_messages">Nuevos mensajes</string>
+    <string name="notification_sender_in_chat">%1$s en %2$s</string>
+    <string name="notification_reply">Responder</string>
+    <string name="notification_mark_read">Marcar como leído</string>
+    <string name="notification_reply_failed">No se pudo enviar respuesta</string>
+    <string name="notification_mark_read_failed">No se pudieron marcar los mensajes como leídos</string>
+    <string name="notification_battery_title">Permitir entrega en segundo plano</string>
+    <string name="notification_battery_explanation">Permita que esta aplicación se ejecute sin restricciones de batería para que pueda recibir mensajes mientras la pantalla está apagada.</string>
+    <string name="notification_battery_continue">Continuar</string>
+    <string name="notification_battery_skip">Saltar</string>
+    <string name="original_already_in_gallery">Ya en la galería</string>
+    <string name="original_gallery_save_result">%1$s. Ya en la galería: %2$s</string>
+    <string name="playback_seek_back">Atrás 1 segundo</string>
+    <string name="playback_seek_forward">Adelante 1 segundo</string>
+    <string name="playback_seek_back_short">-1 s</string>
+    <string name="playback_seek_forward_short">+1 s</string>
+    <string name="media_speed_value">%1$sx</string>
+    <string name="media_speed_change">Velocidad de reproducción %1$s. Toque para cambiar, mantenga presionado para ajustar.</string>
+    <string name="media_speed_picker">Velocidad de reproducción</string>
+    <string name="media_speed_close">Cerrar</string>
+    <string name="settings_speed_step">Paso de velocidad</string>
+    <string name="settings_maximum_speed">Velocidad máxima</string>
+    <string name="media_volume">Volumen multimedia</string>
+    <string name="media_volume_state">Volumen multimedia %1$s. Mantén pulsado para ajustar.</string>
+    <string name="media_volume_muted">silenciado</string>
+    <string name="media_volume_mute">Silenciar</string>
+    <string name="media_volume_unmute">Dejar de silenciar</string>
+    <string name="poll_preview">📊 %1$s</string>
+    <string name="poll_create">Crear encuesta</string>
+    <string name="poll_question">Pregunta</string>
+    <string name="poll_option">Opción de respuesta</string>
+    <string name="poll_anonymous">Encuesta anónima</string>
+    <string name="poll_public">Encuesta pública</string>
+    <string name="poll_type_line">%1$s · %2$s</string>
+    <string name="poll_anonymous_setting">Anónimo</string>
+    <string name="poll_multiple">Múltiples respuestas</string>
+    <string name="poll_quiz">cuestionario</string>
+    <string name="poll_closed">Cerrado</string>
+    <string name="poll_closing">Cierre</string>
+    <string name="poll_countdown">%1$d:%2$02d</string>
+    <string name="poll_countdown_hours">%1$d:%2$02d:%3$02d</string>
+    <string name="poll_vote">votar</string>
+    <string name="poll_retract">Retraer voto</string>
+    <string name="poll_stop">Detener encuesta</string>
+    <string name="poll_stop_confirm">Una vez que se detiene la encuesta, la votación se cierra para todos.</string>
+    <string name="poll_vote_failed">No se pudo actualizar su voto.</string>
+    <string name="poll_stop_failed">No se pudo detener la encuesta.</string>
+    <string name="poll_correct">respuesta correcta</string>
+    <string name="poll_incorrect">respuesta incorrecta</string>
+    <string name="poll_your_vote">Tu voto</string>
+    <string name="poll_explanation">Explicación (opcional)</string>
+    <string name="poll_explanation_lines">Utilice como máximo tres líneas.</string>
+    <string name="poll_view_votes">Ver votos</string>
+    <string name="poll_votes_unavailable">La lista de votantes no está disponible.</string>
+    <string name="poll_voters_failed">No se pudieron cargar los votantes.</string>
+    <string name="poll_load_more">Cargar más votantes</string>
+    <string name="poll_no_votes">Aún no hay votantes</string>
+    <string name="poll_add_option">Agregar opción</string>
+    <string name="poll_remove_option">Eliminar opción</string>
+    <string name="poll_move_up">Mover opción hacia arriba</string>
+    <string name="poll_move_down">Mover opción hacia abajo</string>
+    <string name="poll_add_failed">No se pudo agregar la opción.</string>
+    <string name="poll_allow_adding">Deje que los votantes agreguen opciones</string>
+    <string name="poll_option_added">Opción de encuesta agregada: %1$s</string>
+    <string name="poll_option_deleted">Opción de encuesta eliminada: %1$s</string>
+    <string name="poll_close_timer">Cerrar temporizador</string>
+    <string name="poll_no_timer">Apagado</string>
+    <string name="poll_one_minute">1 minuto</string>
+    <string name="poll_five_minutes">5 minutos</string>
+    <string name="poll_one_hour">1 hora</string>
+    <string name="poll_one_day">1 día</string>
+    <string name="poll_character_count">%1$s / %2$s</string>
+    <string name="poll_result">%1$s%% (%2$s)</string>
+    <string name="poll_export_option">%1$s (%2$s)</string>
+    <plurals name="poll_voters">
+        <item quantity="one">%s votante</item>
+        <item quantity="many">%s votantes</item>
+        <item quantity="other">%s votantes</item>
+    </plurals>
+    <string name="profile_open">Abrir perfil</string>
+    <string name="profile_title">Perfil</string>
+    <string name="profile_online">en línea</string>
+    <string name="profile_bot">robot</string>
+    <string name="profile_seen_today">visto por última vez en %1$s</string>
+    <string name="profile_seen_yesterday">visto por última vez ayer en %1$s</string>
+    <string name="profile_seen_date">última vez %1$s</string>
+    <string name="profile_recently">visto por última vez recientemente</string>
+    <string name="profile_within_week">visto por última vez en una semana</string>
+    <string name="profile_within_month">visto por última vez dentro de un mes</string>
+    <string name="profile_long_ago">visto por última vez hace mucho tiempo</string>
+    <plurals name="profile_members">
+        <item quantity="one">%1$s miembro</item>
+        <item quantity="many">%1$s miembros</item>
+        <item quantity="other">%1$s miembros</item>
+    </plurals>
+    <plurals name="profile_members_online">
+        <item quantity="one">%1$s miembro, %2$s en línea</item>
+        <item quantity="many">%1$s miembros, %2$s en línea</item>
+        <item quantity="other">%1$s miembros, %2$s en línea</item>
+    </plurals>
+    <plurals name="profile_subscribers">
+        <item quantity="one">%1$s suscriptor</item>
+        <item quantity="many">%1$s suscriptores</item>
+        <item quantity="other">%1$s suscriptores</item>
+    </plurals>
+    <plurals name="profile_common_groups">
+        <item quantity="one">%1$s grupo en común</item>
+        <item quantity="many">%1$s grupos en común</item>
+        <item quantity="other">%1$s grupos en común</item>
+    </plurals>
+    <string name="profile_action_one">%1$s es %2$s</string>
+    <string name="profile_action_two">%1$s y %2$s son %3$s</string>
+    <string name="profile_action_someone">Alguien es %1$s</string>
+    <string name="profile_action_many">Las personas %1$s son %2$s</string>
+    <string name="profile_action_typing">escribiendo</string>
+    <string name="profile_action_record_video">grabar un mensaje de vídeo</string>
+    <string name="profile_action_record_voice">grabar un mensaje de voz</string>
+    <string name="profile_action_send_video">enviando un vídeo</string>
+    <string name="profile_action_send_voice">enviando un mensaje de voz</string>
+    <string name="profile_action_send_photo">enviando una foto</string>
+    <string name="profile_action_send_file">enviando un archivo</string>
+    <string name="profile_action_sticker">elegir una pegatina</string>
+    <string name="profile_action_location">eligiendo una ubicación</string>
+    <string name="profile_action_contact">elegir un contacto</string>
+    <string name="profile_action_game">jugando un juego</string>
+    <string name="profile_action_animation">viendo una animación</string>
+    <string name="profile_mute">Silenciar</string>
+    <string name="profile_unmute">Reactivar sonido</string>
+    <string name="profile_mute_error">No se pudo cambiar la configuración de notificaciones.</string>
+    <string name="profile_load_error">No se pudieron cargar los detalles.</string>
+    <string name="profile_phone">Teléfono</string>
+    <string name="profile_phone_value">+%1$s</string>
+    <string name="profile_reveal_phone">Toca para revelar</string>
+    <string name="profile_copy">Copiar</string>
+    <string name="profile_username">Nombre de usuario</string>
+    <string name="profile_bio">Biografía</string>
+    <string name="profile_description">Descripción</string>
+    <string name="profile_birthdate">fecha de nacimiento</string>
+    <string name="profile_personal_channel">canal personal</string>
+    <string name="profile_business_location">Ubicación del negocio</string>
+    <string name="profile_business_hours">Horario de apertura</string>
+    <string name="profile_hour_range">%1$s - %2$s</string>
+    <string name="profile_day_time">%1$s %2$s</string>
+    <string name="profile_groups">grupos en común</string>
+    <string name="profile_no_groups">No hay grupos en común</string>
+    <string name="profile_public_link">Enlace público</string>
+    <string name="profile_invite_link">Enlace de invitación</string>
+    <string name="profile_share_contact">Compartir contacto</string>
+    <string name="profile_share_link">Compartir enlace</string>
+    <string name="profile_search_chats">Buscar chats</string>
+    <string name="profile_no_chats">No hay chats coincidentes</string>
+    <string name="profile_share_error">No se pudo compartir el contacto.</string>
+    <string name="profile_share_sent">Contacto compartido</string>
+    <string name="profile_photo_open">Ver fotos de perfil</string>
+    <string name="profile_photo">Foto de perfil</string>
+    <string name="profile_photo_count">%1$s / %2$s</string>
+    <string name="profile_photo_error">No se pudieron cargar más fotos.</string>
+    <string name="profile_mention_error">No se pudo abrir esta mención.</string>
+    <string name="voice_record_pause">Pausar grabación</string>
+    <string name="voice_record_resume">Reanudar grabación</string>
+    <string name="record_target_lock">Bloquear</string>
+    <string name="record_target_cancel">Cancelar</string>
+    <string name="rich_unsupported_block">[Bloque no admitido]</string>
+    <string name="rich_details">Detalles</string>
+    <string name="rich_quote">Cotización</string>
+    <string name="rich_related_articles">Artículos relacionados</string>
+    <string name="rich_expand">Expandir sección</string>
+    <string name="rich_collapse">Contraer sección</string>
+    <string name="rich_expanded_marker">▾</string>
+    <string name="rich_collapsed_marker">▸</string>
+    <string name="rich_open_map">Abrir en mapas</string>
+    <string name="rich_no_map_app">No hay ninguna aplicación de mapas disponible</string>
+    <string name="rich_audio_downloading">Descargando audio</string>
+    <string name="rich_audio_seek">buscar audio</string>
+    <string name="rich_list_bullet">•</string>
+    <string name="rich_list_checked">☑</string>
+    <string name="rich_list_unchecked">☐</string>
+    <string name="save_selected_media">Guardar medios</string>
+    <string name="save_selected_media_cancel">Cancelar</string>
+    <string name="save_selected_media_progress">Guardando %1$s de %2$s…</string>
+    <plurals name="save_selected_media_saved">
+        <item quantity="one">Guardado %s archivo</item>
+        <item quantity="many">Guardado %s archivos</item>
+        <item quantity="other">Guardado %s archivos</item>
+    </plurals>
+    <string name="save_selected_media_failed">%1$s guardado, %2$s falló</string>
+    <string name="save_selected_media_protected">%1$s, %2$s protegido</string>
+    <string name="album_actions">Acciones del álbum</string>
+    <string name="album_select">Seleccionar álbum</string>
+    <string name="saved_messages">Mensajes guardados</string>
+    <string name="send_options">Enviar opciones</string>
+    <string name="send_without_sound">enviar sin sonido</string>
+    <string name="schedule_message">Programar mensaje</string>
+    <string name="schedule_choose_time">Elige tiempo</string>
+    <string name="schedule_when_online">cuando en línea</string>
+    <string name="scheduled_messages">Mensajes programados</string>
+    <string name="scheduled_empty">No hay mensajes programados</string>
+    <string name="scheduled_processing">Cuando finaliza el procesamiento de vídeo</string>
+    <string name="scheduled_edit">Editar texto</string>
+    <string name="scheduled_save">Guardar</string>
+    <string name="scheduled_send_now">Enviar ahora</string>
+    <string name="scheduled_cancel">Cancelar</string>
+    <string name="scheduled_delete">Eliminar</string>
+    <string name="scheduled_send_now_title">¿Enviar este mensaje ahora?</string>
+    <string name="scheduled_delete_title">¿Eliminar este mensaje programado?</string>
+    <string name="scheduled_action_error">No se pudo actualizar el mensaje programado.</string>
+    <string name="message_sent_silently">Enviado en silencio</string>
+    <string name="message_was_scheduled">Programado</string>
+    <string name="attachment_remove_selection">Eliminar archivos adjuntos seleccionados</string>
+    <plurals name="attachment_selected">
+        <item quantity="one">%s archivo adjunto seleccionado</item>
+        <item quantity="many">%s archivos adjuntos seleccionados</item>
+        <item quantity="other">%s archivos adjuntos seleccionados</item>
+    </plurals>
+    <string name="search_in_this_chat">en esta charla</string>
+    <string name="search_all_chats">Todos los chats</string>
+    <string name="search_public_posts">Publicaciones públicas</string>
+    <string name="search_load_more">Cargar más</string>
+    <string name="search_title">Buscar</string>
+    <string name="search_clear">Borrar búsqueda</string>
+    <string name="search_recent">Chats recientes</string>
+    <string name="search_local">Chats y contactos</string>
+    <string name="search_global">Mundial</string>
+    <string name="search_private">charlas privadas</string>
+    <string name="search_channels">Canales</string>
+    <string name="search_groups">Grupos</string>
+    <string name="search_bots">robots</string>
+    <string name="search_archive">Archivo</string>
+    <string name="search_show_all">Mostrar todo</string>
+    <string name="search_all_results">Todos los resultados</string>
+    <string name="search_no_recent">No hay chats recientes</string>
+    <string name="search_no_results">Sin resultados</string>
+    <string name="search_failed">No se pudieron cargar algunos resultados.</string>
+    <string name="search_open_failed">No se pudo abrir este chat.</string>
+    <string name="search_unknown_chat">chat desconocido</string>
+    <string name="search_ellipsis">…</string>
+    <string name="selection_panel_setting">Panel de selección</string>
+    <string name="selection_panel_left">Izquierda</string>
+    <string name="selection_panel_right">Derecha</string>
+    <string name="selection_panel_center">Centro</string>
+    <string name="notes_refused_by_user">%1$s no acepta mensajes de voz y video.</string>
+    <string name="chat_premium_only">Sólo los suscriptores Premium pueden enviar mensajes a %1$s</string>
+    <string name="settings_title">Configuración</string>
+    <string name="settings_folders">Carpetas</string>
+    <string name="settings_folders_left">Carril izquierdo</string>
+    <string name="settings_folders_right">Carril derecho</string>
+    <string name="settings_folders_top">Pestañas superiores</string>
+    <string name="settings_category_account">cuenta</string>
+    <string name="settings_category_chats">Charlas</string>
+    <string name="settings_category_media">Medios y reproducción</string>
+    <string name="settings_category_notifications">Notificaciones y antecedentes</string>
+    <string name="settings_category_storage">Almacenamiento y datos</string>
+    <string name="settings_category_privacy">Privacidad y seguridad</string>
+    <string name="settings_category_about">Acerca de</string>
+    <string name="settings_archive_size">Tamaño del archivo</string>
+    <string name="settings_switch_accounts_hint">Cambiar o agregar cuentas</string>
+    <string name="settings_search_quiet_voice">notificaciones voz reproducción sonido silenciar vibración</string>
+    <string name="settings_search_label">Buscar en los ajustes</string>
+    <string name="settings_search_clear">Borrar búsqueda</string>
+    <string name="settings_search_empty">No se encontraron configuraciones</string>
+    <string name="settings_search_accounts">cambiar iniciar sesión iniciar sesión agregar perfil</string>
+    <string name="settings_search_demo_badge">captura de pantalla de la etiqueta de demostración</string>
+    <string name="settings_search_log_out">cerrar sesión de demostración</string>
+    <string name="settings_search_delete_account">eliminar cerrar desactivar</string>
+    <string name="settings_search_folders">pestañas carril izquierda derecha arriba abajo diseño</string>
+    <string name="settings_search_selection">Acciones barra de herramientas posición de alineación izquierda derecha centro</string>
+    <string name="settings_search_speed">velocidad de reproducción de audio y video de voz</string>
+    <string name="settings_search_stickers">animación emoji animado</string>
+    <string name="settings_search_frame_rate">grabación de cámara circular fps 30 60</string>
+    <string name="settings_search_connection">notificaciones entrega primer plano servicio escuchando batería</string>
+    <string name="settings_search_hide_connection">alertas del sistema android en segundo plano</string>
+    <string name="settings_search_gallery">descargar fotos videos imágenes guardar</string>
+    <string name="settings_search_archive">almacenamiento restaurar ediciones historial retención mensajes eliminados</string>
+    <string name="settings_search_archive_size">uso de espacio en disco de medios guardado en caché</string>
+    <string name="settings_search_cache">días de caducidad de retención de almacenamiento descargas</string>
+    <string name="settings_search_cache_size">Uso de archivos de caché de espacio en disco</string>
+    <string name="settings_search_clear_cache">espacio libre en disco eliminar archivos descargados</string>
+    <string name="settings_search_database">cifrado migración de almacenamiento seguro local cifrado</string>
+    <string name="settings_search_disclaimer">términos legales privacidad</string>
+    <string name="settings_search_font">dislexia tipográfica dislexia abierta legibilidad atkinson</string>
+    <string name="settings_search_text_size">escala de fuente zoom lectura más grande</string>
+    <string name="settings_search_spacing">altura de la línea de dislexia de lectura de fuentes</string>
+    <string name="settings_search_motion">movimiento de animaciones</string>
+    <string name="settings_search_palette">color tema apariencia oscuro contraste claro daltónico</string>
+    <string name="settings_search_haptics">retroalimentación táctil por vibración</string>
+    <string name="settings_search_whats_new">actualizar cambios versión notas de la versión</string>
+    <string name="settings_search_licenses">atribución de fuente de código abierto con derechos de autor tdlib</string>
+    <string name="incoming_share_title">compartir para chatear</string>
+    <string name="incoming_share_copying">Leyendo contenido compartido...</string>
+    <string name="incoming_share_opening">Abriendo chat…</string>
+    <string name="incoming_share_empty">Este recurso compartido no tiene texto ni archivos.</string>
+    <string name="incoming_share_disclaimer">Acepta el descargo de responsabilidad para seguir compartiendo.</string>
+    <string name="incoming_share_sign_in">Inicia sesión para seguir compartiendo.</string>
+    <string name="incoming_share_demo">Modo de demostración. Puedes compartir en chats de demostración.</string>
+    <string name="incoming_share_shortcut_unavailable">Ese chat no está disponible. Elija un chat para continuar.</string>
+    <plurals name="incoming_share_files_failed">
+        <item quantity="one">No se pudo abrir %s archivo compartido.</item>
+        <item quantity="many">No se pudieron abrir %s archivos compartidos.</item>
+        <item quantity="other">No se pudieron abrir %s archivos compartidos.</item>
+    </plurals>
+    <string name="stickers_autoplay">Pegatinas de reproducción automática</string>
+    <string name="stickers_open">Abrir stickers</string>
+    <string name="stickers_close">Cerrar pegatinas</string>
+    <string name="stickers_recent">Pegatinas recientes</string>
+    <string name="stickers_recent_empty">No hay pegatinas recientes</string>
+    <string name="stickers_set_empty">Este conjunto de pegatinas está vacío.</string>
+    <string name="stickers_load_error">No se pudieron cargar pegatinas</string>
+    <string name="stickers_view_set">Ver conjunto de pegatinas</string>
+    <string name="stickers_add_set">Agregar conjunto de pegatinas</string>
+    <string name="stickers_remove_set">Quitar conjunto de pegatinas</string>
+    <string name="stickers_change_error">No se pudo actualizar el conjunto de pegatinas</string>
+    <string name="storage_save_private_gallery">Guarde medios de chats privados en la galería</string>
+    <string name="storage_channel_cache">Caché de medios del canal</string>
+    <string name="storage_cache_one_day">1 día</string>
+    <string name="storage_cache_two_days">2 días</string>
+    <string name="storage_cache_seven_days">7 días</string>
+    <string name="storage_tdlib_used">Almacenamiento TDLib utilizado: %1$s</string>
+    <string name="storage_tdlib_unavailable">Almacenamiento TDLib no disponible</string>
+    <string name="storage_channel_clear">Borrar caché del canal ahora</string>
+    <string name="storage_channel_clearing">Borrando caché del canal…</string>
+    <string name="storage_channel_clear_failed">No se pudo borrar el caché del canal</string>
+    <string name="storage_archive_dialog_title">Desactivar ¿Conservar mensajes eliminados?</string>
+    <string name="storage_archive_dialog_body">Elija si desea conservar los medios ya guardados en el archivo de mensajes.</string>
+    <string name="storage_archive_keep">Mantener los medios existentes</string>
+    <string name="storage_archive_delete">Eliminar medios existentes</string>
+    <string name="timecode_reply_title">Responder en %1$s</string>
+    <string name="timecode_reply_hint">Responder en %1$s…</string>
+    <string name="timecode_reply_voice">Mensaje de voz</string>
+    <string name="timecode_reply_video_note">mensaje de vídeo</string>
+    <string name="timecode_reply_audio">archivo de audio</string>
+    <string name="timecode_reply_detail">%1$s · %2$s</string>
+    <string name="timecode_reply_send">Enviar con código de tiempo %1$s</string>
+    <string name="timecode_reply_sent">Enviado</string>
+    <string name="timecode_reply_failed">No se pudo enviar respuesta</string>
+    <string name="timecode_reply_spoken">Responder en %1$s a %2$s de %3$s</string>
+    <string name="timecode_reply_spoken_parts">%1$s %2$s</string>
+    <plurals name="timecode_hours">
+        <item quantity="one">%d hora</item>
+        <item quantity="many">%d horas</item>
+        <item quantity="other">%d horas</item>
+    </plurals>
+    <plurals name="timecode_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="many">%d minutos</item>
+        <item quantity="other">%d minutos</item>
+    </plurals>
+    <plurals name="timecode_seconds">
+        <item quantity="one">%d segundo</item>
+        <item quantity="many">%d segundos</item>
+        <item quantity="other">%d segundos</item>
+    </plurals>
+    <string name="unread_reactions_mark_read">Marcar reacciones como leídas</string>
+    <string name="unread_reactions_error">No se pudieron cargar reacciones no leídas</string>
+    <string name="unread_reactions_mark_error">No se pudieron marcar las reacciones como leídas</string>
+    <string name="notification_reactions">Reacciones</string>
+    <string name="notification_new_reaction">Nueva reacción</string>
+    <string name="reaction_to_text">%1$s reaccionó %2$s a “%3$s”</string>
+    <string name="reaction_to_poll">%1$s reaccionó %2$s a tu encuesta “%3$s”</string>
+    <string name="reaction_to_photo">%1$s reaccionó %2$s a tu foto</string>
+    <string name="reaction_to_video">%1$s reaccionó %2$s a tu video</string>
+    <string name="reaction_to_gif">%1$s reaccionó %2$s a tu GIF</string>
+    <string name="reaction_to_voice">%1$s reaccionó %2$s a tu mensaje de voz</string>
+    <string name="reaction_to_video_note">%1$s reaccionó %2$s a su mensaje de video</string>
+    <string name="reaction_to_sticker">%1$s reaccionó %2$s a tu pegatina</string>
+    <string name="reaction_to_sticker_emoji">%1$s reaccionó %2$s a tu pegatina %3$s</string>
+    <string name="reaction_to_audio">%1$s reaccionó %2$s a tu audio</string>
+    <string name="reaction_to_file">%1$s reaccionó %2$s a su archivo</string>
+    <string name="reaction_to_location">%1$s reaccionó %2$s a tu ubicación</string>
+    <string name="reaction_to_contact">%1$s reaccionó %2$s a su contacto</string>
+    <string name="reaction_to_message">%1$s reaccionó %2$s a tu mensaje</string>
+    <plurals name="unread_reactions_badge">
+        <item quantity="one">%d mensaje con reacciones no leídas</item>
+        <item quantity="many">%d mensajes con reacciones no leídas</item>
+        <item quantity="other">%d mensajes con reacciones no leídas</item>
+    </plurals>
+    <plurals name="unread_reactions_jump">
+        <item quantity="one">Ir a reacción no leída, %d mensaje</item>
+        <item quantity="many">Ir a la reacción más antigua no leída, %d mensajes</item>
+        <item quantity="other">Ir a la reacción más antigua no leída, %d mensajes</item>
+    </plurals>
+    <string name="settings_video_note_frame_rate">Velocidad de fotogramas de mensajes de vídeo</string>
+    <string name="settings_video_note_fps">fps %1$d</string>
+    <string name="whats_new_label">Actualizado</string>
+    <string name="whats_new_title">¿Qué hay de nuevo?</string>
+    <string name="whats_new_done">Continuar</string>
+    <string name="whats_new_timecode_title">Responder en un momento</string>
+    <string name="whats_new_timecode_body">Empiece a escribir mientras se reproduce un mensaje de voz, un vídeo redondo o un vídeo y la reproducción se detiene. El botón del reloj al lado de Enviar respuestas en ese momento; Envía respuestas sin él. Toca un código de tiempo en un mensaje para ir allí.</string>
+    <string name="whats_new_seek_title">Un segundo atrás o adelante</string>
+    <string name="whats_new_seek_body">Los botones −1 sy +1 s en el reproductor y en el visor de vídeo se mueven un segundo. Mantenga uno para continuar.</string>
+    <string name="whats_new_settings_title">Configuraciones en una página</string>
+    <string name="whats_new_settings_body">Cada configuración está ahora en una página, en secciones con divisores claros. La búsqueda encuentra cualquiera de ellos por nombre.</string>
+    <string name="whats_new_files_title">Tus propios archivos se abren al mismo tiempo</string>
+    <string name="whats_new_files_body">Un archivo que envió desde este teléfono se abre desde el original, sin necesidad de una segunda descarga. Se descarga sólo si el original ya no está.</string>
+    <string name="profile_actions">Opciones del perfil</string>
+    <string name="profile_block">Bloquear usuario</string>
+    <string name="profile_unblock">Desbloquear usuario</string>
+    <string name="profile_block_confirm">¿Bloquear los mensajes y las llamadas de %1$s?</string>
+    <string name="profile_unblock_confirm">¿Volver a permitir los mensajes y las llamadas de %1$s?</string>
+    <string name="profile_block_error">No se pudo actualizar la lista de bloqueados.</string>
+    <string name="profile_report">Denunciar usuario</string>
+    <string name="profile_report_confirm">¿Denunciar a %1$s ante los moderadores de Telegram?</string>
+    <string name="profile_report_emoji_status">Cualquier persona con Telegram Premium puede ponerse un emoji de estado.</string>
+    <string name="profile_report_details">Detalles adicionales</string>
+    <string name="profile_report_select_messages">Selecciona los mensajes que quieres denunciar</string>
+    <string name="profile_report_message_notice">Los moderadores de Telegram pueden revisar los mensajes que selecciones.</string>
+    <string name="profile_report_no_messages">No hay mensajes recientes que se puedan denunciar.</string>
+    <string name="profile_report_submit">Denunciar</string>
+    <string name="profile_report_sent">Se envió la denuncia.</string>
+    <string name="profile_report_error">No se pudo enviar la denuncia.</string>
+    <string name="profile_report_demo">Denuncia de prueba completada.</string>
+    <string name="profile_report_demo_notice">Esta es una demostración sin conexión.</string>
+    <string name="profile_report_spam_confirm">¿Denunciar a %1$s ante Telegram por spam?</string>
+</resources>

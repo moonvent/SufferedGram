@@ -56,6 +56,7 @@ internal class VideoNoteRecorder(
     private class Capture(val pressedAt: Long) {
         var starting = false
         var started = false
+        var pauseRequested = false
         var firstPreviewFrameReported = false
         var firstRecordedFrameReported = false
         var audio: VideoNoteAudio? = null
@@ -114,6 +115,9 @@ internal class VideoNoteRecorder(
         private set
     var canFlip by mutableStateOf(false)
         private set
+    var canPause by mutableStateOf(false)
+        private set
+    val reviewing get() = capture?.reviewFile != null
     var selectedMicrophone by mutableStateOf(VoiceMicrophone.Automatic)
         private set
     var microphoneUnavailable by mutableStateOf(false)
@@ -316,6 +320,48 @@ internal class VideoNoteRecorder(
 
     override fun sendLocked(mode: SendMode) = finish(send = true, mode = mode)
 
+    fun togglePause() {
+        val current = capture ?: return
+        if (!canPause) return
+        current.pauseRequested = state?.pausedAt == null
+        applyPauseRequest(current)
+    }
+
+    fun pause() {
+        val current = capture?.takeUnless { it.finishing } ?: return
+        lock()
+        current.pauseRequested = true
+        applyPauseRequest(current)
+    }
+
+    private fun applyPauseRequest(current: Capture) {
+        val visible = state?.takeIf { it.locked && !it.finishing } ?: return
+        val recording = current.recording ?: return
+        if (!canPause || current.pauseRequested == (visible.pausedAt != null)) return
+        canPause = false
+        if (current.pauseRequested) recording.pause() else recording.resume()
+    }
+
+    private fun setAudioPaused(current: Capture, paused: Boolean) {
+        val audio = current.audio ?: return
+        if (current.finishing) return
+        val now = SystemClock.uptimeMillis()
+        scope.launch {
+            try {
+                withContext(audioWorker) { audio.setPaused(paused) }
+            } catch (failure: RuntimeException) {
+                if (failure is CancellationException) throw failure
+                if (capture === current && !current.finishing) cameraFailed(failure)
+                return@launch
+            }
+            if (capture === current && !current.finishing) {
+                state = state?.withPause(paused, now)
+                canPause = true
+                applyPauseRequest(current)
+            }
+        }
+    }
+
     fun selectMicrophone(microphone: VoiceMicrophone) {
         val current = capture ?: return
         if (current.finishing) return
@@ -354,7 +400,7 @@ internal class VideoNoteRecorder(
         }
         lock()
         current.reviewing = true
-        state = state?.copy(pausedAt = SystemClock.uptimeMillis())
+        state = state?.withPause(true, SystemClock.uptimeMillis())
         finish(send = false)
     }
 
@@ -383,6 +429,7 @@ internal class VideoNoteRecorder(
             }
         } else {
             current.finishing = true
+            canPause = false
             current.send = send
             current.sendMode = mode
             if (send) current.sendOrigin = previewBounds()
@@ -411,6 +458,8 @@ internal class VideoNoteRecorder(
         when (event) {
             is VideoRecordEvent.Start -> {
                 current.started = true
+                canPause = !current.finishing
+                applyPauseRequest(current)
                 Log.d(RECORD_START_TAG, "Video down to recorder start: ${SystemClock.uptimeMillis() - current.pressedAt} ms")
             }
             is VideoRecordEvent.Status -> {
@@ -420,6 +469,8 @@ internal class VideoNoteRecorder(
                     Log.d(RECORD_START_TAG, "Video down to first recorded frame: ${SystemClock.uptimeMillis() - current.pressedAt} ms")
                 }
             }
+            is VideoRecordEvent.Pause -> setAudioPaused(current, true)
+            is VideoRecordEvent.Resume -> setAudioPaused(current, false)
             is VideoRecordEvent.Finalize -> {
                 finalize(current, raw, event)
             }
@@ -434,6 +485,7 @@ internal class VideoNoteRecorder(
         val valid = duration >= 1_000_000_000L && (!event.hasError() || sourceStopped)
         current.recording = null
         current.finishing = true
+        canPause = false
         current.reviewing = current.reviewing || interrupted && sourceStopped
         state = state?.copy(finishing = true)
         val stopped = stopAudio(current)
@@ -512,6 +564,7 @@ internal class VideoNoteRecorder(
     private fun resetCapture(current: Capture) {
         capture = null
         state = null
+        canPause = false
         releasePlayback(current)
     }
 

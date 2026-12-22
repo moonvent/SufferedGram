@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">llamada de voz</string>
+    <string name="call_incoming">llamada de voz entrante</string>
+    <string name="call_connecting">Conectando</string>
+    <string name="call_ringing">sonando</string>
+    <string name="call_exchanging_keys">Intercambio de llaves</string>
+    <string name="call_connected">Conectado</string>
+    <string name="call_ending">Finalizando llamada</string>
+    <string name="call_ended">llamada finalizada</string>
+    <string name="call_ended_missed">Llamada finalizada: perdida</string>
+    <string name="call_ended_declined">Llamada finalizada: rechazada</string>
+    <string name="call_ended_disconnected">Llamada finalizada: desconectada</string>
+    <string name="call_ended_hung_up">Llamada finalizada: colgado</string>
+    <string name="call_ended_group">Llamada finalizada: movida a una llamada grupal</string>
+    <string name="call_error">llamada fallida</string>
+    <string name="call_demo_unavailable">Las llamadas de voz no están disponibles en la cuenta demo.</string>
+    <string name="call_unknown_peer">Llamada desconocida</string>
+    <string name="call_microphone_required">Permitir el acceso al micrófono para iniciar o aceptar una llamada.</string>
+    <string name="call_audio_unavailable">El audio de la llamada no está disponible en esta compilación.</string>
+    <string name="call_mute">Silenciar</string>
+    <string name="call_speaker">altavoz</string>
+    <string name="call_accept">Aceptar</string>
+    <string name="call_decline">Rechazar</string>
+    <string name="call_hang_up">colgar</string>
+    <string name="call_account">Cuenta: %1$s</string>
+    <string name="call_notification_account">%1$s (%2$s)</string>
+    <string name="call_incoming_channel">llamadas entrantes</string>
+    <string name="call_ongoing_channel">Llamadas en curso</string>
+    <string name="call_reconnecting">Reconectando…</string>
+    <string name="call_audio_failed">Audio de llamada desconectado.</string>
+    <string name="call_audio_incompatible">No se negoció ninguna versión de audio de llamada compatible.</string>
+</resources>

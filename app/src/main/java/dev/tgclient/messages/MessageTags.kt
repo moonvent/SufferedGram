@@ -19,6 +19,9 @@ private val tagPattern = Regex(
 internal const val MESSAGE_TAG = "message-tag"
 internal val LocalMessageTagSearch = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+/** Opens whoever a mention in a message names. Texts formatted without a handler of their own use it. */
+internal val LocalMentionOpen = staticCompositionLocalOf<((MessageMention) -> Unit)?> { null }
+
 internal fun findMessageTags(text: String): Sequence<MatchResult> =
     if ('#' in text || '$' in text) tagPattern.findAll(text) else emptySequence()
 
@@ -29,9 +32,11 @@ internal fun isTagQuery(query: String): Boolean =
 internal fun AnnotatedString.withMessageTagLinks(): AnnotatedString {
     val onSearch = LocalMessageTagSearch.current
     val tint = LocalSemanticColours.current.link
+    val onMention = LocalMentionOpen.current
     val hasTags = onSearch != null && hasStringAnnotations(MESSAGE_TAG, 0, length)
-    if (!hasTags && (tint == Color.Unspecified || !hasLinkAnnotations(0, length))) return this
-    return remember(this, onSearch, tint) {
+    val hasMentions = onMention != null && hasStringAnnotations(MENTION, 0, length)
+    if (!hasTags && !hasMentions && (tint == Color.Unspecified || !hasLinkAnnotations(0, length))) return this
+    return remember(this, onSearch, onMention, tint) {
         val style = if (tint == Color.Unspecified) linkStyle else {
             TextLinkStyles(style = linkStyle.style?.copy(color = tint))
         }
@@ -43,8 +48,14 @@ internal fun AnnotatedString.withMessageTagLinks(): AnnotatedString {
             }
             AnnotatedString.Range(link, range.start, range.end, range.tag)
         }
-        if (!hasTags) text else AnnotatedString.Builder(text).apply {
-            for (tag in text.getStringAnnotations(MESSAGE_TAG, 0, text.length)) {
+        if (!hasTags && !hasMentions) text else AnnotatedString.Builder(text).apply {
+            if (onMention != null) for (mention in text.getStringAnnotations(MENTION, 0, text.length)) {
+                addLink(
+                    LinkAnnotation.Clickable(mention.item, style) { onMention(MessageMention.decode(mention.item)) },
+                    mention.start, mention.end
+                )
+            }
+            if (onSearch != null) for (tag in text.getStringAnnotations(MESSAGE_TAG, 0, text.length)) {
                 addLink(LinkAnnotation.Clickable(tag.item, style) { onSearch(tag.item) }, tag.start, tag.end)
             }
         }.toAnnotatedString()

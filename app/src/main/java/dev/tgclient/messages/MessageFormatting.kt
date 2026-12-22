@@ -94,8 +94,13 @@ internal class MessageFormatting(
             val mapper = RichBlockMapper({ RichBlockText(it, spoilerMask, dispatchRichAction) }, ::viewerImage, files::track)
             return MessageBody(MessageKind.Text, copyText = copy, richPage = mapper.map(content.message))
         }
+        if (content is TdApi.MessagePaidMedia && content.media.isNotEmpty() && content.media.none { it is TdApi.PaidMediaPreview }) {
+            val mapper = RichBlockMapper({ RichBlockText(it, spoilerMask, dispatchRichAction) }, ::viewerImage, files::track)
+            return MessageBody(MessageKind.Text, copyText = copy, richPage = mapper.map(content))
+        }
         val blocks = formatMessageText(formatted, spoilerMask, revealed, timestampSourceId = messageId, reveal = reveal)
         return when (content) {
+            is TdApi.MessagePaidMedia -> MessageBody(MessageKind.Other, blocks, copyText = copy, locked = lockedMedia(content))
             is TdApi.MessageText -> MessageBody(
                 MessageKind.Text, blocks, web = content.linkPreview?.let(::webPreview), copyText = copy
             )
@@ -185,6 +190,22 @@ internal class MessageFormatting(
                 summaryIcon = summaryIcon(content.constructor)
             )
         }
+    }
+
+    private fun lockedMedia(content: TdApi.MessagePaidMedia): LockedMedia {
+        val previews = content.media.filterIsInstance<TdApi.PaidMediaPreview>()
+        val first = previews.firstOrNull()
+        val aspect = if (first != null && first.width > 0 && first.height > 0) first.width.toFloat() / first.height else 1.4f
+        return LockedMedia(
+            content.starCount,
+            MediaImage(null, first?.minithumbnail?.data?.let(::MiniImage), aspect, R.string.paid_media),
+            listOfNotNull(
+                content.media.size.takeIf { it > 1 }?.let {
+                    context.resources.getQuantityString(R.plurals.stars_media_items, it, it.grouped())
+                },
+                first?.duration?.takeIf { it > 0 && content.media.size == 1 }?.let(::duration)
+            ).joinToString(" · ")
+        )
     }
 
     fun archivedBody(content: ArchiveContent, revealed: Set<Int>, reveal: (Int) -> Unit): MessageBody {

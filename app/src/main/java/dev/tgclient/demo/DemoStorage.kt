@@ -55,7 +55,7 @@ internal class DemoStorage(directory: DiskFile) {
     fun save(seed: DemoSeed, files: DemoFiles, nextId: Long, recent: Collection<Long>) {
         val root = JSONObject().put("version", 1).put("nextId", nextId).put("recent", JSONArray(recent)).put("files", JSONArray(
             files.all().filter { it.id >= 100 }.map { JSONObject().put("id", it.id).put("name", DiskFile(it.local.path).name) }
-        )).put("chats", JSONArray(seed.chats.values.map { chat ->
+        )).put("chats", JSONArray(seed.chats.values.filter { !it.temporary }.map { chat ->
             val json = JSONObject().put("id", chat.id).put("archived", chat.archived)
                 .put("pins", JSONArray(chat.folderPins)).put("unread", chat.manualUnread)
                 .put("read", chat.readInbox).put("muteUntil", chat.muteUntil)

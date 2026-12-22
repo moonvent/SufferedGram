@@ -95,6 +95,15 @@ internal fun prepareVideoNotes(context: Context, raw: File): Flow<RecordedVideoN
     }
 }
 
+/** How many round videos [raw] makes, before it is cut. */
+internal suspend fun videoNoteParts(raw: File): Int = try {
+    withContext(Dispatchers.IO) { videoNoteClips(raw.videoInfo().durationMs).size.coerceAtLeast(1) }
+} catch (_: IOException) {
+    1
+} catch (_: RuntimeException) {
+    1
+}
+
 internal fun videoNoteClips(durationMs: Long): List<Pair<Long, Long>?> {
     if (durationMs < 1000) return emptyList()
     if (durationMs <= VIDEO_NOTE_LIMIT_MS) return listOf(null)

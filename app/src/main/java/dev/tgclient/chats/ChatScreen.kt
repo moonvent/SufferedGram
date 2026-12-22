@@ -2,6 +2,7 @@ package dev.tgclient.chats
 
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import dev.tgclient.newchat.NewChatScreen
 import dev.tgclient.settings.LocalHighContrast
 import dev.tgclient.settings.LocalSpokenFeedback
 import dev.tgclient.settings.spokenSummary
@@ -135,6 +136,8 @@ import kotlinx.coroutines.launch
 
 private const val listRoute = "chats"
 private const val settingsRoute = "settings"
+private const val newGroupRoute = "newGroup"
+private const val newChannelRoute = "newChannel"
 private const val editProfileRoute = "editProfile"
 private const val fontLicensesRoute = "fontLicenses"
 private const val disclaimerRoute = "disclaimer"
@@ -215,6 +218,9 @@ internal fun ChatNavigation(
                 onShowPages = graph.chats::showPages,
                 onRetry = graph.chats::retry,
                 onLogout = graph.auth::logout,
+                onNewChat = { channel ->
+                    navigation.navigate(if (channel) newChannelRoute else newGroupRoute) { launchSingleTop = true }
+                },
                 onSettings = { navigation.navigate(settingsRoute) },
                 onAccounts = { accountsOpen = true },
                 onSearch = { navigation.navigate(searchRoute) },
@@ -247,6 +253,14 @@ internal fun ChatNavigation(
             }
             composable(editProfileRoute) {
                 EditProfileScreen(graph.profiles, graph.files, onBack = { navigation.popBackStack() })
+            }
+            for (route in listOf(newGroupRoute, newChannelRoute)) composable(route) {
+                NewChatScreen(
+                    route == newChannelRoute, graph.newChats, graph.files, onBack = { navigation.popBackStack() },
+                    onCreated = { chat ->
+                        navigation.navigate("chat/${chat.id}?title=${Uri.encode(chat.title)}") { popUpTo(listRoute) }
+                    }
+                )
             }
             composable(whatsNewRoute) {
                 WhatsNewScreen(releaseNotes.first().items, afterUpdate = false, onDone = { navigation.popBackStack() })
@@ -415,6 +429,7 @@ private fun ChatListScreen(
     onShowPages: (Set<ChatListId>) -> Unit,
     onRetry: (ChatListId) -> Unit,
     onLogout: () -> Unit,
+    onNewChat: (Boolean) -> Unit,
     onSettings: () -> Unit,
     onAccounts: () -> Unit,
     onSearch: () -> Unit,
@@ -510,6 +525,13 @@ private fun ChatListScreen(
                             }
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            for (channel in listOf(false, true)) DropdownMenuItem(
+                                text = { Text(stringResource(if (channel) R.string.new_channel else R.string.new_group)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onNewChat(channel)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.settings_title)) },
                                 onClick = {

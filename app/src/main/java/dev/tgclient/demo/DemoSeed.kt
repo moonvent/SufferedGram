@@ -78,7 +78,8 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
             firstName = name.substringBefore(' ')
             lastName = name.substringAfter(' ')
             phoneNumber = ""
-            usernames = demoUsernames(name)
+            // The last person has none, as many real accounts do.
+            usernames = if (index == text.people.lastIndex) null else demoUsernames(name)
             status = if (id in 1L..3L) UserStatusOnline(now + 3600) else UserStatusOffline(now - index * 1900)
             profilePhoto = ProfilePhoto(id, avatar, avatar, null, false, false)
             isContact = id != DemoMe
@@ -98,6 +99,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
         type = UserTypeBot()
         languageCode = "en"
     })
+    val createdDescriptions = mutableMapOf<Long, String>()
     private val groupMembers = mapOf(
         DemoTrip to listOf(1L, 2L, 3L, 4L),
         DemoStudio to listOf(1L, 3L, 4L, 6L),
@@ -106,7 +108,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
     )
     val groups = groupMembers.mapValues { (id, members) ->
         BasicGroup(id, members.size, ChatMemberStatusMember(), true, 0)
-    }
+    }.toMutableMap()
     val groupInfo = groupMembers.mapValues { (id, members) ->
         BasicGroupFullInfo().apply {
             description = description(id)
@@ -116,7 +118,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
             }.toTypedArray()
             botCommands = emptyArray()
         }
-    }
+    }.toMutableMap()
     val channels = mapOf(DemoUpdates to 348, DemoPhotos to 126, DemoNews to 582).mapValues { (id, audience) ->
         Supergroup().apply {
             this.id = id
@@ -127,11 +129,11 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
             isChannel = true
             hasLinkedChat = id == DemoNews
         }
-    }
+    }.toMutableMap()
     val folders = text.folders.zip(listOf("Private", "Work", "Channels")).mapIndexed { index, (name, icon) ->
         ChatFolderInfo(index + 1, ChatFolderName(formatted(name), false), ChatFolderIcon(icon), -1, false, false)
     }.toTypedArray()
-    val chats: Map<Long, DemoChat> = buildMap {
+    val chats: MutableMap<Long, DemoChat> = linkedMapOf<Long, DemoChat>().apply {
         for (user in users.values) {
             val folder = if (user.id == 6L) 2 else 1
             put(user.id, DemoChat(user.id, ChatTypePrivate(user.id), title(user.id), user.profilePhoto?.small, folder))
@@ -325,7 +327,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
         chat.messages += DemoMessage(reply, DemoBot, now - 450, textMessage(text.botReplyMessage))
         chat.readInbox = reply
     }
-    fun description(id: Long) = text.details[(id - DemoTrip).toInt() + 1]
+    fun description(id: Long) = createdDescriptions[id] ?: text.details[(id - DemoTrip).toInt() + 1]
 
     private fun seed(
         id: Long, ago: Int, senders: List<Long>, unread: Int = 0,

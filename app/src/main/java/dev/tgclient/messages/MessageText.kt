@@ -110,7 +110,19 @@ private fun Entity.blocksTagFallback(): Boolean = when (type) {
 internal sealed interface MessageMention {
     data class Username(val value: String) : MessageMention
     data class UserId(val value: Long) : MessageMention
+
+    /** As the value of a [MENTION] annotation; a username never starts with a digit. */
+    fun encoded(): String = when (this) {
+        is Username -> value
+        is UserId -> value.toString()
+    }
+
+    companion object {
+        fun decode(value: String): MessageMention = value.toLongOrNull()?.let(::UserId) ?: Username(value)
+    }
 }
+
+internal const val MENTION = "mention"
 
 private const val shownTargetLimit = 80
 
@@ -231,10 +243,11 @@ internal fun formatMessageText(
                     }
                     is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName -> {
                         addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), left, right)
-                        if (openMention != null && activeSpoilers.none { it.start < end && it.end > start }) {
+                        if (activeSpoilers.none { it.start < end && it.end > start }) {
                             val mention = if (type is TdApi.TextEntityTypeMentionName) MessageMention.UserId(type.userId)
                                 else MessageMention.Username(raw.substring(start, end).removePrefix("@"))
-                            addLink(LinkAnnotation.Clickable(raw.substring(start, end), linkStyle) { openMention(mention) },
+                            if (openMention == null) addStringAnnotation(MENTION, mention.encoded(), left, right)
+                            else addLink(LinkAnnotation.Clickable(raw.substring(start, end), linkStyle) { openMention(mention) },
                                 left, right)
                         }
                     }

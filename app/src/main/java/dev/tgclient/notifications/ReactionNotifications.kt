@@ -146,7 +146,9 @@ internal class ReactionNotifications(
             val sender = people.sender(reaction.value.senderId, chat, null)
             title = chat.title.ifBlank { generic }
             val emoji = ReactionText.emoji(client, reaction.value.type)
-            text = ReactionText.describe(context, sender.name, emoji, message.content).take(512)
+            // A private chat is titled with the name of the person who reacted.
+            val name = sender.name.takeUnless { chat.type is TdApi.ChatTypePrivate }
+            text = ReactionText.describe(context, name, emoji, message.content).take(512)
         }
         if (settings !== preferences || reaction.key !in unread[target].orEmpty() || !canPost(target.chatId)) return
         val originalChannel = manager.getNotificationChannel(CHANNEL)

@@ -19,6 +19,16 @@ internal fun timecodeText(text: String, seconds: Long?): String = when {
     else -> "${formatTimecode(seconds)} $text"
 }
 
+internal fun TdApi.FormattedText.withTimecode(seconds: Long?): TdApi.FormattedText {
+    if (seconds == null) return this
+    val next = timecodeText(text, seconds)
+    if (text.isBlank()) return TdApi.FormattedText(next, emptyArray())
+    val shift = next.length - text.length
+    return TdApi.FormattedText(
+        next, entities.map { TdApi.TextEntity(it.offset + shift, it.length, it.type) }.toTypedArray()
+    )
+}
+
 internal fun TimecodeReply?.secondsForSend(shown: TimecodeReply?): Long? =
     shown?.takeIf { this != null && it.instance == instance }?.seconds
 

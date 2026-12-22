@@ -19,4 +19,10 @@
     <string name="whats_new_web_apps_body">Buttons and links of bots such as Tribute open their mini apps here. Payments in stars are not supported yet.</string>
     <string name="whats_new_profile_title">Your profile and mentions</string>
     <string name="whats_new_profile_body">Change your name, photo and bio in Settings › Edit profile. Mentions and replies have their own notifications.</string>
+    <string name="whats_new_chats_title">New groups and channels</string>
+    <string name="whats_new_chats_body">Create them from the menu of the chat list, with a photo, a description, and a public link for a channel.</string>
+    <string name="whats_new_mentions_title">Mentions you can tap</string>
+    <string name="whats_new_mentions_body">Type @ and three letters to pick a member of the chat. Tap an @name in a message to open that person or channel. Mentions of you now notify in muted chats and channels too.</string>
+    <string name="whats_new_stars_title">Stars</string>
+    <string name="whats_new_stars_body">Write to people and groups that charge for messages, and unlock paid photos and videos. The app names the price before it spends anything.</string>
 </resources>

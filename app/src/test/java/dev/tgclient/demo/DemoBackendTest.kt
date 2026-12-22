@@ -63,6 +63,34 @@ class DemoBackendTest {
     }
 
     @Test
+    fun createdGroupsAndChannelsOpenLikeSeededOnes() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val group = client.send(TdApi.CreateNewBasicGroupChat(longArrayOf(DemoAlex), "Hiking", 0))
+        client.send(TdApi.SetChatDescription(group.chatId, "Every Sunday"))
+        val alex = client.send(TdApi.GetUser(DemoAlex))
+        val nobody = TdApi.SearchChatMembers(group.chatId, "zzz", 10, TdApi.ChatMembersFilterMention(null))
+        assertEquals(0, client.send(nobody).totalCount)
+        for (query in listOf(alex.firstName.take(3), alex.usernames!!.activeUsernames.first())) {
+            val found = client.send(TdApi.SearchChatMembers(group.chatId, query, 10, TdApi.ChatMembersFilterMention(null)))
+            assertEquals(DemoAlex, (found.members.single().memberId as TdApi.MessageSenderUser).userId)
+        }
+        val groupId = (client.send(TdApi.GetChat(group.chatId)).type as TdApi.ChatTypeBasicGroup).basicGroupId
+        val info = client.send(TdApi.GetBasicGroupFullInfo(groupId))
+        assertEquals("Every Sunday", info.description)
+        assertEquals(2, info.members.size)
+
+        val channel = client.send(TdApi.CreateNewSupergroupChat("Notes", false, true, "About", null, 0, false))
+        val channelId = (channel.type as TdApi.ChatTypeSupergroup).supergroupId
+        client.send(TdApi.SetSupergroupUsername(channelId, "demo_notes"))
+        assertEquals(channel.id, client.send(TdApi.SearchPublicChat("demo_notes")).id)
+        assertEquals("About", client.send(TdApi.GetSupergroupFullInfo(channelId)).description)
+        assertTrue(client.send(TdApi.CheckChatUsername(0, "demo_notes")) is TdApi.CheckChatUsernameResultUsernameOccupied)
+        assertTrue(client.send(TdApi.CheckChatUsername(0, "demo_other")) is TdApi.CheckChatUsernameResultOk)
+        assertTrue(client.send(TdApi.GetChats(null, 100)).chatIds.toList().containsAll(listOf(group.chatId, channel.id)))
+    }
+
+    @Test
     fun profileModerationBlocksAndOnlyReportsIncomingMessages() = runBlocking {
         val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
         client.start()

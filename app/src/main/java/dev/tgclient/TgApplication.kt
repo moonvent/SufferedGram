@@ -24,6 +24,7 @@ import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.videoNoteCameraLimiter
 import dev.tgclient.messages.MessageRepository
+import dev.tgclient.newchat.NewChats
 import dev.tgclient.notifications.BackgroundConnection
 import dev.tgclient.notifications.MessageNotifications
 import dev.tgclient.notifications.NotificationTarget
@@ -187,6 +188,7 @@ internal class AccountGraph(
     val webApps = WebApps(context.applicationContext, tdClient, tdScope)
     private val chatActions = ChatActionTracker(context, tdClient, tdScope)
     val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
+    val newChats = NewChats(tdClient, files, tdScope)
     val notifications =
         MessageNotifications(
             context.applicationContext, tdClient, auth, files, backgroundConnection, archive, tdScope,

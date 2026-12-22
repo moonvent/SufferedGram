@@ -19,6 +19,21 @@
     <string name="reaction_to_location">%1$s reacted %2$s to your location</string>
     <string name="reaction_to_contact">%1$s reacted %2$s to your contact</string>
     <string name="reaction_to_message">%1$s reacted %2$s to your message</string>
+    <!-- The same where the name is already above the line. %1$s: the reaction emoji. -->
+    <string name="reacted_to_text">Reacted %1$s to “%2$s”</string>
+    <string name="reacted_to_poll">Reacted %1$s to your poll “%2$s”</string>
+    <string name="reacted_to_photo">Reacted %1$s to your photo</string>
+    <string name="reacted_to_video">Reacted %1$s to your video</string>
+    <string name="reacted_to_gif">Reacted %1$s to your GIF</string>
+    <string name="reacted_to_voice">Reacted %1$s to your voice message</string>
+    <string name="reacted_to_video_note">Reacted %1$s to your video message</string>
+    <string name="reacted_to_sticker">Reacted %1$s to your sticker</string>
+    <string name="reacted_to_sticker_emoji">Reacted %1$s to your %2$s sticker</string>
+    <string name="reacted_to_audio">Reacted %1$s to your audio</string>
+    <string name="reacted_to_file">Reacted %1$s to your file</string>
+    <string name="reacted_to_location">Reacted %1$s to your location</string>
+    <string name="reacted_to_contact">Reacted %1$s to your contact</string>
+    <string name="reacted_to_message">Reacted %1$s to your message</string>
     <plurals name="unread_reactions_badge">
         <item quantity="one">%d message with unread reactions</item>
         <item quantity="other">%d messages with unread reactions</item>

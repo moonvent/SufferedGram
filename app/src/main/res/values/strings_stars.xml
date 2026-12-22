@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="stars_count">
+        <item quantity="one">%1$s Star</item>
+        <item quantity="other">%1$s Stars</item>
+    </plurals>
+    <string name="stars_balance">You have %1$s.</string>
+    <string name="stars_not_enough">Not enough Stars. You can buy more in an official app.</string>
+    <string name="stars_message_title">Paid message</string>
+    <string name="stars_resend_title">This message costs Stars</string>
+    <plurals name="stars_message_text">
+        <item quantity="one">Sending this message costs %2$s.</item>
+        <item quantity="other">Sending these %1$s messages costs %2$s.</item>
+    </plurals>
+    <string name="stars_message_remember">Don’t ask again until I leave this chat</string>
+    <string name="stars_send">Send for %1$s</string>
+    <string name="stars_discard_recording">Delete recording</string>
+    <string name="stars_message_hint">Message for %1$s</string>
+    <string name="stars_no_schedule">Messages that cost Stars can’t be scheduled.</string>
+    <string name="stars_reply_in_chat">Messages here cost Stars. Open the chat to reply.</string>
+    <plurals name="stars_media_items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <string name="stars_unlock">Unlock for %1$s</string>
+    <string name="stars_unlock_title">Unlock media</string>
+    <string name="stars_unlock_text">This costs %1$s. It stays unlocked for you.</string>
+    <string name="stars_pay">Pay %1$s</string>
+    <string name="stars_other_payment">This can’t be paid for with Stars here. Use an official app.</string>
+    <string name="stars_form_failed">Couldn’t load the price.</string>
+    <string name="stars_payment_failed">The payment didn’t go through.</string>
+</resources>

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -87,6 +88,8 @@ internal data class ProfileDestination(
     val session: ProfileSession,
     val title: String,
     val onSearchTag: ((String) -> Unit)?,
+    /** Opened by a mention or a list of people, not from its own chat. */
+    val outsideChat: Boolean = false,
     val onOpenChat: (Long) -> Unit
 )
 internal val LocalProfileRepository = staticCompositionLocalOf<ProfileRepository> { error("Profile repository missing") }
@@ -105,6 +108,8 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
     val title = if (saved) stringResource(R.string.saved_messages)
         else singleLine(state.chat?.title ?: destination.title).ifBlank { stringResource(R.string.untitled_chat) }
     var retry by remember { mutableIntStateOf(0) }
+    // The chat screen keeps the session of its own chat up to date.
+    if (destination.outsideChat) LaunchedEffect(profile) { profile.watch() }
     LaunchedEffect(profile, state.chat?.type, retry) { profile.loadDetails() }
     Dialog(
         onDismissRequest = back,
@@ -123,6 +128,7 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
                     onPhotos = { page = ProfilePage.Photos },
                     onCommonGroups = { page = ProfilePage.CommonGroups },
                     onShareContact = { page = ProfilePage.ShareContact },
+                    onMessage = { destination.onOpenChat(profile.chatId) }.takeIf { destination.outsideChat },
                     onOpenChat = destination.onOpenChat,
                     onEdit = { page = ProfilePage.Edit },
                     onRetry = { retry++ }
@@ -152,6 +158,7 @@ private fun ProfileOverview(
     onPhotos: () -> Unit,
     onCommonGroups: () -> Unit,
     onShareContact: () -> Unit,
+    onMessage: (() -> Unit)?,
     onOpenChat: (Long) -> Unit,
     onEdit: () -> Unit,
     onRetry: () -> Unit
@@ -215,6 +222,7 @@ private fun ProfileOverview(
                     Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onMessage != null) Button(onClick = onMessage) { Text(stringResource(R.string.message_compose)) }
                     if (state.chat != null) {
                         ProfileMuteButton(profile, state.muted(scopes), state.muteBusy)
                     }

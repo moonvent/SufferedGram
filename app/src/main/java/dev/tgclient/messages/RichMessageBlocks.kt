@@ -94,6 +94,28 @@ internal class RichBlockMapper(
         return RichPage(blocks, visuals.toImmutableList())
     }
 
+    /** Paid media once it is open: the items as a gallery, with the caption where the author put it. */
+    fun map(content: TdApi.MessagePaidMedia): RichPage {
+        nextId = 0L
+        visuals.clear()
+        val tiles = content.media.size > 1
+        val items = content.media.map { media ->
+            val id = nextId++
+            when (media) {
+                is TdApi.PaidMediaPhoto -> visual(id, TdApi.MessagePhoto(media.photo, null, null, false, false, false), null, tiles)
+                is TdApi.PaidMediaVideo -> visual(
+                    id, TdApi.MessageVideo(media.video, emptyArray(), emptyArray(), media.cover, media.startTimestamp, null, false, false, false),
+                    null, tiles
+                )
+                else -> RichBlock(id, RichContent.Unsupported)
+            }
+        }.toImmutableList()
+        val gallery = if (tiles) RichBlock(nextId++, RichContent.Gallery(items, false)) else items.firstOrNull()
+        val caption = content.caption?.takeIf { it.text.isNotBlank() }?.let { RichBlock(nextId++, RichContent.Text(text(it))) }
+        val blocks = if (content.showCaptionAboveMedia) listOfNotNull(caption, gallery) else listOfNotNull(gallery, caption)
+        return RichPage(blocks.toImmutableList(), visuals.toImmutableList())
+    }
+
     private fun children(blocks: Array<TdApi.PageBlock>?, depth: Int, tiles: Boolean = false) =
         blocks.orEmpty().mapNotNull { block(it, depth, tiles) }.toImmutableList()
 

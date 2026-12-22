@@ -6,8 +6,7 @@ import org.junit.Test
 class EditProfileTest {
     @Test
     fun bioStaysOnOneLineWithinTheLimit() {
-        assertEquals("a b", cleanBio("a\r\n\nb", 70))
-        assertEquals("abc", cleanBio("abcdef", 3))
+        assertEquals("a b", cleanBio("a\r\n\nb"))
     }
 
     @Test

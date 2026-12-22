@@ -214,6 +214,71 @@ internal class DemoBackend(
         is SearchPublicChat -> model.chats.values.firstOrNull { username(it).equals(function.username, true) }?.toTd(now()) ?: missing()
         // GIF search needs the network.
         is GetInlineQueryResults -> InlineQueryResults(0L, null, emptyArray(), "")
+        is GetContacts -> model.users.values.filter { it.isContact }.map { it.id }.let { Users(it.size, it.toLongArray()) }
+        is CheckChatUsername -> when {
+            !Regex("[A-Za-z]\\w{4,31}").matches(function.username) -> CheckChatUsernameResultUsernameInvalid()
+            model.chats.values.any { username(it).equals(function.username, true) } -> CheckChatUsernameResultUsernameOccupied()
+            else -> CheckChatUsernameResultOk()
+        }
+        is CreateNewBasicGroupChat -> {
+            val members = listOf(DemoMe) + function.userIds.asList()
+            val id = createdChatId()
+            val group = BasicGroup(id, members.size, ChatMemberStatusCreator(false, true), true, 0)
+            model.groups[id] = group
+            model.createdDescriptions[id] = ""
+            model.groupInfo[id] = BasicGroupFullInfo().apply {
+                description = ""
+                creatorUserId = DemoMe
+                this.members = members.map { ChatMember(MessageSenderUser(it), "", DemoMe, now(), ChatMemberStatusMember()) }
+                    .toTypedArray()
+                botCommands = emptyArray()
+            }
+            emit(UpdateBasicGroup(group))
+            addChat(DemoChat(id, ChatTypeBasicGroup(id), function.title, null, 2), MessageBasicGroupChatCreate(function.title, function.userIds))
+            CreatedBasicGroupChat(id, FailedToAddMembers(emptyArray()))
+        }
+        is CreateNewSupergroupChat -> {
+            if (!function.isChannel) invalid()
+            val id = createdChatId()
+            val channel = Supergroup().apply {
+                this.id = id
+                date = now()
+                memberCount = 1
+                status = ChatMemberStatusCreator(false, true)
+                isChannel = true
+            }
+            model.channels[id] = channel
+            model.createdDescriptions[id] = function.description
+            emit(UpdateSupergroup(channel))
+            addChat(DemoChat(id, ChatTypeSupergroup(id, true), function.title, null, 3), MessageSupergroupChatCreate(function.title))
+        }
+        is SetSupergroupUsername -> {
+            val channel = model.channels[function.supergroupId] ?: missing()
+            channel.usernames = Usernames(arrayOf(function.username), emptyArray(), function.username, emptyArray(), "")
+            emit(UpdateSupergroup(channel))
+            Ok()
+        }
+        is SetChatDescription -> {
+            if (!chat(function.chatId).temporary) invalid()
+            model.createdDescriptions[function.chatId] = function.description
+            model.groupInfo[function.chatId]?.description = function.description
+            Ok()
+        }
+        is SetChatPhoto -> {
+            val chat = chat(function.chatId).also { if (!it.temporary) invalid() }
+            val photo = (function.photo as? InputChatPhotoStatic)?.photo ?: invalid()
+            chat.avatar = withContext(Dispatchers.IO) { files.import(photo) } ?: invalid()
+            emit(UpdateChatPhoto(chat.id, chat.toTd(now()).photo))
+            Ok()
+        }
+        is SearchChatMembers -> {
+            val members = model.groupInfo[function.chatId]?.members.orEmpty().filter { member ->
+                val user = model.users[(member.memberId as? MessageSenderUser)?.userId] ?: return@filter false
+                val names = listOf(user.firstName, user.lastName) + user.usernames?.activeUsernames.orEmpty()
+                names.any { it.startsWith(function.query, true) }
+            }
+            ChatMembers(members.size, members.take(function.limit.coerceAtLeast(0)).toTypedArray())
+        }
         is SearchContacts -> {
             val users = model.users.values.filter { it.id != DemoMe && "${it.firstName} ${it.lastName}".contains(function.query, true) }
             Users(users.size, users.take(function.limit.coerceAtLeast(0)).map { it.id }.toLongArray())
@@ -361,6 +426,15 @@ internal class DemoBackend(
     private fun changeMe(change: User.() -> Unit): Ok {
         emit(UpdateUser(user(DemoMe).apply(change)))
         return Ok()
+    }
+
+    private fun createdChatId() = maxOf(DemoDiscussion, model.chats.keys.max()) + 1
+
+    private fun addChat(chat: DemoChat, created: MessageContent): Chat {
+        chat.temporary = true
+        chat.messages += DemoMessage(allocateId(), DemoMe, now(), created)
+        model.chats[chat.id] = chat
+        return chat.toTd(now()).also { emit(UpdateNewChat(it)) }
     }
 
     private fun changed(): Ok {
@@ -562,7 +636,7 @@ internal class DemoBackend(
             Thumbnail(ThumbnailFormatJpeg(), it.width, it.height, imported(it.thumbnail))
         }
         return when (input) {
-            is InputMessageText -> MessageText(input.text, null, null)
+            is InputMessageText -> MessageText(input.text.withFoundEntities(), null, null)
             is InputMessagePhoto -> with(input.photo) {
                 demoPhoto(imported(photo), width.coerceAtLeast(1), height.coerceAtLeast(1), input.caption ?: formatted(), input.hasSpoiler)
             }
@@ -982,6 +1056,16 @@ internal class DemoBackend(
 }
 
 private val demoEntityPattern = Regex("""https?://[^\s]+|[#@][\p{L}\p{N}_]+""")
+
+/** Adds the links and mentions that the server finds in a sent message. */
+private fun FormattedText.withFoundEntities(): FormattedText {
+    val own = entities.orEmpty()
+    val found = demoEntities(text).filter { entity ->
+        own.none { it.offset < entity.offset + entity.length && entity.offset < it.offset + it.length }
+    }
+    return if (found.isEmpty()) this else FormattedText(text, arrayOf(*own, *found.toTypedArray()))
+}
+
 private fun demoEntities(text: String): Array<TextEntity> = demoEntityPattern.findAll(text).map {
     val type = when (it.value.first()) {
         '#' -> TextEntityTypeHashtag()

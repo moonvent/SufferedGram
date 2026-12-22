@@ -1,5 +1,9 @@
 package dev.tgclient.messages
 
+import dev.tgclient.stars.BuyMediaDialog
+import dev.tgclient.stars.LocalBuyMedia
+import dev.tgclient.stars.StarsOfferDialog
+import dev.tgclient.stars.starsText
 import dev.tgclient.calls.CallsFeature
 import dev.tgclient.ui.rememberGuardedUriHandler
 import dev.tgclient.ui.grouped
@@ -451,7 +455,7 @@ internal fun MessageScreen(
         if (id != null) {
             val name = session.botUser(userId)?.displayName().orEmpty()
             actions.stop()
-            openProfile(ProfileDestination(profiles.session(id), name, searchTag) { target ->
+            openProfile(ProfileDestination(profiles.session(id), name, searchTag, outsideChat = true) { target ->
                 onOpenMessage(MessageRef(target, 0L))
             })
         }
@@ -490,7 +494,32 @@ internal fun MessageScreen(
             else -> onSwipeBack()
         }
     }
-    ChatSwipeBack(
+    val openMention: (MessageMention) -> Unit = remember(session, screenScope) {
+        { mention ->
+            screenScope.launch {
+                val target = profiles.mentionTarget(mention)
+                when {
+                    target == null -> snackbar.showSnackbar(context.getString(R.string.profile_mention_error))
+                    target.person -> {
+                        media = null
+                        allPinned = false
+                        actions.stop()
+                        openProfile(ProfileDestination(profiles.session(target.chatId), target.title, searchTag, true) { chat ->
+                            onOpenMessage(MessageRef(chat, 0L))
+                        })
+                    }
+                    target.chatId != session.chatId -> {
+                        media = null
+                        allPinned = false
+                        onOpenMessage(MessageRef(target.chatId, 0L))
+                    }
+                }
+            }
+        }
+    }
+    var buying by remember(session) { mutableStateOf<Long?>(null) }
+    val buyMedia: (Long) -> Unit = remember(session) { { buying = it } }
+    CompositionLocalProvider(LocalMentionOpen provides openMention, LocalBuyMedia provides buyMedia) { ChatSwipeBack(
         enabled = swipeBackEnabled && !overlay && !selection.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
             !recordingOpen && !recordGesture.tracking,
         onBack = backFromChat
@@ -687,7 +716,7 @@ internal fun MessageScreen(
                 onComplete = { forward = null; selection.clear() }
             )
         }
-    }
+    } }
 
     albumActions?.let { row ->
         AlbumActionsSheet(
@@ -735,6 +764,9 @@ internal fun MessageScreen(
             }
         )
     }
+    val starsOffer by session.starsOffer.collectAsStateWithLifecycle()
+    starsOffer?.let { offer -> StarsOfferDialog(offer) { accept, remember -> session.answerStars(offer, accept, remember) } }
+    buying?.let { id -> key(id) { BuyMediaDialog({ session.mediaPurchase(id) }, session::pay) { buying = null } } }
     quoting?.let { source ->
         QuotePicker(source, onDismiss = { quoting = null }) { quote ->
             quoting = null
@@ -771,7 +803,7 @@ internal fun MessageScreen(
                 val id = if (voter.key.user) profiles.mentionChat(MessageMention.UserId(voter.key.id)) else voter.key.id
                 if (id != null && pollVotes == target) {
                     pollVotes = null
-                    openProfile(ProfileDestination(profiles.session(id), voter.person.name, searchTag) { chat ->
+                    openProfile(ProfileDestination(profiles.session(id), voter.person.name, searchTag, true) { chat ->
                         onOpenMessage(MessageRef(chat, 0L))
                     })
                 }
@@ -1188,7 +1220,7 @@ private fun MessageComposer(
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var input by rememberSaveable(session, shareDraft, stateSaver = TextFieldValue.Saver) {
-        val initial = shareDraft?.text.orEmpty().ifBlank { state.initialText }
+        val initial = shareDraft?.text.orEmpty().ifBlank { session.draftText }
         mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
     }
     val text = input.text
@@ -1308,7 +1340,7 @@ private fun MessageComposer(
         submitted = null
     }
     state.edit?.let { edit ->
-        EditMessageComposer(session, state, edit)
+        EditMessageComposer(session, state, edit, files)
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -1331,6 +1363,11 @@ private fun MessageComposer(
             },
             insert = ::insertBotDraft
         )
+        if (state.allowed && recording == null) MentionSuggestions(input, session, files) {
+            input = it.input
+            session.type(it.input.text, null, it.entity)
+            actions.edit(it.input.text)
+        }
         state.reply?.let { ComposerReplyBar(it, session) }
         if (state.stickersAllowed && recording == null && attachments == null && !showCommands && !showBotKeyboard) {
             StickerSuggestions(text, session.chatId, session.stickers, files, !state.sending, state.whenOnline) { sticker, mode ->
@@ -1475,7 +1512,10 @@ private fun MessageComposer(
                                 if (text.isEmpty()) {
                                     Text(
                                         (state.replyPlaceholder ?: botKeyboard?.placeholder?.takeIf(String::isNotBlank))
-                                            ?.takeIf { state.allowed } ?: stringResource(when {
+                                            ?.takeIf { state.allowed && state.messagePrice == 0L }
+                                            ?: if (state.allowed && state.messagePrice > 0L) {
+                                                stringResource(R.string.stars_message_hint, starsText(state.messagePrice))
+                                            } else stringResource(when {
                                                 state.allowed -> R.string.message_compose
                                                 videoMode -> R.string.video_note
                                                 else -> R.string.voice_note

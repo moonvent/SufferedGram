@@ -17,10 +17,12 @@ internal class DemoChat(
     val id: Long,
     val type: ChatType,
     val title: String,
-    val avatar: File?,
+    var avatar: File?,
     val folder: Int,
     val messages: MutableList<DemoMessage> = mutableListOf()
 ) {
+    /** Created in the demo. It lasts until the app restarts: the snapshot covers only the seeded chats. */
+    var temporary = false
     var archived = false
     var folderPins = mutableSetOf<Int>()
     var manualUnread = false

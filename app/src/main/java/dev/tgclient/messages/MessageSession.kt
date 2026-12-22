@@ -1,5 +1,15 @@
 package dev.tgclient.messages
 
+import dev.tgclient.media.videoNoteParts
+import dev.tgclient.stars.StarsForm
+import dev.tgclient.stars.StarsOffer
+import dev.tgclient.stars.StarsPayment
+import dev.tgclient.stars.groupMessagePrice
+import dev.tgclient.stars.lacksStars
+import dev.tgclient.stars.messagePrice
+import dev.tgclient.stars.pay
+import dev.tgclient.stars.starBalance
+import dev.tgclient.stars.starsForm
 import dev.tgclient.ui.grouped
 import android.content.Context
 import android.database.sqlite.SQLiteException
@@ -14,6 +24,7 @@ import dev.tgclient.bots.PrivateBot
 import dev.tgclient.bots.botCommandText
 import dev.tgclient.R
 import dev.tgclient.chats.isSavedMessages
+import dev.tgclient.chats.singleLine
 import dev.tgclient.archive.ArchivedMessage
 import dev.tgclient.archive.archiveContent
 import dev.tgclient.archive.archivedMessage
@@ -46,6 +57,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -163,6 +175,14 @@ internal class MessageSession(
     fun sendScheduledNow(id: Long) = scheduledMessages.sendNow(id)
     fun deleteScheduled(id: Long) = scheduledMessages.delete(id)
 
+    private val mutableStarsOffer = MutableStateFlow<StarsOffer?>(null)
+    val starsOffer = mutableStarsOffer.asStateFlow()
+    private var starsAnswer: CompletableDeferred<Boolean>? = null
+    private val starsQuestion = Mutex()
+    private var agreedPrice = 0L
+    private val unpaidMessages = sortedSetOf<Long>()
+    private var unpaidJob: Job? = null
+
     private val mutableActionErrors = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     val actionErrors = mutableActionErrors.asSharedFlow()
     private val missingJump = Channel<Unit>(Channel.CONFLATED)
@@ -235,7 +255,12 @@ internal class MessageSession(
     private val resolvedReplies = HashMap<MessageRef, ReplySource>()
 
     private var originalDraft: TdApi.DraftMessage? = null
-    private var draftText = ""
+    /** The composer's text with its entities: mentions of people without a username, formatting of a draft from another device. */
+    @Volatile
+    private var draftContent = plainText("")
+
+    /** What is typed now. The composer leaves the screen while messages are selected and starts from this when it returns. */
+    val draftText: String get() = draftContent.text
     private var draftReply: MessageRef? = null
         set(value) {
             if (field != value) draftQuote = null
@@ -296,6 +321,7 @@ internal class MessageSession(
 
     internal fun stop() {
         active = false
+        starsAnswer?.complete(false)
         commitPendingDeletions()
         scope.cancel()
     }
@@ -307,8 +333,7 @@ internal class MessageSession(
         try {
             if (draftChanged) {
                 val original = originalDraft?.content as? TdApi.DraftMessageContentText
-                val savedText = timecodeText(draftText, timecode.value?.seconds)
-                val formatted = original?.text?.takeIf { it.text == savedText } ?: plainText(savedText)
+                val formatted = draftContent.withTimecode(timecode.value?.seconds)
                 val draft = if (draftText.isBlank()) null else TdApi.DraftMessage(
                     draftReply?.toInputReply(draftQuote), Instant.now().epochSecond.toInt(),
                     TdApi.DraftMessageContentText(formatted, original?.linkPreviewOptions), 0, null
@@ -503,10 +528,11 @@ internal class MessageSession(
         }
     }
 
-    fun type(text: String, start: PlaybackState?) = scope.launch {
+    /** [mention] is the entity of a person who was just put into [text]. */
+    fun type(text: String, start: PlaybackState?, mention: TdApi.TextEntity? = null) = scope.launch {
         val firstInput = draftText.isEmpty() && text.isNotEmpty()
         if (draftText != text) {
-            draftText = text
+            draftContent = draftContent.replacingText(text).withEntity(mention)
             draftChanged = true
         }
         if (start != null && timecode.value == null) attachTimecode(start, firstInput)
@@ -628,15 +654,92 @@ internal class MessageSession(
     ) = scope.launch {
         if (sendJob?.isActive == true) return@launch
         val outgoingText = mutableComposer.value.textToSend(text) ?: return@launch
-        draftText = text
+        draftContent = draftContent.replacingText(text)
         draftChanged = true
+        val outgoing = if (outgoingText == text) draftContent else plainText(outgoingText)
         val seconds = timecode.value.secondsForSend(shownTimecode)
         sendContent(
-            TdApi.InputMessageText(plainText(timecodeText(outgoingText, seconds)), null, false),
+            TdApi.InputMessageText(outgoing.withTimecode(seconds), null, false),
             text = text, mode = mode, standalone = standalone,
             entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Text, it) }
         )
     }
+
+    /**
+     * The price of one message once the user has agreed to pay for [count] of them, 0 when writing is free, or null when
+     * they declined. The server refuses a price that is out of date, so nobody pays more than the question said.
+     */
+    private suspend fun approvePrice(count: Int, mode: SendMode? = null, recording: Boolean = false, resend: Boolean = false): Long? {
+        if (mutableComposer.value.messagePrice == 0L) return 0L
+        if (mode?.schedule != null) {
+            mutableActionErrors.tryEmit(R.string.stars_no_schedule)
+            return null
+        }
+        return starsQuestion.withLock {
+            val price = mutableComposer.value.messagePrice
+            if (price == agreedPrice && !resend) return@withLock price
+            price.takeIf { askStars(price * count, count, recording, resend, canRemember = true) }
+        }
+    }
+
+    private suspend fun askStars(
+        total: Long, count: Int, recording: Boolean = false, resend: Boolean = false, canRemember: Boolean = false
+    ): Boolean {
+        val balance = client.starBalance()
+        if (!active) return false
+        val answer = CompletableDeferred<Boolean>()
+        starsAnswer = answer
+        mutableStarsOffer.value = StarsOffer(total, count, balance, recording, resend, canRemember)
+        return try {
+            answer.await()
+        } finally {
+            starsAnswer = null
+            mutableStarsOffer.value = null
+        }
+    }
+
+    fun answerStars(offer: StarsOffer, accept: Boolean, remember: Boolean) = scope.launch {
+        if (mutableStarsOffer.value !== offer) return@launch
+        if (accept && remember && offer.canRemember) agreedPrice = offer.total / offer.count
+        starsAnswer?.complete(accept)
+    }
+
+    private fun setMessagePrice(price: Long) {
+        if (mutableComposer.value.messagePrice != price) mutableComposer.value = mutableComposer.value.copy(messagePrice = price)
+    }
+
+    /** A message can fail because its price was not known yet or has changed: offer to send it again for the right one. */
+    private fun onUnpaid(message: TdApi.Message) {
+        val failed = message.sendingState as? TdApi.MessageSendingStateFailed ?: return
+        if (message.chatId != chatId || !failed.canRetry || failed.requiredPaidMessageStarCount <= 0L) return
+        setMessagePrice(failed.requiredPaidMessageStarCount)
+        unpaidMessages += message.id
+        if (unpaidJob?.isActive == true) return
+        unpaidJob = scope.launch {
+            // The parts of an album fail one after another.
+            delay(300)
+            while (unpaidMessages.isNotEmpty()) {
+                val ids = unpaidMessages.toLongArray()
+                unpaidMessages.clear()
+                val price = approvePrice(ids.size, resend = true) ?: continue
+                try {
+                    client.send(TdApi.ResendMessages(chatId, ids, null, price * ids.size))
+                } catch (failure: TdException) {
+                    mutableActionErrors.tryEmit(if (failure.lacksStars) R.string.stars_not_enough else R.string.stars_payment_failed)
+                }
+            }
+        }
+    }
+
+    suspend fun mediaPurchase(messageId: Long): StarsForm? =
+        onSession { client.starsForm(TdApi.InputInvoiceMessage(chatId, messageId)) }
+
+    // Leaving the chat must not lose the answer to a payment that is already on its way.
+    suspend fun pay(form: StarsForm): StarsPayment = appScope.async { client.pay(form) }.await()
+
+    private fun sendError(failure: TdException): String =
+        if (failure.lacksStars) context.getString(R.string.stars_not_enough)
+        else context.getString(R.string.message_send_error, failure.code)
 
     suspend fun <T : TdApi.Object> botRequest(request: TdApi.Function<T>): T = client.send(request)
 
@@ -678,9 +781,10 @@ internal class MessageSession(
     ) {
         if (!active || !composer.value.allowed) return
         val mode = SendMode(silent = defaultSilent)
+        val price = approvePrice(1) ?: return
         val message = client.send(TdApi.SendMessage(
             chatId, threadTopic ?: topic, replyId?.let { MessageRef(chatId, it).toInputReply() },
-            mode.options(), null, content
+            mode.options(stars = price), null, content
         ))
         rememberSend(message, mode)
         if (active) {
@@ -693,10 +797,11 @@ internal class MessageSession(
     fun forwardHere(ids: List<Long>) = scope.launch {
         if (!active || !composer.value.allowed) return@launch
         val mode = SendMode(silent = defaultSilent)
+        val price = approvePrice(ids.distinct().size) ?: return@launch
         for (chunk in ids.distinct().sorted().chunked(100)) {
             try {
                 val result = client.send(
-                    TdApi.ForwardMessages(chatId, threadTopic, chatId, chunk.toLongArray(), mode.options(), false, false)
+                    TdApi.ForwardMessages(chatId, threadTopic, chatId, chunk.toLongArray(), mode.options(stars = price * chunk.size), false, false)
                 )
                 for (message in result.messages) {
                     if (message == null || message.sendingState is TdApi.MessageSendingStateFailed) continue
@@ -821,6 +926,30 @@ internal class MessageSession(
         PollVoterPage(voters, count.takeIf { result.voters.isNotEmpty() && count < result.totalCount })
     }
 
+    /** People of this chat that [query], a part of a name or username, can mention. */
+    suspend fun mentionCandidates(query: String): List<MentionCandidate> = onSession {
+        if (kind == ChatKind.Channel) return@onSession emptyList()
+        try {
+            val found = client.send(
+                TdApi.SearchChatMembers(chatId, query, 30, TdApi.ChatMembersFilterMention(threadTopic))
+            )
+            found.members.mapNotNull { (it.memberId as? TdApi.MessageSenderUser)?.userId }
+                .filter { it != client.myUserId }.distinct()
+                .mapNotNull { id ->
+                    val user = client.send(TdApi.GetUser(id))
+                    if (user.type is TdApi.UserTypeDeleted) return@mapNotNull null
+                    val person = people.resolve(SenderKey(id, user = true))
+                    MentionCandidate(
+                        id, person.name, singleLine(user.firstName).ifBlank { person.name },
+                        user.usernames?.activeUsernames?.firstOrNull(), person.avatar
+                    )
+                }
+        } catch (_: TdException) {
+            // Suggestions are optional. The name can still be typed by hand.
+            emptyList()
+        }
+    }
+
     fun sendAttachments(
         selection: StagedAttachments, text: String, mode: SendMode,
         shownTimecode: TimecodeReply? = null, standalone: Boolean = false
@@ -829,6 +958,7 @@ internal class MessageSession(
         if (!active || selection.sources.isEmpty() || sendJob?.isActive == true || !selection.canSend(permissions)) return@launch
         if (selection.shareCache?.acquire() == false) return@launch
         val asMedia = selection.asMedia
+        val captionText = draftContent.replacingText(text)
         val reply = draftReply
         val quote = draftQuote
         val timecode = timecode.value
@@ -841,21 +971,23 @@ internal class MessageSession(
             var error: String? = null
             var remaining = emptyList<Attachment>()
             try {
+                val price = approvePrice(selection.sources.size, mode) ?: return@launch
                 remaining = prepareAttachments(context, recordedFiles, selection.sources, asMedia, permissions)
                 for (size in attachmentBatchSizes(remaining.map(Attachment::isGif), asMedia)) {
                     val batch = remaining.take(size)
                     val contents = batch.mapIndexed { index, item ->
                         val caption = if (accepted == 0 && index == 0) {
-                            timecodeText(text, seconds).takeIf(String::isNotBlank)?.let(::plainText)
+                            captionText.withTimecode(seconds).takeIf { it.text.isNotBlank() }
                         } else null
                         item.content(asMedia, caption)
                     }
                     val inputReply = reply?.takeIf { accepted == 0 && !standalone }?.toInputReply(quote)
+                    val options = effectiveMode.options(stars = price * size)
                     val messages = if (size == 1) {
-                        val request = TdApi.SendMessage(chatId, topic, inputReply, effectiveMode.options(), null, contents.single())
+                        val request = TdApi.SendMessage(chatId, topic, inputReply, options, null, contents.single())
                         listOf(recordedFiles.send(request, batch.single().cacheFiles()))
                     } else {
-                        val request = TdApi.SendMessageAlbum(chatId, topic, inputReply, effectiveMode.options(), contents.toTypedArray())
+                        val request = TdApi.SendMessageAlbum(chatId, topic, inputReply, options, contents.toTypedArray())
                         recordedFiles.sendAlbum(request, batch.map(Attachment::cacheFiles))
                     }
                     remaining = remaining.drop(size)
@@ -864,7 +996,7 @@ internal class MessageSession(
                             resumeTimecode(timecode)
                         }
                         if (draftText == text || draftReply == reply && reply != null) draftChanged = true
-                        if (draftText == text) draftText = ""
+                        if (draftText == text) draftContent = plainText("")
                         if (draftReply == reply) {
                             clearTimecode()
                             draftReply = null
@@ -878,7 +1010,7 @@ internal class MessageSession(
                     }
                 }
             } catch (failure: TdException) {
-                error = context.getString(R.string.message_send_error, failure.code)
+                error = sendError(failure)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: java.io.IOException) {
@@ -1029,7 +1161,10 @@ internal class MessageSession(
             val reply = MessageRef(chatId, target.messageId).toInputReply()
             val content = TdApi.InputMessageText(plainText(timecodeText(text, seconds)), null, false)
             val mode = SendMode(silent = defaultSilent)
-            val message = client.send(TdApi.SendMessage(chatId, threadTopic ?: target.topic, reply, mode.options(), null, content))
+            val price = approvePrice(1) ?: return@onSession false
+            val message = client.send(TdApi.SendMessage(
+                chatId, threadTopic ?: target.topic, reply, mode.options(stars = price), null, content
+            ))
             rememberSend(message, mode)
             message.sendingState !is TdApi.MessageSendingStateFailed
         } catch (_: TdException) {
@@ -1169,6 +1304,13 @@ internal class MessageSession(
             recordedFiles.discard(listOf(raw))
             return@launch
         }
+        // A long recording goes out as several messages, and each of them costs.
+        var paidParts = if (mutableComposer.value.messagePrice == 0L) 1 else videoNoteParts(raw)
+        var price = approvePrice(paidParts, mode, recording = true)
+        if (price == null || !active) {
+            recordedFiles.discard(listOf(raw))
+            return@launch
+        }
         // Cropping a long recording takes a while. It must hold neither the composer nor the closing of the chat,
         // so the draft it answers is taken now and the clips follow on their own.
         val draft = takeDraft()
@@ -1184,10 +1326,13 @@ internal class MessageSession(
             notePreparation.withLock {
                 prepareVideoNotes(context, raw).collect { recording ->
                     remaining = listOf(recording.file, recording.thumbnail)
+                    // Cuts fall on key frames, so there can be one part more than the question counted.
+                    if (paidParts-- <= 0 && price != null && price != 0L) price = approvePrice(1, mode, recording = true)
+                    val stars = price ?: return@collect recordedFiles.discard(remaining)
                     if (first && active) pendingEntrance = animation
                     val message = recordedFiles.send(TdApi.SendMessage(
                         chatId, draft.topic, draft.reply?.takeIf { first }?.toInputReply(draft.quote),
-                        effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0), null, recording.inputContent()
+                        effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0, stars), null, recording.inputContent()
                     ), remaining)
                     remaining = emptyList()
                     if (first && draft.timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) {
@@ -1198,7 +1343,7 @@ internal class MessageSession(
                 }
             }
         } catch (failure: TdException) {
-            error = context.getString(R.string.message_send_error, failure.code)
+            error = sendError(failure)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: java.io.IOException) {
@@ -1279,9 +1424,10 @@ internal class MessageSession(
                 var first = true
                 prepare().collect { item ->
                     remaining = item.recordings
+                    val price = approvePrice(1, mode, recording = item.recordings.isNotEmpty()) ?: return@collect
                     // TDLib can keep reading InputFileLocal throughout the upload and any retry.
                     val inputReply = reply?.takeIf { first && !standalone }?.toInputReply(quote)
-                    val options = effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0)
+                    val options = effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0, price)
                     val request = TdApi.SendMessage(chatId, topic, inputReply, options, null, item.content)
                     val message = when {
                         item.found != null -> client.send(TdApi.SendInlineQueryResultMessage(
@@ -1293,7 +1439,7 @@ internal class MessageSession(
                     remaining = emptyList()
                     if (first) {
                         if (timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) resumeTimecode(timecode)
-                        if (draftText == text) draftText = ""
+                        if (draftText == text) draftContent = plainText("")
                         if (draftReply == reply) {
                             clearTimecode()
                             draftReply = null
@@ -1310,7 +1456,7 @@ internal class MessageSession(
                     }
                 }
             } catch (failure: TdException) {
-                error = context.getString(R.string.message_send_error, failure.code)
+                error = sendError(failure)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: java.io.IOException) {
@@ -1609,16 +1755,25 @@ internal class MessageSession(
         silent: Boolean,
         comment: String,
         alreadyCommented: Set<Long>
-    ): ForwardResult = onSession {
+    ): ForwardResult? = onSession {
         var sent = 0
         val commented = alreadyCommented.toMutableSet()
         val mode = SendMode(silent = silent)
+        val prices = targets.associateWith { client.messagePrice(it) }
+        val paid = prices.filterValues { it > 0L }.map { (target, price) ->
+            price to request.ids.size + if (comment.isNotBlank() && target !in commented) 1 else 0
+        }
+        if (paid.isNotEmpty() && !starsQuestion.withLock {
+                askStars(paid.sumOf { (price, count) -> price * count }, paid.sumOf { it.second })
+            }
+        ) return@onSession null
         for (target in targets) {
+            val price = prices.getValue(target)
             var sentToTarget = false
             if (comment.isNotBlank() && target !in commented) {
                 try {
                     val message = client.send(TdApi.SendMessage(
-                        target, null, null, mode.options(), null, TdApi.InputMessageText(plainText(comment), null, false)
+                        target, null, null, mode.options(stars = price), null, TdApi.InputMessageText(plainText(comment), null, false)
                     ))
                     if (message.sendingState is TdApi.MessageSendingStateFailed) continue
                     rememberSend(message, mode)
@@ -1631,7 +1786,7 @@ internal class MessageSession(
             for (ids in request.ids.chunked(100)) {
                 try {
                     val result = client.send(
-                        TdApi.ForwardMessages(target, null, chatId, ids.toLongArray(), mode.options(), hideSender, false)
+                        TdApi.ForwardMessages(target, null, chatId, ids.toLongArray(), mode.options(stars = price * ids.size), hideSender, false)
                     )
                     for (message in result.messages) {
                         if (message == null || message.sendingState is TdApi.MessageSendingStateFailed) continue
@@ -1736,7 +1891,7 @@ internal class MessageSession(
         openingReadId = lastReadInbox
 
         originalDraft = if (thread == null) chat.draftMessage else thread.info.draftMessage
-        draftText = (originalDraft?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
+        draftContent = (originalDraft?.content as? TdApi.DraftMessageContentText)?.text ?: plainText("")
         (originalDraft?.replyTo as? TdApi.InputMessageReplyToMessage)?.let {
             val target = MessageRef(chatId, it.messageId)
             draftReply = target
@@ -1746,6 +1901,7 @@ internal class MessageSession(
         defaultPermissions = chat.permissions
         val rights = if (channelId == null) SendRights.of(chat.permissions) else SendRights.None
         mutableComposer.value = ComposerState(
+            messagePrice = mutableComposer.value.messagePrice,
             ready = true,
             allowed = rights.text,
             voiceAllowed = rights.voice,
@@ -1756,7 +1912,6 @@ internal class MessageSession(
             stickersAllowed = rights.stickers,
             pollsAllowed = privatePollsAllowed && pollPermission,
             channelPoll = channelId != null,
-            initialText = draftText
         )
         queuedForceReply?.let(::applyForceReply)
         queuedForceReply = null
@@ -1799,8 +1954,9 @@ internal class MessageSession(
         partnerName = user.firstName.ifBlank { user.lastName }.ifBlank { null }
         try {
             partnerNotesRestricted = client.send(TdApi.GetUserFullInfo(user.id)).hasRestrictedVoiceAndVideoNoteMessages
-            partnerRestrictsNewChats = client.send(TdApi.CanSendMessageToUser(user.id, false)) is
-                TdApi.CanSendMessageToUserResultUserRestrictsNewChats
+            val access = client.send(TdApi.CanSendMessageToUser(user.id, false))
+            partnerRestrictsNewChats = access is TdApi.CanSendMessageToUserResultUserRestrictsNewChats
+            setMessagePrice(access.messagePrice)
         } catch (_: TdException) {
             // Unknown limits leave the composer as the chat's permissions set it; a refused send still reports why.
         }
@@ -1850,6 +2006,20 @@ internal class MessageSession(
         mutableComposer.value = mutableComposer.value.copy(pollsAllowed = allowed)
     }
 
+    private var listedPrice: Long? = null
+
+    private fun loadGroupPrice(group: TdApi.Supergroup) {
+        if (listedPrice == group.paidMessageStarCount) return
+        listedPrice = group.paidMessageStarCount
+        scope.launch {
+            try {
+                setMessagePrice(client.groupMessagePrice(group))
+            } catch (_: TdException) {
+                // The server names the price when it refuses a message.
+            }
+        }
+    }
+
     private fun applySupergroupRights(group: TdApi.Supergroup) {
         if (group.id != superPollGroupId) return
         if (channelId == null) {
@@ -1857,6 +2027,7 @@ internal class MessageSession(
             pollGroupActive = !group.isDirectMessagesGroup
             refreshPollRights()
             refreshSendRights()
+            loadGroupPrice(group)
             return
         }
         val canPost = when (val status = group.status) {
@@ -2315,7 +2486,10 @@ internal class MessageSession(
             }
             is TdApi.UpdateDefaultReactionType -> defaultReactionType = update.reactionType.toReaction()
             is TdApi.UpdateMessageSendSucceeded -> replace(update.message, update.oldMessageId)
-            is TdApi.UpdateMessageSendFailed -> replace(update.message, update.oldMessageId)
+            is TdApi.UpdateMessageSendFailed -> {
+                replace(update.message, update.oldMessageId)
+                onUnpaid(update.message)
+            }
             is TdApi.UpdateDeleteMessages -> if (update.chatId == chatId && !update.fromCache) {
                 val retain = shouldArchiveDeletion(update.isPermanent, update.fromCache)
                 if (thread == null) {
@@ -2374,7 +2548,11 @@ internal class MessageSession(
                 pollPermission = update.permissions.canSendPolls
                 refreshPollRights()
             }
+            is TdApi.UpdateSupergroupFullInfo -> if (update.supergroupId == superPollGroupId && channelId == null) {
+                setMessagePrice(update.supergroupFullInfo.outgoingPaidMessageStarCount)
+            }
             is TdApi.UpdateUserFullInfo -> if (update.userId == privatePartner && partnerIsRegular) {
+                setMessagePrice(update.userFullInfo.outgoingPaidMessageStarCount)
                 val restricted = update.userFullInfo.hasRestrictedVoiceAndVideoNoteMessages
                 if (restricted != partnerNotesRestricted) {
                     partnerNotesRestricted = restricted

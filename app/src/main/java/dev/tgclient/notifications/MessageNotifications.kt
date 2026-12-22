@@ -24,6 +24,7 @@ import dev.tgclient.chats.mediaCaption
 import dev.tgclient.chats.previewAlbum
 import dev.tgclient.files.FileRepository
 import dev.tgclient.messages.formattedText
+import dev.tgclient.stars.messagePrice
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CancellationException
@@ -100,6 +101,7 @@ internal class MessageNotifications(
     private var ready = false
     private var pending = false
     private var nextBackgroundMessageLogAt = 0L
+    private var nextMentionId = 1
 
     private val reactions by lazy {
         ReactionNotifications(context, manager, client, people, scope, { accountName }, quietForVoice) { chatId ->
@@ -115,7 +117,8 @@ internal class MessageNotifications(
                     is TdApi.UpdateAuthorizationState, is TdApi.UpdateActiveNotifications, is TdApi.UpdateNotificationGroup,
                     is TdApi.UpdateNotification, is TdApi.UpdateHavePendingNotifications, is TdApi.UpdateNewMessage,
                     is TdApi.UpdateReactionNotificationSettings, is TdApi.UpdateNewChat, is TdApi.UpdateMessageUnreadReactions,
-                    is TdApi.UpdateChatUnreadReactionCount, is TdApi.UpdateDeleteMessages -> updates.trySend(update)
+                    is TdApi.UpdateChatUnreadReactionCount, is TdApi.UpdateDeleteMessages, is TdApi.UpdateChatReadInbox,
+                    is TdApi.UpdateMessageMentionRead, is TdApi.UpdateChatUnreadMentionCount -> updates.trySend(update)
                 }
             }
         }
@@ -152,13 +155,15 @@ internal class MessageNotifications(
                         if (pending != waiting) Log.d(NOTIFICATION_LOG, "TDLib pending notifications: $waiting")
                         pending = waiting
                     }
-                    is TdApi.UpdateNewMessage -> if (!foreground && !update.message.isOutgoing) {
-                        val now = SystemClock.elapsedRealtime()
-                        if (now >= nextBackgroundMessageLogAt) {
-                            Log.d(NOTIFICATION_LOG, "TDLib received an incoming message in the background")
-                            nextBackgroundMessageLogAt = now + 15_000L
-                        }
+                    is TdApi.UpdateChatReadInbox -> readMentions(update.chatId) { it <= update.lastReadInboxMessageId }
+                    is TdApi.UpdateMessageMentionRead -> readMentions(update.chatId) { it == update.messageId }
+                    is TdApi.UpdateChatUnreadMentionCount -> if (update.unreadMentionCount == 0) {
+                        readMentions(update.chatId, leftovers = false) { true }
                     }
+                    is TdApi.UpdateDeleteMessages -> if (!update.fromCache) {
+                        readMentions(update.chatId, leftovers = false) { it in update.messageIds }
+                    }
+                    is TdApi.UpdateNewMessage -> if (!update.message.isOutgoing) onIncoming(update.message)
                 }
             }
         }
@@ -231,8 +236,10 @@ internal class MessageNotifications(
     }
 
     private fun replaceGroups(snapshot: Array<TdApi.NotificationGroup>) {
-        groups.values.forEach { it.render?.cancel() }
+        val kept = groups.filterKeys { it < 0 }
+        groups.filterKeys { it > 0 }.values.forEach { it.render?.cancel() }
         groups.clear()
+        groups.putAll(kept)
         for (incoming in snapshot) {
             if (!incoming.type.isMessageGroup()) continue
             groups[incoming.id] = Group(incoming.chatId, incoming.type is TdApi.NotificationGroupTypeMentions).apply {
@@ -243,7 +250,8 @@ internal class MessageNotifications(
                 }
             }
         }
-        (posted.keys - groups.keys).forEach(::cancel)
+        // Mentions of the previous process stay until their chat is read.
+        (posted.keys - groups.keys).filter { it > 0 }.forEach(::cancel)
         groups.keys.forEach(::refresh)
         updateSummary()
     }
@@ -267,6 +275,61 @@ internal class MessageNotifications(
         if (update.addedNotifications.isNotEmpty()) {
             Log.d(NOTIFICATION_LOG, "TDLib added ${update.addedNotifications.size} message notifications")
         }
+    }
+
+    private fun onIncoming(message: TdApi.Message) {
+        if (client.environment != dev.tgclient.td.TdEnvironment.Demo && message.mayMention()) scope.launch { addMissedMention(message) }
+        if (foreground) return
+        val now = SystemClock.elapsedRealtime()
+        if (now >= nextBackgroundMessageLogAt) {
+            Log.d(NOTIFICATION_LOG, "TDLib received an incoming message in the background")
+            nextBackgroundMessageLogAt = now + 15_000L
+        }
+    }
+
+    /** A mention that TDLib skips (see [missesMention]) gets a group of this app's own, with a negative ID. */
+    private suspend fun addMissedMention(message: TdApi.Message) {
+        val chat = lookup { client.send(TdApi.GetChat(message.chatId)) } ?: return
+        val scopes = mutableMapOf<NotificationScopeKind, TdApi.ScopeNotificationSettings?>()
+        val scopeOf: suspend (NotificationScopeKind) -> TdApi.ScopeNotificationSettings? = { kind ->
+            scopes.getOrPut(kind) { lookup { client.send(TdApi.GetScopeNotificationSettings(kind.request())) } }
+        }
+        val missed = missesMention(message, chat, { id -> lookup { client.send(TdApi.GetChat(id)) } }, scopeOf) { text ->
+            lookup { client.send(TdApi.GetMe()) }
+                ?.let { text.mentions(it.id, it.usernames?.activeUsernames.orEmpty().asList()) } == true
+        }
+        if (!missed) return
+        val ownKind = if (message.isChannelPost) NotificationScopeKind.Channel else NotificationScopeKind.Group
+        val preview = with(chat.notificationSettings) {
+            if (useDefaultShowPreview) scopeOf(ownKind)?.showPreview != false else showPreview
+        }
+        val id = mentionGroupId(chat.id)
+        val group = groups.getOrPut(id) { Group(chat.id, mentions = true) }
+        val entry = TdApi.Notification(
+            nextMentionId++, message.date, false, TdApi.NotificationTypeNewMessage(message, preview)
+        )
+        group.messages[entry.id] = entry
+        while (group.messages.size > 10) group.messages.remove(group.messages.firstKey())
+        group.total = group.messages.size
+        group.audible.add(entry.id)
+        Log.d(NOTIFICATION_LOG, "Added a mention that TDLib skips")
+        refresh(id)
+    }
+
+    private fun mentionGroupId(chatId: Long) = chatId.hashCode() or Int.MIN_VALUE
+
+    private fun readMentions(chatId: Long, leftovers: Boolean = true, read: (Long) -> Boolean) {
+        val id = mentionGroupId(chatId)
+        val group = groups[id]
+        if (group == null) {
+            // One posted before a restart has no group here, only the notification itself.
+            if (leftovers) cancel(id)
+            return
+        }
+        if (!group.messages.values.removeAll { entry -> entry.type.messageId()?.let(read) == true }) return
+        group.total = group.messages.size
+        refresh(id)
+        if (group.messages.isEmpty()) groups.remove(id)
     }
 
     private fun recordSilent(notification: TdApi.Notification) {
@@ -356,7 +419,9 @@ internal class MessageNotifications(
         val latestMessage = style.messages.last()
         val senderName = latestMessage.person?.name?.toString()?.takeIf(String::isNotBlank)
         val mirrorTitle = when {
-            senderName == null || senderName == title -> title
+            senderName == null || senderName == title -> if (!group.mentions) title else context.getString(
+                if (mentioned) R.string.notification_mentioned_in else R.string.notification_replied_in, title
+            )
             channel == PRIVATE_CHANNEL -> senderName
             group.mentions -> context.getString(
                 if (mentioned) R.string.notification_sender_mentioned else R.string.notification_sender_replied, senderName, title
@@ -505,10 +570,19 @@ internal class MessageNotifications(
                 val state = auth.state.first { it.step != AuthStep.Starting }
                 if (state.step != AuthStep.Ready || state.environment != client.environment) return@withTimeout
                 when (action) {
-                    NotificationIntents.DISMISS ->
-                        client.send(TdApi.RemoveNotificationGroup(target.groupId, target.lastNotificationId))
+                    NotificationIntents.DISMISS -> if (target.groupId < 0) scope.launch {
+                        groups.remove(target.groupId)?.render?.cancel()
+                        cancel(target.groupId)
+                    } else client.send(TdApi.RemoveNotificationGroup(target.groupId, target.lastNotificationId))
                     NotificationIntents.REPLY, NotificationIntents.READ -> {
                         if (reply != null) {
+                            if (client.messagePrice(target.chatId) > 0L) {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, R.string.stars_reply_in_chat, Toast.LENGTH_LONG).show()
+                                }
+                                refresh(target.groupId)
+                                return@withTimeout
+                            }
                             val original = lookup { client.send(TdApi.GetMessage(target.chatId, target.replyTo)) }
                             val content = TdApi.InputMessageText(TdApi.FormattedText(reply, emptyArray()), null, true)
                             client.send(TdApi.SendMessage(target.chatId, original?.topicId, null, null, null, content))

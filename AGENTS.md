@@ -156,6 +156,11 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
     a review of the Codex code. Open from the user's #tg notes: opening the next channel at its first new post,
     and sponsored cards at half the size.
 
+12. ✅ User requests (2026-12-22): creating groups and channels, mention notifications in muted chats and channels,
+    tappable @mentions, over-limit text in red, darker forward cards.
+13. ✅ Stars (2026-12-22): paid messages and paid media. Open: paying invoices in Stars (bots, mini apps, subscriptions by
+    invite link). `starsForm` and `pay` take any `InputInvoice`; subscriptions need their own form type. No top-up here.
+
 After that (optional): stickers (rlottie), reactions, search, media viewer, editing and deleting.
 
 ## Reference index
@@ -167,6 +172,44 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
   `tools/make_launcher_icon.py <artwork> app/src/main/res <play icon.png> [preview.png]`.
 
 ## State and notes
+
+- 2026-12-22 (Claude, Play build): SufferedGram 0.2.4 (version code 6), signed bundle `~/Downloads/SufferedGram-0.2.4-6.aab`.
+  Same upload certificate as 0.2.3, JAR signature verified, TDLib and both call libraries inside. The user uploads it.
+
+- 2026-12-22 (Claude, mention suggestions, forward time, reaction text):
+  - `messages/MentionSuggestions.kt`: members of the chat are suggested from three characters after the @ (`MIN_QUERY`), in the
+    composer and while editing. A person without a username is written by first name with a `TextEntityTypeMentionName`.
+  - `MessageSession.draftContent` is a FormattedText now, so mentions and formatting of a draft survive typing, sending and closing.
+    The composer restarts from `draftText`: typed text used to vanish from the field when a message was selected.
+  - The original time of a forward sits at the lower right of its card, under the content for stickers and round videos.
+  - A reaction notification of a private chat has the name in the title only (`reacted_to_*` strings). Groups keep it in the text.
+  - Checked: 305 unit tests, release build, the demo on the emulator. The demo posts no reaction notifications, so those were
+    seen with a temporary patch. Not checked: live reactions and member search on a real account, suggestions while editing.
+  - The `review` emulator crashed at start with `-gpu swiftshader_indirect`. `-gpu host -no-snapshot` works.
+
+- 2026-12-22 (Claude, Stars): `stars/`: balance, chat price, payment form, dialogs.
+  - `MessageSendOptions.paidMessageStarCount` is the total of a request, not a price per message: albums and forwards multiply.
+    `MessageSession.approvePrice` asks before every send path; "don't ask again" lasts until the chat is closed. The server
+    refuses a wrong price. A message that failed for its price is offered again (`onUnpaid`). Paid messages can't be
+    scheduled. Notification replies and shared contacts are refused in paid chats, because nothing can ask there.
+  - Paid media: a blurred `LockedMedia` card before the purchase, a `RichPage` gallery after it. The user pays the amount of the
+    server's form, after a tap on a button that names it.
+  - Checked: unit tests with a fake backend, and the screens on the emulator with a temporary demo patch (buying, viewer,
+    cancel, remember, forward, low balance). Not checked: anything with real Stars, a resend after a price change.
+- 2026-12-22 (Claude, new chats, mentions, limits):
+  - `newchat/`: New group and New channel in the chat list menu. `NewChats.create` makes the chat first, then applies the
+    description, public link and photo one by one and reports what failed. It asks for an invite link, since a new chat has
+    none until somebody requests it. The demo supports it all; chats created there last until the app restarts.
+  - `notifications/MissedMentions.kt`: TDLib checks the author's private chat (or the private chats default) instead of the
+    group when it decides whether a mention is silent, and never treats a channel post as a mention. `missesMention` finds
+    those, and `MessageNotifications` posts them in groups of its own with negative IDs, which TDLib never sees.
+  - Mentions in messages, captions and polls are links (`LocalMentionOpen`): people open their profile, the rest their chat.
+    A profile opened outside its chat loads itself now (`outsideChat`); before, those of poll voters and bots stayed empty.
+  - `ui/LimitedTextField.kt`: text may grow past its limit, the excess and the counter turn red, saving is off meanwhile.
+  - Confirmed by the user on the phone: live mini apps including Tribute, microphone switching, a join by link.
+  - Checked: unit tests, release build, demo on the emulator (both kinds of chats, mentions, bio limit, forwards in both
+    themes, a group with a photo). The skipped-mention rule has unit tests only. Not checked: a live notification from a
+    muted chat or channel, creating a real chat.
 
 - 2026-12-22 (Claude, profile, mini apps, quotes, forwards, mentions, GIFs, Codex review):
   - `profile/EditProfile.kt`, `PhotoCrop.kt`: name, bio and photo (Settings > Account, own profile).

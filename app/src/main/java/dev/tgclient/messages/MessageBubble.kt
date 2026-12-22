@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.stars.LockedMediaCard
 import dev.tgclient.settings.LocalHighContrast
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +43,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -346,6 +349,10 @@ private fun MessageBubble(
                             MessageRef(session.chatId, message.actionId), message.copySender,
                             onMenu, onQuickReaction, onMedia
                         )
+                        message.body.locked != null -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LockedMediaCard(message.body.locked, message.actionId, widthInside, files)
+                            BodyContent(message.body, widthInside, foreground, files, showImage = false, quoteMark = quoteMark)
+                        }
                         sticker != null -> Box(
                             Modifier.widthIn(min = minOf(88.dp, widthInside.coerceAtLeast(0.dp))),
                             contentAlignment = Alignment.Center
@@ -420,9 +427,9 @@ private fun MessageBubble(
 
 private val forwardInset = 8.dp
 
-/** A card of its own inside the bubble for forwarded content: whose it is, when it was first sent, and the content. */
+/** A card of its own inside the bubble for forwarded content: whose it is, the content, and when it was first sent. */
 @Composable
-private fun ForwardFrame(
+private fun ColumnScope.ForwardFrame(
     forward: ForwardOrigin?, framed: Boolean, foreground: Color, fill: Boolean,
     onJump: (MessageRef) -> Unit, content: @Composable () -> Unit
 ) {
@@ -441,34 +448,37 @@ private fun ForwardFrame(
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(painterResource(R.drawable.ic_message_forward), null, Modifier.size(16.dp), tint = colors.primary)
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(
-                    forward.label ?: openLabel, color = colors.primary, style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                forward.time?.let { time ->
-                    val spoken = stringResource(R.string.message_forward_sent, time)
-                    Text(
-                        time, Modifier.semantics { contentDescription = spoken }, color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1
-                    )
-                }
-            }
+            Text(
+                forward.label ?: openLabel, Modifier.weight(1f, fill = false), color = colors.primary,
+                style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+    val sent: @Composable (Modifier) -> Unit = { modifier ->
+        forward.time?.let { time ->
+            val spoken = stringResource(R.string.message_forward_sent, time)
+            Text(
+                time, modifier.semantics { contentDescription = spoken }, color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall, maxLines = 1
+            )
         }
     }
     val shape = RoundedCornerShape(10.dp)
     if (framed) Column(
         Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier)
-            .clip(shape).background(foreground.copy(alpha = 0.06f)).border(1.dp, foreground.copy(alpha = 0.16f), shape)
+            .clip(shape).background(Color.Black.copy(alpha = if (foreground.luminance() > 0.5f) 0.3f else 0.1f)).border(1.dp, foreground.copy(alpha = 0.16f), shape)
             .padding(horizontal = forwardInset, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         header(Modifier)
         content()
+        sent(Modifier.align(Alignment.End))
     } else {
         // Stickers and round videos have no bubble to hold a card, so only the origin gets one.
-        header(Modifier.clip(shape).background(colors.surfaceContainerHigh).padding(horizontal = 8.dp, vertical = 5.dp))
+        val card = Modifier.clip(shape).background(colors.surfaceContainerHigh)
+        header(card.padding(horizontal = 8.dp, vertical = 5.dp))
         content()
+        sent(Modifier.align(Alignment.End).then(card).padding(horizontal = 6.dp, vertical = 2.dp))
     }
 }
 

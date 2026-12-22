@@ -32,9 +32,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
 import dev.tgclient.chats.previewText
+import dev.tgclient.files.FileRepository
 
 @Composable
-internal fun EditMessageComposer(session: MessageSession, state: ComposerState, edit: MessageEdit) {
+internal fun EditMessageComposer(session: MessageSession, state: ComposerState, edit: MessageEdit, files: FileRepository) {
     var text by remember(edit) { mutableStateOf(edit.original) }
     var input by remember(edit) { mutableStateOf(TextFieldValue(edit.original.text, TextRange(edit.original.text.length))) }
     val context = LocalContext.current
@@ -55,6 +56,10 @@ internal fun EditMessageComposer(session: MessageSession, state: ComposerState, 
             IconButton(onClick = { session.cancelEdit() }, enabled = !state.sending) {
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.message_edit_cancel))
             }
+        }
+        if (!state.sending) MentionSuggestions(input, session, files) {
+            text = text.replacingText(it.input.text).withEntity(it.entity)
+            input = it.input
         }
         if (state.editError) {
             Text(stringResource(R.string.message_edit_error), Modifier.padding(horizontal = 16.dp), color = colors.error)

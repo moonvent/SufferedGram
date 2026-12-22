@@ -49,7 +49,8 @@ import dev.tgclient.chats.ChatAvatar
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.files.FileRepository
 import dev.tgclient.td.TdException
-import dev.tgclient.ui.grouped
+import dev.tgclient.ui.LimitedTextField
+import dev.tgclient.ui.overflowStart
 import java.io.File
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
@@ -59,7 +60,7 @@ private const val NameLimit = 64
 internal data class OwnProfile(val user: TdApi.User, val bio: String, val bioLimit: Int)
 
 /** A bio is one line for Telegram, so line breaks turn into spaces. */
-internal fun cleanBio(value: String, limit: Int): String = value.replace(Regex("[\\r\\n]+"), " ").take(limit)
+internal fun cleanBio(value: String): String = value.replace(Regex("[\\r\\n]+"), " ")
 
 /** Edits the account's own name, bio and photo. Name and bio wait for Save; a photo is set as soon as it is cropped. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,7 +116,7 @@ internal fun EditProfileScreen(repository: ProfileRepository, files: FileReposit
             ProfileTopBar(stringResource(R.string.profile_edit), back) {
                 if (busy) CircularProgressIndicator(Modifier.padding(horizontal = 16.dp).size(24.dp), strokeWidth = 2.dp)
                 else TextButton(
-                    enabled = changed && shownFirst.isNotBlank(),
+                    enabled = changed && shownFirst.isNotBlank() && (!bioChanged || overflowStart(shownBio, profile.bioLimit) == null),
                     onClick = {
                         run(R.string.profile_save_error) {
                             if (nameChanged) repository.setName(shownFirst.trim(), shownLast.trim())
@@ -168,16 +169,9 @@ internal fun EditProfileScreen(repository: ProfileRepository, files: FileReposit
                 shownLast, { last = it.take(NameLimit) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
                 label = { Text(stringResource(R.string.profile_last_name)) }, keyboardOptions = nameKeyboard
             )
-            OutlinedTextField(
-                shownBio, { bio = cleanBio(it, profile.bioLimit) }, Modifier.fillMaxWidth(), enabled = !busy, maxLines = 5,
-                label = { Text(stringResource(R.string.profile_bio)) },
-                supportingText = {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(stringResource(R.string.profile_edit_bio_hint), Modifier.weight(1f))
-                        Text((profile.bioLimit - shownBio.length).coerceAtLeast(0).grouped())
-                    }
-                },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+            LimitedTextField(
+                shownBio, { bio = cleanBio(it) }, profile.bioLimit, stringResource(R.string.profile_bio),
+                enabled = !busy, hint = stringResource(R.string.profile_edit_bio_hint), maxLines = 4
             )
         }
     }

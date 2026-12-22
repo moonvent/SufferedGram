@@ -452,6 +452,7 @@ internal fun MessageForwardPicker(
                             scope.launch {
                                 try {
                                     val result = session.forward(request, targets, hideSender, silent, comment.trim(), commented)
+                                    if (result == null) return@launch
                                     commented = result.commented
                                     if (result.sent == 0) failed = true else {
                                         val message = if (result.sent == result.attempted) {

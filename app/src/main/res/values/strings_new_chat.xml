@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_group">New group</string>
+    <string name="new_channel">New channel</string>
+    <string name="new_chat_create">Create</string>
+    <string name="new_group_name">Group name</string>
+    <string name="new_channel_name">Channel name</string>
+    <string name="new_chat_description">Description (optional)</string>
+    <string name="new_chat_photo">Add a photo</string>
+    <string name="new_channel_link">Public link (optional)</string>
+    <string name="new_channel_link_hint">Without a link the channel is private, and people join by an invite link from its profile.</string>
+    <string name="new_chat_link_checking">Checking the link…</string>
+    <string name="new_chat_link_free">This link is free.</string>
+    <string name="new_chat_link_invalid">Use 5 to 32 letters, digits, and underscores, starting with a letter.</string>
+    <string name="new_chat_link_taken">This link is taken.</string>
+    <string name="new_chat_link_too_many">You have too many public links already.</string>
+    <string name="new_chat_link_unknown">Couldn’t check the link.</string>
+    <string name="new_group_members">Add people</string>
+    <string name="new_group_search">Search by name or username</string>
+    <string name="new_group_nobody">Nobody found.</string>
+    <plurals name="new_group_selected">
+        <item quantity="one">%1$s person selected</item>
+        <item quantity="other">%1$s people selected</item>
+    </plurals>
+    <string name="new_group_error">Couldn’t create the group.</string>
+    <string name="new_channel_error">Couldn’t create the channel.</string>
+    <string name="new_chat_restricted">Telegram doesn’t let this account create groups and channels now.</string>
+    <string name="new_chat_too_many">You are in too many groups and channels to create another.</string>
+    <string name="new_chat_photo_failed">The photo wasn’t set.</string>
+    <string name="new_chat_description_failed">The description wasn’t set.</string>
+    <string name="new_chat_link_failed">The public link wasn’t set.</string>
+    <plurals name="new_chat_not_added">
+        <item quantity="one">%1$d person couldn’t be added. Send them the invite link from the group’s profile.</item>
+        <item quantity="other">%1$d people couldn’t be added. Send them the invite link from the group’s profile.</item>
+    </plurals>
+    <plurals name="text_left">
+        <item quantity="one">%1$d character left</item>
+        <item quantity="other">%1$d characters left</item>
+    </plurals>
+    <plurals name="text_over_limit">
+        <item quantity="one">%1$d character over the limit</item>
+        <item quantity="other">%1$d characters over the limit</item>
+    </plurals>
+</resources>

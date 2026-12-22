@@ -99,6 +99,10 @@ internal data class VideoNoteContent(
     val viewed: Boolean
 )
 
+/** Paid media before the purchase: the blurred preview of the first item, how many there are, and the price in Stars. */
+@Immutable
+internal data class LockedMedia(val price: Long, val preview: MediaImage, val label: String)
+
 @Immutable
 internal data class MessageBody(
     val kind: MessageKind,
@@ -115,6 +119,7 @@ internal data class MessageBody(
     val summaryIcon: Int? = null,
     val sticker: StickerContent? = null,
     val richPage: RichPage? = null,
+    val locked: LockedMedia? = null,
     val poll: PollState? = null,
     val audioDurationMs: Long? = null,
     val sourceMessageId: Long = 0
@@ -229,7 +234,6 @@ internal data class ComposerState(
     val maxPollOptions: Int = defaultPollOptionCount,
     val maxPollPeriod: Int = 730 * 3600,
     val replyPlaceholder: String? = null,
-    val initialText: String = "",
     val reply: ReplyPreview? = null,
     val sending: Boolean = false,
     /** Round videos being cropped or split before they are sent. The composer stays usable meanwhile. */
@@ -241,7 +245,9 @@ internal data class ComposerState(
     /** The private chat partner's name when they refuse voice and video messages. */
     val notesRefusedBy: String? = null,
     /** The private chat partner's name when only Premium users may start a chat with them. */
-    val premiumOnlyPartner: String? = null
+    val premiumOnlyPartner: String? = null,
+    /** Stars that each message costs here; 0 when writing is free. */
+    val messagePrice: Long = 0L
 ) {
     val attachmentsAllowed get() = photosAllowed || videosAllowed || documentsAllowed
     val canSendEmptyReply get() = allowed && edit == null && reply?.target != null

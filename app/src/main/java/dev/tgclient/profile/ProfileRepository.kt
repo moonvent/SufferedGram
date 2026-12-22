@@ -10,6 +10,7 @@ import dev.tgclient.files.FileRepository
 import dev.tgclient.messages.MessageMention
 import dev.tgclient.notifications.withMuteFor
 import dev.tgclient.sharing.ShareRequirements
+import dev.tgclient.stars.messagePrice
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.td.TdException
@@ -19,7 +20,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -141,6 +141,16 @@ internal class ProfileRepository(
         }
     }?.id
 
+    class MentionTarget(val chatId: Long, val title: String, val person: Boolean)
+
+    /** The chat a mention leads to, and whether it is a person, whose profile says more than an empty chat. */
+    suspend fun mentionTarget(mention: MessageMention): MentionTarget? = tdResult {
+        val chat = client.send(TdApi.GetChat(mentionChat(mention) ?: return@tdResult null))
+        val userId = (chat.type as? TdApi.ChatTypePrivate)?.userId
+        val person = userId != null && client.send(TdApi.GetUser(userId)).type !is TdApi.UserTypeBot
+        MentionTarget(chat.id, chat.title.orEmpty(), person)
+    }
+
     fun session(chatId: Long) = ProfileSession(chatId, client, files, this)
 
     private fun loadScopes() {
@@ -190,7 +200,7 @@ internal class ProfileRepository(
     }
 
     // Leaving the screen must not interrupt an upload halfway: the change finishes in the account's scope.
-    private suspend fun changeOwn(action: suspend () -> Unit) = scope.async(SupervisorJob()) {
+    private suspend fun changeOwn(action: suspend () -> Unit) = scope.async {
         action()
         refreshOwnUser(client.send(TdApi.GetMe()))
     }.await()
@@ -338,6 +348,8 @@ internal class ProfileRepository(
             val username = checkNotNull(user.usernames?.activeUsernames?.firstOrNull())
             TdApi.InputMessageText(TdApi.FormattedText(profileLink(username), emptyArray()), null, false)
         }
+        // Paying needs a question, which only an open chat asks.
+        if (client.messagePrice(target) > 0L) throw TdException(400, "PAID_CHAT")
         client.send(TdApi.SendMessage(target, null, null, null, null, content))
     }
 

@@ -241,7 +241,7 @@ private fun VideoNoteBadge(
 
 /**
  * The progress ring, and the touch of the circle inside it: the ring seeks; a tap left or right of the middle
- * (where the pause button sits) moves a second back or forward; holding the right side plays at double speed
+ * (where the pause button sits) moves a second back or forward; holding the right side plays faster ([boostSpeed])
  * and holding the left side rewinds at double speed. The middle is left to the circle's own click.
  */
 @Composable

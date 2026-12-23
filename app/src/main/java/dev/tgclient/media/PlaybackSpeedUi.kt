@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +62,7 @@ internal fun SpeedButton(speed: Float, playback: MediaPlaybackController) {
     var pickerOpen by remember { mutableStateOf(false) }
     var dialSpeed by remember { mutableStateOf<Float?>(null) }
     var anchor by remember { mutableStateOf(IntRect.Zero) }
+    val windowHeight = LocalWindowInfo.current.containerSize.height
     val shown = dialSpeed ?: speed
     val label = speedLabel(shown)
     val description = stringResource(R.string.media_speed_change, label)
@@ -86,7 +88,7 @@ internal fun SpeedButton(speed: Float, playback: MediaPlaybackController) {
                 onLongClick(pickerLabel) { pickerOpen = true; true }
             }
             .holdForDial(
-                scale, { current },
+                scale, windowHeight, { anchor }, { current },
                 onTap = playback::cycleSpeed,
                 onOpen = { dialSpeed = it },
                 onChange = {

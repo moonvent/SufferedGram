@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,14 +36,16 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
 import dev.tgclient.files.FileRepository
 
-// Drawn below the newest channel post, in the same width and shape as a channel bubble.
+// A compact card below the newest channel post, as wide as a channel bubble.
 @Composable
 internal fun ChannelAdCard(
     ad: ChannelAd,
@@ -69,64 +71,76 @@ internal fun ChannelAdCard(
             }
         }
     }
-    Box(modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(width).clip(RoundedCornerShape(18.dp)).background(colors.surfaceContainerHigh)
-                .testTag("channel_ad").padding(horizontal = 9.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            Modifier.width(width).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHigh)
+                .testTag("channel_ad").clickable { open(false) }.padding(top = 3.dp, bottom = 6.dp)
         ) {
-            Column(
-                Modifier.onGloballyPositioned { coordinates ->
-                    // Counted as viewed only while the whole text is inside the feed's viewport.
-                    if (active && coordinates.isAttached &&
-                        coordinates.boundsInWindow().height >= coordinates.size.height - 1
-                    ) session.adViewed()
-                },
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(if (ad.recommended) R.string.ad_label_recommended else R.string.ad_label),
-                        Modifier.weight(1f), color = colors.primary, style = MaterialTheme.typography.labelMedium
+            Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ad.body.image?.let { image ->
+                    val thumbnail = remember(image) { image.copy(duration = null) }
+                    MessageImage(
+                        thumbnail, 40.dp, files, ratio = 1f, modifier = Modifier.padding(end = 8.dp),
+                        onOpen = { _, _ -> open(true) }
                     )
-                    Box {
-                        IconButton(onClick = { menu = true }, Modifier.size(32.dp)) {
-                            Icon(
-                                painterResource(R.drawable.ic_media_more), stringResource(R.string.ad_menu),
-                                Modifier.size(18.dp), tint = colors.onSurfaceVariant
-                            )
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.ad_about)) },
-                                onClick = {
-                                    menu = false
-                                    about = true
-                                }
-                            )
-                            if (ad.canReport) DropdownMenuItem(
-                                text = { Text(stringResource(R.string.ad_report)) },
-                                onClick = {
-                                    menu = false
-                                    session.reportAd()
-                                }
-                            )
-                        }
+                }
+                // The text is never cut: an ad may be small, but it has to be readable in full.
+                Column(
+                    Modifier.weight(1f).onGloballyPositioned { coordinates ->
+                        // Counted as viewed only while the whole text is inside the feed's viewport.
+                        if (active && coordinates.isAttached &&
+                            coordinates.boundsInWindow().height >= coordinates.size.height - 1
+                        ) session.adViewed()
+                    }
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            stringResource(if (ad.recommended) R.string.ad_label_recommended else R.string.ad_label),
+                            Modifier.alignByBaseline(), color = colors.primary,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1
+                        )
+                        if (ad.title.isNotBlank()) Text(
+                            ad.title, Modifier.weight(1f).alignByBaseline(), color = colors.onSurface,
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    MessageTextBlocks(ad.body.blocks, colors.onSurface, MaterialTheme.typography.bodySmall)
+                }
+                Box {
+                    IconButton(onClick = { menu = true }, Modifier.size(32.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_media_more), stringResource(R.string.ad_menu),
+                            Modifier.size(16.dp), tint = colors.onSurfaceVariant
+                        )
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.ad_about)) },
+                            onClick = {
+                                menu = false
+                                about = true
+                            }
+                        )
+                        if (ad.canReport) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.ad_report)) },
+                            onClick = {
+                                menu = false
+                                session.reportAd()
+                            }
+                        )
                     }
                 }
-                if (ad.title.isNotBlank()) {
-                    Text(
-                        ad.title, Modifier.clickable { open(false) }, color = colors.onSurface,
-                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis
-                    )
-                }
-                BodyContent(ad.body, width - 18.dp, colors.onSurface, files, onOpen = { _, _ -> open(true) })
             }
             if (ad.button.isNotBlank()) {
-                FilledTonalButton(onClick = { open(false) }, Modifier.fillMaxWidth()) {
-                    Text(ad.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(
+                    ad.button,
+                    Modifier.padding(start = 8.dp, top = 5.dp, end = 8.dp).fillMaxWidth().clip(CircleShape)
+                        .background(colors.secondaryContainer).clickable(role = Role.Button) { open(false) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

@@ -153,8 +153,7 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 
 11. ✅ User requests (2026-12-22): own profile editing, minimal mini apps and Tribute links, reply quotes,
     boxed forwards with the original time, @mention notifications, GIFs (saved, search, sending, autoplay),
-    a review of the Codex code. Open from the user's #tg notes: opening the next channel at its first new post,
-    and sponsored cards at half the size.
+    a review of the Codex code. Open from the user's #tg notes: opening the next channel at its first new post.
 
 12. ✅ User requests (2026-12-22): creating groups and channels, mention notifications in muted chats and channels,
     tappable @mentions, over-limit text in red, darker forward cards.
@@ -172,6 +171,20 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
   `tools/make_launcher_icon.py <artwork> app/src/main/res <play icon.png> [preview.png]`.
 
 ## State and notes
+
+- 2026-12-23 (Claude, #tg notes: hold speed, vertical dial, smaller ads):
+  - Holding the right side (or +1 s) plays at 2x, and at 3x when 2x or more is chosen (`boostSpeed`), in the feed, the player
+    bar and the video viewer. It ignores the "Maximum speed" setting, which limits only the chosen speed.
+  - The speed and volume dials are turned by dragging down (more) or up (less): the scale follows the finger, as the user
+    asked (the opposite direction felt wrong). The dial is a half disc beside the button, on
+    the side with more room, so the finger never covers it. Near the window's edge the steps get shorter (`dragPerStep`).
+  - A sponsored card is compact: 40 dp thumbnail, label with title, small text (never cut, the view counts only when
+    all of it is visible) and menu, with a thin full-width button below (beside the text it left too little room). A tap anywhere on the card opens the link.
+  - Checked: unit tests, release build, the demo on the emulator (both dials both ways, holds at 0.75x and 2x, ads with a
+    temporary patch). Not checked: the phone, the video viewer, a live ad.
+
+- 2026-12-23 (Claude, Play build): SufferedGram 0.2.5 (version code 7), signed bundle `~/Downloads/SufferedGram-0.2.5-7.aab`.
+  Same upload certificate as 0.2.4. No What's new notes for this one. The user uploads it.
 
 - 2026-12-22 (Claude, Play build): SufferedGram 0.2.4 (version code 6), signed bundle `~/Downloads/SufferedGram-0.2.4-6.aab`.
   Same upload certificate as 0.2.3, JAR signature verified, TDLib and both call libraries inside. The user uploads it.

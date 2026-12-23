@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -72,6 +73,7 @@ internal fun VolumeButton() {
     }
     var dialLevel by remember { mutableStateOf<Float?>(null) }
     var anchor by remember { mutableStateOf(IntRect.Zero) }
+    val windowHeight = LocalWindowInfo.current.containerSize.height
     fun set(value: Float) {
         audio.setStreamVolume(stream, value.roundToInt(), 0)
         level = audio.getStreamVolume(stream)
@@ -97,7 +99,7 @@ internal fun VolumeButton() {
                 setProgress { set(it); true }
             }
             .holdForDial(
-                scale, { level.toFloat() },
+                scale, windowHeight, { anchor }, { level.toFloat() },
                 onTap = ::toggleMute,
                 onOpen = { dialLevel = it },
                 onChange = {

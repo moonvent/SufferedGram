@@ -71,7 +71,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import dev.tgclient.R
-import dev.tgclient.media.BOOST_SPEED
+import dev.tgclient.media.boostSpeed
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackSeekButton
 import dev.tgclient.media.SpeedButton
@@ -147,7 +147,7 @@ internal fun ViewerVideo(
     }
     val latestHoldForward by rememberUpdatedState(holdForward)
     val latestHoldBack by rememberUpdatedState(holdBack)
-    val speed = if (boosted) maxOf(BOOST_SPEED, controls.speed) else controls.speed
+    val speed = if (boosted) boostSpeed(controls.speed) else controls.speed
     var rendered by remember(player) { mutableStateOf(false) }
     var playing by remember(player) { mutableStateOf(true) }
     var duration by remember(player) { mutableLongStateOf(0L) }

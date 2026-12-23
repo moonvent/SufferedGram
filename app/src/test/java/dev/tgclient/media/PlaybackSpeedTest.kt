@@ -30,4 +30,17 @@ class PlaybackSpeedTest {
         assertEquals(1.25f, options.cycle(1.249f))
         assertEquals(1f, options.cycle(2.35f))
     }
+
+    @Test
+    fun holdingPlaysTwiceAsFastAndTripleFromDoubleOn() {
+        assertEquals(listOf(2f, 2f, 2f, 3f, 3f, 3f), listOf(0.5f, 1f, 1.75f, 2f, 2.5f, 3f).map(::boostSpeed))
+    }
+
+    @Test
+    fun dialStepsShrinkOnlyWhenTheEdgeIsClose() {
+        assertEquals(24f, dragPerStep(wanted = 24f, least = 7f, room = 500f, steps = 8))
+        assertEquals(10f, dragPerStep(wanted = 24f, least = 7f, room = 80f, steps = 8))
+        assertEquals(7f, dragPerStep(wanted = 24f, least = 7f, room = 20f, steps = 8))
+        assertEquals(24f, dragPerStep(wanted = 24f, least = 7f, room = -5f, steps = 0))
+    }
 }

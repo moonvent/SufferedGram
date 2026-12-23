@@ -21,10 +21,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -62,8 +66,15 @@ internal class DialScale(
     fun value(index: Int) = min + index.coerceIn(0, steps) * step
 }
 
-private val dialWidth = 300.dp
-private val dialHeight = 156.dp
+private val dialWidth = 156.dp
+private val dialHeight = 300.dp
+private val dialGap = 14.dp
+
+/** Kept free at the window's top and bottom when the finger's room is measured. */
+private val edgeMargin = 24.dp
+
+/** A step never gets shorter than this, even when the window's edge is close. */
+private val minDragPerStep = 7.dp
 
 private enum class Press { Tap, Moved, Held }
 
@@ -71,18 +82,28 @@ private enum class Press { Tap, Moved, Held }
 private const val HYSTERESIS = 0.25f
 
 /**
- * Tap runs [onTap]; holding opens a dial (iPhone camera zoom style): the finger then drags the arc sideways
- * and [onChange] gets the value under the centre mark, [onRelease] the final one.
+ * How far, in px, the finger moves per step when [steps] steps must fit into [room]: [wanted] if they do, else
+ * less, down to [least].
+ */
+internal fun dragPerStep(wanted: Float, least: Float, room: Float, steps: Int): Float =
+    if (steps <= 0) wanted else (room / steps).coerceIn(minOf(least, wanted), wanted)
+
+/**
+ * Tap runs [onTap]; holding opens a dial (iPhone camera zoom style): the finger then drags the arc, down for
+ * more and up for less, [onChange] gets the value under the mark and [onRelease] the final one. [anchor] is the button's
+ * bounds in the window, [windowHeight] the window's height: near an edge the steps get shorter, so that the end of
+ * the scale stays within reach.
  */
 internal fun Modifier.holdForDial(
     scale: DialScale,
+    windowHeight: Int,
+    anchor: () -> IntRect,
     current: () -> Float,
     onTap: () -> Unit,
     onOpen: (Float) -> Unit,
     onChange: (Float) -> Unit,
     onRelease: (Float) -> Unit
-): Modifier = pointerInput(scale) {
-    val perStep = scale.dragPerStep.toPx()
+): Modifier = pointerInput(scale, windowHeight) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val press = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -107,6 +128,11 @@ internal fun Modifier.holdForDial(
             Press.Held -> {
                 val start = scale.index(current())
                 var index = start
+                val wanted = scale.dragPerStep.toPx()
+                val least = minDragPerStep.toPx()
+                val fingerY = anchor().top + down.position.y
+                val stepUp = dragPerStep(wanted, least, fingerY - edgeMargin.toPx(), start)
+                val stepDown = dragPerStep(wanted, least, windowHeight - edgeMargin.toPx() - fingerY, scale.steps - start)
                 // The finger's own travel, summed from per-event deltas: the button may resize and move under it
                 // when its label changes ("1x" to "1.25x"), and positions relative to the button would then
                 // jump although the finger stays still.
@@ -116,12 +142,12 @@ internal fun Modifier.holdForDial(
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         // Compose reports zero movement after the change is consumed.
-                        val delta = change.positionChange().x
+                        val delta = change.positionChange().y
                         change.consume()
                         if (!change.pressed) break
                         travel += delta
-                        // The arc follows the finger: dragging left brings bigger values under the mark.
-                        val position = start - travel / perStep
+                        // The arc follows the finger: dragging down brings the bigger values above under the mark.
+                        val position = start + travel / (if (travel < 0) stepUp else stepDown)
                         // Hysteresis: a step changes only once the finger is well past the halfway point, so a finger
                         // resting near a boundary does not flicker between two values.
                         if (abs(position - index) < 0.5f + HYSTERESIS) continue
@@ -140,8 +166,8 @@ internal fun Modifier.holdForDial(
 }
 
 /**
- * The dial itself, drawn above the composable it is placed in (below it when [anchor], that composable's bounds
- * in the window, leave no room above), while [value] is being set.
+ * The dial itself, a half disc beside the composable it is placed in, whose bounds in the window are [anchor], on
+ * the side with more room: the finger moves up and down over the button and never covers it. Bigger values are higher.
  */
 @Composable
 internal fun ArcDial(anchor: IntRect, scale: DialScale, value: Float, title: String) {
@@ -157,17 +183,19 @@ internal fun ArcDial(anchor: IntRect, scale: DialScale, value: Float, title: Str
             if (index % scale.majorEvery == 0) HapticFeedbackType.SegmentTick else HapticFeedbackType.SegmentFrequentTick
         )
     }
-    val heightPx = with(density) { dialHeight.roundToPx() }
-    val below = anchor.top < heightPx + with(density) { 48.dp.roundToPx() }
-    val position = remember(below) {
+    val gap = with(density) { dialGap.roundToPx() }
+    val onLeft = anchor.center.x * 2 >= LocalWindowInfo.current.containerSize.width
+    val position = remember(onLeft, gap) {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize
             ): IntOffset {
-                val x = (anchor.center.x - popupContentSize.width / 2)
-                    .coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width))
-                val y = if (below) anchor.bottom else anchor.top - popupContentSize.height
-                return IntOffset(x, y)
+                val x = if (onLeft) anchor.left - gap - popupContentSize.width else anchor.right + gap
+                val y = anchor.center.y - popupContentSize.height / 2
+                return IntOffset(
+                    x.coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)),
+                    y.coerceIn(0, maxOf(0, windowSize.height - popupContentSize.height))
+                )
             }
         }
     }
@@ -176,15 +204,16 @@ internal fun ArcDial(anchor: IntRect, scale: DialScale, value: Float, title: Str
     val current by rememberUpdatedState(value)
     Popup(popupPositionProvider = position, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
         Canvas(Modifier.size(dialWidth, dialHeight)) {
-            val radius = minOf(size.width / 2, size.height) - 2.dp.toPx()
-            val center = Offset(size.width / 2, if (below) 0f else size.height)
-            val up = if (below) -1f else 1f
+            val radius = minOf(size.width, size.height / 2) - 2.dp.toPx()
+            // The flat side faces the button, the arc bulges away from it.
+            val center = Offset(if (onLeft) size.width else 0f, size.height / 2)
+            val out = if (onLeft) -1f else 1f
             fun point(degrees: Float, distance: Float): Offset {
                 val angle = Math.toRadians(degrees.toDouble())
-                return Offset(center.x + distance * sin(angle).toFloat(), center.y - up * distance * cos(angle).toFloat())
+                return Offset(center.x + out * distance * cos(angle).toFloat(), center.y - distance * sin(angle).toFloat())
             }
             drawArc(
-                Color.Black.copy(alpha = 0.72f), if (below) 0f else 180f, 180f, true,
+                Color.Black.copy(alpha = 0.72f), if (onLeft) 90f else 270f, 180f, true,
                 Offset(center.x - radius, center.y - radius), Size(radius * 2, radius * 2)
             )
             val currentIndex = scale.index(current)
@@ -199,26 +228,35 @@ internal fun ArcDial(anchor: IntRect, scale: DialScale, value: Float, title: Str
                     point(degrees, inner), point(degrees, radius - 4.dp.toPx()),
                     strokeWidth = (if (major) 2.dp else 1.dp).toPx(), cap = StrokeCap.Round
                 )
-                if (major) {
+                // The value under the mark is already written large.
+                if (major && i != currentIndex) {
                     val text = measurer.measure(scale.label(scale.value(i)), TextStyle(color = Color.White.copy(alpha = fade), fontSize = 12.sp))
-                    val at = point(degrees, radius - 32.dp.toPx())
+                    val at = point(degrees, radius - 36.dp.toPx())
                     drawText(text, topLeft = Offset(at.x - text.size.width / 2, at.y - text.size.height / 2))
                 }
             }
-            // The fixed mark at the top of the arc, and the value under it.
+            // The fixed mark at the middle of the arc, and the value beside it.
             val tip = point(0f, radius - 2.dp.toPx())
             val mark = Path().apply {
-                moveTo(tip.x, tip.y + up * 10.dp.toPx())
-                lineTo(tip.x - 6.dp.toPx(), tip.y)
-                lineTo(tip.x + 6.dp.toPx(), tip.y)
+                moveTo(tip.x - out * 10.dp.toPx(), tip.y)
+                lineTo(tip.x, tip.y - 6.dp.toPx())
+                lineTo(tip.x, tip.y + 6.dp.toPx())
                 close()
             }
             drawPath(mark, accent)
-            val big = measurer.measure(scale.label(current), TextStyle(color = accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold))
-            val name = measurer.measure(title, TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp))
-            val textY = if (below) 18.dp.toPx() else size.height - big.size.height - name.size.height - 10.dp.toPx()
-            drawText(big, topLeft = Offset(center.x - big.size.width / 2, textY))
-            drawText(name, topLeft = Offset(center.x - name.size.width / 2, textY + big.size.height))
+            val room = Constraints(maxWidth = 88.dp.roundToPx())
+            val big = measurer.measure(
+                scale.label(current), TextStyle(color = accent, fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
+                maxLines = 1, softWrap = false
+            )
+            val name = measurer.measure(
+                title, TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, textAlign = TextAlign.Center),
+                overflow = TextOverflow.Ellipsis, maxLines = 2, constraints = room
+            )
+            val textX = center.x + out * 54.dp.toPx()
+            val textY = center.y - big.size.height / 2
+            drawText(big, topLeft = Offset(textX - big.size.width / 2, textY))
+            drawText(name, topLeft = Offset(textX - name.size.width / 2, textY + big.size.height))
         }
     }
 }

@@ -62,7 +62,7 @@ internal data class PlaybackControls(
     // A hold on the right of a video note or on +1s plays faster until the finger lifts.
     val boosted: Boolean = false
 ) {
-    val shownSpeed: Float get() = if (boosted) maxOf(BOOST_SPEED, speed) else speed
+    val shownSpeed: Float get() = if (boosted) boostSpeed(speed) else speed
 }
 
 /** The chat a playing message comes from, for the player bar. */
@@ -71,7 +71,8 @@ internal data class PlaybackSource(val chatId: Long, val title: String)
 /** A video note shown over the whole screen; [thumbnail] covers the circle until the first frame. */
 internal data class VideoNoteFullscreen(val key: PlaybackKey, val thumbnail: MediaImage?)
 
-internal const val BOOST_SPEED = 2f
+/** The speed while a finger holds the right side: double, or triple when double or more is already chosen. */
+internal fun boostSpeed(chosen: Float): Float = if (chosen < 2f) 2f else 3f
 
 internal data class PlaybackState(
     val controls: PlaybackControls,
@@ -301,7 +302,7 @@ internal class MediaPlaybackController(
         val current = controls.value
         if (current.instance != instance || current.boosted || rewinding != null || recording || !prepared) return
         pauseAfterBoost = !player.playWhenReady
-        player.setPlaybackSpeed(maxOf(BOOST_SPEED, current.speed))
+        player.setPlaybackSpeed(boostSpeed(current.speed))
         publish(current.copy(boosted = true))
         if (pauseAfterBoost) {
             replyPauseOwner = null

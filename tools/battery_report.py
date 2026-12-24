@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 APPS = [
-    ("this app", "dev.tgclient"),
+    ("this app", "com.murbenchik.sufferedgram"),
     ("Telegram", "org.telegram.messenger"),
     ("Telegram (web build)", "org.telegram.messenger.web"),
     ("Telegram X", "org.thunderdog.challegram"),

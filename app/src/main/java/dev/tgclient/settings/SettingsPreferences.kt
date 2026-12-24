@@ -51,6 +51,15 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableVoiceMicrophone = MutableStateFlow<VoiceMicrophone?>(null)
     val voiceMicrophone = mutableVoiceMicrophone.asStateFlow()
 
+    private val mutablePauseMusicForVoice = MutableStateFlow<Boolean?>(null)
+    /** Other apps stop playing while a voice message is recorded or played. */
+    val pauseMusicForVoice = mutablePauseMusicForVoice.asStateFlow()
+    private val mutablePauseMusicForMedia = MutableStateFlow<Boolean?>(null)
+    /** Other apps stop playing for videos, round videos and audio files. */
+    val pauseMusicForMedia = mutablePauseMusicForMedia.asStateFlow()
+    private val mutableForwardToArchived = MutableStateFlow<Boolean?>(null)
+    /** Archived chats are offered when forwarding. */
+    val forwardToArchived = mutableForwardToArchived.asStateFlow()
     private val mutableQuietVoiceAlerts = MutableStateFlow<Boolean?>(null)
     val quietVoiceAlerts = mutableQuietVoiceAlerts.asStateFlow()
 
@@ -89,6 +98,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             val microphone = preferences.getString("voice_microphone", null)
             mutableVoiceMicrophone.compareAndSet(null, VoiceMicrophone.entries.firstOrNull { it.name == microphone }
                 ?: VoiceMicrophone.Automatic)
+            mutablePauseMusicForVoice.compareAndSet(null, preferences.getBoolean("pause_music_voice", true))
+            mutablePauseMusicForMedia.compareAndSet(null, preferences.getBoolean("pause_music_media", true))
+            mutableForwardToArchived.compareAndSet(null, preferences.getBoolean("forward_to_archived", false))
             mutableQuietVoiceAlerts.compareAndSet(null, preferences.getBoolean("quiet_voice_alerts", true))
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
             val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth
@@ -123,6 +135,21 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setVoiceMicrophone(microphone: VoiceMicrophone) {
         mutableVoiceMicrophone.value = microphone
         scope.launch(io) { preferences.edit().putString("voice_microphone", microphone.name).apply() }
+    }
+
+    fun setPauseMusicForVoice(enabled: Boolean) {
+        mutablePauseMusicForVoice.value = enabled
+        scope.launch(io) { preferences.edit().putBoolean("pause_music_voice", enabled).apply() }
+    }
+
+    fun setPauseMusicForMedia(enabled: Boolean) {
+        mutablePauseMusicForMedia.value = enabled
+        scope.launch(io) { preferences.edit().putBoolean("pause_music_media", enabled).apply() }
+    }
+
+    fun setForwardToArchived(enabled: Boolean) {
+        mutableForwardToArchived.value = enabled
+        scope.launch(io) { preferences.edit().putBoolean("forward_to_archived", enabled).apply() }
     }
 
     fun setQuietVoiceAlerts(enabled: Boolean) {

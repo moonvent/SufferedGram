@@ -34,11 +34,11 @@ import dev.tgclient.R
 
 internal enum class SettingsCategory(val title: Int) {
     Account(R.string.settings_category_account),
+    Privacy(R.string.settings_category_privacy),
     Chats(R.string.settings_category_chats),
     Media(R.string.settings_category_media),
     Notifications(R.string.settings_category_notifications),
     Storage(R.string.settings_category_storage),
-    Privacy(R.string.settings_category_privacy),
     Accessibility(R.string.accessibility_title),
     About(R.string.settings_category_about)
 }
@@ -141,7 +141,7 @@ internal fun ActionSettingRow(
 }
 
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     labels: SettingsLabels,
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
@@ -153,7 +153,7 @@ private fun SettingRow(
         supportingContent = if (labels.summary != null || preview != null) {
             {
                 Column {
-                    labels.summary?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    labels.summary?.let { Text(it, maxLines = 1 + it.count { c -> c == '\n' }, overflow = TextOverflow.Ellipsis) }
                     preview?.invoke()
                 }
             }

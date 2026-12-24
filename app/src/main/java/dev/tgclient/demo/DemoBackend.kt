@@ -160,6 +160,7 @@ internal class DemoBackend(
         is GetOption -> when (function.name) {
             "my_id" -> OptionValueInteger(DemoMe)
             "is_premium" -> OptionValueBoolean(false)
+            "can_set_new_chat_privacy_settings" -> OptionValueBoolean(true)
             "default_reaction" -> OptionValueString("👍")
             "animation_search_bot_username" -> OptionValueString("demo_bot")
             "poll_answer_count_max" -> OptionValueInteger(12)
@@ -175,6 +176,14 @@ internal class DemoBackend(
         is SetOption, is CloseChat, is SendChatAction, is CancelDownloadFile -> Ok()
         is GetScopeNotificationSettings -> ScopeNotificationSettings().apply { showPreview = true }
         is GetChatFolder -> folder(function.chatFolderId)
+        is CreateChatFolder -> saveFolder(null, function.folder)
+        is EditChatFolder -> saveFolder(function.chatFolderId, function.folder)
+        is DeleteChatFolder -> {
+            folder(function.chatFolderId)
+            editedFolders -= function.chatFolderId
+            showFolders(model.folders.filter { it.id != function.chatFolderId })
+            Ok()
+        }
         is GetChatFolderDefaultIconName -> function.folder.icon
         // Every list's positions were emitted on startup. 404 is TDLib's end of list.
         is LoadChats -> Error(404, "All chats are loaded")
@@ -411,11 +420,19 @@ internal class DemoBackend(
             if (function.notificationGroupId == DemoAlex.toInt()) clearNotifications { it <= function.maxNotificationId }
             Ok()
         }
-        else -> CallsFeature.demoResponse(function) ?: unsupported(function)
+        is GetBlockedMessageSenders -> {
+            val blocked = model.chats.values.filter { it.blocked }.map { MessageSenderUser(it.id) }
+            MessageSenders(blocked.size, blocked.drop(function.offset).take(function.limit).toTypedArray())
+        }
+        is GetSuitablePersonalChats ->
+            chatIds(model.channels.values.filter { it.status is ChatMemberStatusCreator && it.usernames != null }.map { it.id }, 100)
+        else -> account.respond(function) ?: CallsFeature.demoResponse(function) ?: unsupported(function)
     }
 
     // Edits of the profile and saved GIFs last until the app restarts.
     private var bio: String? = null
+    private val account = DemoAccount(now, emit = { emit(it) }, me = { user(DemoMe) })
+    private val editedFolders = mutableMapOf<Int, ChatFolder>()
     private val savedGifs = mutableListOf<Animation>()
 
     private fun savedGifsChanged(): Ok {
@@ -470,13 +487,57 @@ internal class DemoBackend(
 
     private fun chatIds(ids: List<Long>, limit: Int) = Chats(ids.size, ids.take(limit.coerceAtLeast(0)).toLongArray())
 
+    private fun saveFolder(existing: Int?, folder: ChatFolder): ChatFolderInfo {
+        existing?.let(::folder)
+        if (folder.name.text.text.isBlank()) invalid()
+        val id = existing ?: ((model.folders.maxOfOrNull { it.id } ?: 0) + 1)
+        val icon = folder.icon ?: ChatFolderIcon("Custom")
+        val info = ChatFolderInfo(id, folder.name, icon, folder.colorId, false, false)
+        editedFolders[id] = folder
+        for (chat in model.chats.values) if (chat.id in folder.pinnedChatIds) chat.folderPins += id else chat.folderPins -= id
+        showFolders(if (existing == null) model.folders.toList() + info else model.folders.map { if (it.id == id) info else it })
+        return info
+    }
+
+    private fun showFolders(folders: List<ChatFolderInfo>) {
+        model.folders = folders.toTypedArray()
+        emit(UpdateChatFolders(model.folders, 0, false))
+        val ids = folders.map { it.id }
+        for (chat in model.chats.values) {
+            val before = chat.lists()
+            chat.folders = ids.filterTo(mutableSetOf()) { id -> editedFolders[id]?.holds(chat) ?: (id in chat.folders) }
+            val now = chat.lists().map { it.key() }
+            before.filter { it.key() !in now }.forEach { list ->
+                emit(UpdateChatRemovedFromList(chat.id, list))
+                emit(UpdateChatPosition(chat.id, ChatPosition(list, 0, false, null)))
+            }
+            val known = before.map { it.key() }
+            chat.lists().filter { it.key() !in known }.forEach { emit(UpdateChatAddedToList(chat.id, it)) }
+            chat.positions().forEach { emit(UpdateChatPosition(chat.id, it)) }
+        }
+        emitCounts()
+    }
+
+    /** Muted and read chats are judged when the folder is saved, unlike on a real account. */
+    private fun ChatFolder.holds(chat: DemoChat): Boolean {
+        if (chat.id in pinnedChatIds || chat.id in includedChatIds) return true
+        if (chat.id in excludedChatIds || excludeMuted && chat.muted(now()) || excludeRead && chat.unread == 0) return false
+        val person = model.users[chat.id]
+        return when {
+            person == null -> if (chat.id in model.channels) includeChannels else includeGroups
+            person.type is UserTypeBot -> includeBots
+            else -> if (person.isContact) includeContacts else includeNonContacts
+        }
+    }
+
     private fun folder(id: Int): ChatFolder {
         val info = model.folders.firstOrNull { it.id == id } ?: missing()
+        editedFolders[id]?.let { return it }
         return ChatFolder().apply {
             name = info.name
             icon = info.icon
             colorId = info.colorId
-            val members = model.chats.values.filter { !it.archived && it.folder == id }
+            val members = model.chats.values.filter { !it.archived && id in it.folders }
             pinnedChatIds = members.filter { id in it.folderPins }.map { it.id }.toLongArray()
             includedChatIds = members.filterNot { id in it.folderPins }.map { it.id }.toLongArray()
             excludedChatIds = longArrayOf()
@@ -493,6 +554,10 @@ internal class DemoBackend(
         return UserFullInfo().apply {
             bio = formatted(if (id == DemoMe) this@DemoBackend.bio ?: model.text.details[0] else model.text.details[0])
             groupInCommonCount = commonGroups(id).size
+            if (id == DemoMe) {
+                birthdate = account.birthdate
+                personalChatId = account.personalChat
+            }
             if (id == DemoBot) botInfo = BotInfo().apply {
                 description = model.text.botDescription
                 shortDescription = description

@@ -146,6 +146,7 @@ internal fun SearchableProfileChatPicker(
     selected: Set<Long>? = null,
     incoming: ShareRequirements? = null,
     topBarActions: @Composable RowScope.() -> Unit = {},
+    load: (suspend (String) -> List<ProfileChatRow>)? = null,
     modifier: Modifier = Modifier
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -159,7 +160,8 @@ internal fun SearchableProfileChatPicker(
         loadError = false
         if (query.isNotBlank()) delay(180)
         try {
-            rows = if (incoming == null) repository.shareTargets(query.trim(), savedTitle, forForwarding = selected != null)
+            rows = if (load != null) load(query.trim())
+                else if (incoming == null) repository.shareTargets(query.trim(), savedTitle)
                 else repository.incomingShareTargets(query.trim(), savedTitle, incoming)
         } catch (_: TdException) {
             loadError = true
@@ -195,7 +197,7 @@ internal fun SearchableProfileChatPicker(
 }
 
 @Composable
-private fun ProfileChatItem(
+internal fun ProfileChatItem(
     row: ProfileChatRow,
     files: FileRepository,
     enabled: Boolean = true,

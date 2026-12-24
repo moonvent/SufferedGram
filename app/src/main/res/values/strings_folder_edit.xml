@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_title">Edit folders</string>
+    <string name="folders_hint">Tap a folder to rename it or choose its chats. A long press on a folder tab opens it too.</string>
+    <string name="folder_new">New folder</string>
+    <string name="folder_edit">Edit folder</string>
+    <string name="folder_name">Folder name</string>
+    <string name="folder_icon">Folder icon</string>
+    <string name="folder_included">Included chats</string>
+    <string name="folder_excluded">Excluded chats</string>
+    <string name="folder_add_chats">Add chats</string>
+    <string name="folder_exclude_chats">Exclude chats</string>
+    <string name="folder_remove_chat">Remove %1$s</string>
+    <string name="folder_chats_done">Done</string>
+    <string name="folder_types">Include all</string>
+    <string name="folder_contacts">Contacts</string>
+    <string name="folder_non_contacts">Non-contacts</string>
+    <string name="folder_groups">Groups</string>
+    <string name="folder_channels">Channels</string>
+    <string name="folder_bots">Bots</string>
+    <string name="folder_leave_out">Leave out</string>
+    <string name="folder_muted">Muted chats</string>
+    <string name="folder_read">Read chats</string>
+    <string name="folder_archived">Archived chats</string>
+    <string name="folder_empty_hint">Give the folder a name and add at least one chat or kind of chats.</string>
+    <string name="folder_delete">Delete folder</string>
+    <string name="folder_delete_question">Delete this folder? The chats in it stay.</string>
+    <string name="folder_add_to">Add to folder</string>
+    <string name="folder_save_error">Couldn’t save the folder.</string>
+    <string name="folder_error_too_many">You have as many folders or chats in a folder as your account allows.</string>
+</resources>

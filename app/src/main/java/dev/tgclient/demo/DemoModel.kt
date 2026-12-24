@@ -18,12 +18,13 @@ internal class DemoChat(
     val type: ChatType,
     val title: String,
     var avatar: File?,
-    val folder: Int,
+    folder: Int,
     val messages: MutableList<DemoMessage> = mutableListOf()
 ) {
     /** Created in the demo. It lasts until the app restarts: the snapshot covers only the seeded chats. */
     var temporary = false
     var archived = false
+    var folders = setOf(folder)
     var folderPins = mutableSetOf<Int>()
     var manualUnread = false
     var readInbox = 0L
@@ -42,7 +43,7 @@ internal class DemoChat(
 
     val replyKeyboardMessage get() = messages.lastOrNull { replyMarkups[it.id] is ReplyMarkupShowKeyboard }
 
-    fun lists(): Array<ChatList> = if (archived) arrayOf(ChatListArchive()) else arrayOf(ChatListMain(), ChatListFolder(folder))
+    fun lists(): Array<ChatList> = if (archived) arrayOf(ChatListArchive()) else (listOf(ChatListMain()) + folders.map(::ChatListFolder)).toTypedArray()
 
     fun positions(): Array<ChatPosition> = lists().map(::position).toTypedArray()
 

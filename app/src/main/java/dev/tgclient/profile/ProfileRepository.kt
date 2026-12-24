@@ -7,8 +7,11 @@ import dev.tgclient.chats.isSavedMessages
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
+import dev.tgclient.newchat.PublicLinkState
+import dev.tgclient.newchat.publicLinkState
 import dev.tgclient.messages.MessageMention
 import dev.tgclient.notifications.withMuteFor
+import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.sharing.ShareRequirements
 import dev.tgclient.stars.messagePrice
 import dev.tgclient.td.TdClient
@@ -95,7 +98,8 @@ internal class ProfileRepository(
     private val client: TdClient,
     private val files: FileRepository,
     private val scope: CoroutineScope,
-    val actions: ChatActionTracker
+    val actions: ChatActionTracker,
+    private val settings: SettingsPreferences
 ) {
     private val descriptions = LruCache<String, TdApi.FormattedText>(64)
     private val mutableScopes = MutableStateFlow<Map<Int, Boolean>>(emptyMap())
@@ -173,7 +177,10 @@ internal class ProfileRepository(
         val info = client.send(TdApi.GetUserFullInfo(user.id))
         val limit = tdResult { client.send(TdApi.GetOption("bio_length_max")) } as? TdApi.OptionValueInteger
         user.profilePhoto?.small?.let(files::track)
-        mutableOwnProfile.value = OwnProfile(user, info.bio?.text.orEmpty(), limit?.value?.toInt()?.takeIf { it > 0 } ?: 70)
+        val channel = info.personalChatId.takeIf { it != 0L }?.let { chatRows(longArrayOf(it)).firstOrNull() }
+        mutableOwnProfile.value = OwnProfile(
+            user, info.bio?.text.orEmpty(), limit?.value?.toInt()?.takeIf { it > 0 } ?: 70, info.birthdate, channel
+        )
         true
     } == true
 
@@ -184,6 +191,37 @@ internal class ProfileRepository(
         // The full profile can lag behind the accepted change.
         mutableOwnProfile.update { it?.copy(bio = bio) }
     }
+
+    /** An empty [username] removes it. */
+    suspend fun setUsername(username: String) = changeOwn { client.send(TdApi.SetUsername(username)) }
+
+    suspend fun usernameState(username: String): PublicLinkState {
+        val me = client.send(TdApi.GetMe()).id
+        // The check wants to know that the name is for a person, and Saved Messages may not be loaded yet.
+        client.send(TdApi.CreatePrivateChat(me, false))
+        return client.publicLinkState(me, username)
+    }
+
+    suspend fun setBirthdate(birthdate: TdApi.Birthdate?) = changeOwn {
+        client.send(TdApi.SetBirthdate(birthdate))
+        mutableOwnProfile.update { it?.copy(birthdate = birthdate) }
+    }
+
+    /** The user's channels that can be shown in the profile. */
+    suspend fun personalChannels(): List<ProfileChatRow> = chatRows(client.send(TdApi.GetSuitablePersonalChats()).chatIds)
+
+    suspend fun setPersonalChannel(channel: ProfileChatRow?) = changeOwn {
+        client.send(TdApi.SetPersonalChat(channel?.id ?: 0L))
+        mutableOwnProfile.update { it?.copy(channel = channel) }
+    }
+
+    suspend fun requestPhoneChange(digits: String): TdApi.AuthenticationCodeInfo =
+        client.send(TdApi.SendPhoneNumberCode("+$digits", null, TdApi.PhoneNumberCodeTypeChange()))
+
+    suspend fun resendPhoneCode(): TdApi.AuthenticationCodeInfo =
+        client.send(TdApi.ResendPhoneNumberCode(TdApi.ResendCodeReasonUserRequest()))
+
+    suspend fun confirmPhoneChange(code: String) = changeOwn { client.send(TdApi.CheckPhoneNumberCode(code)) }
 
     /** Uploads the square JPEG as the main photo and deletes the file afterwards. */
     suspend fun setPhoto(file: File) = changeOwn {
@@ -255,28 +293,76 @@ internal class ProfileRepository(
         }.awaitAll().filterNotNull()
     }
 
-    suspend fun shareTargets(query: String, savedTitle: String, forForwarding: Boolean = false): List<ProfileChatRow> =
+    /** Rows for chats and for people one may have no chat with: a private chat has the ID of its user. */
+    suspend fun anyRows(ids: Collection<Long>): List<ProfileChatRow> = coroutineScope {
+        ids.filter { it > 0 }.map { async { tdResult { client.send(TdApi.CreatePrivateChat(it, false)) } } }.awaitAll()
+        chatRows(ids.toLongArray())
+    }
+
+    /** People and, unless [peopleOnly], groups: those a privacy rule can name. */
+    suspend fun peopleAndGroups(query: String, peopleOnly: Boolean = false): List<ProfileChatRow> =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val me = client.send(TdApi.GetMe()).id
+            val people = client.send(if (query.isBlank()) TdApi.GetContacts() else TdApi.SearchContacts(query, 100)).userIds.toList()
+            people.map { async { tdResult { client.send(TdApi.CreatePrivateChat(it, false)) } } }.awaitAll()
+            val public = if (query.length < 4) null
+                else tdResult { client.send(TdApi.SearchPublicChats(query.removePrefix("@"), null)) }
+            val ids = (anyChatIds(query).toList() + people + public?.chatIds?.toList().orEmpty()).distinct()
+            val fitting = ids.filter { id ->
+                when (val type = tdResult { client.send(TdApi.GetChat(id)) }?.type) {
+                    is TdApi.ChatTypePrivate -> type.userId != me
+                    is TdApi.ChatTypeBasicGroup -> !peopleOnly
+                    is TdApi.ChatTypeSupergroup -> !peopleOnly && !type.isChannel
+                    else -> false
+                }
+            }
+            chatRows(fitting.toLongArray())
+        }
+
+    private suspend fun anyChatIds(query: String): LongArray =
+        if (query.isNotBlank()) client.send(TdApi.SearchChats(query, null, 80)).chatIds
+        else client.send(TdApi.GetChats(TdApi.ChatListMain(), 120)).chatIds +
+            client.send(TdApi.GetChats(TdApi.ChatListArchive(), 60)).chatIds
+
+    /** Chats of every kind, also those one can't write to. */
+    suspend fun anyChats(query: String): List<ProfileChatRow> = withContext(scope.coroutineContext.minusKey(Job)) {
+        chatRows(anyChatIds(query))
+    }
+
+    /** Chats one can send a text to, for sharing a contact. */
+    suspend fun shareTargets(query: String, savedTitle: String): List<ProfileChatRow> =
         withContext(scope.coroutineContext.minusKey(Job)) {
             val ids = if (query.isBlank()) {
-                val savedId = actions.myId.value.takeIf { it != 0L } ?: client.send(TdApi.GetMe()).id
                 val main = async { client.send(TdApi.GetChats(TdApi.ChatListMain(), 80)).chatIds }
                 val archive = async { client.send(TdApi.GetChats(TdApi.ChatListArchive(), 30)).chatIds }
-                tdResult { client.send(TdApi.CreatePrivateChat(savedId, false)) }
-                (longArrayOf(savedId) + main.await() + archive.await()).distinct().toLongArray()
-            } else {
-                val local = client.send(TdApi.SearchChats(query, null, 80)).chatIds
-                val results = if (local.isEmpty() && forForwarding) {
-                    tdResult { client.send(TdApi.SearchChatsOnServer(query, null, 80)).chatIds } ?: local
-                } else local
-                val self = client.myUserId
-                if (self != 0L && self !in results && savedTitle.startsWith(query, ignoreCase = true)) {
-                    tdResult { client.send(TdApi.CreatePrivateChat(self, false)) }?.let {
-                        longArrayOf(it.id) + results
-                    } ?: results
-                } else results
-            }
-            chatRows(ids, forForwarding = forForwarding)
+                main.await() + archive.await()
+            } else client.send(TdApi.SearchChats(query, null, 80)).chatIds
+            chatRows((savedChat(query, savedTitle) + ids.toList()).distinct().toLongArray(), forForwarding = false)
         }
+
+    /** Chats to forward to: Saved Messages, then the latest active ones. Archived chats appear only if the setting says so. */
+    suspend fun forwardTargets(query: String, savedTitle: String): List<ProfileChatRow> =
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val archived = settings.forwardToArchived.value == true
+            val chats = if (query.isBlank()) {
+                val main = async { client.send(TdApi.GetChats(TdApi.ChatListMain(), 80)).chatIds }
+                val archive = if (archived) client.send(TdApi.GetChats(TdApi.ChatListArchive(), 30)).chatIds else longArrayOf()
+                shareChats(main.await() + archive).forwardable(archived).latestFirst()
+            } else {
+                shareChats(client.send(TdApi.SearchChats(query, null, 80)).chatIds).forwardable(archived).ifEmpty {
+                    val found = tdResult { client.send(TdApi.SearchChatsOnServer(query, null, 80)) }?.chatIds
+                    shareChats(found ?: longArrayOf()).forwardable(archived)
+                }
+            }
+            chatRows((savedChat(query, savedTitle) + chats.map { it.id }).distinct().toLongArray(), forForwarding = true)
+        }
+
+    /** Saved Messages, if the query is empty or fits its title. */
+    private suspend fun savedChat(query: String, savedTitle: String): List<Long> {
+        if (!savedTitle.startsWith(query, ignoreCase = true)) return emptyList()
+        val self = actions.myId.value.takeIf { it != 0L } ?: client.send(TdApi.GetMe()).id
+        return listOfNotNull(tdResult { client.send(TdApi.CreatePrivateChat(self, false)) }?.id)
+    }
 
     suspend fun incomingShareTargets(query: String, savedTitle: String, requirements: ShareRequirements): List<ProfileChatRow> =
         withContext(scope.coroutineContext.minusKey(Job)) {
@@ -317,7 +403,7 @@ internal class ProfileRepository(
         val main = async { client.send(TdApi.GetChats(TdApi.ChatListMain(), mainLimit)).chatIds }
         val archive = async { client.send(TdApi.GetChats(TdApi.ChatListArchive(), archiveLimit)).chatIds }
         shareChats((main.await() + archive.await()).distinct().toLongArray())
-            .sortedByDescending { it.lastMessage?.date ?: 0 }
+            .latestFirst()
     }
 
     private suspend fun shareChats(ids: LongArray): List<TdApi.Chat> = coroutineScope {
@@ -371,6 +457,11 @@ internal class ProfileRepository(
             )
     }
 }
+
+internal fun List<TdApi.Chat>.forwardable(archived: Boolean) =
+    filter { archived || it.chatLists.none { list -> list is TdApi.ChatListArchive } }
+
+internal fun List<TdApi.Chat>.latestFirst() = sortedByDescending { it.lastMessage?.date ?: 0 }
 
 internal data class ProfileChatRow(val id: Long, val title: String, val photoId: Int?, val saved: Boolean)
 

@@ -1,6 +1,8 @@
 package dev.tgclient.media
 
 import android.content.Context
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Stable
@@ -16,6 +18,7 @@ import dev.tgclient.files.TdVideoDataSource
 import dev.tgclient.files.FileRepository
 import dev.tgclient.files.mediaUri
 import dev.tgclient.messages.MediaImage
+import dev.tgclient.settings.SettingsPreferences
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.TdException
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,6 +93,9 @@ internal fun seekPositionBy(positionMs: Long, durationMs: Long, deltaMs: Long): 
     }
 }
 
+private val speechAttributes =
+    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build()
+
 @MainThread
 @Stable
 @OptIn(UnstableApi::class)
@@ -96,6 +103,7 @@ internal class MediaPlaybackController(
     private val context: Context,
     private val files: FileRepository,
     private val client: TdClient,
+    private val settings: SettingsPreferences,
     parent: Job
 ) {
     private val scope = CoroutineScope(SupervisorJob(parent) + Dispatchers.Main.immediate)
@@ -104,6 +112,7 @@ internal class MediaPlaybackController(
     val playingVoice: Boolean
         get() = controls.value.let { it.item?.key?.kind == PlaybackKind.Voice && it.playRequested &&
             (it.phase == PlaybackPhase.Ready || it.phase == PlaybackPhase.Buffering) }
+    val pausesMusicForMedia: Boolean get() = settings.pauseMusicForMedia.value != false
     private val mutableSpeedOptions = MutableStateFlow(PlaybackSpeedOptions())
     val speedOptions = mutableSpeedOptions.asStateFlow()
     private val mutableState = MutableStateFlow(PlaybackState(controls.value, 0, 0))
@@ -118,10 +127,7 @@ internal class MediaPlaybackController(
             .setLoadControl(DefaultLoadControl.Builder()
                 .setBufferDurationsMsForStreaming(4000, 12_000, 600, 1500)
                 .build())
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
-                true
-            )
+            .setAudioAttributes(speechAttributes, pausesOthers(controls.value.item))
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
                 setPlaybackSpeed(controls.value.speed)
@@ -142,6 +148,14 @@ internal class MediaPlaybackController(
     private var loading: Job? = null
     private var ticking: Job? = null
     private var sourceLoading: Job? = null
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val recordingFocus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+        .setAudioAttributes(
+            android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        )
+        .setOnAudioFocusChangeListener {}
+        .build()
     private var pauseAfterBoost = false
     private var rewinding: Job? = null
     private var playAfterRewind = false
@@ -166,6 +180,11 @@ internal class MediaPlaybackController(
     }
 
     init {
+        scope.launch {
+            merge(settings.pauseMusicForVoice, settings.pauseMusicForMedia).collect {
+                if (lazyPlayer.isInitialized()) player.setAudioAttributes(speechAttributes, pausesOthers(controls.value.item))
+            }
+        }
         scope.launch {
             client.updates.collect { update ->
                 if (update is TdApi.UpdateAuthorizationState) {
@@ -268,6 +287,7 @@ internal class MediaPlaybackController(
             } else {
                 player.setMediaItem(MediaItem.fromUri(checkNotNull(path).mediaUri()), state.value.positionMs)
             }
+            player.setAudioAttributes(speechAttributes, pausesOthers(controls.value.item))
             player.playWhenReady = requested
             prepared = true
             player.prepare()
@@ -430,6 +450,7 @@ internal class MediaPlaybackController(
     fun beginRecording(): Boolean {
         if (recording) return false
         recording = true
+        if (settings.pauseMusicForVoice.value != false) audioManager.requestAudioFocus(recordingFocus)
         return true
     }
 
@@ -437,6 +458,7 @@ internal class MediaPlaybackController(
 
     fun endRecording() {
         recording = false
+        audioManager.abandonAudioFocusRequest(recordingFocus)
     }
 
     fun stop() {
@@ -448,6 +470,12 @@ internal class MediaPlaybackController(
     fun release() {
         prepared = false
         if (lazyPlayer.isInitialized()) player.release()
+    }
+
+    /** Whether other apps stop playing for this item. Without audio focus both sounds are mixed. */
+    private fun pausesOthers(item: PlaybackItem?): Boolean {
+        val setting = if (item?.key?.kind == PlaybackKind.Voice) settings.pauseMusicForVoice else settings.pauseMusicForMedia
+        return setting.value != false
     }
 
     private fun pause() {

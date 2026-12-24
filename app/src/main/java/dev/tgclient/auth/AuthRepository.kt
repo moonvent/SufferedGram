@@ -221,7 +221,7 @@ class AuthRepository internal constructor(
                         context.getString(R.string.auth_device_verification)
                     )
                     else -> {
-                        val step = codeStep(state.codeInfo)
+                        val step = codeStep(context, state.codeInfo)
                         publish(if (client.environment == TdEnvironment.Test) {
                             step.copy(destination = context.getString(R.string.auth_code_test))
                         } else step)
@@ -387,43 +387,6 @@ class AuthRepository internal constructor(
         deviceModel = Build.MODEL
         systemVersion = Build.VERSION.RELEASE
         applicationVersion = BuildConfig.VERSION_NAME
-    }
-
-    private fun codeStep(info: TdApi.AuthenticationCodeInfo): AuthStep.Code {
-        val phone = info.phoneNumber
-        return when (val type = info.type) {
-            is TdApi.AuthenticationCodeTypeTelegramMessage ->
-                AuthStep.Code(context.getString(R.string.auth_code_telegram), phone, type.length)
-            is TdApi.AuthenticationCodeTypeSms ->
-                AuthStep.Code(context.getString(R.string.auth_code_sms), phone, type.length)
-            is TdApi.AuthenticationCodeTypeSmsWord ->
-                AuthStep.Code(
-                    context.getString(R.string.auth_code_word),
-                    phone,
-                    numeric = false,
-                    instruction = type.firstLetter.takeIf { it.isNotBlank() }
-                        ?.let { context.getString(R.string.auth_first_letter, it) }.orEmpty()
-                )
-            is TdApi.AuthenticationCodeTypeSmsPhrase ->
-                AuthStep.Code(
-                    context.getString(R.string.auth_code_phrase),
-                    phone,
-                    numeric = false,
-                    instruction = type.firstWord.takeIf { it.isNotBlank() }
-                        ?.let { context.getString(R.string.auth_first_word, it) }.orEmpty()
-                )
-            is TdApi.AuthenticationCodeTypeCall ->
-                AuthStep.Code(context.getString(R.string.auth_code_call), phone, type.length)
-            is TdApi.AuthenticationCodeTypeMissedCall ->
-                AuthStep.Code(
-                    context.getString(R.string.auth_code_missed_call), phone, type.length
-                )
-            is TdApi.AuthenticationCodeTypeFlashCall ->
-                AuthStep.Code(context.getString(R.string.auth_code_flash_call), phone)
-            is TdApi.AuthenticationCodeTypeFragment ->
-                AuthStep.Code(context.getString(R.string.auth_code_fragment), phone, type.length, instruction = type.url)
-            else -> AuthStep.Code(context.getString(R.string.auth_code_prompt), phone)
-        }
     }
 
     fun submitPhone(phone: String) {
@@ -612,3 +575,41 @@ internal val AuthState.canUseRegularServers: Boolean
         AuthStep.Starting -> error != null
         else -> false
     }
+
+/** Says where the server sent the code and what it looks like. */
+internal fun codeStep(context: Context, info: TdApi.AuthenticationCodeInfo): AuthStep.Code {
+    val phone = info.phoneNumber
+    return when (val type = info.type) {
+        is TdApi.AuthenticationCodeTypeTelegramMessage ->
+            AuthStep.Code(context.getString(R.string.auth_code_telegram), phone, type.length)
+        is TdApi.AuthenticationCodeTypeSms ->
+            AuthStep.Code(context.getString(R.string.auth_code_sms), phone, type.length)
+        is TdApi.AuthenticationCodeTypeSmsWord ->
+            AuthStep.Code(
+                context.getString(R.string.auth_code_word),
+                phone,
+                numeric = false,
+                instruction = type.firstLetter.takeIf { it.isNotBlank() }
+                    ?.let { context.getString(R.string.auth_first_letter, it) }.orEmpty()
+            )
+        is TdApi.AuthenticationCodeTypeSmsPhrase ->
+            AuthStep.Code(
+                context.getString(R.string.auth_code_phrase),
+                phone,
+                numeric = false,
+                instruction = type.firstWord.takeIf { it.isNotBlank() }
+                    ?.let { context.getString(R.string.auth_first_word, it) }.orEmpty()
+            )
+        is TdApi.AuthenticationCodeTypeCall ->
+            AuthStep.Code(context.getString(R.string.auth_code_call), phone, type.length)
+        is TdApi.AuthenticationCodeTypeMissedCall ->
+            AuthStep.Code(
+                context.getString(R.string.auth_code_missed_call), phone, type.length
+            )
+        is TdApi.AuthenticationCodeTypeFlashCall ->
+            AuthStep.Code(context.getString(R.string.auth_code_flash_call), phone)
+        is TdApi.AuthenticationCodeTypeFragment ->
+            AuthStep.Code(context.getString(R.string.auth_code_fragment), phone, type.length, instruction = type.url)
+        else -> AuthStep.Code(context.getString(R.string.auth_code_prompt), phone)
+    }
+}

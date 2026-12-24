@@ -103,6 +103,8 @@ import coil3.request.ImageRequest
 import coil3.size.Scale
 import dev.tgclient.AccountGraph
 import dev.tgclient.R
+import dev.tgclient.account.AccountPage
+import dev.tgclient.account.AccountPageScreen
 import dev.tgclient.startupTrace
 import dev.tgclient.accounts.AccountRegistry
 import dev.tgclient.settings.AccountSwitcherSheet
@@ -116,6 +118,7 @@ import dev.tgclient.messages.LocalMessageTagSearch
 import dev.tgclient.search.SearchScreen
 import dev.tgclient.settings.DeleteAccountScreen
 import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.TdException
 import dev.tgclient.settings.FolderPosition
 import dev.tgclient.settings.LicensesScreen
 import dev.tgclient.settings.DisclaimerReviewScreen
@@ -139,6 +142,9 @@ private const val settingsRoute = "settings"
 private const val newGroupRoute = "newGroup"
 private const val newChannelRoute = "newChannel"
 private const val editProfileRoute = "editProfile"
+private fun accountRoute(page: AccountPage) = "account/${page.name}"
+
+private const val foldersRoute = "folders"
 private const val fontLicensesRoute = "fontLicenses"
 private const val disclaimerRoute = "disclaimer"
 private const val whatsNewRoute = "whatsNew"
@@ -148,6 +154,8 @@ private const val detailRoute = "chat/{id}?title={title}&anchor={anchor}&notific
 private const val threadRoute = "thread/{id}/{message}?title={title}&anchor={anchor}"
 private const val shareRoute = "share/{id}?title={title}&anchor={anchor}&notification={notification}&request={request}"
 private const val chatContentType = "chat"
+
+private fun folderRoute(id: Int?, addChats: Set<Long> = emptySet()) = "folder/${id ?: "new"}?chats=${addChats.joinToString(",")}"
 
 @Composable
 internal fun ChatNavigation(
@@ -226,6 +234,9 @@ internal fun ChatNavigation(
                 onSearch = { navigation.navigate(searchRoute) },
                 onSelectionAction = graph.chats::applySelection,
                 onFirstDraw = onFirstChatListDraw,
+                chatFolders = graph.folders,
+                onFolders = { navigation.navigate(foldersRoute) { launchSingleTop = true } },
+                onEditFolder = { id, add -> navigation.navigate(folderRoute(id, add)) { launchSingleTop = true } },
                 onChat = { chat ->
                     navigation.navigate("chat/${chat.id}?title=${Uri.encode(chat.title)}") {
                         launchSingleTop = true
@@ -240,6 +251,8 @@ internal fun ChatNavigation(
                     graph.settings, graph.storageSettings, graph.auth, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
                     graph.videoNoteCamera, graph.accounts, graph.profiles,
                     onEditProfile = { navigation.navigate(editProfileRoute) { launchSingleTop = true } },
+                    onOpen = { navigation.navigate(accountRoute(it)) { launchSingleTop = true } },
+                    onFolders = { navigation.navigate(foldersRoute) { launchSingleTop = true } },
                     onDisclaimer = { navigation.navigate(disclaimerRoute) },
                     onDeleteAccount = {
                         if (graph.slot.environment == TdEnvironment.Demo) graph.auth.logout()
@@ -251,8 +264,31 @@ internal fun ChatNavigation(
                     onBack = { navigation.popBackStack() }
                 )
             }
+            composable("account/{page}") { entry ->
+                AccountPageScreen(
+                    AccountPage.valueOf(requireNotNull(entry.arguments?.getString("page"))), graph.account, graph.profiles, graph.files,
+                    onBack = { navigation.popBackStack() }
+                )
+            }
+            composable(foldersRoute) {
+                FoldersScreen(
+                    state.folders, onOpen = { navigation.navigate(folderRoute(it)) { launchSingleTop = true } },
+                    onCreate = { navigation.navigate(folderRoute(null)) { launchSingleTop = true } },
+                    onBack = { navigation.popBackStack() }
+                )
+            }
+            composable("folder/{id}?chats={chats}", listOf(navArgument("chats") { defaultValue = "" })) { entry ->
+                val chats = entry.arguments?.getString("chats").orEmpty().split(',').mapNotNull(String::toLongOrNull)
+                FolderEditScreen(
+                    entry.arguments?.getString("id")?.toIntOrNull(), chats.toLongArray(), graph.folders, graph.profiles, graph.files,
+                    onBack = { navigation.popBackStack() }
+                )
+            }
             composable(editProfileRoute) {
-                EditProfileScreen(graph.profiles, graph.files, onBack = { navigation.popBackStack() })
+                EditProfileScreen(
+                    graph.profiles, graph.files, onOpen = { navigation.navigate(accountRoute(it)) { launchSingleTop = true } },
+                    onBack = { navigation.popBackStack() }
+                )
             }
             for (route in listOf(newGroupRoute, newChannelRoute)) composable(route) {
                 NewChatScreen(
@@ -435,6 +471,9 @@ private fun ChatListScreen(
     onSearch: () -> Unit,
     onSelectionAction: suspend (ChatListId, Set<Long>, ChatAction, Int) -> Boolean,
     onFirstDraw: () -> Unit,
+    chatFolders: ChatFolders,
+    onFolders: () -> Unit,
+    onEditFolder: (Int?, Set<Long>) -> Unit,
     onChat: (ChatRow) -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
@@ -451,12 +490,17 @@ private fun ChatListScreen(
         }
     }
     var menuOpen by remember { mutableStateOf(false) }
+    var addingToFolder by remember { mutableStateOf<Set<Long>?>(null) }
+    val editFolder: (ChatListId) -> Unit = { if (it.value > 0) onEditFolder(it.value, emptySet()) else onFolders() }
     val listStates = rememberSaveableStateHolder()
     val folderIds = remember(state.folders) { state.folders.map(ChatFolderTab::id) }
     val showRail = folderIds.isNotEmpty() && folderPosition.isRail
     val railAtStart = (folderPosition == FolderPosition.LeftRail) == (LocalLayoutDirection.current == LayoutDirection.Ltr)
+    // The page count and the page keys read the same state. Captured lists would change at different moments,
+    // and the pager would ask for the key of a folder that its list doesn't have yet.
+    val pageIds = rememberUpdatedState(folderIds)
     val pager = if (folderIds.isNotEmpty() && !showRail) {
-        rememberPagerState(initialPage = folderIds.indexOf(state.selected).coerceAtLeast(0)) { folderIds.size }
+        rememberPagerState(initialPage = folderIds.indexOf(state.selected).coerceAtLeast(0)) { pageIds.value.size }
     } else null
     var selectedIds by remember(state.selected) { mutableStateOf(persistentSetOf<Long>()) }
     val selection = if (selectedIds.isEmpty()) null else remember(selectedIds, state.page.rows) {
@@ -476,6 +520,29 @@ private fun ChatListScreen(
             if (reduceMotion) pager.scrollToPage(index) else pager.animateToFolder(index)
         }
     }
+    addingToFolder?.let { ids ->
+        AddToFolderDialog(
+            ids, state.folders.editable(), chatFolders, onDismiss = { addingToFolder = null },
+            onCreate = {
+                addingToFolder = null
+                clearSelection()
+                onEditFolder(null, ids)
+            }
+        ) { into, outOf ->
+            addingToFolder = null
+            clearSelection()
+            actionInProgress = true
+            actionScope.launch {
+                try {
+                    chatFolders.move(ids, into, outOf)
+                } catch (_: TdException) {
+                    snackbar.showSnackbar(actionError)
+                } finally {
+                    actionInProgress = false
+                }
+            }
+        }
+    }
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         snackbarHost = { SnackbarHost(snackbar) },
@@ -483,7 +550,9 @@ private fun ChatListScreen(
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                 MiniPlayer(playback, onOpenMessage = onOpenPlayback)
                 if (selection != null) {
-                    ChatSelectionBar(settings, selection, !actionInProgress, ::clearSelection) { action, muteFor ->
+                    ChatSelectionBar(
+                        settings, selection, !actionInProgress, ::clearSelection, onFolders = { addingToFolder = selection.ids }
+                    ) { action, muteFor ->
                         clearSelection()
                         actionInProgress = true
                         actionScope.launch {
@@ -497,7 +566,7 @@ private fun ChatListScreen(
                         }
                     }
                 } else if (pager != null && folderPosition == FolderPosition.BottomTabs) {
-                    ChatFolderTabs(state.folders, pager, enabled = browsing, onSelect = onTabSelect)
+                    ChatFolderTabs(state.folders, pager, enabled = browsing, onSelect = onTabSelect, onEdit = editFolder)
                 }
             }
         },
@@ -592,12 +661,14 @@ private fun ChatListScreen(
                     }
                 }
                 if (folderPosition == FolderPosition.TopTabs) {
-                    ChatFolderTabs(state.folders, pager, enabled = browsing && !selecting, onSelect = onTabSelect)
+                    ChatFolderTabs(
+                        state.folders, pager, enabled = browsing && !selecting, onSelect = onTabSelect, onEdit = editFolder
+                    )
                 }
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.fillMaxSize(),
-                    key = { ids[it].value },
+                    key = { pageIds.value[it].value },
                     beyondViewportPageCount = 1,
                     flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = if (reduceMotion) snap() else folderPageSpring),
                     userScrollEnabled = browsing && !selecting
@@ -609,7 +680,7 @@ private fun ChatListScreen(
                     val pageVisible by remember(pager, index) {
                         derivedStateOf { pager.layoutInfo.visiblePagesInfo.any { it.index == index } }
                     }
-                    val id = ids[index]
+                    val id = pageIds.value.getOrNull(index) ?: return@HorizontalPager
                     val active = browsing && id == state.selected && !pager.isScrollInProgress
                     listStates.SaveableStateProvider(id.value) {
                         ChatRows(
@@ -625,7 +696,7 @@ private fun ChatListScreen(
             } else {
                 Row(Modifier.fillMaxSize()) {
                     if (showRail && railAtStart) {
-                        ChatFolderRail(state.folders, state.selected, onSelectFolder)
+                        ChatFolderRail(state.folders, state.selected, onSelectFolder, editFolder)
                     }
                     Box(Modifier.weight(1f).fillMaxSize()) {
                         listStates.SaveableStateProvider(state.selected.value) {
@@ -636,7 +707,7 @@ private fun ChatListScreen(
                         }
                     }
                     if (showRail && !railAtStart) {
-                        ChatFolderRail(state.folders, state.selected, onSelectFolder)
+                        ChatFolderRail(state.folders, state.selected, onSelectFolder, editFolder)
                     }
                 }
             }

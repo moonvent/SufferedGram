@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="profile_edit">Edit profile</string>
-    <string name="profile_edit_hint">Name, photo, and bio</string>
+    <string name="profile_edit_hint">Name, photo, username, phone, and more</string>
     <string name="settings_search_edit_profile">account name photo avatar picture bio about description</string>
     <string name="profile_first_name">First name</string>
     <string name="profile_last_name">Last name (optional)</string>
@@ -21,4 +21,22 @@
     <string name="profile_photo_change_error">Couldn’t change the photo.</string>
     <string name="profile_discard_question">Discard your changes?</string>
     <string name="profile_discard">Discard</string>
+    <string name="profile_not_set">Not set</string>
+    <string name="profile_username_hint">People can find you by the username and open your profile with a link. It takes 5 to 32 letters, digits, and underscores.</string>
+    <string name="profile_username_remove">Remove username</string>
+    <string name="profile_username_remove_question">Remove your username? Somebody else may take it.</string>
+    <string name="profile_phone_number">Phone number</string>
+    <string name="profile_phone_hint">Your number is %1$s. The account, its chats, and contacts move to the new number.</string>
+    <string name="profile_phone_new">New phone number</string>
+    <string name="profile_phone_change">Change number</string>
+    <string name="profile_birthday">Birthday</string>
+    <string name="profile_birthday_day">Day</string>
+    <string name="profile_birthday_month">Month</string>
+    <string name="profile_birthday_year">Year (optional)</string>
+    <string name="profile_birthday_invalid">There is no such date.</string>
+    <string name="profile_birthday_hint">Who can see it is set in Settings, under Privacy.</string>
+    <string name="profile_birthday_remove">Remove birthday</string>
+    <string name="profile_channel_hint">The channel and its latest post appear in your profile.</string>
+    <string name="profile_channel_none">You have no channel that can be shown. It has to be public and yours.</string>
+    <string name="profile_channel_remove">Remove from profile</string>
 </resources>

@@ -181,7 +181,7 @@
     <string name="stickers_recommended">Recommended</string>
     <string name="sticker_preview">Preview sticker</string>
     <string name="contact_developer">Contact developer</string>
-    <string name="developer_bot_username" translatable="false">objectivpythonbot</string>
+    <string name="developer_bot_username" translatable="false"></string>
     <string name="developer_bot_summary">Report a bug or suggest a change via @%1$s</string>
     <string name="developer_bot_opening">Opening support chat...</string>
     <string name="developer_bot_error">Could not open the support bot. Please try again.</string>

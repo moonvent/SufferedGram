@@ -1,6 +1,12 @@
 package dev.tgclient.demo
 
 import dev.tgclient.R
+import dev.tgclient.account.AccountControls
+import dev.tgclient.account.PrivacyAudience
+import dev.tgclient.account.PrivacyRules
+import dev.tgclient.account.PrivacySetting
+import dev.tgclient.chats.ChatFolders
+import dev.tgclient.chats.FolderDraft
 import dev.tgclient.messages.timecodeText
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdClient
@@ -88,6 +94,49 @@ class DemoBackendTest {
         assertTrue(client.send(TdApi.CheckChatUsername(0, "demo_notes")) is TdApi.CheckChatUsernameResultUsernameOccupied)
         assertTrue(client.send(TdApi.CheckChatUsername(0, "demo_other")) is TdApi.CheckChatUsernameResultOk)
         assertTrue(client.send(TdApi.GetChats(null, 100)).chatIds.toList().containsAll(listOf(group.chatId, channel.id)))
+    }
+
+    @Test
+    fun foldersCanBeCreatedRenamedFilledAndDeleted() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val folders = ChatFolders(client, this)
+        suspend fun chats(id: Int) = client.send(TdApi.GetChats(TdApi.ChatListFolder(id), 100)).chatIds.toSet()
+        folders.save(1, folders.load(1).named("Friends"))
+        assertEquals("Friends", folders.load(1).name.text)
+        folders.save(null, FolderDraft(included = listOf(DemoAlex)).named("New"))
+        assertEquals(setOf(DemoAlex), chats(4))
+        folders.move(setOf(DemoTrip, DemoNews), into = setOf(4), outOf = setOf(3))
+        assertEquals(setOf(DemoAlex, DemoTrip, DemoNews), chats(4))
+        assertFalse(DemoNews in chats(3))
+        assertEquals(setOf(1, 4), folders.holding(setOf(DemoAlex), listOf(1, 2, 3, 4)))
+        folders.delete(4)
+        assertTrue(chats(4).isEmpty())
+        assertTrue(DemoAlex in chats(1))
+    }
+
+    @Test
+    fun accountSettingsAreKept() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val account = AccountControls(client, this)
+        val rules = PrivacyRules(PrivacyAudience.Contacts, allowed = listOf(DemoAlex))
+        account.setPrivacy(PrivacySetting.PhoneNumber, rules)
+        val privacy = account.privacy()
+        assertEquals(PrivacySetting.entries.toSet(), privacy.rules.keys)
+        assertEquals(rules, privacy.rules[PrivacySetting.PhoneNumber])
+        assertEquals(PrivacyAudience.Everyone, privacy.rules[PrivacySetting.Calls]?.audience)
+
+        assertNotNull(account.setPassword("", "secret", "", "me@example.com").recoveryEmailAddressCodeInfo)
+        assertTrue(account.confirmRecoveryEmail("123456").hasRecoveryEmailAddress)
+        val wrong = runCatching { account.setPassword("other", "", "", null) }.exceptionOrNull() as? TdException
+        assertEquals("PASSWORD_HASH_INVALID", wrong?.message)
+        assertFalse(account.setPassword("secret", "", "", null).hasPassword)
+
+        account.setBlocked(DemoAlex, true)
+        assertEquals(listOf(DemoAlex), account.blocked(0).ids)
+        account.terminateOthers()
+        assertTrue(account.sessions().sessions.single().isCurrent)
     }
 
     @Test
@@ -334,11 +383,11 @@ class DemoBackendTest {
         val backend = backend(log = { logs += it })
         backend.start {}
         repeat(2) {
-            val error = backend.send(TdApi.GetPasswordState()) as TdApi.Error
+            val error = backend.send(TdApi.GetConnectedWebsites()) as TdApi.Error
             assertEquals(400, error.code)
             assertEquals("DEMO_UNSUPPORTED", error.message)
         }
-        assertEquals(listOf("Unsupported function: GetPasswordState"), logs)
+        assertEquals(listOf("Unsupported function: GetConnectedWebsites"), logs)
     }
 
     @Test

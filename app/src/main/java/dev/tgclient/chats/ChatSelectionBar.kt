@@ -41,6 +41,7 @@ internal fun ChatSelectionBar(
     selection: ChatSelection,
     enabled: Boolean,
     onClear: () -> Unit,
+    onFolders: () -> Unit,
     onAction: (ChatAction, Int) -> Unit
 ) {
     var durationOpen by remember { mutableStateOf(false) }
@@ -76,6 +77,7 @@ internal fun ChatSelectionBar(
                         if (pin) R.string.chat_pin else R.string.chat_unpin,
                         enabled
                     ) { onAction(selection.pinAction, 0) }
+                    SelectionButton(R.drawable.ic_folder_custom, R.string.folder_add_to, enabled, onFolders)
                     val archive = selection.archiveAction == ChatAction.Archive
                     SelectionButton(
                         if (archive) R.drawable.ic_folder_archive else R.drawable.ic_chat_unarchive,

@@ -61,13 +61,7 @@ internal class NewChats(private val client: TdClient, private val files: FileRep
         }.let { rows -> if (query.isBlank()) rows.sortedBy { it.name.lowercase() } else rows }
     }
 
-    suspend fun linkState(username: String): PublicLinkState = when (client.send(TdApi.CheckChatUsername(0L, username))) {
-        is TdApi.CheckChatUsernameResultOk -> PublicLinkState.Free
-        is TdApi.CheckChatUsernameResultUsernameInvalid -> PublicLinkState.Invalid
-        is TdApi.CheckChatUsernameResultUsernameOccupied, is TdApi.CheckChatUsernameResultUsernamePurchasable -> PublicLinkState.Taken
-        is TdApi.CheckChatUsernameResultPublicChatsTooMany -> PublicLinkState.TooMany
-        else -> PublicLinkState.Unknown
-    }
+    suspend fun linkState(username: String): PublicLinkState = client.publicLinkState(0L, username)
 
     /**
      * Creates the chat, then applies the rest one by one: once the chat exists, a photo that fails must not make it look
@@ -117,3 +111,13 @@ internal class NewChats(private val client: TdClient, private val files: FileRep
 /** The username from what was typed or pasted as a public link. */
 internal fun linkName(value: String): String = value.trim().removePrefix("https://").removePrefix("http://")
     .removePrefix("t.me/").removePrefix("@").filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }.take(32)
+
+/** Whether [username] is free for the chat, which is 0 for a chat that does not exist yet. */
+internal suspend fun TdClient.publicLinkState(chatId: Long, username: String): PublicLinkState =
+    when (send(TdApi.CheckChatUsername(chatId, username))) {
+        is TdApi.CheckChatUsernameResultOk -> PublicLinkState.Free
+        is TdApi.CheckChatUsernameResultUsernameInvalid -> PublicLinkState.Invalid
+        is TdApi.CheckChatUsernameResultUsernameOccupied, is TdApi.CheckChatUsernameResultUsernamePurchasable -> PublicLinkState.Taken
+        is TdApi.CheckChatUsernameResultPublicChatsTooMany -> PublicLinkState.TooMany
+        else -> PublicLinkState.Unknown
+    }

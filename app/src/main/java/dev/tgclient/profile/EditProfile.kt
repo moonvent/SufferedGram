@@ -38,16 +38,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
+import dev.tgclient.account.AccountPage
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.ChatAvatar
 import dev.tgclient.chats.chatInitials
 import dev.tgclient.files.FileRepository
+import dev.tgclient.settings.PageRow
 import dev.tgclient.td.TdException
 import dev.tgclient.ui.LimitedTextField
 import dev.tgclient.ui.overflowStart
@@ -57,7 +60,9 @@ import org.drinkless.tdlib.TdApi
 
 private const val NameLimit = 64
 
-internal data class OwnProfile(val user: TdApi.User, val bio: String, val bioLimit: Int)
+internal data class OwnProfile(
+    val user: TdApi.User, val bio: String, val bioLimit: Int, val birthdate: TdApi.Birthdate?, val channel: ProfileChatRow?
+)
 
 /** A bio is one line for Telegram, so line breaks turn into spaces. */
 internal fun cleanBio(value: String): String = value.replace(Regex("[\\r\\n]+"), " ")
@@ -65,7 +70,7 @@ internal fun cleanBio(value: String): String = value.replace(Regex("[\\r\\n]+"),
 /** Edits the account's own name, bio and photo. Name and bio wait for Save; a photo is set as soon as it is cropped. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EditProfileScreen(repository: ProfileRepository, files: FileRepository, onBack: () -> Unit) {
+internal fun EditProfileScreen(repository: ProfileRepository, files: FileRepository, onOpen: (AccountPage) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -142,37 +147,54 @@ internal fun EditProfileScreen(repository: ProfileRepository, files: FileReposit
         }
         Column(
             Modifier.fillMaxSize().padding(insets).imePadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val name = "${profile.user.firstName} ${profile.user.lastName.orEmpty()}".trim()
-            val photo = profile.user.profilePhoto
-            Avatar(
-                ChatAvatar(photo?.small?.id, chatInitials(context, name), Math.floorMod(profile.user.id.hashCode(), 8), false),
-                files, 116.dp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !busy, onClick = {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }) { Text(stringResource(R.string.profile_photo_change)) }
-                if (photo != null) TextButton(enabled = !busy, onClick = { removing = true }) {
-                    Text(stringResource(R.string.profile_photo_remove), color = MaterialTheme.colorScheme.error)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val name = "${profile.user.firstName} ${profile.user.lastName.orEmpty()}".trim()
+                val photo = profile.user.profilePhoto
+                Avatar(
+                    ChatAvatar(photo?.small?.id, chatInitials(context, name), Math.floorMod(profile.user.id.hashCode(), 8), false),
+                    files, 116.dp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = !busy, onClick = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text(stringResource(R.string.profile_photo_change)) }
+                    if (photo != null) TextButton(enabled = !busy, onClick = { removing = true }) {
+                        Text(stringResource(R.string.profile_photo_remove), color = MaterialTheme.colorScheme.error)
+                    }
                 }
+                val nameKeyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+                OutlinedTextField(
+                    shownFirst, { first = it.take(NameLimit) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                    label = { Text(stringResource(R.string.profile_first_name)) }, isError = shownFirst.isBlank(),
+                    keyboardOptions = nameKeyboard
+                )
+                OutlinedTextField(
+                    shownLast, { last = it.take(NameLimit) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                    label = { Text(stringResource(R.string.profile_last_name)) }, keyboardOptions = nameKeyboard
+                )
+                LimitedTextField(
+                    shownBio, { bio = cleanBio(it) }, profile.bioLimit, stringResource(R.string.profile_bio),
+                    enabled = !busy, hint = stringResource(R.string.profile_edit_bio_hint), maxLines = 4
+                )
             }
-            val nameKeyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
-            OutlinedTextField(
-                shownFirst, { first = it.take(NameLimit) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                label = { Text(stringResource(R.string.profile_first_name)) }, isError = shownFirst.isBlank(),
-                keyboardOptions = nameKeyboard
-            )
-            OutlinedTextField(
-                shownLast, { last = it.take(NameLimit) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                label = { Text(stringResource(R.string.profile_last_name)) }, keyboardOptions = nameKeyboard
-            )
-            LimitedTextField(
-                shownBio, { bio = cleanBio(it) }, profile.bioLimit, stringResource(R.string.profile_bio),
-                enabled = !busy, hint = stringResource(R.string.profile_edit_bio_hint), maxLines = 4
-            )
+            val unset = stringResource(R.string.profile_not_set)
+            PageRow(
+                stringResource(R.string.profile_username), profile.user.usernames?.editableUsername?.ifBlank { null }?.let { "@$it" } ?: unset
+            ) { onOpen(AccountPage.Username) }
+            PageRow(
+                stringResource(R.string.profile_phone_number), profile.user.phoneNumber.ifBlank { null }?.let { "+$it" } ?: unset
+            ) { onOpen(AccountPage.Phone) }
+            PageRow(
+                stringResource(R.string.profile_birthday),
+                profile.birthdate?.let { birthdateText(it, LocalConfiguration.current.locales[0]) } ?: unset
+            ) { onOpen(AccountPage.Birthday) }
+            PageRow(stringResource(R.string.profile_personal_channel), profile.channel?.title ?: unset) {
+                onOpen(AccountPage.PersonalChannel)
+            }
         }
     }
 

@@ -14,4 +14,10 @@
     <string name="settings_category_about">About</string>
     <string name="settings_archive_size">Archive size</string>
     <string name="settings_switch_accounts_hint">Switch or add accounts</string>
+    <string name="settings_pause_music_voice">Pause music for voice</string>
+    <string name="settings_pause_music_voice_summary">While you record or listen to voice messages</string>
+    <string name="settings_pause_music_media">Pause music for media</string>
+    <string name="settings_pause_music_media_summary">While videos, round videos, or audio files play</string>
+    <string name="settings_forward_archived">Archived chats when forwarding</string>
+    <string name="settings_forward_archived_summary">Offer them in the list and in its search</string>
 </resources>

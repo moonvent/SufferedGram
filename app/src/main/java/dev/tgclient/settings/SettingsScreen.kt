@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
+import dev.tgclient.account.AccountPage
 import dev.tgclient.accounts.AccountManager
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
@@ -65,6 +66,8 @@ internal fun SettingsScreen(
     accounts: AccountManager,
     profiles: ProfileRepository,
     onEditProfile: () -> Unit,
+    onOpen: (AccountPage) -> Unit,
+    onFolders: () -> Unit,
     onDisclaimer: () -> Unit,
     onDeleteAccount: () -> Unit,
     onFontLicenses: () -> Unit,
@@ -80,6 +83,7 @@ internal fun SettingsScreen(
             "edit_profile", SettingsCategory.Account, R.string.profile_edit, R.string.settings_search_edit_profile,
             stringResource(R.string.profile_edit_hint)
         ) { ActionSettingRow(it, onClick = onEditProfile) })
+        addAll(serviceSettings(onOpen))
         add(setting(
             "accounts", SettingsCategory.Account, R.string.accounts_title, R.string.settings_search_accounts,
             stringResource(R.string.settings_switch_accounts_hint)
@@ -97,7 +101,8 @@ internal fun SettingsScreen(
         add(setting(
             "delete_account", SettingsCategory.Account, R.string.account_delete_title, R.string.settings_search_delete_account
         ) { ActionSettingRow(it, destructive = true, onClick = onDeleteAccount) })
-        addAll(chatSettings(preferences))
+        addAll(privacySettings(onOpen))
+        addAll(chatSettings(preferences, onFolders))
         addAll(mediaSettings(preferences, storagePreferences, playback, videoNoteCamera))
         if (onDemoLogout == null) addAll(notificationSettings(connection, preferences, profiles))
         addAll(storageSettings(storagePreferences, archive, channelMediaCache, demo = onDemoLogout != null))
@@ -106,6 +111,7 @@ internal fun SettingsScreen(
             ActionSettingRow(it, onClick = onDisclaimer)
         })
         addAll(accessibilitySettings(preferences))
+        supportSetting()?.let(::add)
         add(setting("whats_new", SettingsCategory.About, R.string.whats_new_title, R.string.settings_search_whats_new) {
             ActionSettingRow(it, onClick = onWhatsNew)
         })

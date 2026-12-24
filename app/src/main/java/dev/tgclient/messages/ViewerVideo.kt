@@ -111,7 +111,7 @@ internal fun ViewerVideo(
                 .build())
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                !silent
+                !silent && playback.pausesMusicForMedia
             )
             .setHandleAudioBecomingNoisy(true)
             .build().apply {

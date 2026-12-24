@@ -31,4 +31,15 @@
     <string name="settings_search_haptics">vibration touch feedback</string>
     <string name="settings_search_whats_new">update changes release notes version</string>
     <string name="settings_search_licenses">font attribution open source mit copyright tdlib</string>
+    <string name="settings_search_pause_music">player background audio focus sound mix recording</string>
+    <string name="settings_search_edit_folders">rename create new add chats tabs delete icon</string>
+    <string name="settings_search_premium">subscription subscribe paid features</string>
+    <string name="settings_search_stars">balance payments money transactions</string>
+    <string name="settings_search_privacy">who can see phone number last seen online photo bio birthday calls forward invite read time gifts</string>
+    <string name="settings_search_password">2fa two-factor authentication cloud password recovery email</string>
+    <string name="settings_search_login_email">mail address sign in code</string>
+    <string name="settings_search_auto_delete">timer disappearing messages self-destruct</string>
+    <string name="settings_search_blocked">block unblock blacklist ban</string>
+    <string name="settings_search_devices">sessions active signed in log out terminate</string>
+    <string name="settings_search_forward_archived">forward archive share send recent</string>
 </resources>

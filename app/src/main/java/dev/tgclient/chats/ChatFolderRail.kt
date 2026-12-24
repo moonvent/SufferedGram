@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -54,6 +54,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -113,7 +114,8 @@ internal fun ChatListId.builtInFolderIcon(): Int? = when (this) {
 internal fun ChatFolderRail(
     folders: ImmutableList<ChatFolderTab>,
     selected: ChatListId,
-    onSelect: (ChatListId) -> Unit
+    onSelect: (ChatListId) -> Unit,
+    onEdit: (ChatListId) -> Unit
 ) {
     val list = rememberLazyListState()
     KeepSelectedFolderVisible(list, folders, selected)
@@ -125,7 +127,7 @@ internal fun ChatFolderRail(
         contentPadding = PaddingValues(vertical = 4.dp)
     ) {
         items(folders, key = { it.id.value }) { tab ->
-            ChatFolderItem(tab, tab.id == selected, onSelect)
+            ChatFolderItem(tab, tab.id == selected, onSelect, onEdit)
         }
     }
 }
@@ -135,7 +137,8 @@ internal fun ChatFolderTabs(
     folders: ImmutableList<ChatFolderTab>,
     pager: PagerState,
     enabled: Boolean,
-    onSelect: (ChatListId) -> Unit
+    onSelect: (ChatListId) -> Unit,
+    onEdit: (ChatListId) -> Unit
 ) {
     val list = rememberLazyListState()
     val color = MaterialTheme.colorScheme.primaryContainer
@@ -176,7 +179,7 @@ internal fun ChatFolderTabs(
     ) {
         itemsIndexed(folders, key = { _, tab -> tab.id.value }) { index, tab ->
             ChatFolderItem(
-                tab, index == pager.currentPage, onSelect, modifier = Modifier.width(92.dp),
+                tab, index == pager.currentPage, onSelect, onEdit, modifier = Modifier.width(92.dp),
                 minLabelLines = 2, enabled = enabled, showIndicator = false
             )
         }
@@ -204,6 +207,7 @@ private fun ChatFolderItem(
     tab: ChatFolderTab,
     selected: Boolean,
     onSelect: (ChatListId) -> Unit,
+    onEdit: (ChatListId) -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth(),
     minLabelLines: Int = 1,
     enabled: Boolean = true,
@@ -223,8 +227,14 @@ private fun ChatFolderItem(
     }
     Column(
         modifier = modifier
-            .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(tab.id) })
-            .semantics { unread?.let { stateDescription = it } }
+            .combinedClickable(
+                enabled = enabled, role = Role.Tab, onLongClickLabel = stringResource(R.string.folder_edit),
+                onLongClick = { onEdit(tab.id) }, onClick = { onSelect(tab.id) }
+            )
+            .semantics {
+                this.selected = selected
+                unread?.let { stateDescription = it }
+            }
             .heightIn(min = 60.dp)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -275,6 +285,13 @@ private fun ChatFolderItem(
 private val folderColors = listOf(
     Color(0xFFD65862), Color(0xFFD17C2F), Color(0xFF9563CC), Color(0xFF4E9D50),
     Color(0xFF379CA5), Color(0xFF4E86C3), Color(0xFFD3689C)
+)
+
+/** Telegram's own names for the icons a folder can have. */
+internal val folderIconNames = listOf(
+    "All", "Unread", "Unmuted", "Bots", "Channels", "Groups", "Private", "Custom", "Setup", "Cat", "Crown", "Favorite",
+    "Flower", "Game", "Home", "Love", "Mask", "Party", "Sport", "Study", "Trade", "Travel", "Work", "Airplane", "Book",
+    "Light", "Like", "Money", "Note", "Palette"
 )
 
 @DrawableRes

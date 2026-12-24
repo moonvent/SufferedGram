@@ -15,6 +15,8 @@ import dev.tgclient.auth.AuthStep
 import dev.tgclient.calls.CallsFeature
 import dev.tgclient.media.systemCallAudioBusy
 import dev.tgclient.accounts.AccountManager
+import dev.tgclient.account.AccountControls
+import dev.tgclient.chats.ChatFolders
 import dev.tgclient.chats.ChatRepository
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.files.FileRepository
@@ -183,11 +185,13 @@ internal class AccountGraph(
     val channelMediaCache = ChannelMediaCache(tdClient, auth, storageSettings, archive, tdScope)
     val chats = ChatRepository(context, tdClient, files, tdScope, graph.initialDisplay)
     val search = SearchRepository(context.applicationContext, tdClient, files, tdScope)
-    val playback = MediaPlaybackController(context.applicationContext, files, tdClient, accountJob)
+    val playback = MediaPlaybackController(context.applicationContext, files, tdClient, settings, accountJob)
     val messages = MessageRepository(context, tdClient, files, archive, tdScope, playback, recordedFiles)
     val webApps = WebApps(context.applicationContext, tdClient, tdScope)
     private val chatActions = ChatActionTracker(context, tdClient, tdScope)
-    val profiles = ProfileRepository(tdClient, files, tdScope, chatActions)
+    val profiles = ProfileRepository(tdClient, files, tdScope, chatActions, settings)
+    val folders = ChatFolders(tdClient, tdScope)
+    val account = AccountControls(tdClient, tdScope)
     val newChats = NewChats(tdClient, files, tdScope)
     val notifications =
         MessageNotifications(

@@ -388,9 +388,11 @@ internal fun MessageForwardPicker(
     var failed by remember(request) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val savedTitle = stringResource(R.string.saved_messages)
     BackHandler { if (!sending) onBack() }
     SearchableProfileChatPicker(
         title = stringResource(R.string.message_forward_to),
+        load = { repository.forwardTargets(it, savedTitle) },
         repository = repository,
         files = files,
         sending = sending,

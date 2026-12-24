@@ -130,7 +130,7 @@ internal class DemoSeed(private val files: DemoFiles, val text: DemoText, privat
             hasLinkedChat = id == DemoNews
         }
     }.toMutableMap()
-    val folders = text.folders.zip(listOf("Private", "Work", "Channels")).mapIndexed { index, (name, icon) ->
+    var folders = text.folders.zip(listOf("Private", "Work", "Channels")).mapIndexed { index, (name, icon) ->
         ChatFolderInfo(index + 1, ChatFolderName(formatted(name), false), ChatFolderIcon(icon), -1, false, false)
     }.toTypedArray()
     val chats: MutableMap<Long, DemoChat> = linkedMapOf<Long, DemoChat>().apply {

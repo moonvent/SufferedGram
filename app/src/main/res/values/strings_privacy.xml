@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_change_error">Couldn’t save the change.</string>
+    <string name="settings_load_error">Couldn’t load this page.</string>
+    <string name="server_error_password">Wrong password.</string>
+    <string name="server_error_code">Wrong code.</string>
+    <string name="server_error_code_expired">The code has expired. Request a new one.</string>
+    <string name="server_error_phone">This phone number isn’t valid.</string>
+    <string name="server_error_phone_taken">This number already belongs to another account.</string>
+    <string name="server_error_phone_banned">This number is banned.</string>
+    <string name="server_error_fresh_session">You signed in on this device recently. For your safety, this becomes possible later.</string>
+    <string name="server_error_email">This email address can’t be used.</string>
+    <string name="server_error_premium">This needs Telegram Premium.</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_summary">Phone number, last seen, photos, calls, and more</string>
+    <string name="privacy_who_can">Who can see or do this</string>
+    <string name="privacy_messages">Messages</string>
+    <string name="privacy_account">Account</string>
+    <string name="privacy_everyone">Everybody</string>
+    <string name="privacy_contacts">My contacts</string>
+    <string name="privacy_nobody">Nobody</string>
+    <string name="privacy_phone">Phone number</string>
+    <string name="privacy_phone_question">Who can see my phone number</string>
+    <string name="privacy_find_by_phone">Finding me by number</string>
+    <string name="privacy_find_by_phone_question">Who can find me by my number</string>
+    <string name="privacy_find_by_phone_note">This matters for people who have saved your number in their contacts.</string>
+    <string name="privacy_last_seen">Last seen and online</string>
+    <string name="privacy_last_seen_question">Who can see when I’m online</string>
+    <string name="privacy_last_seen_note">You won’t see the exact last seen time of people you hide yours from.</string>
+    <string name="privacy_photos">Profile photos</string>
+    <string name="privacy_photos_question">Who can see my profile photos</string>
+    <string name="privacy_bio">Bio</string>
+    <string name="privacy_bio_question">Who can see my bio</string>
+    <string name="privacy_birthday">Birthday</string>
+    <string name="privacy_birthday_question">Who can see my birthday</string>
+    <string name="privacy_music">Profile music</string>
+    <string name="privacy_music_question">Who can see the music in my profile</string>
+    <string name="privacy_forwards">Forwarded messages</string>
+    <string name="privacy_forwards_question">Who can link to my account when forwarding</string>
+    <string name="privacy_forwards_note">Others see your name on a forwarded message, but it doesn’t lead to your account.</string>
+    <string name="privacy_calls">Calls</string>
+    <string name="privacy_calls_question">Who can call me</string>
+    <string name="privacy_p2p">Direct connection in calls</string>
+    <string name="privacy_p2p_question">Who I connect to directly in calls</string>
+    <string name="privacy_p2p_note">A direct connection can sound better, but it reveals your IP address. Other calls go through a server.</string>
+    <string name="privacy_invites">Groups and channels</string>
+    <string name="privacy_invites_question">Who can add me to groups and channels</string>
+    <string name="privacy_voice">Voice and video messages</string>
+    <string name="privacy_voice_question">Who can send me voice and round video messages</string>
+    <string name="privacy_voice_note">Only accounts with Premium can change this.</string>
+    <string name="privacy_gifts">Gifts</string>
+    <string name="privacy_gifts_question">Whose gifts appear in my profile right away</string>
+    <string name="privacy_always">Always allow</string>
+    <string name="privacy_always_add">Add people or groups to allow</string>
+    <string name="privacy_never">Never allow</string>
+    <string name="privacy_never_add">Add people or groups to refuse</string>
+    <string name="privacy_exception_remove">Remove %1$s</string>
+    <string name="privacy_exceptions_note">Exceptions come before the choice above.</string>
+    <string name="privacy_allow_premium">Allow Premium users</string>
+    <string name="privacy_allow_bots">Allow bots and mini apps</string>
+    <string name="privacy_new_chats">New chats from strangers</string>
+    <string name="privacy_new_chats_limited">Contacts and Premium users</string>
+    <string name="privacy_new_chats_paid">Strangers pay %1$s per message</string>
+    <string name="privacy_new_chats_note">Who can write to you first. Some accounts need Premium to change this.</string>
+    <string name="privacy_read_date">Show when I read messages</string>
+    <string name="privacy_read_date_note">If you hide this, you won’t see when others read yours, unless you have Premium.</string>
+    <string name="privacy_account_ttl">Delete my account if I’m away for</string>
+    <string name="privacy_account_ttl_note">If you don’t come online in this time, the server deletes the account with its messages and contacts.</string>
+    <plurals name="period_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="period_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <plurals name="period_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="period_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
+</resources>

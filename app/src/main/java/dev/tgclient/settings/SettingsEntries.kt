@@ -4,6 +4,7 @@ import android.content.Intent
 import android.database.sqlite.SQLiteException
 import android.provider.Settings
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -20,11 +21,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
+import dev.tgclient.account.AccountPage
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
 import dev.tgclient.crypto.DatabaseEncryption
@@ -46,10 +49,50 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun chatSettings(preferences: SettingsPreferences): List<SettingsEntry> {
+internal fun serviceSettings(onOpen: (AccountPage) -> Unit): List<SettingsEntry> = listOf(
+    pageSetting(AccountPage.Premium, SettingsCategory.Account, R.string.premium_title, R.string.settings_search_premium, onOpen),
+    pageSetting(AccountPage.Stars, SettingsCategory.Account, R.string.stars_title, R.string.settings_search_stars, onOpen)
+)
+
+@Composable
+internal fun privacySettings(onOpen: (AccountPage) -> Unit): List<SettingsEntry> = listOf(
+    pageSetting(
+        AccountPage.Privacy, SettingsCategory.Privacy, R.string.privacy_title, R.string.settings_search_privacy, onOpen,
+        stringResource(R.string.privacy_summary)
+    ),
+    pageSetting(AccountPage.TwoStep, SettingsCategory.Privacy, R.string.password_title, R.string.settings_search_password, onOpen),
+    pageSetting(AccountPage.LoginEmail, SettingsCategory.Privacy, R.string.login_email_title, R.string.settings_search_login_email, onOpen),
+    pageSetting(AccountPage.AutoDelete, SettingsCategory.Privacy, R.string.auto_delete_title, R.string.settings_search_auto_delete, onOpen),
+    pageSetting(AccountPage.Blocked, SettingsCategory.Privacy, R.string.blocked_title, R.string.settings_search_blocked, onOpen),
+    pageSetting(AccountPage.Devices, SettingsCategory.Privacy, R.string.devices_title, R.string.settings_search_devices, onOpen)
+)
+
+@Composable
+private fun pageSetting(
+    page: AccountPage, category: SettingsCategory, @StringRes title: Int, @StringRes keywords: Int, onOpen: (AccountPage) -> Unit,
+    summary: String? = null
+): SettingsEntry = setting("page:${page.name}", category, title, keywords, summary) { ActionSettingRow(it) { onOpen(page) } }
+
+/** The way to write to the developer: a chat with the support bot. Absent until the bot is known. */
+@Composable
+internal fun supportSetting(): SettingsEntry? {
+    val bot = stringResource(R.string.developer_bot_username).ifBlank { return null }
+    val uri = LocalUriHandler.current
+    return setting(
+        "support", SettingsCategory.About, R.string.contact_developer, R.string.settings_search_developer,
+        stringResource(R.string.developer_bot_summary, bot)
+    ) { ActionSettingRow(it) { uri.openUri("https://t.me/$bot") } }
+}
+
+@Composable
+internal fun chatSettings(preferences: SettingsPreferences, onFolders: () -> Unit): List<SettingsEntry> {
     val position by preferences.folderPosition.collectAsStateWithLifecycle()
     val side by preferences.selectionPanelSide.collectAsStateWithLifecycle()
+    val forwardToArchived by preferences.forwardToArchived.collectAsStateWithLifecycle()
     return listOf(
+        setting("edit_folders", SettingsCategory.Chats, R.string.folders_title, R.string.settings_search_edit_folders) {
+            ActionSettingRow(it, onClick = onFolders)
+        },
         choiceSetting(
             "folders", SettingsCategory.Chats, R.string.settings_folders, R.string.settings_search_folders,
             position ?: FolderPosition.default, FolderPosition.entries, { stringResource(it.label) },
@@ -59,6 +102,10 @@ internal fun chatSettings(preferences: SettingsPreferences): List<SettingsEntry>
             "selection_panel", SettingsCategory.Chats, R.string.selection_panel_setting, R.string.settings_search_selection,
             side ?: SelectionPanelSide.Right, SelectionPanelSide.entries, { stringResource(it.label) },
             onChange = preferences::setSelectionPanelSide
+        ),
+        switchSetting(
+            "forward_to_archived", SettingsCategory.Chats, R.string.settings_forward_archived, R.string.settings_search_forward_archived,
+            forwardToArchived == true, stringResource(R.string.settings_forward_archived_summary), preferences::setForwardToArchived
         )
     )
 }
@@ -72,6 +119,8 @@ internal fun mediaSettings(
 ): List<SettingsEntry> {
     val speed by playback.speedOptions.collectAsStateWithLifecycle()
     val microphone by preferences.voiceMicrophone.collectAsStateWithLifecycle()
+    val pauseForVoice by preferences.pauseMusicForVoice.collectAsStateWithLifecycle()
+    val pauseForMedia by preferences.pauseMusicForMedia.collectAsStateWithLifecycle()
     val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
     val gallery by storage.savePrivateMedia.collectAsStateWithLifecycle()
     val supportsSmooth by produceState(false, camera) { value = camera.supports60() }
@@ -92,6 +141,14 @@ internal fun mediaSettings(
         choiceSetting(
             "maximum_speed", SettingsCategory.Media, R.string.settings_maximum_speed, R.string.settings_search_speed,
             speed.maximum, PlaybackSpeedOptions.maximumChoices, { speedLabel(it) }, onChange = playback::setMaximumSpeed
+        ),
+        switchSetting(
+            "pause_music_voice", SettingsCategory.Media, R.string.settings_pause_music_voice, R.string.settings_search_pause_music,
+            pauseForVoice != false, stringResource(R.string.settings_pause_music_voice_summary), preferences::setPauseMusicForVoice
+        ),
+        switchSetting(
+            "pause_music_media", SettingsCategory.Media, R.string.settings_pause_music_media, R.string.settings_search_pause_music,
+            pauseForMedia != false, stringResource(R.string.settings_pause_music_media_summary), preferences::setPauseMusicForMedia
         ),
         switchSetting(
             "stickers", SettingsCategory.Media, R.string.stickers_autoplay, R.string.settings_search_stickers,

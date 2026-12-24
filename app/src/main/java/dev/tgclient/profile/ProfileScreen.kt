@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -66,6 +67,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
+import dev.tgclient.account.AccountPage
+import dev.tgclient.account.ProfileFieldScreen
 import dev.tgclient.ui.ClockFormat
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.singleLine
@@ -102,7 +105,14 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
     val profile = destination.session
     val state by profile.state.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(ProfilePage.Overview) }
-    val back = { if (page == ProfilePage.Overview) onClose() else page = ProfilePage.Overview }
+    var field by rememberSaveable { mutableStateOf<AccountPage?>(null) }
+    val back = {
+        when {
+            field != null -> field = null
+            page == ProfilePage.Overview -> onClose()
+            else -> page = ProfilePage.Overview
+        }
+    }
     val myId by profile.repository.actions.myId.collectAsStateWithLifecycle()
     val saved = myId != 0L && profile.chatId == myId
     val title = if (saved) stringResource(R.string.saved_messages)
@@ -134,7 +144,14 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
                     onRetry = { retry++ }
                 )
             }
-            ProfilePage.Edit -> EditProfileScreen(profile.repository, files, back)
+            ProfilePage.Edit -> {
+                // What was typed in the form survives a look at one of its pages.
+                val form = rememberSaveableStateHolder()
+                val open = field
+                if (open == null) form.SaveableStateProvider("form") {
+                    EditProfileScreen(profile.repository, files, onOpen = { field = it }, onBack = back)
+                } else ProfileFieldScreen(open, profile.repository, files, back)
+            }
             ProfilePage.Photos -> ProfilePhotos(profile, state, files, back)
             ProfilePage.CommonGroups -> state.user?.let {
                 CommonGroups(profile.repository, it.id, files, back, destination.onOpenChat)

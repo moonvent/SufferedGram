@@ -96,12 +96,23 @@ internal class CallNotifications(private val context: Context) {
 
         for ((token, call) in next) {
             if (posted[token] == call) continue
-            val style = Notification.CallStyle.forIncomingCall(
-                person(call), CallIntents.action(context, token, CallIntents.DECLINE), CallIntents.open(context, token, accept = true)
-            ).setIsVideo(false)
-            manager.notify(token, INCOMING_ID, builder(INCOMING, call, R.string.call_incoming).setStyle(style).build())
+            manager.notify(token, INCOMING_ID, incoming(call))
         }
         posted = next
+    }
+
+    /** Not a CallStyle one: Android throws on it outside a foreground service unless it has a full-screen intent. */
+    private fun incoming(call: CallNotification): Notification {
+        val decline = CallIntents.action(context, call.token, CallIntents.DECLINE)
+        val accept = CallIntents.open(context, call.token, accept = true)
+        return builder(INCOMING, call, R.string.call_incoming)
+            .setContentTitle(peerName(call))
+            .setOngoing(true)
+            // Cancelled when the call ends. The timeout only stops the ringing if that news never comes.
+            .setTimeoutAfter(RING_TIMEOUT_MS)
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.call_decline), decline).build())
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.call_accept), accept).build())
+            .build().apply { flags = flags or Notification.FLAG_INSISTENT }
     }
 
     fun startService() {
@@ -131,8 +142,11 @@ internal class CallNotifications(private val context: Context) {
     }
 
     private fun person(call: CallNotification) = Person.Builder()
-        .setName(call.peer?.takeIf(String::isNotBlank) ?: context.getString(R.string.call_unknown_peer))
+        .setName(peerName(call))
         .build()
+
+    private fun peerName(call: CallNotification) =
+        call.peer?.takeIf(String::isNotBlank) ?: context.getString(R.string.call_unknown_peer)
 
     private fun builder(channel: String, call: CallNotification, text: Int): Notification.Builder {
         val title = context.getString(text)
@@ -151,6 +165,7 @@ internal class CallNotifications(private val context: Context) {
         const val TAG = "CallNotifications"
         const val ONGOING_ID = 2
         private const val INCOMING_ID = 1
+        private const val RING_TIMEOUT_MS = 90_000L
         private const val INCOMING = "incoming_calls"
         private const val ONGOING = "ongoing_calls"
     }

@@ -211,21 +211,20 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-25 (Claude, Play build): SufferedGram 0.2.8 (version code 10), signed bundle `~/Downloads/SufferedGram-0.2.8-10.aab`: the
+  performance work below and a fix for incoming calls, which crashed the app: Android refuses a `CallStyle` notification without a
+  full-screen intent. It is now an ordinary one with Decline and Accept that rings until answered (at most 90 s). A full-screen
+  call needs `USE_FULL_SCREEN_INTENT` and a declaration in Play Console: the user chose to start without it.
+  Checked: the old notification crashes on the emulator and the new one does not, both buttons. Not checked: a real incoming call.
+
 - 2026-12-24 (Claude, performance work), numbers in `docs/performance.md`:
   - Done: `MessageSession.kt` and `MessageScreen.kt` split into parts (Layout above); TDLib hears about network changes,
     reconnecting in the background went from 5.4 s to 0.2 s.
   - `ChatListScreen` adds the neighbouring folders' lists 0.7 s after the first draw or at the first swipe (`sidePages`);
     avatars decode without hardware buffers (half the decoding time). Baseline and startup profiles regenerated.
-  - Open bug: an incoming call crashes the app. `CallNotifications.showIncoming` uses `CallStyle` without a full-screen intent, which
-    Android refuses ("Not posted. CallStyle notifications must be ..."). Seen twice on the phone on 2026-12-22.
   - Checked: unit tests, release build, the final build on the phone, the demo on the emulator before the avatar change (chats, folders, reply, edit, delete and
     undo, forward, poll, reactions, draft, viewer). Not checked: jumping to a mention, selecting several messages for an action.
 
 - 2026-12-24 (Claude, Play build): SufferedGram 0.2.7 (version code 9), signed bundle `~/Downloads/SufferedGram-0.2.7-9.aab`: folders,
   account settings and the forward list below. Same upload certificate as 0.2.6, JAR signature verified, TDLib and both call
   libraries inside. No What's new notes for it. The user uploads it.
-
-- 2026-12-24 (Claude, forward list): "Forward to" lists Saved Messages, then chats by their last message
-  (pinned chats no longer come first). Archived chats are left out of the list and its search unless Settings > Chats >
-  "Archived chats when forwarding" is on (`forwardToArchived`, off by default). Sharing from other apps and sharing a contact still offer them.
-  Checked: unit tests, release build, the demo on the emulator with the setting off and on. Not checked: a live account.

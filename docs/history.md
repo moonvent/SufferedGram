@@ -4,6 +4,11 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-24 (Claude, forward list): "Forward to" lists Saved Messages, then chats by their last message
+  (pinned chats no longer come first). Archived chats are left out of the list and its search unless Settings > Chats >
+  "Archived chats when forwarding" is on (`forwardToArchived`, off by default). Sharing from other apps and sharing a contact still offer them.
+  Checked: unit tests, release build, the demo on the emulator with the setting off and on. Not checked: a live account.
+
 - 2026-12-24 (Claude, folders, account settings, support bot; not committed, no version bump):
   - `chats/ChatFolders.kt`, `FolderScreens.kt`: create, rename, choose an icon and chats, delete. Opened by a long press on a folder
     tab, from Settings > Edit folders, and by Add to folder when chats are selected.

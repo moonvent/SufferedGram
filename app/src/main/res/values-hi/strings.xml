@@ -1074,8 +1074,6 @@
     </plurals>
     <string name="save_selected_media_failed">सहेजा गया %1$s, %2$s विफल रहा</string>
     <string name="save_selected_media_protected">%1$s, %2$s संरक्षित</string>
-    <string name="album_actions">एल्बम क्रियाएँ</string>
-    <string name="album_select">एल्बम चुनें</string>
     <string name="saved_messages">सहेजे गए संदेश</string>
     <string name="send_options">विकल्प भेजें</string>
     <string name="send_without_sound">बिना ध्वनि के भेजें</string>

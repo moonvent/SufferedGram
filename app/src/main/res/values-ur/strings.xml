@@ -1074,8 +1074,6 @@
     </plurals>
     <string name="save_selected_media_failed">محفوظ کیا گیا %1$s، %2$s ناکام ہوگیا۔</string>
     <string name="save_selected_media_protected">%1$s، %2$s محفوظ</string>
-    <string name="album_actions">البم کی کارروائیاں</string>
-    <string name="album_select">البم منتخب کریں۔</string>
     <string name="saved_messages">محفوظ کردہ پیغامات</string>
     <string name="send_options">اختیارات بھیجیں۔</string>
     <string name="send_without_sound">آواز کے بغیر بھیجیں۔</string>

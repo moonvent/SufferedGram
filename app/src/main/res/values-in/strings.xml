@@ -1055,8 +1055,6 @@
     </plurals>
     <string name="save_selected_media_failed">%1$s disimpan, %2$s gagal</string>
     <string name="save_selected_media_protected">%1$s, %2$s dilindungi</string>
-    <string name="album_actions">Tindakan album</string>
-    <string name="album_select">Pilih album</string>
     <string name="saved_messages">Pesan Tersimpan</string>
     <string name="send_options">Kirim opsi</string>
     <string name="send_without_sound">Kirim tanpa suara</string>

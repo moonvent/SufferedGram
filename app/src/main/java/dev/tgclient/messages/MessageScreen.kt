@@ -376,8 +376,6 @@ internal fun MessageScreen(
     }
     val snackbar = remember(session) { SnackbarHostState() }
     val mediaSave = remember(session) { SelectedMediaSave() }
-    var albumActions by remember(session) { mutableStateOf<MessageRow?>(null) }
-    val showAlbumActions: (MessageRow) -> Unit = remember(session) { { albumActions = it } }
     DisposableEffect(mediaSave) {
         onDispose { mediaSave.cancel() }
     }
@@ -481,7 +479,7 @@ internal fun MessageScreen(
     val overlay = allPinned || forward != null || media != null
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
         stickerSetRow != null || pollComposer || stopPoll != null ||
-        addPollOption != null || pollVotes != null || albumActions != null || deletePrompt != null || quoting != null || botActions.dialog != null
+        addPollOption != null || pollVotes != null || deletePrompt != null || quoting != null || botActions.dialog != null
     val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
     val reduceMotion = LocalReduceMotion.current
     val animateStickers = !reduceMotion && autoplayStickers == true && foreground && !modalOpen && video.state == null
@@ -677,7 +675,7 @@ internal fun MessageScreen(
                                 session, feed, files, playback, foreground, animateStickers, showStickerSet,
                                 channelPullEnabled = swipeBackEnabled,
                                 selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
-                                showPollVotes, showAddPollOption, showAlbumActions, spokenActions, onOpenThread,
+                                showPollVotes, showAddPollOption, spokenActions, onOpenThread,
                                 replyToRow.takeIf { canCompose && composer.edit == null && !selection.active && !allPinned },
                                 recordingVideo = videoRecording
                             )
@@ -718,18 +716,6 @@ internal fun MessageScreen(
         }
     } }
 
-    albumActions?.let { row ->
-        AlbumActionsSheet(
-            savingMedia = mediaSave.busy,
-            onSave = {
-                albumActions = null
-                val current = feed.rows.firstOrNull { it.id == row.id } ?: row
-                mediaSave.start(screenScope, context, session, files, snackbar, listOf(current))
-            },
-            onSelect = { albumActions = null; toggleSelection(row) },
-            onDismiss = { albumActions = null }
-        )
-    }
     stickerSetRow?.let { row ->
         val setId = row.body.sticker?.setId ?: 0L
         if (setId != 0L) StickerSetSheet(session.stickers, files, setId, onDismiss = { stickerSetRow = null }) {
@@ -848,7 +834,6 @@ private fun MessageList(
     onNextChannel: (ChatRow) -> Unit,
     onPollVotes: (PollVotesTarget) -> Unit,
     onAddPollOption: (Long) -> Unit,
-    onAlbumActions: (MessageRow) -> Unit,
     spokenActions: SpokenMessageActions?,
     onOpenThread: (Long, String) -> Unit,
     swipeReply: ((MessageRow) -> Unit)?,
@@ -1045,7 +1030,6 @@ private fun MessageList(
                             onHistory = showHistory, onMedia = onMedia,
                             animateEntrance = foreground && !reduceMotion, playSticker = stickerPlayback,
                             stickerViewport = stickerViewport, onStickerSet = onStickerSet,
-                            onAlbumActions = onAlbumActions,
                             spokenActions = spokenActions,
                             incomingRead = spokenActions != null && row.messageIds.first() <= feed.lastReadInbox,
                             atEntranceDestination = atEntranceDestination,

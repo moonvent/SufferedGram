@@ -172,6 +172,14 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 ## State and notes
 
+- 2026-12-24 (Claude, Play build): SufferedGram 0.2.6 (version code 8), signed bundle `~/Downloads/SufferedGram-0.2.6-8.aab`.
+  0.2.5 plus the album selection change. Same upload certificate, JAR signature verified, TDLib and both call libraries
+  inside. The in-app What's new has no notes for it. The user uploads it.
+
+- 2026-12-24 (Claude, albums): a long press on an album selects it at once, like any other message. The sheet with
+  Save media and Select album is gone, since the selection panel has Save media.
+  Checked: unit tests, release build, the demo on the emulator (photo and caption). Installed on the razr, not yet checked there by the user.
+
 - 2026-12-23 (Claude, #tg notes: hold speed, vertical dial, smaller ads):
   - Holding the right side (or +1 s) plays at 2x, and at 3x when 2x or more is chosen (`boostSpeed`), in the feed, the player
     bar and the video viewer. It ignores the "Maximum speed" setting, which limits only the chosen speed.

@@ -1055,8 +1055,6 @@
     </plurals>
     <string name="save_selected_media_failed">%1$s は保存されましたが、%2$s は失敗しました</string>
     <string name="save_selected_media_protected">%1$s、%2$s 保護されました</string>
-    <string name="album_actions">アルバムアクション</string>
-    <string name="album_select">アルバムを選択</string>
     <string name="saved_messages">保存されたメッセージ</string>
     <string name="send_options">送信オプション</string>
     <string name="send_without_sound">音を出さずに送信する</string>

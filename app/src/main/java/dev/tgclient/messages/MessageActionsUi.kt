@@ -25,12 +25,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import dev.tgclient.ui.AccessibleDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
@@ -306,19 +304,6 @@ internal fun SelectionAction(label: Int, enabled: Boolean = true, destructive: B
             Spacer(Modifier.width(6.dp))
         }
         Text(stringResource(label))
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun AlbumActionsSheet(savingMedia: Boolean, onSave: () -> Unit, onSelect: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        TextButton(onClick = onSave, enabled = !savingMedia, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.save_selected_media))
-        }
-        TextButton(onClick = onSelect, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.album_select))
-        }
     }
 }
 

@@ -1074,8 +1074,6 @@
     </plurals>
     <string name="save_selected_media_failed">Na-save ang %1$s, nabigo ang %2$s</string>
     <string name="save_selected_media_protected">%1$s, %2$s protektado</string>
-    <string name="album_actions">Mga pagkilos sa album</string>
-    <string name="album_select">Pumili ng album</string>
     <string name="saved_messages">Mga Naka-save na Mensahe</string>
     <string name="send_options">Magpadala ng mga opsyon</string>
     <string name="send_without_sound">Ipadala nang walang tunog</string>

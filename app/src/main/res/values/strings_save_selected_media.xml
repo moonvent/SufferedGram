@@ -8,6 +8,4 @@
     </plurals>
     <string name="save_selected_media_failed">Saved %1$s, %2$s failed</string>
     <string name="save_selected_media_protected">%1$s, %2$s protected</string>
-    <string name="album_actions">Album actions</string>
-    <string name="album_select">Select album</string>
 </resources>

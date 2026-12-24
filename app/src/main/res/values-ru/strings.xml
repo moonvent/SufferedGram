@@ -1112,8 +1112,6 @@
     </plurals>
     <string name="save_selected_media_failed">Сохранено %1$s, %2$s не удалось.</string>
     <string name="save_selected_media_protected">%1$s, %2$s защищенный</string>
-    <string name="album_actions">Действия с альбомом</string>
-    <string name="album_select">Выбрать альбом</string>
     <string name="saved_messages">Сохраненные сообщения</string>
     <string name="send_options">Варианты отправки</string>
     <string name="send_without_sound">Отправить без звука</string>

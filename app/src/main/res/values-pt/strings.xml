@@ -1093,8 +1093,6 @@
     </plurals>
     <string name="save_selected_media_failed">%1$s salvo, %2$s falhou</string>
     <string name="save_selected_media_protected">%1$s, %2$s protegido</string>
-    <string name="album_actions">Ações do álbum</string>
-    <string name="album_select">Selecione o álbum</string>
     <string name="saved_messages">Mensagens salvas</string>
     <string name="send_options">Opções de envio</string>
     <string name="send_without_sound">Enviar sem som</string>

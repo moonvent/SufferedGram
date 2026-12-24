@@ -127,7 +127,7 @@ internal fun PollBubble(
                     enabled && poll.multiple -> {
                         { selectedOptions = if (checked) selectedOptions - option.key else selectedOptions + option.key }
                     }
-                    enabled -> { { session.answerPoll(row.actionId, intArrayOf(option.position)) } }
+                    enabled -> { { session.polls.answer(row.actionId, intArrayOf(option.position)) } }
                     else -> null
                 }
                 val optionModifier = if (click != null || onMenu != null) Modifier.combinedClickable(
@@ -187,7 +187,7 @@ internal fun PollBubble(
             enabled = poll.options.any { it.key in selectedOptions },
             onClick = {
                 val positions = poll.options.filter { it.key in selectedOptions }.map { it.position }.sorted()
-                session.answerPoll(row.actionId, positions.toIntArray())
+                session.polls.answer(row.actionId, positions.toIntArray())
             }
         ) { Text(stringResource(R.string.poll_vote)) }
         if (poll.voting) CircularProgressIndicator(Modifier.size(18.dp))
@@ -294,7 +294,7 @@ internal fun PollVotesSheet(
                     state.loading = true
                     state.failed = false
                     try {
-                        val page = session.pollVoters(target.messageId, option.position, offset)
+                        val page = session.polls.voters(target.messageId, option.position, offset)
                         state.voters = (state.voters + page.voters).distinctBy(Reactor::key)
                         state.offset = page.nextOffset
                     } catch (_: TdException) {
@@ -365,7 +365,7 @@ internal fun AddPollOptionDialog(id: Long, session: MessageSession, onDismiss: (
             TextButton(enabled = !busy && text.trim().fitsPollText(pollOptionLimit), onClick = {
                 busy = true
                 scope.launch {
-                    if (session.addPollOption(id, text)) onDismiss() else failed = true
+                    if (session.polls.addOption(id, text)) onDismiss() else failed = true
                     busy = false
                 }
             }) { Text(stringResource(R.string.poll_add_option)) }

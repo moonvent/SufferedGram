@@ -21,6 +21,20 @@ client 13.4.6 as the phone had it. Repeat these after a notable change and add a
 
 The official client's long feed frames are mostly waiting for a free buffer. The feed looks equally smooth in both.
 
+### After the performance work (2026-12-24, late evening, not in 0.2.7), same script
+
+| | SufferedGram | Official |
+|---|---|---|
+| Cold start to the first frame, median (range), ms | 166 (152–306) | 405 (384–639) |
+| Chat list frame CPU time P50 / P90 / P99, ms | 4.1 / 6.0 / 11.6 | 6.9 / 10.7 / 17.1 |
+| Feed frame CPU time P50 / P90 / P99, ms | 4.6 / 6.5 / 9.1 | 13.7 / 15.3 / 17.0 |
+| Opening a chat until it settles, ms | 440 | 1259 |
+| Memory in the foreground (PSS), MB | 184 | 271 |
+| Memory in the background (RSS), MB | 271 | 294 |
+
+The official client did not change, yet its start came out 14% faster than in the first run: that much is the phone, not the app.
+Memory depends on what the lists hold at the time. With the same gestures the avatar change costs 2–5 MB.
+
 ## Memory and size
 
 | | SufferedGram | Official |
@@ -52,6 +66,18 @@ Received bytes depend on what each app already had: 56 and 897 KB in SufferedGra
 | Picture of 1.8 MB, 3 each | 0.3–0.55 s | about 0.6 s |
 | Connected again after 8 s in airplane mode, from the signal (one run) | about 1 s | up to 0.5 s |
 
+### After telling TDLib about network changes (2026-12-24, not in 0.2.7)
+
+`td/NetworkMonitor.kt` passes network changes to TDLib. `tools/measure_reconnect.py`: app in the background, 8 s in airplane mode,
+5 rounds, time from the network coming back to TDLib's connection.
+
+| | Median, ms | Range, ms |
+|---|---|---|
+| Before | 5358 | 4752–5665 |
+| After | 204 | 160–350 |
+
+Not comparable with the single foreground run in the table above. The official client was frozen in the background and gave no number.
+
 ## In the background (`tools/compare_power.py idle`, both apps at once, 10 minutes, screen off, one run)
 
 | | SufferedGram | Official |
@@ -75,14 +101,32 @@ SufferedGram keeps a foreground service and its own connection.
 | Chat list frame CPU time P50 / P90 / P99, ms | 4.6 / 7.9 / 28.2 | 4.5 / 9.7 / 14.1 |
 | Feed frame CPU time P50 / P90 / P99, ms | 4.9 / 10.1 / 14.1 | 4.8 / 10.5 / 13.5 |
 
-The profile in the repository dates from 2026-12-18 and is behind the code.
+The table is from the profile of 2026-12-18. With the profile regenerated on 2026-12-24:
+
+| | No precompilation | Baseline profile |
+|---|---|---|
+| Cold start to the first frame / to the list, median ms | 384 / 614 | 431 / 592 |
+| Chat list frame CPU time P50 / P90 / P99, ms | 4.5 / 6.9 / 14.9 | 4.2 / 5.7 / 9.2 |
+| Feed frame CPU time P50 / P90 / P99, ms | 4.6 / 6.9 / 11.5 | 4.5 / 7.1 / 15.9 |
+
+Start is noisy between runs, so the two profiles were compared on the same code, alternating (old, new, new, old): first frame
+389, 377, 378, 405 ms; list 559, 547, 568, 577 ms. The new profile is slightly ahead, within the noise.
 
 ## Where our time goes
 
 - Cold start: about 40% of the CPU samples are inside TDLib, on its own threads: reading chats, file records and featured
   sticker sets from its encrypted database, and writing file records back.
-- The longest main-thread frame at start is about 54 ms, when the whole chat list arrives.
-- Start also decodes 32 avatars (161 ms) and uploads 47 bitmaps (208 ms), off the main thread.
+- The longest main-thread frame at start is now the very first one (about 40 ms, creating the window), then the chat list's.
+- `tools/measure_start.py`, 2 passes of 6 cold starts each, first 2 s, medians of each pass:
+
+| | Before | Neighbouring folders later | And avatars without hardware buffers |
+|---|---|---|---|
+| Longest main-thread frame, ms | 53 / 45 | 44 / 40 | 42 / 40 |
+| All main-thread frames, ms | 261 / 289 | 246 / 238 | 212 / 246 |
+| Decoding images, ms | 123 / 151 | 105 / 109 | 53 / 64 |
+| Bitmaps uploaded ahead, count | 28 / 29 | 27 / 28 | 9 / 10 |
+| Uploading them, ms | 50 / 55 | 38 / 36 | 14 / 18 |
+
 - Feed scrolling: 53% of the CPU is the render thread, and about a fifth of that is text drawing.
 
 ## Not measured

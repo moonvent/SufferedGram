@@ -58,6 +58,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -100,6 +101,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import coil3.size.Scale
 import dev.tgclient.AccountGraph
 import dev.tgclient.R
@@ -129,13 +131,14 @@ import dev.tgclient.profile.EditProfileScreen
 import dev.tgclient.sharing.ShareRequest
 import dev.tgclient.settings.SettingsPreferences
 import java.io.File
-import kotlin.math.abs
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val listRoute = "chats"
 private const val settingsRoute = "settings"
@@ -502,6 +505,23 @@ private fun ChatListScreen(
     val pager = if (folderIds.isNotEmpty() && !showRail) {
         rememberPagerState(initialPage = folderIds.indexOf(state.selected).coerceAtLeast(0)) { pageIds.value.size }
     } else null
+    // The folders beside the open one wait until the start is over, unless a swipe asks for them sooner.
+    // Three lists in the first frame would triple its rows and the avatars to decode.
+    var sidePages by remember { mutableIntStateOf(0) }
+    if (pager != null) {
+        LaunchedEffect(pager, firstDrawReported) {
+            if (sidePages == 2) return@LaunchedEffect
+            val swiped = withTimeoutOrNull(if (firstDrawReported) sidePagesDelayMs else Long.MAX_VALUE) {
+                snapshotFlow { pager.isScrollInProgress }.first { it }
+            } != null
+            if (!swiped) {
+                sidePages = 1
+                // One list per frame. The first callback runs before the layout of the frame that adds it.
+                repeat(3) { withFrameNanos { } }
+            }
+            sidePages = 2
+        }
+    }
     var selectedIds by remember(state.selected) { mutableStateOf(persistentSetOf<Long>()) }
     val selection = if (selectedIds.isEmpty()) null else remember(selectedIds, state.page.rows) {
         ChatSelection(state.page.rows.filter { it.id in selectedIds }).takeIf { it.count > 0 }
@@ -653,8 +673,10 @@ private fun ChatListScreen(
                     snapshotFlow {
                         val page = pager.currentPage.coerceIn(ids.indices)
                         val target = pager.targetPage.coerceIn(ids.indices)
-                        val start = (minOf(page, target) - 1).coerceAtLeast(0)
-                        val end = (maxOf(page, target) + 2).coerceAtMost(ids.size)
+                        val before = if (sidePages == 2) 1 else 0
+                        val after = if (sidePages > 0) 1 else 0
+                        val start = (minOf(page, target) - before).coerceAtLeast(0)
+                        val end = (maxOf(page, target) + after + 1).coerceAtMost(ids.size)
                         start until end
                     }.collect { pages ->
                         onShowPages(ids.subList(pages.first, pages.last + 1).toSet())
@@ -674,7 +696,10 @@ private fun ChatListScreen(
                     userScrollEnabled = browsing && !selecting
                 ) { index ->
                     val nearViewport by remember(pager, index) {
-                        derivedStateOf { abs(pager.currentPage - index) <= 1 }
+                        derivedStateOf {
+                            val current = pager.currentPage
+                            index == current || index == current + 1 && sidePages > 0 || index == current - 1 && sidePages == 2
+                        }
                     }
                     if (!nearViewport) return@HorizontalPager
                     val pageVisible by remember(pager, index) {
@@ -953,6 +978,8 @@ internal val avatarColors = listOf(
     Color(0xFF5D7352), Color(0xFF765F90), Color(0xFF49737F), Color(0xFF8A5652)
 )
 
+private const val sidePagesDelayMs = 700L
+
 private val avatarInitialsSmall = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = 11.sp)
 private val avatarInitialsLarge = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = 16.sp)
 
@@ -996,7 +1023,9 @@ private fun AvatarImage(path: String, diameter: Dp) {
     val context = LocalContext.current
     val size = with(LocalDensity.current) { diameter.roundToPx() }
     val request = remember(context, path, size) {
-        ImageRequest.Builder(context).data(File(path)).size(size, size).scale(Scale.FILL).build()
+        ImageRequest.Builder(context).data(File(path)).size(size, size).scale(Scale.FILL)
+            // A graphics buffer for every tiny picture costs more than drawing it from memory.
+            .allowHardware(false).build()
     }
     AsyncImage(
         model = request,

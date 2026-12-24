@@ -102,9 +102,12 @@ tools/build_tdlib.sh     builds TDLib for arm64-v8a (version pinned in tools/tdl
 tdlib/                   Android library module: org.drinkless.tdlib (Client.java, TdApi.java, libtdjni.so)
                          generated files (TdApi.java, Client.java, .so) are not in git: run the script
 app/                     the app, package dev.tgclient
-  td/                    TdClient: suspend send(), updates as SharedFlow
+  td/                    TdClient: suspend send(), updates as SharedFlow; NetworkMonitor tells TDLib about network changes
   auth/                  login state and screens
   chats/                 chat list
+  messages/              the open chat. MessageSession owns it: loading, updates, the feed. Its parts (`session.draft`, `outbox`,
+                         `deletions`, `polls`, `reactions` ...) extend OpenChatPart and share the state in OpenChat.kt.
+                         The screen: MessageScreen, MessageList, MessageComposer, JumpButtons
   files/                 TDLib file downloads (avatars, media)
   ui/                    theme, shared components
 ```
@@ -133,7 +136,7 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 4. ✅ Message feed: formatted text, replies, forwards, photos, albums, service messages; history paging; sending text; read marks.
 5. ✅ Voice: playback with waveform and speeds; recording (hold, swipe to cancel), sending.
 6. ✅ Video messages: playback in the feed with speeds; CameraX recording, square crop to 384px, sending.
-7. 🟡 Speed: release + Baseline Profile, measuring on the phone, fixing jank.
+7. ✅ Speed: release + Baseline Profile, measuring on the phone, fixing jank.
 
 8. 🟡 User requests (2026-12-16), in this order:
    - fixes: live updates bug, mini-player tap opens the message, mute icon in the list, launcher icon;
@@ -199,6 +202,8 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
   chat, which marks it read.
 - `tools/compare_clients.py <serial> <out dir>`: the same gestures in this app and the official client, numbers from traces.
 - `tools/compare_power.py <serial> active|idle`: energy, traffic and CPU time of both clients over USB, from batterystats.
+- `tools/measure_reconnect.py <serial>`: time from the network coming back to TDLib's connection, after airplane mode. Works locked.
+- `tools/measure_start.py <serial> <out dir>`: cold starts: main-thread frames, decoded images.
 - `tools/battery_report.py`: battery use next to the official client since the last full charge.
 - Play bundle: raise `versionCode` and `versionName`, then `tools/build_play_bundle.sh`. The user uploads it.
 
@@ -206,15 +211,21 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
-- 2026-12-24 (Claude, performance; not committed): measured next to the official client, all numbers in `docs/performance.md`.
-  Next, by expected gain: tell TDLib about network changes (`SetNetworkType`, never called today, so reconnecting is slower),
-  regenerate the baseline and startup profiles (from 2026-12-18), split the 54 ms frame when the chat list arrives.
+- 2026-12-24 (Claude, performance work), numbers in `docs/performance.md`:
+  - Done: `MessageSession.kt` and `MessageScreen.kt` split into parts (Layout above); TDLib hears about network changes,
+    reconnecting in the background went from 5.4 s to 0.2 s.
+  - `ChatListScreen` adds the neighbouring folders' lists 0.7 s after the first draw or at the first swipe (`sidePages`);
+    avatars decode without hardware buffers (half the decoding time). Baseline and startup profiles regenerated.
+  - Open bug: an incoming call crashes the app. `CallNotifications.showIncoming` uses `CallStyle` without a full-screen intent, which
+    Android refuses ("Not posted. CallStyle notifications must be ..."). Seen twice on the phone on 2026-12-22.
+  - Checked: unit tests, release build, the final build on the phone, the demo on the emulator before the avatar change (chats, folders, reply, edit, delete and
+    undo, forward, poll, reactions, draft, viewer). Not checked: jumping to a mention, selecting several messages for an action.
 
 - 2026-12-24 (Claude, Play build): SufferedGram 0.2.7 (version code 9), signed bundle `~/Downloads/SufferedGram-0.2.7-9.aab`: folders,
   account settings and the forward list below. Same upload certificate as 0.2.6, JAR signature verified, TDLib and both call
   libraries inside. No What's new notes for it. The user uploads it.
 
-- 2026-12-24 (Claude, forward list; not committed): "Forward to" lists Saved Messages, then chats by their last message
+- 2026-12-24 (Claude, forward list): "Forward to" lists Saved Messages, then chats by their last message
   (pinned chats no longer come first). Archived chats are left out of the list and its search unless Settings > Chats >
   "Archived chats when forwarding" is on (`forwardToArchived`, off by default). Sharing from other apps and sharing a contact still offer them.
   Checked: unit tests, release build, the demo on the emulator with the setting off and on. Not checked: a live account.

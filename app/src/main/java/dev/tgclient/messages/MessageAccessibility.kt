@@ -103,7 +103,7 @@ internal fun spokenMessageModifier(
         customActions = buildList {
             if (row.actionable) {
                 if (actions.canReply()) add(CustomAccessibilityAction(reply) { actions.reply(row); true })
-                add(CustomAccessibilityAction(react) { session.react(row.messageIds.last()); true })
+                add(CustomAccessibilityAction(react) { session.reactions.react(row.messageIds.last()); true })
                 add(CustomAccessibilityAction(forward) { actions.forward(row); true })
             }
             if (row.canCopy) add(CustomAccessibilityAction(copy) { actions.copy(row); true })

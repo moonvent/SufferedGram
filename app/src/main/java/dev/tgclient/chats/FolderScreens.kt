@@ -116,7 +116,7 @@ internal fun FolderEditScreen(
     SettingsSubpage(
         stringResource(if (id == null) R.string.folder_new else R.string.folder_edit), back, page,
         actions = {
-            TextButton(enabled = changed && draft?.valid == true, onClick = {
+            TextButton(enabled = changed && draft.valid, onClick = {
                 val value = draft ?: return@TextButton
                 page.run(R.string.folder_save_error) {
                     folders.save(id, value)

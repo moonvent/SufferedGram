@@ -112,7 +112,7 @@ internal class SelectedMediaSave {
         job?.cancel()
         job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = try {
-                val messages = session.selectedMediaMessages(mediaRows)
+                val messages = session.selectedMedia.messages(mediaRows)
                 progress = MediaSaveProgress(0, messages.size)
                 saveFiles(context, session, files, messages)
             } finally {
@@ -178,7 +178,7 @@ internal class SelectedMediaSave {
         files: FileRepository,
         selected: SelectedMediaMessage
     ): MediaSaveOutcome = try {
-        when (val media = session.selectedMediaFile(selected)) {
+        when (val media = session.selectedMedia.file(selected)) {
             is SelectedMediaFile.Download -> {
                 val path = files.loadForExport(media.file.id)
                 if (path == null) MediaSaveOutcome.Failed else {

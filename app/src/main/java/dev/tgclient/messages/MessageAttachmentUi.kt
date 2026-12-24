@@ -165,7 +165,7 @@ internal fun AttachmentUpload(upload: PendingUpload, files: FileRepository, sess
             else stringResource(R.string.attachment_upload_percent, percent),
             style = MaterialTheme.typography.labelMedium
         )
-        IconButton(onClick = { session.cancelUpload(upload.messageId) }) {
+        IconButton(onClick = { session.outbox.cancelUpload(upload.messageId) }) {
             Icon(painterResource(R.drawable.ic_close), stringResource(R.string.attachment_cancel))
         }
     }

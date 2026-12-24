@@ -74,7 +74,7 @@ internal fun MessageReactionChips(
                     role = Role.Button,
                     onLongClickLabel = showPeople,
                     onLongClick = { onWho(chip) },
-                    onClick = { session.react(chip.messageId, chip.type) }
+                    onClick = { session.reactions.react(chip.messageId, chip.type) }
                 ).semantics { selected = chip.chosen }
             val reduceMotion = LocalReduceMotion.current
             val scale = if (reduceMotion) null else remember(chip.pulseAt) {
@@ -119,7 +119,7 @@ internal fun ReactionSymbol(
     when (type) {
         is Reaction.Emoji -> Text(type.value, style = style)
         is Reaction.Custom -> {
-            val fileId by produceState<Int?>(null, session, type.id) { value = session.emojiThumbnail(type.id) }
+            val fileId by produceState<Int?>(null, session, type.id) { value = session.reactions.emojiThumbnail(type.id) }
             val id = fileId
             val path = if (id == null) null else {
                 val flow = remember(id, files) { files.localPath(id) }
@@ -197,7 +197,7 @@ internal fun MessageReactorsSheet(
                         LaunchedEffect(token, retry) {
                             failed = false
                             try {
-                                val page = session.reactors(chip, token)
+                                val page = session.reactions.reactors(chip, token)
                                 rows = (rows + page.reactors).distinctBy(Reactor::key)
                                 cursor = page.next.ifEmpty { null }
                             } catch (error: TdException) {

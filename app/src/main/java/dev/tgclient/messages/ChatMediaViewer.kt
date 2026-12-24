@@ -136,7 +136,7 @@ internal fun ChatMediaViewer(
     }
     val context = LocalContext.current
     val currentClose by rememberUpdatedState(onClose)
-    val seed by produceState<List<ViewerMedia>?>(null, tap, session) { value = session.viewerSeed(tap) }
+    val seed by produceState<List<ViewerMedia>?>(null, tap, session) { value = session.viewer.seed(tap) }
     val start = seed
     LaunchedEffect(start) {
         if (start?.isEmpty() == true) {
@@ -182,7 +182,7 @@ private fun ViewerPager(
                     if (!firstLoad && !nearEdge) continue
                     var cursor = if (newer) newerFrom else olderFrom
                     while (cursor != 0L) {
-                        val page = session.viewerPage(cursor, newer)
+                        val page = session.viewer.page(cursor, newer)
                         val next = if (newer) page.edge?.takeIf { it > cursor }
                         else page.nextOlder.takeIf { it in 1 until cursor }
                         if (newer) newerFrom = next ?: 0L else olderFrom = next ?: 0L
@@ -284,7 +284,7 @@ private fun ViewerHeader(
     val scope = rememberCoroutineScope()
     val sender by produceState(item.sender, item.id) {
         value = item.sender
-        value = session.viewerSender(item)
+        value = session.viewer.sender(item)
     }
     var menu by remember(item.id) { mutableStateOf(false) }
     var exportTask by remember { mutableStateOf<Pair<ViewerExport, Int?>?>(null) }
@@ -294,7 +294,7 @@ private fun ViewerHeader(
         scope.launch {
             try {
                 val path = item.archivedPath ?: run {
-                    if (!session.viewerCanSave(item.sourceMessageId)) error("Media cannot be exported")
+                    if (!session.viewer.canSave(item.sourceMessageId)) error("Media cannot be exported")
                     item.fileId?.let { files.loadForPlayback(it) } ?: error("Media could not be downloaded")
                 }
                 when (action) {
@@ -422,7 +422,7 @@ private fun ViewerMediaPage(
     } else false
     val replyTarget = item.videoReply?.takeIf { allowed && revealed }
     val canReply by produceState(false, session, replyTarget) {
-        value = replyTarget != null && session.viewerCanReply(replyTarget)
+        value = replyTarget != null && session.viewer.canReply(replyTarget)
     }
     val transform = remember(item.id) { ViewerTransform() }
     val close by rememberUpdatedState(onClose)
@@ -593,7 +593,7 @@ private fun ViewerMediaPage(
                         showControls = !item.silentLoop || manualAnimation,
                         playback, layer, startPositionMs, timestampSeek,
                         onReply = replyTarget?.takeIf { canReply }?.let { target ->
-                            { seconds, text -> session.sendViewerReply(target, seconds, text) }
+                            { seconds, text -> session.outbox.sendViewerReply(target, seconds, text) }
                         },
                         onError = { error ->
                             if (fileId != null && fullPath != null) files.invalidateMissing(fileId, fullPath)

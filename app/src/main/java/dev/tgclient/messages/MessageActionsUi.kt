@@ -155,7 +155,7 @@ internal fun MessageSelectionPanel(
         batchDeletionFailed = false
         try {
             if (multiple) delay(selectionLoadDelayMs)
-            batchDeletion = session.deletionOptions(deletionIds)
+            batchDeletion = session.deletions.options(deletionIds)
             batchDeletionLoaded = true
         } catch (_: TdException) {
             batchDeletionFailed = true
@@ -211,8 +211,8 @@ internal fun MessageSelectionPanel(
                             } == true
                             IconButton(
                                 onClick = {
-                                    if (actionId != null) session.react(actionId, choice.type)
-                                    else session.react(actionIds, choice.type)
+                                    if (actionId != null) session.reactions.react(actionId, choice.type)
+                                    else session.reactions.react(actionIds, choice.type)
                                     onClear()
                                 },
                                 enabled = !stale && (chosen || !choice.needsPremium),
@@ -241,10 +241,10 @@ internal fun MessageSelectionPanel(
                         (actions?.canReply == true || !row.actionable)
                     SelectionAction(R.string.message_reply, enabled = canReply) {
                         if (row != null) {
-                            session.reply(row.actionId)
+                            session.draft.reply(row.actionId)
                             onClear()
                         } else if (forwardHere) {
-                            session.forwardHere(rows.flatMap(MessageRow::messageIds))
+                            session.outbox.forwardHere(rows.flatMap(MessageRow::messageIds))
                             onClear()
                         }
                     }
@@ -270,7 +270,7 @@ internal fun MessageSelectionPanel(
                     if (row != null && actionId != null) {
                         val poll = row.body.poll
                         if (poll?.canRetract == true) SelectionAction(R.string.poll_retract) {
-                            session.answerPoll(actionId, intArrayOf())
+                            session.polls.answer(actionId, intArrayOf())
                             onClear()
                         }
                         if (poll?.closed == false && actions?.canStopPoll == true) {
@@ -438,7 +438,7 @@ internal fun MessageForwardPicker(
                             failed = false
                             scope.launch {
                                 try {
-                                    val result = session.forward(request, targets, hideSender, silent, comment.trim(), commented)
+                                    val result = session.forwarding.forward(request, targets, hideSender, silent, comment.trim(), commented)
                                     if (result == null) return@launch
                                     commented = result.commented
                                     if (result.sent == 0) failed = true else {

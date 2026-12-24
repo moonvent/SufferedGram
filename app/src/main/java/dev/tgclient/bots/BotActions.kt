@@ -133,7 +133,7 @@ internal class BotActions(
         val current = session.pressBotKeyboard(keyboard.messageId) ?: return@runAction
         val replyId = current.messageId.takeIf { current.personal && session.bots.chatType == BotChatType.Group }
         when (val type = button.type) {
-            is TdApi.KeyboardButtonTypeText -> session.sendBotButton(button.label, replyId, current.topic)
+            is TdApi.KeyboardButtonTypeText -> session.outbox.sendBotButton(button.label, replyId, current.topic)
             is TdApi.KeyboardButtonTypeRequestPhoneNumber -> {
                 val name = current.botId?.let { session.botUser(it)?.displayName() }
                 dialog = BotDialog.Phone(
@@ -153,7 +153,7 @@ internal class BotActions(
         }
     }
 
-    fun command(text: String, senderId: Long? = null) = runAction { session.sendBotCommand(text, senderId) }
+    fun command(text: String, senderId: Long? = null) = runAction { session.outbox.sendBotCommand(text, senderId) }
 
     /** The bot's menu button, or its main mini app when it has no button of its own. */
     fun openMenu(bot: PrivateBot) = runAction {
@@ -174,7 +174,7 @@ internal class BotActions(
         starting = true
         runAction {
             try {
-                session.startBot(bot, webApps?.starts?.value?.get(session.chatId))
+                session.outbox.startBot(bot, webApps?.starts?.value?.get(session.chatId))
                 webApps?.startUsed(session.chatId)
             } finally {
                 starting = false
@@ -198,7 +198,7 @@ internal class BotActions(
 
     fun confirmPhone(dialog: BotDialog.Phone) {
         dismissDialog()
-        runAction { session.sendBotContact(dialog.replyId, dialog.topic) }
+        runAction { session.outbox.sendBotContact(dialog.replyId, dialog.topic) }
     }
 
     private fun openUrl(url: String) {

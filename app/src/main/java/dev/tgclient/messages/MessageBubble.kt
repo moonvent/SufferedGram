@@ -137,7 +137,7 @@ internal fun MessageItemRow(
             } else {
                 val quick: (() -> Unit)? = if (!selecting && message.actionable) {
                     val id = message.messageIds.last()
-                    remember(session, id) { { session.react(id) } }
+                    remember(session, id) { { session.reactions.react(id) } }
                 } else null
                 val stickerSet: (() -> Unit)? = if (!selecting && (message.body.sticker?.setId ?: 0L) != 0L) {
                     { onStickerSet(message) }

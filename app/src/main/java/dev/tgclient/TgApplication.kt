@@ -40,6 +40,8 @@ import dev.tgclient.sharing.ShareShortcuts
 import dev.tgclient.ui.ClockFormat
 import dev.tgclient.demo.createDemoBackend
 import dev.tgclient.td.TdEnvironment
+import dev.tgclient.td.NetworkMonitor
+import dev.tgclient.td.tdType
 import dev.tgclient.webapps.WebApps
 import dev.tgclient.td.TdClient
 import dev.tgclient.td.AccountSlot
@@ -84,6 +86,7 @@ class AppGraph(private val context: Context) {
     private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     internal val initialDisplay = CompletableDeferred<Unit>()
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
+    internal val network = NetworkMonitor(context.applicationContext)
     internal val accounts = AccountManager(context.applicationContext, this, tdScope)
     internal val backgroundConnection = BackgroundConnection(
         context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope, initialDisplay
@@ -145,6 +148,10 @@ class AppGraph(private val context: Context) {
             // External entry points and slow or empty launches also need background work.
             delay(3_000)
             finishStartup()
+        }
+        tdScope.launch(Dispatchers.IO) {
+            initialDisplay.await()
+            network.start()
         }
         tdScope.launch {
             initialDisplay.await()
@@ -210,6 +217,17 @@ internal class AccountGraph(
     private data class AccountProfile(val title: String, val phone: String, val avatarId: Int, val firstName: String)
 
     init {
+        tdScope.launch {
+            auth.state.first { it.step == AuthStep.Ready }
+            graph.network.state.collect { network ->
+                if (network.changes == 0) return@collect
+                try {
+                    tdClient.send(TdApi.SetNetworkType(network.kind.tdType))
+                } catch (_: TdException) {
+                    // TDLib still finds the network by itself, only later.
+                }
+            }
+        }
         var mainUnread = 0
         var archiveUnread = 0
         var profileId = 0L

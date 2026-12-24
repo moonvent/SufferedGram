@@ -57,7 +57,7 @@ internal fun PollComposerSheet(
     var timer by remember { mutableIntStateOf(0) }
     var addOptions by remember { mutableStateOf(false) }
     var submittingAt by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(session) { session.loadPollLimits() }
+    LaunchedEffect(session) { session.polls.loadLimits() }
     val enabled = !state.sending
     val draft = PollDraft(
         question, options.map(DraftOption::text), anonymous, multiple, quiz,
@@ -77,7 +77,7 @@ internal fun PollComposerSheet(
                     state.whenOnline
                 ) { mode ->
                     submittingAt = state.accepted
-                    session.sendPoll(draft, mode)
+                    session.outbox.sendPoll(draft, mode)
                 }
             }
             Column(

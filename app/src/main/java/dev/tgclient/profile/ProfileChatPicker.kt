@@ -3,16 +3,23 @@ package dev.tgclient.profile
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -30,11 +37,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.ChatAvatar
@@ -100,6 +110,7 @@ internal fun ShareContactPicker(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val newestAtBottom by repository.newestAtBottom.collectAsStateWithLifecycle()
     var sendError by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     SearchableProfileChatPicker(
@@ -107,6 +118,7 @@ internal fun ShareContactPicker(
         repository = repository,
         files = files,
         sending = sending,
+        fromBottom = newestAtBottom == true,
         onBack = onBack,
         header = {
             if (sendError) Text(
@@ -145,6 +157,8 @@ internal fun SearchableProfileChatPicker(
     header: @Composable () -> Unit,
     selected: Set<Long>? = null,
     incoming: ShareRequirements? = null,
+    /** The list starts at the bottom, with the search and the [header] below it. */
+    fromBottom: Boolean = false,
     topBarActions: @Composable RowScope.() -> Unit = {},
     load: (suspend (String) -> List<ProfileChatRow>)? = null,
     modifier: Modifier = Modifier
@@ -170,31 +184,59 @@ internal fun SearchableProfileChatPicker(
         }
     }
 
+    val focus = LocalFocusManager.current
+    var searching by remember { mutableStateOf(false) }
+    val search: @Composable () -> Unit = {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it; loading = true },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                .onFocusChanged { searching = it.isFocused },
+            enabled = !sending,
+            label = { Text(stringResource(R.string.profile_search_chats)) }, singleLine = true
+        )
+    }
+    val results: @Composable (onRow: (ProfileChatRow) -> Unit) -> Unit = { onRow ->
+        when {
+            loading -> CircularProgressIndicator(Modifier.padding(16.dp))
+            loadError -> PickerError(R.string.profile_load_error) { retry++ }
+            rows.isEmpty() -> Text(stringResource(R.string.profile_no_chats), Modifier.padding(16.dp))
+            else -> LazyColumn(Modifier.fillMaxSize(), reverseLayout = fromBottom) {
+                items(rows, key = { it.id }) { row ->
+                    ProfileChatItem(row, files, enabled = !sending, selected = selected?.contains(row.id)) { onRow(row) }
+                }
+            }
+        }
+    }
     Scaffold(modifier = modifier, topBar = { ProfileTopBar(title, onBack, topBarActions) }) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it; loading = true },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                enabled = !sending,
-                label = { Text(stringResource(R.string.profile_search_chats)) }, singleLine = true
-            )
-            header()
-            when {
-                loading -> CircularProgressIndicator(Modifier.padding(16.dp))
-                loadError -> PickerError(R.string.profile_load_error) { retry++ }
-                rows.isEmpty() -> Text(stringResource(R.string.profile_no_chats), Modifier.padding(16.dp))
-                else -> LazyColumn {
-                    items(rows, key = { it.id }) { row ->
-                        ProfileChatItem(row, files, enabled = !sending, selected = selected?.contains(row.id)) {
-                            onTarget(row)
-                        }
+        if (!fromBottom) {
+            Column(Modifier.fillMaxSize().padding(insets)) {
+                search()
+                header()
+                results(onTarget)
+            }
+        } else BoxWithConstraints(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()) {
+            // Beside the keyboard a small screen has no room for both the results and the header.
+            // The header returns once a chat is chosen.
+            val searchOnly = searching && maxHeight < searchOnlyHeight
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
+                    results { row ->
+                        if (searchOnly) focus.clearFocus()
+                        onTarget(row)
                     }
+                }
+                HorizontalDivider()
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    search()
+                    if (!searchOnly) header()
                 }
             }
         }
     }
 }
+
+private val searchOnlyHeight = 400.dp
 
 @Composable
 internal fun ProfileChatItem(

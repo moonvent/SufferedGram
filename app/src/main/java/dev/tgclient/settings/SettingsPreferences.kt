@@ -60,6 +60,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableForwardToArchived = MutableStateFlow<Boolean?>(null)
     /** Archived chats are offered when forwarding. */
     val forwardToArchived = mutableForwardToArchived.asStateFlow()
+    private val mutableNewestAtBottom = MutableStateFlow<Boolean?>(null)
+    /** Chat lists start at the bottom of the screen, within reach of the thumb. Also when forwarding and sharing. */
+    val newestAtBottom = mutableNewestAtBottom.asStateFlow()
     private val mutableQuietVoiceAlerts = MutableStateFlow<Boolean?>(null)
     val quietVoiceAlerts = mutableQuietVoiceAlerts.asStateFlow()
 
@@ -101,6 +104,7 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             mutablePauseMusicForVoice.compareAndSet(null, preferences.getBoolean("pause_music_voice", true))
             mutablePauseMusicForMedia.compareAndSet(null, preferences.getBoolean("pause_music_media", true))
             mutableForwardToArchived.compareAndSet(null, preferences.getBoolean("forward_to_archived", false))
+            mutableNewestAtBottom.compareAndSet(null, preferences.getBoolean("newest_at_bottom", false))
             mutableQuietVoiceAlerts.compareAndSet(null, preferences.getBoolean("quiet_voice_alerts", true))
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
             val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth
@@ -150,6 +154,11 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setForwardToArchived(enabled: Boolean) {
         mutableForwardToArchived.value = enabled
         scope.launch(io) { preferences.edit().putBoolean("forward_to_archived", enabled).apply() }
+    }
+
+    fun setNewestAtBottom(enabled: Boolean) {
+        mutableNewestAtBottom.value = enabled
+        scope.launch(io) { preferences.edit().putBoolean("newest_at_bottom", enabled).apply() }
     }
 
     fun setQuietVoiceAlerts(enabled: Boolean) {

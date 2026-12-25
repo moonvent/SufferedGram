@@ -41,6 +41,7 @@
     <string name="settings_search_auto_delete">timer disappearing messages self-destruct</string>
     <string name="settings_search_blocked">block unblock blacklist ban</string>
     <string name="settings_search_devices">sessions active signed in log out terminate</string>
+    <string name="settings_search_newest_bottom">order reverse recent latest active first top list forward share one hand</string>
     <string name="settings_search_forward_archived">forward archive share send recent</string>
     <string name="settings_search_links">t.me tg open by default browser other apps supported</string>
 </resources>

@@ -340,6 +340,9 @@ internal class ProfileRepository(
             chatRows((savedChat(query, savedTitle) + ids.toList()).distinct().toLongArray(), forForwarding = false)
         }
 
+    /** Lists of chats to send to start at the bottom of the screen. */
+    val newestAtBottom get() = settings.newestAtBottom
+
     /** Chats to forward to: Saved Messages, then the latest active ones. Archived chats appear only if the setting says so. */
     suspend fun forwardTargets(query: String, savedTitle: String): List<ProfileChatRow> =
         withContext(scope.coroutineContext.minusKey(Job)) {

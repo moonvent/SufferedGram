@@ -211,6 +211,14 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-25 (Claude, newest chats at the bottom; no version bump):
+  - Settings > Chats > "Newest chats at the bottom" (`SettingsPreferences.newestAtBottom`, off by default) lays the chat list out from
+    the bottom. Pickers of a chat to send to (forwarding, sharing into the app, sharing a contact) do the same and move the search
+    and the header with its Forward button below the list (`fromBottom` in `ProfileChatPicker.kt`). Pickers in settings stay as they were.
+  - Beside the keyboard on a small screen the header hides while searching and returns when a chat is chosen (`searchOnlyHeight`).
+  - Checked: unit tests, release build, the demo on the emulator (list, a short folder, forwarding with search and a comment, sharing a
+    text, cold start, the setting off again). Not checked: a live account, folders as a side rail, sharing a contact.
+
 - 2026-12-25 (Claude, links and first new post; no version bump):
   - A chat with unread messages opens with the first of them at the top (`ScrollAlign.Top`). The list is laid out from the bottom, so
     it used to be at the bottom edge and a long post showed its end. `keepItemAtTop` holds it while the bar below appears.
@@ -231,11 +239,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   full-screen intent. It is now an ordinary one with Decline and Accept that rings until answered (at most 90 s). A full-screen
   call needs `USE_FULL_SCREEN_INTENT` and a declaration in Play Console: the user chose to start without it.
   Checked: the old notification crashes on the emulator and the new one does not, both buttons. Not checked: a real incoming call.
-
-- 2026-12-24 (Claude, performance work), numbers in `docs/performance.md`:
-  - Done: `MessageSession.kt` and `MessageScreen.kt` split into parts (Layout above); TDLib hears about network changes,
-    reconnecting in the background went from 5.4 s to 0.2 s.
-  - `ChatListScreen` adds the neighbouring folders' lists 0.7 s after the first draw or at the first swipe (`sidePages`);
-    avatars decode without hardware buffers (half the decoding time). Baseline and startup profiles regenerated.
-  - Checked: unit tests, release build, the final build on the phone, the demo on the emulator before the avatar change (chats, folders, reply, edit, delete and
-    undo, forward, poll, reactions, draft, viewer). Not checked: jumping to a mention, selecting several messages for an action.

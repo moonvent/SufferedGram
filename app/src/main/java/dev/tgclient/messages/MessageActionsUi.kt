@@ -389,6 +389,7 @@ internal fun MessageForwardPicker(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val savedTitle = stringResource(R.string.saved_messages)
+    val newestAtBottom by repository.newestAtBottom.collectAsStateWithLifecycle()
     BackHandler { if (!sending) onBack() }
     SearchableProfileChatPicker(
         title = stringResource(R.string.message_forward_to),
@@ -398,6 +399,7 @@ internal fun MessageForwardPicker(
         sending = sending,
         onBack = { if (!sending) onBack() },
         selected = targets,
+        fromBottom = newestAtBottom == true,
         onTarget = { (id) -> targets = if (id in targets) targets - id else targets + id },
         header = {
             OutlinedTextField(

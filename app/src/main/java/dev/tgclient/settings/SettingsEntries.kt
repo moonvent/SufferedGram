@@ -88,6 +88,7 @@ internal fun supportSetting(): SettingsEntry? {
 internal fun chatSettings(preferences: SettingsPreferences, onFolders: () -> Unit): List<SettingsEntry> {
     val position by preferences.folderPosition.collectAsStateWithLifecycle()
     val side by preferences.selectionPanelSide.collectAsStateWithLifecycle()
+    val newestAtBottom by preferences.newestAtBottom.collectAsStateWithLifecycle()
     val forwardToArchived by preferences.forwardToArchived.collectAsStateWithLifecycle()
     return listOf(
         setting("edit_folders", SettingsCategory.Chats, R.string.folders_title, R.string.settings_search_edit_folders) {
@@ -97,6 +98,10 @@ internal fun chatSettings(preferences: SettingsPreferences, onFolders: () -> Uni
             "folders", SettingsCategory.Chats, R.string.settings_folders, R.string.settings_search_folders,
             position ?: FolderPosition.default, FolderPosition.entries, { stringResource(it.label) },
             onChange = preferences::setFolderPosition
+        ),
+        switchSetting(
+            "newest_at_bottom", SettingsCategory.Chats, R.string.settings_newest_bottom, R.string.settings_search_newest_bottom,
+            newestAtBottom == true, stringResource(R.string.settings_newest_bottom_summary), preferences::setNewestAtBottom
         ),
         choiceSetting(
             "selection_panel", SettingsCategory.Chats, R.string.selection_panel_setting, R.string.settings_search_selection,

@@ -91,6 +91,7 @@ internal fun IncomingSharePicker(
     }
 
     val title = stringResource(R.string.incoming_share_title)
+    val newestAtBottom by graph.settings.newestAtBottom.collectAsStateWithLifecycle()
     val pickerModifier = Modifier.fillMaxSize().pointerInput(Unit) {
         awaitEachGesture { awaitPointerEvent() }
     }
@@ -105,7 +106,7 @@ internal fun IncomingSharePicker(
                 if (request.shortcutUnavailable) SharePickerNotice(stringResource(R.string.incoming_share_shortcut_unavailable))
                 if (draft.failed > 0) SharePickerNotice(pluralStringResource(R.plurals.incoming_share_files_failed, draft.failed, draft.failed.grouped()))
             },
-            incoming = draft.requirements, topBarActions = accountAction, modifier = pickerModifier
+            incoming = draft.requirements, fromBottom = newestAtBottom == true, topBarActions = accountAction, modifier = pickerModifier
         )
     } else {
         Scaffold(

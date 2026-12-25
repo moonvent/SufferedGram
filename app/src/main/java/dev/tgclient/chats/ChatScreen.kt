@@ -480,6 +480,7 @@ private fun ChatListScreen(
     onChat: (ChatRow) -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val newestAtBottom by settings.newestAtBottom.collectAsStateWithLifecycle()
     val listReady = state.page.rows.isNotEmpty() || !state.page.loading
     ReportDrawnWhen { listReady }
     var firstDrawReported by remember { mutableStateOf(false) }
@@ -713,6 +714,7 @@ private fun ChatListScreen(
                             if (id == state.selected) selectedIds else persistentSetOf(),
                             selecting && id == state.selected,
                             avatarsVisible && pageVisible,
+                            fromBottom = newestAtBottom == true,
                             onTap = { if (active) openRow(it) },
                             onLongPress = { if (active) selectRow(it) }
                         )
@@ -727,7 +729,7 @@ private fun ChatListScreen(
                         listStates.SaveableStateProvider(state.selected.value) {
                             ChatRows(
                                 state.page, files, { onRetry(state.selected) }, selectedIds, selecting,
-                                avatarsVisible, openRow, selectRow
+                                avatarsVisible, newestAtBottom == true, openRow, selectRow
                             )
                         }
                     }
@@ -748,6 +750,7 @@ private fun ChatRows(
     selectedIds: ImmutableSet<Long>,
     selecting: Boolean,
     downloadAvatars: Boolean,
+    fromBottom: Boolean,
     onTap: (ChatRow) -> Unit,
     onLongPress: (ChatRow) -> Unit
 ) {
@@ -767,12 +770,12 @@ private fun ChatRows(
         }
     }
     val firstChat = state.rows.firstOrNull()?.id
-    val wasAtTop = remember(firstChat) {
+    val wasAtStart = remember(firstChat) {
         list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
     }
     LaunchedEffect(firstChat) {
-        // Keep new arrivals visible at the top and preserve the anchor while browsing.
-        if (firstChat != null && wasAtTop) list.requestScrollToItem(0)
+        // Keep new arrivals visible at the list's start and preserve the anchor while browsing.
+        if (firstChat != null && wasAtStart) list.requestScrollToItem(0)
     }
     if (state.rows.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -787,6 +790,7 @@ private fun ChatRows(
             LazyColumn(
                 state = list,
                 modifier = Modifier.fillMaxSize().testTag("chat_list"),
+                reverseLayout = fromBottom,
                 contentPadding = PaddingValues(bottom = 8.dp)
             ) {
                 itemsIndexed(state.rows, key = { _, chat -> chat.id }, contentType = { _, _ -> chatContentType }) { index, chat ->

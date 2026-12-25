@@ -4,6 +4,14 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-24 (Claude, performance work), numbers in `docs/performance.md`:
+  - Done: `MessageSession.kt` and `MessageScreen.kt` split into parts (Layout above); TDLib hears about network changes,
+    reconnecting in the background went from 5.4 s to 0.2 s.
+  - `ChatListScreen` adds the neighbouring folders' lists 0.7 s after the first draw or at the first swipe (`sidePages`);
+    avatars decode without hardware buffers (half the decoding time). Baseline and startup profiles regenerated.
+  - Checked: unit tests, release build, the final build on the phone, the demo on the emulator before the avatar change (chats, folders, reply, edit, delete and
+    undo, forward, poll, reactions, draft, viewer). Not checked: jumping to a mention, selecting several messages for an action.
+
 - 2026-12-24 (Claude, Play build): SufferedGram 0.2.7 (version code 9), signed bundle `~/Downloads/SufferedGram-0.2.7-9.aab`: folders,
   account settings and the forward list below. Same upload certificate as 0.2.6, JAR signature verified, TDLib and both call
   libraries inside. No What's new notes for it. The user uploads it.

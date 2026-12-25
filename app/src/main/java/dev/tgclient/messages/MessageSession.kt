@@ -144,6 +144,8 @@ internal class MessageSession(
     suspend fun exportChat(title: String, options: ExportOptions, progress: (Int) -> Unit) =
         ChatExporter(context, client, archive, files, chatId, title, options).export(progress)
 
+    suspend fun personName(key: SenderKey): String = shared.onSession { people.resolve(key).name }
+
     fun refreshScheduled() = scheduledMessages.refresh()
     fun sendScheduledNow(id: Long) = scheduledMessages.sendNow(id)
     fun deleteScheduled(id: Long) = scheduledMessages.delete(id)

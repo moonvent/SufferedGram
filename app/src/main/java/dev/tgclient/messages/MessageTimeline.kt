@@ -537,7 +537,10 @@ internal class MessageTimeline(
         }
         val forwardedTarget = source?.let { MessageRef(it.chatId, it.messageId, openInThread = true) }
         val reply = (message.replyTo as? TdApi.MessageReplyToMessage)?.let {
-            val preview = reply(it, people, replySource, replyUnavailable)
+            val preview = reply(it, people, replySource, replyUnavailable).let { found ->
+                // In a private chat the header already leads to the only other person, and the whole reply to its message.
+                if (chatKind == ChatKind.Group) found else found.copy(author = null)
+            }
             if (forwardedTarget != null) preview.copy(target = forwardedTarget) else preview
         }
         val origin = people.name(forward?.origin) ?: source?.senderName?.takeIf(String::isNotBlank)
@@ -545,7 +548,8 @@ internal class MessageTimeline(
             origin?.let { context.getString(R.string.message_forwarded, it) },
             forward?.date?.takeIf { it > 0 }?.let { sent -> forwardTimes.getOrPut(sent) { clock.dateTime(sent) } },
             forwardedTarget ?: (forward?.origin as? TdApi.MessageOriginChannel)
-                ?.takeIf { it.chatId != 0L && it.messageId != 0L }?.let { MessageRef(it.chatId, it.messageId) }
+                ?.takeIf { it.chatId != 0L && it.messageId != 0L }?.let { MessageRef(it.chatId, it.messageId) },
+            forward?.origin.senderKey()
         )
         val outgoing = message.isOutgoing
         val deleted = newest.isDeleted
@@ -595,7 +599,8 @@ internal class MessageTimeline(
             mediaAlbumId = first.album,
             botKeyboard = if (deleted) null else first.keyboard ?: albumItems?.firstNotNullOfOrNull(MessageItem::keyboard),
             threadFooter = if (commenterAvatars == null || albumItems == null && first.replyInfo == null) null
-                else threadFooter(channel, albumItems?.asReversed() ?: listOf(first))
+                else threadFooter(channel, albumItems?.asReversed() ?: listOf(first)),
+            author = first.sender.takeIf { groupIncoming }
         )
     }
 
@@ -624,15 +629,17 @@ internal class MessageTimeline(
         val unavailable = target?.let(replyUnavailable) ?: true
         val fallback = context.getString(if (unavailable) R.string.message_reply_unavailable else R.string.message_reply_loading)
         val sender = people.name(ref.origin) ?: original?.let { people.name(it.sender) }
+        val author = if (ref.origin != null) ref.origin.senderKey() else original?.sender
         // TDLib also cuts a quote by itself for replies to other chats. Only a chosen one is shown as a quote.
         val chosen = ref.quote?.takeIf { it.isManual }?.let(formatting::quote)
-        if (chosen != null) return ReplyPreview(target, sender, chosen.first, chosen.second)
+        if (chosen != null) return ReplyPreview(target, sender, chosen.first, chosen.second, author)
         return ReplyPreview(
             target, sender,
             formatting.quotePreview(ref.quote).ifBlank {
                 ref.content?.let(formatting::preview)?.takeIf(String::isNotBlank)
                     ?: original?.preview?.takeIf(String::isNotBlank) ?: fallback
-            }
+            },
+            author = author
         )
     }
 }

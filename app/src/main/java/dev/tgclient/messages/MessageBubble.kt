@@ -282,7 +282,9 @@ private fun MessageBubble(
     ) {
         if (showAvatarSlot) {
             Box(Modifier.width(38.dp).heightIn(min = 30.dp), contentAlignment = Alignment.BottomStart) {
-                message.avatar?.let { Avatar(it, files, 30.dp) }
+                message.avatar?.let {
+                    Box(Modifier.opensProfile(message.author, CircleShape, onLongClick = onMenu)) { Avatar(it, files, 30.dp) }
+                }
             }
         }
         Column(Modifier.widthIn(max = width), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -300,7 +302,8 @@ private fun MessageBubble(
                 message.sender?.let { name ->
                     val color = avatarColors[message.senderColor]
                     Text(
-                        name, color = if (LocalHighContrast.current) foreground else lerp(color, foreground, 0.42f),
+                        name, Modifier.opensProfile(message.author, onLongClick = onMenu),
+                        color = if (LocalHighContrast.current) foreground else lerp(color, foreground, 0.42f),
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
@@ -436,7 +439,8 @@ private fun ColumnScope.ForwardFrame(
     )
     val header: @Composable (Modifier) -> Unit = { modifier ->
         Row(
-            modifier.then(if (target == null) Modifier else Modifier.clickable(onClickLabel = openLabel) { onJump(target) }),
+            if (target == null) modifier.opensProfile(forward.author)
+            else modifier.clickable(onClickLabel = openLabel) { onJump(target) },
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(painterResource(R.drawable.ic_message_forward), null, Modifier.size(16.dp), tint = colors.primary)
@@ -494,10 +498,12 @@ internal fun ReplyHeader(reply: ReplyPreview, modifier: Modifier = Modifier, quo
             verticalArrangement = Arrangement.Center
         ) {
             reply.sender?.let {
-                Text(
-                    it, style = MaterialTheme.typography.labelLarge, color = colors.primary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+                ExactTouchTarget {
+                    Text(
+                        it, Modifier.opensProfile(reply.author), style = MaterialTheme.typography.labelLarge, color = colors.primary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Text(
                 reply.text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,

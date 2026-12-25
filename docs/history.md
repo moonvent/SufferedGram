@@ -4,6 +4,21 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-25 (Claude, links and first new post; no version bump):
+  - A chat with unread messages opens with the first of them at the top (`ScrollAlign.Top`). The list is laid out from the bottom, so
+    it used to be at the bottom edge and a long post showed its end. `keepItemAtTop` holds it while the bar below appears.
+  - t.me and `tg:` links from other apps open here. The domains are not ours, so the user turns them on: Settings > Chats > "Open t.me
+    links here" (`LinkSetting.kt`). An installed official client is verified for t.me and wins until its own switch is off.
+    A link this app can't show goes to an official client or a browser (`openInOtherApp`).
+  - The user's watch (HUAWEI WATCH GT 3 Pro, app Huawei Health 16.1.1) shows its own messages icon instead of ours. Not fixable here, as
+    far as we know: Huawei Health has a built-in list of package names (the official client is in it, we are not) and sends other
+    apps' icons only to a watch that reports support; its log shows no such attempt. Tried: a plain bitmap as the
+    application icon (one of its code paths drops adaptive icons). It did not help and was removed.
+  - Installed on the phone (still 0.2.8, code 10).
+  - Checked: 329 unit tests, release build, the demo on the emulator (a post taller than the screen, 7 new posts, the next channel, a
+    t.me link cold and warm, an unknown one into Chrome, the settings row). Not checked: a live account, `tg:` and share links to
+    their end (the demo does not resolve them), a phone with an official client, a link while signed out.
+
 - 2026-12-25 (Claude, Play build): SufferedGram 0.2.8 (version code 10), signed bundle `~/Downloads/SufferedGram-0.2.8-10.aab`: the
   performance work below and a fix for incoming calls, which crashed the app: Android refuses a `CallStyle` notification without a
   full-screen intent. It is now an ordinary one with Decline and Accept that rings until answered (at most 90 s). A full-screen

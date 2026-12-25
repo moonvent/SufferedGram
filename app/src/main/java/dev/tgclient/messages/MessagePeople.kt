@@ -20,6 +20,14 @@ internal fun TdApi.MessageSender?.senderKey(): SenderKey? = when (this) {
     else -> null
 }
 
+/** The person or chat behind [this]. Null for people who hide their account. */
+internal fun TdApi.MessageOrigin?.senderKey(): SenderKey? = when (this) {
+    is TdApi.MessageOriginUser -> SenderKey(senderUserId, user = true)
+    is TdApi.MessageOriginChat -> SenderKey(senderChatId, user = false)
+    is TdApi.MessageOriginChannel -> SenderKey(chatId, user = false)
+    else -> null
+}
+
 internal class MessagePeople(
     private val context: Context,
     private val client: TdClient,
@@ -53,13 +61,9 @@ internal class MessagePeople(
 
     fun name(key: SenderKey?): String = person(key)?.name ?: if (key?.user == true) unknownUser else unknownSender
 
-    fun name(origin: TdApi.MessageOrigin?): String? = when (origin) {
-        is TdApi.MessageOriginUser -> name(SenderKey(origin.senderUserId, user = true))
-        is TdApi.MessageOriginChat -> name(SenderKey(origin.senderChatId, user = false))
-        is TdApi.MessageOriginChannel -> name(SenderKey(origin.chatId, user = false))
-        is TdApi.MessageOriginHiddenUser -> singleLine(origin.senderName).ifBlank { unknownSender }
-        else -> null
-    }
+    fun name(origin: TdApi.MessageOrigin?): String? =
+        if (origin is TdApi.MessageOriginHiddenUser) singleLine(origin.senderName).ifBlank { unknownSender }
+        else origin.senderKey()?.let(::name)
 
     suspend fun resolve(key: SenderKey): Person {
         people[key]?.let { return it }

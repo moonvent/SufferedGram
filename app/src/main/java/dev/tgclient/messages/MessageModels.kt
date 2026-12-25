@@ -36,12 +36,17 @@ internal data class ReplyPreview(
     val sender: String?,
     val text: String,
     /** The fragment the sender chose; [text] then shows it, with its line breaks. */
-    val quote: QuoteRange? = null
+    val quote: QuoteRange? = null,
+    /** Whose profile the name opens. */
+    val author: SenderKey? = null
 )
 
-/** Who wrote a forwarded message first and when; [target] opens the original where that is possible. */
+/**
+ * Who wrote a forwarded message first and when; [target] opens the original where that is possible, otherwise the name
+ * opens the profile of [author].
+ */
 @Immutable
-internal data class ForwardOrigin(val label: String?, val time: String?, val target: MessageRef?)
+internal data class ForwardOrigin(val label: String?, val time: String?, val target: MessageRef?, val author: SenderKey? = null)
 
 @Immutable
 internal data class TextBlock(val text: AnnotatedString, val isCode: Boolean, val timestampSourceId: Long? = null)
@@ -190,7 +195,9 @@ internal data class MessageRow(
     val mediaAlbumId: Long = 0L,
     val botKeyboard: InlineBotKeyboard? = null,
     val threadFooter: ThreadFooter? = null,
-    val albumPlaybackItems: ImmutableList<PlaybackItem> = persistentListOf()
+    val albumPlaybackItems: ImmutableList<PlaybackItem> = persistentListOf(),
+    /** Who wrote an incoming message of a group. */
+    val author: SenderKey? = null
 )
 
 /** Where a scroll puts its message: at the newest edge, in the middle, or with its first line at the top of the screen. */

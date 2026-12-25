@@ -211,6 +211,14 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-25 (Claude, authors' profiles; no version bump):
+  - In groups and comments, tapping an author's avatar or name opens their profile. In a reply the name does too, while its text still leads to
+    the message. The name on a forward opens the profile when there is no original to open. Your own name leads nowhere
+    (`MessageAuthors.kt`, `LocalAuthorProfiles`).
+  - `ExactTouchTarget`: Compose widens a small tap target to 48 dp, and the name took the taps of the reply's text below it.
+  - Checked: unit tests, release build, the demo on the emulator (avatar, name, reply, forward, long press, selecting). Not checked: a
+    live account, anonymous admins and channels writing in a group, TalkBack.
+
 - 2026-12-25 (Claude, round videos lost after error 400; no version bump):
   - TDLib refuses a round video above 12 MB with error 400, and a refused recording was deleted. Most likely cause: CameraX used the
     bitrate of the phone's camera profile. Not confirmed: the phone's log no longer covered it and the app showed only the code.
@@ -231,18 +239,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - Beside the keyboard on a small screen the header hides while searching and returns when a chat is chosen (`searchOnlyHeight`).
   - Checked: unit tests, release build, the demo on the emulator (list, a short folder, forwarding with search and a comment, sharing a
     text, cold start, the setting off again). Not checked: a live account, folders as a side rail, sharing a contact.
-
-- 2026-12-25 (Claude, links and first new post; no version bump):
-  - A chat with unread messages opens with the first of them at the top (`ScrollAlign.Top`). The list is laid out from the bottom, so
-    it used to be at the bottom edge and a long post showed its end. `keepItemAtTop` holds it while the bar below appears.
-  - t.me and `tg:` links from other apps open here. The domains are not ours, so the user turns them on: Settings > Chats > "Open t.me
-    links here" (`LinkSetting.kt`). An installed official client is verified for t.me and wins until its own switch is off.
-    A link this app can't show goes to an official client or a browser (`openInOtherApp`).
-  - The user's watch (HUAWEI WATCH GT 3 Pro, app Huawei Health 16.1.1) shows its own messages icon instead of ours. Not fixable here, as
-    far as we know: Huawei Health has a built-in list of package names (the official client is in it, we are not) and sends other
-    apps' icons only to a watch that reports support; its log shows no such attempt. Tried: a plain bitmap as the
-    application icon (one of its code paths drops adaptive icons). It did not help and was removed.
-  - Installed on the phone (still 0.2.8, code 10).
-  - Checked: 329 unit tests, release build, the demo on the emulator (a post taller than the screen, 7 new posts, the next channel, a
-    t.me link cold and warm, an unknown one into Chrome, the settings row). Not checked: a live account, `tg:` and share links to
-    their end (the demo does not resolve them), a phone with an official client, a link while signed out.

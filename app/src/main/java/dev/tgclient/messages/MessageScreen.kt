@@ -428,9 +428,30 @@ internal fun MessageScreen(
             }
         }
     }
+    val myId by profiles.actions.myId.collectAsStateWithLifecycle()
+    val authorProfiles = remember(session, screenScope, myId) {
+        AuthorProfiles(myId) { author ->
+            screenScope.launch {
+                val id = if (author.user) profiles.mentionChat(MessageMention.UserId(author.id)) else author.id
+                if (id == null) {
+                    snackbar.showSnackbar(context.getString(R.string.profile_mention_error))
+                    return@launch
+                }
+                media = null
+                allPinned = false
+                actions.stop()
+                val name = session.personName(author)
+                openProfile(ProfileDestination(profiles.session(id), name, searchTag, outsideChat = true) { chat ->
+                    onOpenMessage(MessageRef(chat, 0L))
+                })
+            }
+        }
+    }
     var buying by remember(session) { mutableStateOf<Long?>(null) }
     val buyMedia: (Long) -> Unit = remember(session) { { buying = it } }
-    CompositionLocalProvider(LocalMentionOpen provides openMention, LocalBuyMedia provides buyMedia) { ChatSwipeBack(
+    CompositionLocalProvider(
+        LocalMentionOpen provides openMention, LocalAuthorProfiles provides authorProfiles, LocalBuyMedia provides buyMedia
+    ) { ChatSwipeBack(
         enabled = swipeBackEnabled && !overlay && !selection.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
             !recordingOpen && !recordGesture.tracking,
         onBack = backFromChat

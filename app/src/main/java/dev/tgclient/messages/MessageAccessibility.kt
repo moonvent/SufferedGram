@@ -98,6 +98,8 @@ internal fun spokenMessageModifier(
     val copy = stringResource(R.string.message_copy)
     val selectLabel = stringResource(R.string.message_select)
     val delete = stringResource(R.string.message_delete)
+    val profile = stringResource(R.string.profile_open)
+    val openProfile = LocalAuthorProfiles.current?.action(row.author)
     val applySummary: SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
         customActions = buildList {
@@ -106,6 +108,7 @@ internal fun spokenMessageModifier(
                 add(CustomAccessibilityAction(react) { session.reactions.react(row.messageIds.last()); true })
                 add(CustomAccessibilityAction(forward) { actions.forward(row); true })
             }
+            if (openProfile != null) add(CustomAccessibilityAction(profile) { openProfile(); true })
             if (row.canCopy) add(CustomAccessibilityAction(copy) { actions.copy(row); true })
             if (select != null) add(CustomAccessibilityAction(selectLabel) { select(); true })
             if (row.actionable) add(CustomAccessibilityAction(delete) { actions.delete(row); true })

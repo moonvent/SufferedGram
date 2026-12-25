@@ -70,6 +70,10 @@ internal class WebApps(private val context: Context, private val client: TdClien
 
     /** Chats to open for followed links. */
     val openChats = chatRequests.receiveAsFlow()
+    private val draftRequests = Channel<String>(Channel.CONFLATED)
+
+    /** Texts that followed links offer to send ("t.me/share"). */
+    val sharedTexts = draftRequests.receiveAsFlow()
     private val noticeChannel = Channel<Int>(Channel.BUFFERED)
     val notices = noticeChannel.receiveAsFlow()
 
@@ -222,6 +226,9 @@ internal class WebApps(private val context: Context, private val client: TdClien
                 show(MessageRef(chat.id, 0L))
             }
             is TdApi.InternalLinkTypePublicChat -> show(MessageRef(client.send(TdApi.SearchPublicChat(link.chatUsername)).id, 0L))
+            is TdApi.InternalLinkTypeUserPhoneNumber -> showUser(client.send(TdApi.SearchUserByPhoneNumber(link.phoneNumber, false)))
+            is TdApi.InternalLinkTypeUserToken -> showUser(client.send(TdApi.SearchUserByToken(link.token)))
+            is TdApi.InternalLinkTypeMessageDraft -> link.text.text.isNotBlank() && draftRequests.trySend(link.text.text).isSuccess
             is TdApi.InternalLinkTypeMessage -> {
                 val info = client.send(TdApi.GetMessageLinkInfo(link.url))
                 if (info.chatId == 0L) false else show(MessageRef(info.chatId, info.message?.id ?: 0L))
@@ -244,6 +251,9 @@ internal class WebApps(private val context: Context, private val client: TdClien
         val peer = client.send(TdApi.SearchPublicChat(username)).type as? TdApi.ChatTypePrivate ?: return null
         return client.send(TdApi.GetUser(peer.userId)).takeIf { it.type is TdApi.UserTypeBot }
     }
+
+    private suspend fun showUser(user: TdApi.User): Boolean =
+        show(MessageRef(client.send(TdApi.CreatePrivateChat(user.id, false)).id, 0L))
 
     private fun show(target: MessageRef): Boolean {
         close()

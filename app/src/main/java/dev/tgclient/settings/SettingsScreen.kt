@@ -103,6 +103,7 @@ internal fun SettingsScreen(
         ) { ActionSettingRow(it, destructive = true, onClick = onDeleteAccount) })
         addAll(privacySettings(onOpen))
         addAll(chatSettings(preferences, onFolders))
+        add(linkSetting())
         addAll(mediaSettings(preferences, storagePreferences, playback, videoNoteCamera))
         if (onDemoLogout == null) addAll(notificationSettings(connection, preferences, profiles))
         addAll(storageSettings(storagePreferences, archive, channelMediaCache, demo = onDemoLogout != null))

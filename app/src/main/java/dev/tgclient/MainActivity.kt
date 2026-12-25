@@ -58,6 +58,7 @@ import dev.tgclient.sharing.isShareIntent
 import dev.tgclient.td.TdEnvironment
 import dev.tgclient.ui.rememberGuardedUriHandler
 import dev.tgclient.ui.TgTheme
+import dev.tgclient.ui.openInOtherApp
 import dev.tgclient.webapps.LocalGuardedLinks
 import dev.tgclient.webapps.LocalWebApps
 import dev.tgclient.webapps.WebAppHost
@@ -68,6 +69,7 @@ private val DefaultAccessibility = AccessibilityOptions()
 
 class MainActivity : ComponentActivity() {
     private var requestedNotificationMessage by mutableStateOf<NotificationOpenTarget?>(null)
+    private var requestedLink by mutableStateOf<String?>(null)
     private val shares by viewModels<ShareViewModel>()
 
     override fun attachBaseContext(newBase: Context) {
@@ -85,6 +87,8 @@ class MainActivity : ComponentActivity() {
             )
         }
         handleNotificationIntent(intent)
+        requestedLink = savedInstanceState?.getString(LINK)
+        if (savedInstanceState == null) handleLinkIntent(intent)
         if (shares.request.value == null) {
             val restoredIntent = savedInstanceState?.let { BundleCompat.getParcelable(it, SHARE_INTENT, Intent::class.java) }
             val shareIntent = restoredIntent ?: intent
@@ -181,7 +185,14 @@ class MainActivity : ComponentActivity() {
             val warning = pluralStringResource(R.plurals.incoming_share_files_failed, failures, failures.grouped())
             LaunchedEffect(share.id) { Toast.makeText(this@MainActivity, warning, Toast.LENGTH_SHORT).show() }
         }
-        val defaultUriHandler = LocalUriHandler.current
+        val systemUriHandler = LocalUriHandler.current
+        val defaultUriHandler = remember(systemUriHandler) {
+            object : UriHandler {
+                // This app may be the system's choice for these links, which would bring them straight back.
+                override fun openUri(uri: String) =
+                    if (isInternalLink(uri)) openInOtherApp(this@MainActivity, uri) else systemUriHandler.openUri(uri)
+            }
+        }
         val uriHandler = if (graph.slot.environment == TdEnvironment.Demo) {
             remember {
                 object : UriHandler {
@@ -199,6 +210,17 @@ class MainActivity : ComponentActivity() {
                     if (!isInternalLink(uri)) uriHandler.openUri(uri)
                     else linkScope.launch { if (!graph.webApps.openLink(uri)) uriHandler.openUri(uri) }
                 }
+            }
+        }
+        LaunchedEffect(requestedLink) {
+            requestedLink?.let(internalLinks::openUri)
+            requestedLink = null
+        }
+        LaunchedEffect(graph) {
+            graph.webApps.sharedTexts.collect { text ->
+                profile = null
+                setIntent(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text))
+                shares.start(intent, cold = false)
             }
         }
         CompositionLocalProvider(
@@ -227,7 +249,7 @@ class MainActivity : ComponentActivity() {
             val choosing = share != null && share.destination == null
             val whatsNew by app.whatsNew.pending.collectAsStateWithLifecycle()
             // Never in the way of a share or a chat opened from a notification: it waits for a plain launch.
-            val showWhatsNew = whatsNew.isNotEmpty() && share == null && target == null
+            val showWhatsNew = whatsNew.isNotEmpty() && share == null && target == null && requestedLink == null
             Box(Modifier.fillMaxSize()) {
                 Box(if (choosing || showWhatsNew) Modifier.clearAndSetSemantics {} else Modifier) {
                     ChatNavigation(
@@ -262,8 +284,9 @@ class MainActivity : ComponentActivity() {
         } else if (intent.isShareIntent()) {
             setIntent(intent)
             requestedNotificationMessage = null
+            requestedLink = null
             shares.start(intent, cold = shares.request.value?.cold == true)
-        } else if (handleNotificationIntent(intent)) {
+        } else if (handleNotificationIntent(intent) || handleLinkIntent(intent)) {
             shares.clear()
             setIntent(intent)
         }
@@ -277,6 +300,7 @@ class MainActivity : ComponentActivity() {
             outState.putBoolean(NOTIFICATION_REACTION, it.reaction)
             outState.putInt(NOTIFICATION_SLOT, it.slotId)
         }
+        requestedLink?.let { outState.putString(LINK, it) }
         shares.request.value?.let {
             outState.putParcelable(SHARE_INTENT, intent)
             outState.putString(SHARE_ID, it.id)
@@ -303,7 +327,21 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    /** A t.me or tg: link opened in another app. It waits for the sign-in like a notification does. */
+    private fun handleLinkIntent(intent: Intent?): Boolean {
+        if (intent?.action != Intent.ACTION_VIEW) return false
+        val link = intent.dataString?.takeIf(::isInternalLink) ?: return false
+        // Reopening the app from the recent apps repeats the intent that started it.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+        requestedNotificationMessage = null
+        requestedLink = link
+        intent.action = null
+        intent.data = null
+        return true
+    }
+
     private companion object {
+        const val LINK = "link"
         const val NOTIFICATION_CHAT = "notification_chat"
         const val NOTIFICATION_MESSAGE = "notification_message"
         const val NOTIFICATION_REACTION = "notification_reaction"

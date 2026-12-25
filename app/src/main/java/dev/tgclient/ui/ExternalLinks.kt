@@ -1,6 +1,10 @@
 package dev.tgclient.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,8 +25,35 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import dev.tgclient.MainActivity
 import dev.tgclient.R
 import kotlinx.coroutines.launch
+
+/** Apps that own t.me links. Listed in the manifest's queries, so that they are visible here. */
+internal val officialClients = listOf(
+    "org.telegram.messenger", "org.telegram.messenger.web", "org.telegram.messenger.beta", "org.thunderdog.challegram"
+)
+
+/**
+ * Opens a t.me or tg: link in an official client, or else in a browser. A plain intent will not do: when the user has given
+ * t.me to this app, Android offers it to no other, browsers included.
+ */
+internal fun openInOtherApp(context: Context, uri: String) {
+    val view = Intent(Intent.ACTION_VIEW, uri.toUri())
+    val client = officialClients.map { Intent(view).setPackage(it) }.firstOrNull { it.resolveActivity(context.packageManager) != null }
+    val intent = client ?: if (uri.startsWith("tg:", ignoreCase = true)) {
+        Intent.createChooser(view, null)
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java)))
+    } else {
+        Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(view.data)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (failure: ActivityNotFoundException) {
+        throw IllegalArgumentException("No app opens $uri", failure) // As the system's UriHandler does.
+    }
+}
 
 // Every link the app opens outside itself goes through this: the user sees the full address
 // and confirms, since a link text or preview can hide where it really leads.

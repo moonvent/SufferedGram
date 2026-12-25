@@ -193,9 +193,12 @@ internal data class MessageRow(
     val albumPlaybackItems: ImmutableList<PlaybackItem> = persistentListOf()
 )
 
+/** Where a scroll puts its message: at the newest edge, in the middle, or with its first line at the top of the screen. */
+internal enum class ScrollAlign { Latest, Center, Top }
+
 @Immutable
 internal data class ScrollTarget(
-    val request: Int, val index: Int, val highlightId: Long?, val center: Boolean, val quote: QuoteRange? = null
+    val request: Int, val index: Int, val highlightId: Long?, val align: ScrollAlign, val quote: QuoteRange? = null
 )
 
 @Immutable

@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,10 +60,14 @@ import androidx.compose.ui.layout.layoutBounds
 import dev.tgclient.stickers.StickerViewport
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val pagingThreshold = 20
+private const val BAR_SETTLE_MS = 1500L
 
 private data class Viewport(
     val keys: List<Long>,
@@ -157,29 +163,36 @@ internal fun MessageList(
         val index = latestFeed.scrollTarget?.takeIf { it.request == target.request }?.index
             ?: return@LaunchedEffect
         val key = latestFeed.rows.getOrNull(index)?.id
-        if (key != null) {
-            list.scrollToItem(index)
-            if (target.center) {
+        try {
+            if (key != null) {
+                list.scrollToItem(index)
                 val layout = list.layoutInfo
                 val item = layout.visibleItemsInfo.firstOrNull { it.key == key }
-                if (item != null) {
-                    val first = layout.visibleItemsInfo.first()
-                    val last = layout.visibleItemsInfo.last()
-                    list.scrollBy(messageCenterScrollDelta(
-                        item.offset, item.size, layout.viewportStartOffset, layout.viewportEndOffset,
-                        firstOffset = first.offset.takeIf { first.index == 0 },
-                        lastEnd = (last.offset + last.size).takeIf { last.index == layout.totalItemsCount - 1 },
-                        beforePadding = layout.beforeContentPadding,
-                        afterPadding = layout.afterContentPadding
-                    ))
+                if (item != null) when (target.align) {
+                    ScrollAlign.Latest -> Unit
+                    ScrollAlign.Center -> {
+                        val first = layout.visibleItemsInfo.first()
+                        val last = layout.visibleItemsInfo.last()
+                        list.scrollBy(messageCenterScrollDelta(
+                            item.offset, item.size, layout.viewportStartOffset, layout.viewportEndOffset,
+                            firstOffset = first.offset.takeIf { first.index == 0 },
+                            lastEnd = (last.offset + last.size).takeIf { last.index == layout.totalItemsCount - 1 },
+                            beforePadding = layout.beforeContentPadding,
+                            afterPadding = layout.afterContentPadding
+                        ))
+                    }
+                    ScrollAlign.Top -> list.scrollItemToTop(key)
                 }
             }
+        } finally {
+            // Also after a touch interrupts the scroll: reading marks and the hidden first frame wait for this.
+            appliedScroll = target.request
         }
-        appliedScroll = target.request
         if (target.highlightId != null) {
             highlightRequest = target
             session.finishJump(target.request)
         }
+        if (target.align == ScrollAlign.Top && key != null) list.keepItemAtTop(key)
     }
     LaunchedEffect(highlightRequest, reduceMotion) {
         val id = highlightRequest?.highlightId ?: return@LaunchedEffect
@@ -273,6 +286,10 @@ internal fun MessageList(
             translationY = -channelPull.revealOffset.coerceAtMost(viewportHeight)
             clip = true
         } else Modifier
+        // An item's height is known only after a layout, so the frame before the first unread message is in place stays hidden.
+        val placing = Modifier.graphicsLayer {
+            alpha = if (appliedScroll == -1 && latestFeed.scrollTarget?.align == ScrollAlign.Top) 0f else 1f
+        }
         if (feed.rows.isEmpty()) {
             Text(
                 stringResource(R.string.message_empty), Modifier.align(Alignment.Center).then(pulledFeed),
@@ -284,7 +301,8 @@ internal fun MessageList(
                 state = list,
                 reverseLayout = true,
                 verticalArrangement = if (session.threadTopic == null) Arrangement.Bottom else Arrangement.Top,
-                modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed).layoutBounds(stickerViewport.bounds),
+                modifier = Modifier.fillMaxSize().testTag("message_feed").then(pulledFeed).then(placing)
+                    .layoutBounds(stickerViewport.bounds),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
                 items(feed.rows, key = { it.id }, contentType = { it.kind }) { row ->
@@ -350,6 +368,27 @@ internal fun MessageList(
         }
     }
 }
+
+private suspend fun LazyListState.scrollItemToTop(key: Any) {
+    val layout = layoutInfo
+    val item = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: return
+    scrollBy(messageTopScrollDelta(item.offset, item.size, layout.viewportEndOffset, layout.afterContentPadding))
+}
+
+/** The bar below the list can appear after the scroll. The list keeps its bottom edge then, which pushes the top out of view. */
+private suspend fun LazyListState.keepItemAtTop(key: Any) {
+    withTimeoutOrNull(BAR_SETTLE_MS) {
+        val follower = launch {
+            snapshotFlow { layoutInfo.viewportSize.height }.collect { scrollItemToTop(key) }
+        }
+        interactionSource.interactions.first { it is DragInteraction.Start }
+        follower.cancel()
+    }
+}
+
+/** The list is laid out from the bottom, so an item's first line is at the end of its extent. The list clamps the rest. */
+internal fun messageTopScrollDelta(offset: Int, size: Int, viewportEnd: Int, afterPadding: Int = 0): Float =
+    (offset + size - (viewportEnd - afterPadding)).toFloat()
 
 internal fun messageCenterScrollDelta(
     offset: Int,

@@ -4,6 +4,10 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-24 (Claude, Play build): SufferedGram 0.2.7 (version code 9), signed bundle `~/Downloads/SufferedGram-0.2.7-9.aab`: folders,
+  account settings and the forward list below. Same upload certificate as 0.2.6, JAR signature verified, TDLib and both call
+  libraries inside. No What's new notes for it. The user uploads it.
+
 - 2026-12-24 (Claude, forward list): "Forward to" lists Saved Messages, then chats by their last message
   (pinned chats no longer come first). Archived chats are left out of the list and its search unless Settings > Chats >
   "Archived chats when forwarding" is on (`forwardToArchived`, off by default). Sharing from other apps and sharing a contact still offer them.

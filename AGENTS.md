@@ -158,11 +158,11 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 
 11. ✅ User requests (2026-12-22): own profile editing, minimal mini apps and Tribute links, reply quotes,
     boxed forwards with the original time, @mention notifications, GIFs (saved, search, sending, autoplay),
-    a review of the Codex code. Open from the user's #tg notes: opening the next channel at its first new post.
+    a review of the Codex code, opening the next channel at its first new post (2026-12-25).
 
 12. ✅ User requests (2026-12-22): creating groups and channels, mention notifications in muted chats and channels,
     tappable @mentions, over-limit text in red, darker forward cards.
-13. ✅ Stars (2026-12-22): paid messages and paid media. Open: paying invoices in Stars (bots, mini apps, subscriptions by
+13. ✅ Stars (2026-12-22): paid messages and paid media, checked by the user with real Stars. Open: paying invoices in Stars (bots, mini apps, subscriptions by
     invite link). `starsForm` and `pay` take any `InputInvoice`; subscriptions need their own form type. No top-up here.
 14. ✅ User requests (2026-12-24): folder editing, username, phone, birthday and personal channel, privacy rules, two-step
     verification, login email, auto-delete, blocked users, devices, Premium and Stars pages, two music switches.
@@ -211,6 +211,21 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-25 (Claude, links and first new post; no version bump):
+  - A chat with unread messages opens with the first of them at the top (`ScrollAlign.Top`). The list is laid out from the bottom, so
+    it used to be at the bottom edge and a long post showed its end. `keepItemAtTop` holds it while the bar below appears.
+  - t.me and `tg:` links from other apps open here. The domains are not ours, so the user turns them on: Settings > Chats > "Open t.me
+    links here" (`LinkSetting.kt`). An installed official client is verified for t.me and wins until its own switch is off.
+    A link this app can't show goes to an official client or a browser (`openInOtherApp`).
+  - The user's watch (HUAWEI WATCH GT 3 Pro, app Huawei Health 16.1.1) shows its own messages icon instead of ours. Not fixable here, as
+    far as we know: Huawei Health has a built-in list of package names (the official client is in it, we are not) and sends other
+    apps' icons only to a watch that reports support; its log shows no such attempt. Tried: a plain bitmap as the
+    application icon (one of its code paths drops adaptive icons). It did not help and was removed.
+  - Installed on the phone (still 0.2.8, code 10).
+  - Checked: 329 unit tests, release build, the demo on the emulator (a post taller than the screen, 7 new posts, the next channel, a
+    t.me link cold and warm, an unknown one into Chrome, the settings row). Not checked: a live account, `tg:` and share links to
+    their end (the demo does not resolve them), a phone with an official client, a link while signed out.
+
 - 2026-12-25 (Claude, Play build): SufferedGram 0.2.8 (version code 10), signed bundle `~/Downloads/SufferedGram-0.2.8-10.aab`: the
   performance work below and a fix for incoming calls, which crashed the app: Android refuses a `CallStyle` notification without a
   full-screen intent. It is now an ordinary one with Decline and Accept that rings until answered (at most 90 s). A full-screen
@@ -224,7 +239,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
     avatars decode without hardware buffers (half the decoding time). Baseline and startup profiles regenerated.
   - Checked: unit tests, release build, the final build on the phone, the demo on the emulator before the avatar change (chats, folders, reply, edit, delete and
     undo, forward, poll, reactions, draft, viewer). Not checked: jumping to a mention, selecting several messages for an action.
-
-- 2026-12-24 (Claude, Play build): SufferedGram 0.2.7 (version code 9), signed bundle `~/Downloads/SufferedGram-0.2.7-9.aab`: folders,
-  account settings and the forward list below. Same upload certificate as 0.2.6, JAR signature verified, TDLib and both call
-  libraries inside. No What's new notes for it. The user uploads it.

@@ -221,6 +221,8 @@ internal class DemoBackend(
         is SearchChatsOnServer -> searchChats(function.query, function.limit)
         is SearchPublicChats -> searchChats(function.query, 20, publicOnly = true)
         is SearchPublicChat -> model.chats.values.firstOrNull { username(it).equals(function.username, true) }?.toTd(now()) ?: missing()
+        is GetInternalLinkType -> function.link.removePrefix("https://t.me/").takeIf { it != function.link && '/' !in it }
+            ?.let { InternalLinkTypePublicChat(it, "", false, "") } ?: missing()
         // GIF search needs the network.
         is GetInlineQueryResults -> InlineQueryResults(0L, null, emptyArray(), "")
         is GetContacts -> model.users.values.filter { it.isContact }.map { it.id }.let { Users(it.size, it.toLongArray()) }

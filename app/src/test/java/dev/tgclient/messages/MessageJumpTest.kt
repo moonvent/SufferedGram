@@ -37,6 +37,14 @@ class MessageJumpTest {
     }
 
     @Test
+    fun putsTheFirstLineAtTheTop() {
+        // A short post at the bottom moves up, a post taller than the screen moves down to its first line.
+        assertEquals(-340f, messageTopScrollDelta(0, 100, 460, afterPadding = 20), 0f)
+        assertEquals(160f, messageTopScrollDelta(0, 600, 460, afterPadding = 20), 0f)
+        assertEquals(0f, messageTopScrollDelta(340, 100, 460, afterPadding = 20), 0f)
+    }
+
+    @Test
     fun shortFeedStaysAtNewestEdge() {
         assertEquals(0f, messageCenterScrollDelta(
             0, 100, -20, 460, firstOffset = 0, lastEnd = 100, beforePadding = 20, afterPadding = 20

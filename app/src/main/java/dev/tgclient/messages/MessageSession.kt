@@ -1130,7 +1130,12 @@ internal class MessageSession(
                     pendingIds.isNotEmpty() -> rows.indexOfFirst { id in it.messageIds }
                     else -> timeline.indexOfMessage(id)
                 }
-                if (index >= 0) ScrollTarget(request, index, highlightId, center = id != 0L && highlightId != null, quote) else null
+                val align = when {
+                    id == 0L -> ScrollAlign.Latest
+                    highlightId != null -> ScrollAlign.Center
+                    else -> ScrollAlign.Top // The first unread message.
+                }
+                if (index >= 0) ScrollTarget(request, index, highlightId, align, quote) else null
             }
             mutableFeed.value = MessageFeedState(
                 title, rows, channel = kind == ChatKind.Channel, loading = !initialized && error == null, hasOlder = initialized && hasOlder,

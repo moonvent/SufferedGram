@@ -5,4 +5,13 @@
     <string name="external_link_open">Open</string>
     <string name="external_link_copy">Copy</string>
     <string name="external_link_cancel">Cancel</string>
+    <string name="links_setting">Open t.me links here</string>
+    <string name="links_setting_on">Links from other apps open in SufferedGram</string>
+    <string name="links_setting_off">Links from other apps open elsewhere</string>
+    <string name="links_dialog_intro">Android asks you to choose the app for t.me links yourself.</string>
+    <string name="links_dialog_release">In the settings of %1$s, turn off “Open supported links”.</string>
+    <string name="links_dialog_add">In the settings of SufferedGram, tap “Add link” and select every address.</string>
+    <string name="links_dialog_tg">For links that start with tg: Android asks when you tap one: pick SufferedGram, then “Always”.</string>
+    <string name="links_dialog_open">Settings of %1$s</string>
+    <string name="links_dialog_done">Done</string>
 </resources>

@@ -71,6 +71,17 @@ internal class MessageDraft(
         return taken
     }
 
+    /** The message [taken] was meant for is not sent after all. A reply chosen since then stays. */
+    fun putBack(taken: Snapshot) {
+        taken.timecode?.let(::resumeTimecode)
+        if (!active || target != null || taken.reply == null || taken.timecode?.addedReply == true) return
+        target = taken.reply
+        quote = taken.quote
+        topic = taken.topic
+        changed = true
+        updateBar()
+    }
+
     /** The message with [sent] was accepted: clears what the user has not changed since. */
     fun accepted(sent: Snapshot, text: String?) {
         if (this.text == text || target == sent.reply && sent.reply != null) changed = true

@@ -4,6 +4,14 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-25 (Claude, newest chats at the bottom; no version bump):
+  - Settings > Chats > "Newest chats at the bottom" (`SettingsPreferences.newestAtBottom`, off by default) lays the chat list out from
+    the bottom. Pickers of a chat to send to (forwarding, sharing into the app, sharing a contact) do the same and move the search
+    and the header with its Forward button below the list (`fromBottom` in `ProfileChatPicker.kt`). Pickers in settings stay as they were.
+  - Beside the keyboard on a small screen the header hides while searching and returns when a chat is chosen (`searchOnlyHeight`).
+  - Checked: unit tests, release build, the demo on the emulator (list, a short folder, forwarding with search and a comment, sharing a
+    text, cold start, the setting off again). Not checked: a live account, folders as a side rail, sharing a contact.
+
 - 2026-12-25 (Claude, links and first new post; no version bump):
   - A chat with unread messages opens with the first of them at the top (`ScrollAlign.Top`). The list is laid out from the bottom, so
     it used to be at the bottom edge and a long post showed its end. `keepItemAtTop` holds it while the bar below appears.

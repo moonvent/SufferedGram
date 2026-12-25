@@ -38,6 +38,8 @@ import dev.tgclient.media.VoiceMicrophone
 import dev.tgclient.media.SpeedStep
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.VideoNoteFrameRate
+import dev.tgclient.media.VideoNoteFrontZoom
+import dev.tgclient.media.zoomLabel
 import dev.tgclient.media.speedLabel
 import dev.tgclient.media.speedNumber
 import dev.tgclient.notifications.BACKGROUND_CONNECTION_CHANNEL
@@ -129,6 +131,7 @@ internal fun mediaSettings(
     val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
     val gallery by storage.savePrivateMedia.collectAsStateWithLifecycle()
     val supportsSmooth by produceState(false, camera) { value = camera.supports60() }
+    val hasFrontCamera by produceState(false, camera) { value = camera.hasFront() }
     return listOfNotNull(
         choiceSetting(
             "voice_microphone", SettingsCategory.Media, R.string.settings_voice_microphone,
@@ -166,6 +169,15 @@ internal fun mediaSettings(
                 R.string.settings_search_frame_rate, rate ?: VideoNoteFrameRate.Smooth, VideoNoteFrameRate.entries,
                 { stringResource(R.string.settings_video_note_fps, it.fps) },
                 onChange = preferences::setVideoNoteFrameRate
+            )
+        } else null,
+        if (hasFrontCamera) {
+            val zoom by preferences.videoNoteFrontZoom.collectAsStateWithLifecycle()
+            choiceSetting(
+                "video_front_zoom", SettingsCategory.Media, R.string.settings_video_note_front_zoom,
+                R.string.settings_search_front_zoom, zoom ?: VideoNoteFrontZoom.Widest, VideoNoteFrontZoom.entries,
+                { zoomLabel(it.ratio) },
+                onChange = preferences::setVideoNoteFrontZoom
             )
         } else null,
         switchSetting(

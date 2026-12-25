@@ -4,9 +4,11 @@ import android.content.Context
 import android.hardware.camera2.CaptureRequest
 import android.os.SystemClock
 import android.util.Log
+import android.util.Range
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.camera2.interop.camera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.SessionConfig
 import androidx.camera.video.ExperimentalPersistentRecording
 import androidx.camera.video.FileOutputOptions
@@ -30,6 +32,7 @@ import java.io.File
 import dev.tgclient.td.AccountSlot
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +54,8 @@ internal class VideoNoteRecorder(
     private val camera: VideoNoteCamera,
     private val preferences: SettingsPreferences,
     private val playback: MediaPlaybackController,
-    private val onSend: (File, SendMode, Rect?) -> Unit
+    /** Called as soon as the user sends. The file follows, or null when there is nothing to send. */
+    private val onSend: (Deferred<File?>, SendMode, Rect?) -> Unit
 ) : NoteRecorder {
     private class Capture(val pressedAt: Long) {
         var starting = false
@@ -65,8 +69,7 @@ internal class VideoNoteRecorder(
         var silent = false
         var ownsPlayback = true
         var send = false
-        var sendMode = SendMode()
-        var sendOrigin: Rect? = null
+        var delivery: CompletableDeferred<File?>? = null
         var recording: Recording? = null
         var reviewing = false
         var reviewFile: File? = null
@@ -87,12 +90,16 @@ internal class VideoNoteRecorder(
         val lens: VideoNoteCamera.Lens,
         val useCases: VideoNoteUseCases,
         val session: SessionConfig,
-        val rate: VideoNoteFrameRate
+        val rate: VideoNoteFrameRate,
+        val camera: Camera,
+        val zoomRange: Range<Float>
     )
 
     // Finalize notifications and file cleanup can outlive the preview and the chat.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioWorker = Dispatchers.IO.limitedParallelism(1)
+    /** One at a time: a short recording must not overtake a long one sent before it. */
+    private val muxWorker = Dispatchers.IO.limitedParallelism(1)
     private var capture: Capture? = null
     private var preparation: Job? = null
     private var prepared: PreparedCamera? = null
@@ -101,6 +108,8 @@ internal class VideoNoteRecorder(
     var previewPosition: LayoutCoordinates? = null
     private var binding: Binding? = null
     private val rejectedSmooth = mutableSetOf<VideoNoteCamera.Lens>()
+    /** What the user chose during this recording. Flipping back to a lens returns to it. */
+    private val zooms = mutableMapOf<VideoNoteCamera.Lens, Float>()
     private var linger: Job? = null
     private val streamObserver = Observer<PreviewView.StreamState> { stream ->
         streaming = stream == PreviewView.StreamState.STREAMING
@@ -117,6 +126,10 @@ internal class VideoNoteRecorder(
         private set
     var canPause by mutableStateOf(false)
         private set
+    /** Null while no camera is open. */
+    var zoom by mutableStateOf<Float?>(null)
+        private set
+    val zoomRange: Range<Float>? get() = binding?.zoomRange
     val reviewing get() = capture?.reviewFile != null
     var selectedMicrophone by mutableStateOf(VoiceMicrophone.Automatic)
         private set
@@ -162,6 +175,7 @@ internal class VideoNoteRecorder(
             return false
         }
         linger?.cancel()
+        zooms.clear()
         val current = Capture(pressedAt)
         capture = current
         failed = false
@@ -174,6 +188,7 @@ internal class VideoNoteRecorder(
                 unbind()
                 bindIfReady(active.lens)
             } else {
+                applyZoom(active, startZoom(active.lens))
                 current.firstPreviewFrameReported = streaming
                 startRecordingIfReady()
             }
@@ -236,26 +251,50 @@ internal class VideoNoteRecorder(
         val rate = if (lens.supports60 && lens !in rejectedSmooth) useCases.rate else VideoNoteFrameRate.Standard
         val session = SessionConfig.Builder(useCases.preview, useCases.video)
             .setViewPort(checkNotNull(preview.viewPort))
-            .apply {
+            .camera2Interop {
                 // A persistent recording keeps its VideoCapture when switching lenses.
                 if (rate != useCases.rate) lens.standardRange?.let { range ->
-                    camera2Interop { captureRequest[CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE] = range }
+                    captureRequest[CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE] = range
                 }
+                // Sharpening draws thin lines along contrasting edges, such as letters, and a picture this small shows them.
+                if (lens.canSkipSharpening) captureRequest[CaptureRequest.EDGE_MODE] = CaptureRequest.EDGE_MODE_OFF
             }
             .build()
         streaming = false
         useCases.preview.setSurfaceProvider(preview.surfaceProvider)
-        try {
+        val opened = try {
             warmed.cameras.provider.bindToLifecycle(owner, lens.selector, session)
         } catch (failure: RuntimeException) {
             warmed.cameras.provider.unbind(session)
             useCases.preview.setSurfaceProvider(null)
             throw failure
         }
-        binding = Binding(lens, useCases, session, rate)
+        val zoomState = opened.cameraInfo.zoomState.value
+        val bound = Binding(
+            lens, useCases, session, rate, opened, Range(zoomState?.minZoomRatio ?: 1f, zoomState?.maxZoomRatio ?: 1f)
+        )
+        binding = bound
+        applyZoom(bound, startZoom(lens))
         capture?.let {
             Log.d(CAMERA_TAG, "Press to bind complete: ${SystemClock.uptimeMillis() - it.pressedAt} ms (${rate.fps} fps requested)")
         }
+    }
+
+    private fun startZoom(lens: VideoNoteCamera.Lens): Float =
+        zooms[lens] ?: if (lens.front) preferences.videoNoteFrontZoom.value?.ratio ?: 1f else 1f
+
+    fun zoomTo(ratio: Float) {
+        val active = binding ?: return
+        if (state == null || capture?.finishing != false) return
+        applyZoom(active, ratio)
+        zoom?.let { zooms[active.lens] = it }
+    }
+
+    private fun applyZoom(active: Binding, ratio: Float) {
+        val wanted = active.zoomRange.clamp(ratio)
+        if (wanted == zoom) return
+        zoom = wanted
+        active.camera.cameraControl.setZoomRatio(wanted)
     }
 
     private fun startRecordingIfReady() {
@@ -413,7 +452,7 @@ internal class VideoNoteRecorder(
         val current = capture ?: return
         current.reviewFile?.let { raw ->
             resetCapture(current)
-            if (send) onSend(raw, mode, null)
+            if (send) onSend(CompletableDeferred(raw), mode, null)
             else scope.launch(Dispatchers.IO) { raw.delete() }
             return
         }
@@ -431,8 +470,7 @@ internal class VideoNoteRecorder(
             current.finishing = true
             canPause = false
             current.send = send
-            current.sendMode = mode
-            if (send) current.sendOrigin = previewBounds()
+            val origin = if (send) previewBounds() else null
             if (!silent) savePreviewFrame()
             val cancelled = !send && !current.reviewing
             state = state?.copy(finishing = true, cancelled = cancelled)
@@ -446,6 +484,11 @@ internal class VideoNoteRecorder(
             } else {
                 recording.stop()
                 stopAudio(current)
+                if (send) {
+                    // Closing the file and adding the sound takes seconds. The composer is free meanwhile.
+                    state = null
+                    onSend(CompletableDeferred<File?>().also { current.delivery = it }, mode, origin)
+                }
             }
         }
         if (silent) {
@@ -493,7 +536,10 @@ internal class VideoNoteRecorder(
         val wanted = current.send || current.reviewing
         scope.launch {
             val ready = stopped?.await() == true
-            val output = withContext(Dispatchers.IO) {
+            // The camera and the microphone are done, so the next recording need not wait for this file.
+            val released = !current.reviewing
+            if (released) releaseCapture(current)
+            val output = withContext(muxWorker) {
                 try {
                     if (valid && ready && wanted && audio != null) muxRecording(raw, audio, duration)
                     else null
@@ -510,10 +556,10 @@ internal class VideoNoteRecorder(
                 stopPreview()
                 return@launch
             }
-            resetCapture(current)
-            if (!current.silent && binding != null) lingerFor()
-            if (current.send && output != null) onSend(output, current.sendMode, current.sendOrigin)
-            else if (output != null) scope.launch(Dispatchers.IO) { output.delete() }
+            if (!released) releaseCapture(current)
+            val delivery = current.delivery?.takeIf { current.send }
+            if (delivery == null && output != null) scope.launch(Dispatchers.IO) { output.delete() }
+            current.delivery?.complete(output.takeIf { delivery != null })
             val cameraError = event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA
             if ((valid && output == null && (current.send || current.reviewing)) ||
                 (cameraError && (current.send || current.reviewing || interrupted))
@@ -522,6 +568,11 @@ internal class VideoNoteRecorder(
                 Log.w(CAMERA_TAG, "Video note finalize error ${event.error}", event.cause)
             }
         }
+    }
+
+    private fun releaseCapture(current: Capture) {
+        resetCapture(current)
+        if (!current.silent && binding != null) lingerFor()
     }
 
     private fun stopAudio(current: Capture): Deferred<Boolean>? {
@@ -587,6 +638,7 @@ internal class VideoNoteRecorder(
         checkNotNull(prepared).cameras.provider.unbind(current.session)
         current.useCases.preview.setSurfaceProvider(null)
         binding = null
+        zoom = null
         streaming = false
     }
 

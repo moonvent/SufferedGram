@@ -3,6 +3,7 @@ package dev.tgclient.settings
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.media.VideoNoteFrameRate
+import dev.tgclient.media.VideoNoteFrontZoom
 import dev.tgclient.media.VoiceMicrophone
 import dev.tgclient.td.AccountSlot
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +70,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableVideoNoteFrameRate = MutableStateFlow<VideoNoteFrameRate?>(null)
     val videoNoteFrameRate = mutableVideoNoteFrameRate.asStateFlow()
 
+    private val mutableVideoNoteFrontZoom = MutableStateFlow<VideoNoteFrontZoom?>(null)
+    val videoNoteFrontZoom = mutableVideoNoteFrontZoom.asStateFlow()
+
     private val mutableAutoplayStickers = MutableStateFlow<Boolean?>(null)
     val autoplayStickers = mutableAutoplayStickers.asStateFlow()
 
@@ -109,6 +113,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
             val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth
             mutableVideoNoteFrameRate.compareAndSet(null, frameRate)
+            val frontZoom = preferences.getString("video_note_front_zoom", null)
+            mutableVideoNoteFrontZoom.compareAndSet(null, VideoNoteFrontZoom.entries.firstOrNull { it.name == frontZoom }
+                ?: VideoNoteFrontZoom.Widest)
         }
     }
 
@@ -169,6 +176,11 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setVideoNoteFrameRate(rate: VideoNoteFrameRate) {
         mutableVideoNoteFrameRate.value = rate
         scope.launch(io) { preferences.edit().putInt(VIDEO_NOTE_FRAME_RATE, rate.fps).apply() }
+    }
+
+    fun setVideoNoteFrontZoom(zoom: VideoNoteFrontZoom) {
+        mutableVideoNoteFrontZoom.value = zoom
+        scope.launch(io) { preferences.edit().putString("video_note_front_zoom", zoom.name).apply() }
     }
 
     fun setAutoplayStickers(autoplay: Boolean) {

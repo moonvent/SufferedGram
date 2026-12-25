@@ -2,5 +2,8 @@
 <resources>
     <string name="settings_video_note_frame_rate">Video message frame rate</string>
     <string name="settings_video_note_fps">%1$d fps</string>
+    <string name="settings_video_note_front_zoom">Front camera zoom in video messages</string>
+    <string name="video_note_zoom">Camera zoom</string>
+    <string name="video_note_zoom_ratio">%1$s×</string>
     <string name="video_note_preparing">Preparing the round video…</string>
 </resources>

@@ -211,6 +211,20 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-25 (Claude, zoom in round videos, sending them without a wait; no version bump):
+  - Zoom while recording: a pinch, one finger up or down the circle (also with the button held), or the button "1×" (2× and back).
+    Each lens keeps its zoom within a recording. Settings > Media > "Front camera zoom in video messages" is where the front one starts.
+  - The user's phone offers apps two cameras only, the main one and the selfie one, both from 1× to 8×. The ultra-wide one is hidden from
+    apps (`vendor.camera.aux.packagelist` names Motorola's own), so there is no choice of lens. On phones whose back camera goes below 1×
+    the button includes that step. Round videos show all that the selfie lens sees.
+  - The circle while recording is 1.5 times larger (up to 390 dp), with a 1280x960 preview. The recording itself stays 480x480.
+  - The camera's sharpening is off (`EDGE_MODE_OFF`): the user saw lines beside white letters. The likely cause.
+  - The composer returns as soon as a round video is sent. It used to wait until the sound was added (3 s for two minutes on the phone).
+    The recorder hands over a `Deferred` file; the reply is taken at once and put back if there is nothing to send (`MessageDraft.putBack`).
+  - Checked: unit tests, release build, the demo on the emulator with two cameras (all ways to zoom, flipping, the setting, typing at once, two
+    recordings in a row, leaving the chat at once, a reply, recording with the keyboard open). The user then tried it on
+    the phone: all works. Not checked: the time to the first frame with the larger preview, paid chats, a camera below 1×.
+
 - 2026-12-25 (Claude, authors' profiles; no version bump):
   - In groups and comments, tapping an author's avatar or name opens their profile. In a reply the name does too, while its text still leads to
     the message. The name on a forward opens the profile when there is no original to open. Your own name leads nowhere
@@ -231,11 +245,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - Checked: unit tests, release build, the demo on the emulator with refusals and a low size limit forced for the test (a round video, one of
     72 s in two parts, a voice message, a restart, sending again, deleting). The user then sent two round videos from the phone
     without an error. Not checked: a refusal on a live account.
-
-- 2026-12-25 (Claude, newest chats at the bottom; no version bump):
-  - Settings > Chats > "Newest chats at the bottom" (`SettingsPreferences.newestAtBottom`, off by default) lays the chat list out from
-    the bottom. Pickers of a chat to send to (forwarding, sharing into the app, sharing a contact) do the same and move the search
-    and the header with its Forward button below the list (`fromBottom` in `ProfileChatPicker.kt`). Pickers in settings stay as they were.
-  - Beside the keyboard on a small screen the header hides while searching and returns when a chat is chosen (`searchOnlyHeight`).
-  - Checked: unit tests, release build, the demo on the emulator (list, a short folder, forwarding with search and a comment, sharing a
-    text, cold start, the setting off again). Not checked: a live account, folders as a side rail, sharing a contact.

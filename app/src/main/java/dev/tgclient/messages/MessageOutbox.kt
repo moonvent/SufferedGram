@@ -24,6 +24,7 @@ import dev.tgclient.media.VIDEO_NOTE_THUMBNAIL_SIZE
 import dev.tgclient.stickers.GifItem
 import dev.tgclient.td.TdException
 import java.io.File
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -300,21 +301,37 @@ internal class MessageOutbox(
         }
     }
 
-    fun sendVideoNote(raw: File, mode: SendMode, origin: Rect?) = appScope.launch {
+    /** [recorded] is still being written: the file, or null when there is nothing to send. */
+    fun sendVideoNote(recorded: Deferred<File?>, mode: SendMode, origin: Rect?) = appScope.launch {
         if (!active || !mutableComposer.value.videoNoteAllowed) {
-            recordedFiles.unsent.keep(raw, RecordingTarget(chatId, thread?.key?.id, threadTopic, null, mode))
+            recorded.await()?.let {
+                recordedFiles.unsent.keep(it, RecordingTarget(chatId, thread?.key?.id, threadTopic, null, mode))
+            }
+            return@launch
+        }
+        // Finishing and cropping a recording takes a while. It must hold neither the composer nor the closing of the chat,
+        // so the draft it answers is taken now and the clips follow on their own.
+        val taken = draft.take()
+        updatePreparing(1)
+        val raw = try {
+            recorded.await()
+        } finally {
+            updatePreparing(-1)
+        }
+        if (raw == null) return@launch draft.putBack(taken)
+        val paid = mutableComposer.value.messagePrice != 0L
+        if (paid && !active) {
+            // Nobody is there to agree to the price.
+            recordedFiles.unsent.keep(raw, target(taken, mode))
             return@launch
         }
         // A long recording goes out as several messages, and each of them costs.
-        val parts = if (mutableComposer.value.messagePrice == 0L) 1 else videoNoteParts(raw)
+        val parts = if (paid) videoNoteParts(raw) else 1
         val price = payments.approve(parts, mode, recording = true)
-        if (price == null || !active) {
+        if (price == null) {
             recordedFiles.discard(listOf(raw))
-            return@launch
+            return@launch draft.putBack(taken)
         }
-        // Cropping a long recording takes a while. It must hold neither the composer nor the closing of the chat,
-        // so the draft it answers is taken now and the clips follow on their own.
-        val taken = draft.take()
         val effectiveMode = mode.copy(silent = mode.silent || chat.defaultSilent)
         val animation = origin?.takeIf { mode.schedule == null }?.let {
             PendingMessageEntrance(nextSendingId.incrementAndGet(), MessageEntranceOrigin(MessageEntranceKind.VideoNote, it))

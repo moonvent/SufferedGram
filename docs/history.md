@@ -4,6 +4,12 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-25 (Claude, Play build): SufferedGram 0.2.8 (version code 10), signed bundle `~/Downloads/SufferedGram-0.2.8-10.aab`: the
+  performance work below and a fix for incoming calls, which crashed the app: Android refuses a `CallStyle` notification without a
+  full-screen intent. It is now an ordinary one with Decline and Accept that rings until answered (at most 90 s). A full-screen
+  call needs `USE_FULL_SCREEN_INTENT` and a declaration in Play Console: the user chose to start without it.
+  Checked: the old notification crashes on the emulator and the new one does not, both buttons. Not checked: a real incoming call.
+
 - 2026-12-24 (Claude, performance work), numbers in `docs/performance.md`:
   - Done: `MessageSession.kt` and `MessageScreen.kt` split into parts (Layout above); TDLib hears about network changes,
     reconnecting in the background went from 5.4 s to 0.2 s.

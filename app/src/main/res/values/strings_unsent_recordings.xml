@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="unsent_recordings">
+        <item quantity="one">%d recording was not sent</item>
+        <item quantity="other">%d recordings were not sent</item>
+    </plurals>
+    <string name="unsent_recordings_send">Send again</string>
+    <plurals name="unsent_recordings_delete">
+        <item quantity="one">Delete %d recording that was not sent? It can\'t be restored.</item>
+        <item quantity="other">Delete %d recordings that were not sent? They can\'t be restored.</item>
+    </plurals>
+</resources>

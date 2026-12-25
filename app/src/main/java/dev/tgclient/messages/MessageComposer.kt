@@ -289,6 +289,7 @@ internal fun MessageComposer(
         state.sendError?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.error)
         }
+        UnsentRecordingsRow(session.outbox)
         val microphoneUnavailable = if (videoMode) video.microphoneUnavailable else voice.microphoneUnavailable
         if ((recorder.failed || microphoneUnavailable) && (!recordGesture.tracking || recordGesture.visible)) {
             Text(

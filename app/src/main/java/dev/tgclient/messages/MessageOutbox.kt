@@ -5,6 +5,7 @@ import dev.tgclient.media.videoNoteParts
 import dev.tgclient.stars.lacksStars
 import dev.tgclient.stars.messagePrice
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.geometry.Rect
 import dev.tgclient.bots.BotChatType
 import dev.tgclient.bots.BotSession
@@ -15,12 +16,17 @@ import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.prepareVideoNotes
 import dev.tgclient.media.RecordedVideoNote
 import dev.tgclient.media.RecordedVoice
+import dev.tgclient.media.RecordingTarget
+import dev.tgclient.media.UnsentRecording
+import dev.tgclient.media.UnsentRecordings
+import dev.tgclient.media.recordingDirectory
 import dev.tgclient.media.VIDEO_NOTE_THUMBNAIL_SIZE
 import dev.tgclient.stickers.GifItem
 import dev.tgclient.td.TdException
 import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -46,7 +52,11 @@ internal class MessageOutbox(
 ) : OpenChatPart(chat) {
     private var job: Job? = null
     private val notePreparation = Mutex()
+    private var resending = false
     private var pendingEntrance: PendingMessageEntrance? = null
+
+    /** How many recordings for this chat were refused and wait for the user. */
+    val unsent = recordedFiles.unsent.items.map { items -> items.count(::belongsHere) }.distinctUntilChanged()
 
     /** Waits for the message on its way. Recordings that are still being prepared are not waited for. */
     suspend fun await() {
@@ -73,9 +83,12 @@ internal class MessageOutbox(
         )
     }
 
-    private fun sendError(failure: TdException): String =
-        if (failure.lacksStars) context.getString(R.string.stars_not_enough)
-        else context.getString(R.string.message_send_error, failure.code)
+    private fun sendError(failure: TdException): String {
+        if (failure.lacksStars) return context.getString(R.string.stars_not_enough)
+        Log.w("MessageOutbox", "Sending failed: ${failure.code} ${failure.message}")
+        return listOf(context.getString(R.string.message_send_error, failure.code), failure.message)
+            .filter(String::isNotBlank).joinToString("\n")
+    }
 
     suspend fun sendBotCommand(command: String, senderId: Long? = null) = onSession {
         val group = bots.chatType == BotChatType.Group
@@ -277,28 +290,24 @@ internal class MessageOutbox(
 
     fun sendVoice(recording: RecordedVoice, mode: SendMode, origin: Rect?) = appScope.launch {
         if (!active || !mutableComposer.value.voiceAllowed) {
-            recordedFiles.discard(listOf(recording.file))
+            recordedFiles.unsent.keep(recording.file, RecordingTarget(chatId, thread?.key?.id, threadTopic, null, mode), recording)
             return@launch
         }
         // Another message on its way must not cost the user their recording, even if they leave the chat meanwhile.
         while (true) (job?.takeIf { it.isActive } ?: break).join()
-        val voice = TdApi.InputVoiceNote(
-            TdApi.InputFileLocal(recording.file.absolutePath), recording.duration, recording.waveform
-        )
-        sendContent(
-            TdApi.InputMessageVoiceNote(voice, null, null), recordings = listOf(recording.file), mode = mode,
-            entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Voice, it) }
-        )
+        sendContent(mode = mode, entrance = origin?.let { MessageEntranceOrigin(MessageEntranceKind.Voice, it) }, voice = recording) {
+            flowOf(OutgoingContent(recording.inputContent(), listOf(recording.file)))
+        }
     }
 
     fun sendVideoNote(raw: File, mode: SendMode, origin: Rect?) = appScope.launch {
         if (!active || !mutableComposer.value.videoNoteAllowed) {
-            recordedFiles.discard(listOf(raw))
+            recordedFiles.unsent.keep(raw, RecordingTarget(chatId, thread?.key?.id, threadTopic, null, mode))
             return@launch
         }
         // A long recording goes out as several messages, and each of them costs.
-        var paidParts = if (mutableComposer.value.messagePrice == 0L) 1 else videoNoteParts(raw)
-        var price = payments.approve(paidParts, mode, recording = true)
+        val parts = if (mutableComposer.value.messagePrice == 0L) 1 else videoNoteParts(raw)
+        val price = payments.approve(parts, mode, recording = true)
         if (price == null || !active) {
             recordedFiles.discard(listOf(raw))
             return@launch
@@ -310,44 +319,117 @@ internal class MessageOutbox(
         val animation = origin?.takeIf { mode.schedule == null }?.let {
             PendingMessageEntrance(nextSendingId.incrementAndGet(), MessageEntranceOrigin(MessageEntranceKind.VideoNote, it))
         }
+        sendNotes(raw, target(taken, effectiveMode), taken.inputReply(), taken.timecode, price, parts, animation)
+    }
+
+    private fun target(sent: MessageDraft.Snapshot, mode: SendMode) =
+        RecordingTarget(chatId, thread?.key?.id, sent.topic, sent.reply?.id, mode)
+
+    /** Sends [raw] in as many messages as it takes. What could not be sent goes to [UnsentRecordings]. */
+    private suspend fun sendNotes(
+        raw: File, target: RecordingTarget, reply: TdApi.InputMessageReplyTo?, timecode: TimecodeReply?,
+        approvedPrice: Long, approvedParts: Int, animation: PendingMessageEntrance?
+    ) {
+        var price: Long? = approvedPrice
+        var paidParts = approvedParts
         var remaining = emptyList<File>()
         var error: String? = null
+        var first = true
+        // Only the first part answers a message.
+        suspend fun keep(file: File) = recordedFiles.unsent.keep(file, if (first) target else target.copy(replyId = null))
+        mutableComposer.value = mutableComposer.value.copy(sendError = null)
         updatePreparing(1)
         try {
-            var first = true
             notePreparation.withLock {
                 prepareVideoNotes(context, raw).collect { recording ->
                     remaining = listOf(recording.file, recording.thumbnail)
+                    if (error != null) {
+                        // An earlier part was refused. The rest waits with it, so that the order stays.
+                        keep(recording.file)
+                        remaining = listOf(recording.thumbnail)
+                        return@collect recordedFiles.discard(remaining)
+                    }
                     // Cuts fall on key frames, so there can be one part more than the question counted.
-                    if (paidParts-- <= 0 && price != null && price != 0L) price = payments.approve(1, mode, recording = true)
+                    if (paidParts-- <= 0 && price != null && price != 0L) price = payments.approve(1, target.mode, recording = true)
                     val stars = price ?: return@collect recordedFiles.discard(remaining)
                     if (first && active) pendingEntrance = animation
-                    val message = recordedFiles.send(TdApi.SendMessage(
-                        chatId, taken.topic, if (first) taken.inputReply() else null,
-                        effectiveMode.options(if (first) animation?.sendingId ?: 0 else 0, stars), null, recording.inputContent()
-                    ), remaining)
+                    val message = try {
+                        recordedFiles.send(TdApi.SendMessage(
+                            chatId, target.topic, reply.takeIf { first },
+                            target.mode.options(if (first) animation?.sendingId ?: 0 else 0, stars), null, recording.inputContent()
+                        ), remaining)
+                    } catch (failure: TdException) {
+                        error = sendError(failure)
+                        keep(recording.file)
+                        first = false
+                        remaining = listOf(recording.thumbnail)
+                        return@collect recordedFiles.discard(remaining)
+                    }
                     remaining = emptyList()
-                    if (first && taken.timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) {
-                        draft.resumeTimecode(taken.timecode)
+                    if (first && timecode != null && message.sendingState !is TdApi.MessageSendingStateFailed) {
+                        draft.resumeTimecode(timecode)
                     }
                     first = false
-                    sent(message, effectiveMode)
+                    sent(message, target.mode)
                 }
             }
-        } catch (failure: TdException) {
-            error = sendError(failure)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: java.io.IOException) {
-            error = context.getString(R.string.video_record_error)
-        } catch (_: RuntimeException) {
-            error = context.getString(R.string.video_record_error)
+        } catch (failure: java.io.IOException) {
+            error = preparationError(failure)
+            keep(raw)
+        } catch (failure: RuntimeException) {
+            error = preparationError(failure)
+            keep(raw)
         } finally {
             recordedFiles.discard(remaining)
             if (pendingEntrance === animation) pendingEntrance = null
             updatePreparing(-1)
             if (active && error != null) mutableComposer.value = mutableComposer.value.copy(sendError = error)
         }
+    }
+
+    private fun preparationError(failure: Exception): String {
+        Log.w("MessageOutbox", "Could not prepare a round video", failure)
+        return context.getString(R.string.video_record_error)
+    }
+
+    private fun belongsHere(item: UnsentRecording) = item.target.chatId == chatId && item.target.threadId == thread?.key?.id
+
+    fun deleteUnsent() = appScope.launch {
+        recordedFiles.unsent.items.value.filter(::belongsHere).forEach { recordedFiles.unsent.delete(it) }
+        if (active) mutableComposer.value = mutableComposer.value.copy(sendError = null)
+    }
+
+    fun resendUnsent() = appScope.launch {
+        if (!active || resending) return@launch
+        resending = true
+        try {
+            for (item in recordedFiles.unsent.items.value.filter(::belongsHere)) resend(item)
+        } finally {
+            resending = false
+        }
+    }
+
+    private suspend fun resend(item: UnsentRecording) {
+        val date = (item.target.mode.schedule as? TdApi.MessageSchedulingStateSendAtDate)?.sendDate
+        val missed = date != null && date <= System.currentTimeMillis() / 1000
+        val target = if (missed) item.target.copy(mode = item.target.mode.copy(schedule = null)) else item.target
+        val parts = if (item.voice != null || mutableComposer.value.messagePrice == 0L) 1 else videoNoteParts(item.file)
+        val price = payments.approve(parts, target.mode, recording = true) ?: return
+        val file = recordedFiles.unsent.take(item, context.recordingDirectory(client.slot)) ?: return
+        val reply = target.replyId?.let { MessageRef(chatId, it).toInputReply() }
+        if (item.voice == null) return sendNotes(file, target, reply, null, price, parts, null)
+        val voice = item.voice.copy(file = file)
+        var error: String? = null
+        try {
+            val request = TdApi.SendMessage(chatId, target.topic, reply, target.mode.options(stars = price), null, voice.inputContent())
+            sent(recordedFiles.send(request, listOf(file)), target.mode)
+        } catch (failure: TdException) {
+            error = sendError(failure)
+            recordedFiles.unsent.keep(file, target, voice)
+        }
+        if (active) mutableComposer.value = mutableComposer.value.copy(sendError = error)
     }
 
     private fun updatePreparing(change: Int) {
@@ -361,6 +443,10 @@ internal class MessageOutbox(
         draft.updateBar()
         if (mode.schedule == null) showLatest()
     }
+
+    private fun RecordedVoice.inputContent(): TdApi.InputMessageContent = TdApi.InputMessageVoiceNote(
+        TdApi.InputVoiceNote(TdApi.InputFileLocal(file.absolutePath), duration, waveform), null, null
+    )
 
     private fun RecordedVideoNote.inputContent(): TdApi.InputMessageContent {
         val picture = TdApi.InputThumbnail(
@@ -376,13 +462,13 @@ internal class MessageOutbox(
     )
 
     private fun sendContent(
-        content: TdApi.InputMessageContent, text: String? = null, recordings: List<File> = emptyList(), mode: SendMode,
+        content: TdApi.InputMessageContent, text: String? = null, mode: SendMode,
         entrance: MessageEntranceOrigin? = null, standalone: Boolean = false
-    ) = sendContent(text, mode, entrance, standalone) { flowOf(OutgoingContent(content, recordings)) }
+    ) = sendContent(text, mode, entrance, standalone) { flowOf(OutgoingContent(content, emptyList())) }
 
     private fun sendContent(
         text: String? = null, mode: SendMode, entrance: MessageEntranceOrigin? = null, standalone: Boolean = false,
-        prepare: () -> Flow<OutgoingContent>
+        voice: RecordedVoice? = null, prepare: () -> Flow<OutgoingContent>
     ) {
         val sent = draft.snapshot()
         val effectiveMode = mode.copy(silent = mode.silent || chat.defaultSilent)
@@ -426,6 +512,10 @@ internal class MessageOutbox(
                 }
             } catch (failure: TdException) {
                 error = sendError(failure)
+                if (voice != null && remaining.isNotEmpty()) {
+                    recordedFiles.unsent.keep(voice.file, target(sent, effectiveMode), voice)
+                    remaining = emptyList()
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: java.io.IOException) {

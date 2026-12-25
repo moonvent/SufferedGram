@@ -55,7 +55,10 @@ internal class MessageDraft(
         fun inputReply() = reply?.toInputReply(quote)
     }
 
-    fun snapshot() = Snapshot(content, target, quote, threadTopic ?: topic, timecode.value)
+    fun snapshot() = Snapshot(
+        // TDLib refuses a message sent to a topic of Saved Messages explicitly.
+        content, target, quote, (threadTopic ?: topic).takeUnless { it is TdApi.MessageTopicSavedMessages }, timecode.value
+    )
 
     /** Moves the reply out of the composer into a message that is sent later. The text stays. */
     fun take(): Snapshot {

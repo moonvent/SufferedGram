@@ -36,6 +36,9 @@ import kotlinx.coroutines.withContext
 internal const val CAMERA_TAG = "TgCamera"
 internal const val VIDEO_NOTE_SIZE = 384
 
+/** A minute of it with sound stays well below [VIDEO_NOTE_MAX_BYTES]. */
+internal const val VIDEO_NOTE_BITRATE = 1_200_000
+
 internal enum class VideoNoteFrameRate(val fps: Int) {
     Standard(30), Smooth(60)
 }
@@ -54,7 +57,9 @@ internal class VideoNoteUseCases(val rate: VideoNoteFrameRate) {
     ).build()
 
     val video = VideoCapture.Builder(
-        Recorder.Builder().setQualitySelector(QualitySelector.fromOrderedList(qualityOrder)).build()
+        // Left to itself, CameraX takes the bitrate of the phone's camera profile: too much for a minute at 60 fps.
+        Recorder.Builder().setQualitySelector(QualitySelector.fromOrderedList(qualityOrder))
+            .setTargetVideoEncodingBitRate(VIDEO_NOTE_BITRATE).build()
     ).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY)
         .setTargetFrameRate(Range(rate.fps, rate.fps))
         .build()

@@ -2,6 +2,7 @@ package dev.tgclient.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.MediaCodecInfo
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
@@ -12,11 +13,13 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -31,6 +34,9 @@ import kotlinx.coroutines.withContext
 
 internal const val VIDEO_NOTE_LIMIT_MS = 60_000L
 internal const val VIDEO_NOTE_THUMBNAIL_SIZE = 90
+
+/** TDLib refuses a larger round video with error 400. */
+internal const val VIDEO_NOTE_MAX_BYTES = 12L * 1024 * 1024
 
 internal data class RecordedVideoNote(val file: File, val thumbnail: File, val duration: Int, val length: Int)
 
@@ -49,9 +55,10 @@ private fun File.videoInfo() = MediaMetadataRetriever().use { retriever ->
     )
 }
 
-// Consumes the source and transfers ownership of each clip as soon as it is ready to send.
+// Transfers ownership of each clip as soon as it is ready to send. The source is deleted at the end, but stays after a failure.
 internal fun prepareVideoNotes(context: Context, raw: File): Flow<RecordedVideoNote> = flow {
     val outputs = mutableSetOf(raw)
+    var completed = false
     try {
         val captured = withContext(Dispatchers.IO) { raw.videoInfo() }
         Log.d(CAMERA_TAG, "CameraX recorded ${captured.width}x${captured.height}, ${captured.fps ?: "unknown"} fps")
@@ -61,20 +68,29 @@ internal fun prepareVideoNotes(context: Context, raw: File): Flow<RecordedVideoN
         val ranges = keyframeClips?.map { (startUs, endUs) -> startUs / 1000 to endUs / 1000 }
             ?: videoNoteClips(captured.durationMs)
         for ((index, range) in ranges.withIndex()) {
-            val file = if (range == null && captured.squareForVideoNote) raw else {
-                val clip = withContext(Dispatchers.IO) {
+            val clipping = range?.let { (start, end) ->
+                MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start).setEndPositionMs(end).build()
+            }
+            val clip = if (range == null && captured.squareForVideoNote) raw else {
+                val cut = withContext(Dispatchers.IO) {
                     raw.parentFile!!.newRecordingFile("crop-", ".mp4").also(outputs::add)
                 }
                 val copied = keyframeClips?.get(index)?.let { (startUs, endUs) ->
-                    withContext(Dispatchers.IO) { copyVideoNoteClip(raw, clip, startUs, endUs) }
+                    withContext(Dispatchers.IO) { copyVideoNoteClip(raw, cut, startUs, endUs) }
                 } == true
-                if (!copied) {
-                    val clipping = range?.let { (start, end) ->
-                        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start).setEndPositionMs(end).build()
-                    }
-                    cropVideoNote(context, raw, clip, clipping)
+                if (!copied) cropVideoNote(context, raw, cut, clipping)
+                cut
+            }
+            // Android may raise the bitrate the camera was asked for, so only the finished file tells the size.
+            val size = withContext(Dispatchers.IO) { clip.length() }
+            val file = if (size <= VIDEO_NOTE_MAX_BYTES) clip else {
+                Log.d(CAMERA_TAG, "Compressing a round video of $size bytes")
+                val smaller = withContext(Dispatchers.IO) {
+                    raw.parentFile!!.newRecordingFile("small-", ".mp4").also(outputs::add)
                 }
-                clip
+                cropVideoNote(context, raw, smaller, clipping)
+                if (clip != raw) withContext(Dispatchers.IO) { clip.delete() }
+                smaller
             }
             val note = withContext(Dispatchers.IO) {
                 val result = if (file == raw) captured else file.videoInfo()
@@ -90,7 +106,9 @@ internal fun prepareVideoNotes(context: Context, raw: File): Flow<RecordedVideoN
             outputs.remove(note.thumbnail)
             emit(note)
         }
+        completed = true
     } finally {
+        if (!completed) outputs.remove(raw)
         withContext(Dispatchers.IO + NonCancellable) { outputs.forEach(File::delete) }
     }
 }
@@ -144,12 +162,12 @@ private suspend fun cropVideoNote(
     context: Context, input: File, output: File, clipping: MediaItem.ClippingConfiguration?
 ) = exportH264(context, input, output, Effects(emptyList(), listOf(Presentation.createForWidthAndHeight(
     VIDEO_NOTE_SIZE, VIDEO_NOTE_SIZE, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-))), clipping)
+))), clipping, VIDEO_NOTE_BITRATE)
 
 @OptIn(UnstableApi::class)
 internal suspend fun exportH264(
     context: Context, input: File, output: File, effects: Effects? = null,
-    clipping: MediaItem.ClippingConfiguration? = null
+    clipping: MediaItem.ClippingConfiguration? = null, bitrate: Int? = null
 ) =
     withContext(Dispatchers.Main.immediate) {
         suspendCancellableCoroutine<Unit> { continuation ->
@@ -163,6 +181,13 @@ internal suspend fun exportH264(
             val transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .apply {
+                    // Android does not raise a constant bitrate.
+                    if (bitrate != null) setEncoderFactory(DefaultEncoderFactory.Builder(context).setRequestedVideoEncoderSettings(
+                        VideoEncoderSettings.Builder().setBitrate(bitrate)
+                            .setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR).build()
+                    ).build())
+                }
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         continuation.resume(Unit)

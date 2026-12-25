@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import dev.tgclient.archive.deleteArchiveFiles
 import dev.tgclient.crypto.deleteDatabaseKeys
 import dev.tgclient.files.SentOriginals
+import dev.tgclient.media.UNSENT_RECORDINGS
 import dev.tgclient.media.recordingDirectory
 import dev.tgclient.messages.attachmentCameraDirectory
 import dev.tgclient.td.AccountSlot
@@ -50,7 +51,8 @@ internal fun Context.wipeAccountData(slot: AccountSlot) {
         listOf(slot.demoDirectory(filesDir), slot.demoMediaDirectory(filesDir), recordingDirectory(slot))
     } else listOf(
         File(filesDir, slot.localName("td")), slot.mediaDirectory(filesDir, "td_files"), recordingDirectory(slot),
-        slot.mediaDirectory(filesDir, "archive_media"), slot.mediaDirectory(filesDir, "archive")
+        slot.mediaDirectory(filesDir, "archive_media"), slot.mediaDirectory(filesDir, "archive"),
+        slot.mediaDirectory(filesDir, UNSENT_RECORDINGS)
     )
     attachmentCameraDirectory(slot).deleteRecursively()
     val preview = slot.localName("video-note-preview") + ".jpg"

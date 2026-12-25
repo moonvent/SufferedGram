@@ -3,6 +3,7 @@ package dev.tgclient.media
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.util.Log
 import dev.tgclient.files.SentOriginals
 import dev.tgclient.files.downloadedPath
 import dev.tgclient.messages.sentMediaFile
@@ -29,6 +30,8 @@ import org.drinkless.tdlib.TdApi
 
 internal fun Context.recordingDirectory(slot: AccountSlot) = File(cacheDir, slot.localName("recordings"))
 
+internal const val UNSENT_RECORDINGS = "unsent_recordings"
+
 internal fun File.newRecordingFile(prefix: String, extension: String): File =
     File.createTempFile(prefix, extension, apply { mkdirs() })
 
@@ -50,6 +53,7 @@ internal class RecordedFiles(private val context: Context, private val client: T
         val finished: CompletableDeferred<Unit>? = null
     )
 
+    val unsent = UnsentRecordings(client.slot.mediaDirectory(context.filesDir, UNSENT_RECORDINGS))
     private val originals = SentOriginals(context, client.slot)
     private val finalizations = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val mediaRoot by lazy { client.slot.mediaDirectory(context.filesDir, "td_files") }
@@ -101,6 +105,7 @@ internal class RecordedFiles(private val context: Context, private val client: T
                 }
             }
         }
+        scope.launch { unsent.load() }
         scope.launch {
             val stored = storage.await()
             for ((old, change) in changes) update(stored, old, change)
@@ -145,6 +150,7 @@ internal class RecordedFiles(private val context: Context, private val client: T
         return File(directory, name)
     }
 
+    /** After a [TdException] the files are where they were, and still the caller's. */
     suspend fun send(request: TdApi.SendMessage, files: List<File>): TdApi.Message = withContext(NonCancellable) {
         val content = request.inputMessageContent
         val recording = when (content) {
@@ -162,9 +168,21 @@ internal class RecordedFiles(private val context: Context, private val client: T
             recording.path = cached.path
             listOf(cached) + files.drop(1)
         } else files
-        submit(listOf(sources)) { listOf(client.send(request)) }.single()
+        try {
+            submit(listOf(sources)) { listOf(client.send(request)) }.single()
+        } catch (failure: TdException) {
+            if (sources != files) withContext(Dispatchers.IO) {
+                try {
+                    Files.move(sources.first().toPath(), files.first().toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } catch (moving: IOException) {
+                    Log.w("RecordedFiles", "Could not move a recording back", moving)
+                }
+            }
+            throw failure
+        }
     }
 
+    /** After a [TdException] the files are still the caller's. */
     suspend fun sendAlbum(request: TdApi.SendMessageAlbum, files: List<List<File>>): List<TdApi.Message> =
         submit(files) { client.send(request).messages.asList() }
 
@@ -191,9 +209,6 @@ internal class RecordedFiles(private val context: Context, private val client: T
             }
             editor.apply()
             messages
-        } catch (failure: TdException) {
-            discard(sourceFiles.flatten())
-            throw failure
         } finally {
             if (--submitting == 0) {
                 earlyUpdates.values.forEach(::complete)

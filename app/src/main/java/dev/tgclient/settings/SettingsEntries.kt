@@ -103,7 +103,7 @@ internal fun chatSettings(preferences: SettingsPreferences, onFolders: () -> Uni
         ),
         switchSetting(
             "newest_at_bottom", SettingsCategory.Chats, R.string.settings_newest_bottom, R.string.settings_search_newest_bottom,
-            newestAtBottom == true, stringResource(R.string.settings_newest_bottom_summary), preferences::setNewestAtBottom
+            newestAtBottom != false, stringResource(R.string.settings_newest_bottom_summary), preferences::setNewestAtBottom
         ),
         choiceSetting(
             "selection_panel", SettingsCategory.Chats, R.string.selection_panel_setting, R.string.settings_search_selection,

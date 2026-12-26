@@ -106,7 +106,7 @@ internal fun IncomingSharePicker(
                 if (request.shortcutUnavailable) SharePickerNotice(stringResource(R.string.incoming_share_shortcut_unavailable))
                 if (draft.failed > 0) SharePickerNotice(pluralStringResource(R.plurals.incoming_share_files_failed, draft.failed, draft.failed.grouped()))
             },
-            incoming = draft.requirements, fromBottom = newestAtBottom == true, topBarActions = accountAction, modifier = pickerModifier
+            incoming = draft.requirements, fromBottom = newestAtBottom != false, topBarActions = accountAction, modifier = pickerModifier
         )
     } else {
         Scaffold(

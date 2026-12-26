@@ -508,7 +508,7 @@ internal fun MessageScreen(
             },
             bottomBar = {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                    MiniPlayer(playback, videoNotes = false, onOpenMessage = openPlaybackMessage)
+                    MiniPlayer(playback, onOpenMessage = openPlaybackMessage)
                     if (composer.videoNoteAllowed) VideoRecordingPreview(video)
                     AnimatedVisibility(
                         visible = selection.active, enter = if (reduceMotion) EnterTransition.None else slideInVertically { it }, exit = ExitTransition.None
@@ -615,9 +615,6 @@ internal fun MessageScreen(
                             )
                         }
                         else -> MessageError(error, { session.retry() }, { session.dismissError() })
-                    }
-                    Box(Modifier.align(Alignment.TopCenter)) {
-                        MiniPlayer(playback, videoNotes = true, onOpenMessage = openPlaybackMessage)
                     }
                 }
             }

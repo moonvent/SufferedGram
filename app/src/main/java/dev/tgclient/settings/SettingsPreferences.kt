@@ -108,7 +108,7 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             mutablePauseMusicForVoice.compareAndSet(null, preferences.getBoolean("pause_music_voice", true))
             mutablePauseMusicForMedia.compareAndSet(null, preferences.getBoolean("pause_music_media", true))
             mutableForwardToArchived.compareAndSet(null, preferences.getBoolean("forward_to_archived", false))
-            mutableNewestAtBottom.compareAndSet(null, preferences.getBoolean("newest_at_bottom", false))
+            mutableNewestAtBottom.compareAndSet(null, preferences.getBoolean("newest_at_bottom", true))
             mutableQuietVoiceAlerts.compareAndSet(null, preferences.getBoolean("quiet_voice_alerts", true))
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
             val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth

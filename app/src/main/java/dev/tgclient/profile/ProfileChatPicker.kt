@@ -118,7 +118,7 @@ internal fun ShareContactPicker(
         repository = repository,
         files = files,
         sending = sending,
-        fromBottom = newestAtBottom == true,
+        fromBottom = newestAtBottom != false,
         onBack = onBack,
         header = {
             if (sendError) Text(

@@ -714,7 +714,7 @@ private fun ChatListScreen(
                             if (id == state.selected) selectedIds else persistentSetOf(),
                             selecting && id == state.selected,
                             avatarsVisible && pageVisible,
-                            fromBottom = newestAtBottom == true,
+                            fromBottom = newestAtBottom != false,
                             onTap = { if (active) openRow(it) },
                             onLongPress = { if (active) selectRow(it) }
                         )
@@ -729,7 +729,7 @@ private fun ChatListScreen(
                         listStates.SaveableStateProvider(state.selected.value) {
                             ChatRows(
                                 state.page, files, { onRetry(state.selected) }, selectedIds, selecting,
-                                avatarsVisible, newestAtBottom == true, openRow, selectRow
+                                avatarsVisible, newestAtBottom != false, openRow, selectRow
                             )
                         }
                     }

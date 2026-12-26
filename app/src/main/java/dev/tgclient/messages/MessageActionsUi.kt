@@ -399,7 +399,7 @@ internal fun MessageForwardPicker(
         sending = sending,
         onBack = { if (!sending) onBack() },
         selected = targets,
-        fromBottom = newestAtBottom == true,
+        fromBottom = newestAtBottom != false,
         onTarget = { (id) -> targets = if (id in targets) targets - id else targets + id },
         header = {
             OutlinedTextField(

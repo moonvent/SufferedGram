@@ -4,6 +4,19 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-25 (Claude, round videos lost after error 400; no version bump):
+  - TDLib refuses a round video above 12 MB with error 400, and a refused recording was deleted. Most likely cause: CameraX used the
+    bitrate of the phone's camera profile. Not confirmed: the phone's log no longer covered it and the app showed only the code.
+  - Now the camera is asked for 1.2 Mbit/s (`VIDEO_NOTE_BITRATE`). Android may raise that by itself, so a file above the limit is
+    compressed again at a constant bitrate (`prepareVideoNotes`).
+  - A refused round video or voice message stays in `UnsentRecordings` (per account, in the files directory), also after a restart. The
+    chat shows "1 recording was not sent" with Delete and Send again. A resent one answers the same message, but without the quote.
+  - The error shows TDLib's text (also in logcat, tag MessageOutbox) and goes away when the next round video is sent.
+  - A reply in Saved Messages no longer names its topic: TDLib refuses that with 400 as well.
+  - Checked: unit tests, release build, the demo on the emulator with refusals and a low size limit forced for the test (a round video, one of
+    72 s in two parts, a voice message, a restart, sending again, deleting). The user then sent two round videos from the phone
+    without an error. Not checked: a refusal on a live account.
+
 - 2026-12-25 (Claude, newest chats at the bottom; no version bump):
   - Settings > Chats > "Newest chats at the bottom" (`SettingsPreferences.newestAtBottom`, off by default) lays the chat list out from
     the bottom. Pickers of a chat to send to (forwarding, sharing into the app, sharing a contact) do the same and move the search

@@ -211,6 +211,13 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-26 (Claude, one player at the bottom; no version bump):
+  - The player is always above the bottom bar, in an open chat too. Round videos used to have theirs over the top of the feed there. The list
+    moves up by the player's height when it appears, as it did for voice messages.
+  - "Newest chats at the bottom" is on by default. Whoever switched it off keeps it off.
+  - Checked: unit tests, release build, the demo on the emulator (a round video in the chat and back in the list, a start without a saved
+    choice, the setting off after a restart). Installed on the phone.
+
 - 2026-12-25 (Claude, zoom in round videos, sending them without a wait; no version bump):
   - Zoom while recording: a pinch, one finger up or down the circle (also with the button held), or the button "1×" (2× and back).
     Each lens keeps its zoom within a recording. Settings > Media > "Front camera zoom in video messages" is where the front one starts.
@@ -232,16 +239,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - `ExactTouchTarget`: Compose widens a small tap target to 48 dp, and the name took the taps of the reply's text below it.
   - Checked: unit tests, release build, the demo on the emulator (avatar, name, reply, forward, long press, selecting). Not checked: a
     live account, anonymous admins and channels writing in a group, TalkBack.
-
-- 2026-12-25 (Claude, round videos lost after error 400; no version bump):
-  - TDLib refuses a round video above 12 MB with error 400, and a refused recording was deleted. Most likely cause: CameraX used the
-    bitrate of the phone's camera profile. Not confirmed: the phone's log no longer covered it and the app showed only the code.
-  - Now the camera is asked for 1.2 Mbit/s (`VIDEO_NOTE_BITRATE`). Android may raise that by itself, so a file above the limit is
-    compressed again at a constant bitrate (`prepareVideoNotes`).
-  - A refused round video or voice message stays in `UnsentRecordings` (per account, in the files directory), also after a restart. The
-    chat shows "1 recording was not sent" with Delete and Send again. A resent one answers the same message, but without the quote.
-  - The error shows TDLib's text (also in logcat, tag MessageOutbox) and goes away when the next round video is sent.
-  - A reply in Saved Messages no longer names its topic: TDLib refuses that with 400 as well.
-  - Checked: unit tests, release build, the demo on the emulator with refusals and a low size limit forced for the test (a round video, one of
-    72 s in two parts, a voice message, a restart, sending again, deleting). The user then sent two round videos from the phone
-    without an error. Not checked: a refusal on a live account.

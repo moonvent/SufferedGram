@@ -3,6 +3,7 @@ package dev.tgclient.messages
 import dev.tgclient.ui.grouped
 import android.content.Context
 import dev.tgclient.archive.ArchivedMessage
+import dev.tgclient.bots.buttonBotId
 import dev.tgclient.bots.inlineKeyboard
 import dev.tgclient.R
 import dev.tgclient.media.PlaybackItem
@@ -41,6 +42,7 @@ internal class MessageItem(
     val archived: ArchivedMessage? = null
 ) {
     val id = message.id
+    val botId = message.buttonBotId()
     val sender = message.senderId.senderKey()
     val album = message.mediaAlbumId
     var retainedDeletion = false
@@ -597,6 +599,7 @@ internal class MessageTimeline(
             playbackItem = playbackItem, albumPlaybackItems = albumPlaybackItems.toImmutableList(),
             entrance = newest.entrance.takeUnless { deleted },
             mediaAlbumId = first.album,
+            botId = first.botId,
             botKeyboard = if (deleted) null else first.keyboard ?: albumItems?.firstNotNullOfOrNull(MessageItem::keyboard),
             threadFooter = if (commenterAvatars == null || albumItems == null && first.replyInfo == null) null
                 else threadFooter(channel, albumItems?.asReversed() ?: listOf(first)),

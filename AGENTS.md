@@ -211,6 +211,15 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-26 (Claude, buttons inside posts; 0.2.10, version code 12):
+  - A post (rich message) can carry its own buttons, `PageBlockButtonRow`, for example "Take part" in a giveaway. They were shown as
+    "[Unsupported block]". `RichContent.Buttons` and `PostButtons` draw them, `BotActions.inline` handles the press like that of a bot's button.
+    A button within a line of text (`RichTextButton`) used to vanish: now it is text, with its link if it has one.
+  - Checked: 344 unit tests, release build, a temporary demo post on the emulator (press, answer, alert, colours, a disabled button).
+    The user pressed the button of a forwarded giveaway post on the phone: it works. Not checked: links and mini apps from such a button.
+  - Signed bundle `~/Downloads/SufferedGram-0.2.10-12.aab`. The user uploads it (0.2.9 is uploaded).
+  - Still "[Unsupported block]": tables, documents and chat links inside posts.
+
 - 2026-12-26 (Claude, Play build): SufferedGram 0.2.9 (version code 11), signed bundle `~/Downloads/SufferedGram-0.2.9-11.aab`: everything
   since 0.2.8. "What's new" has notes with id 4. The user uploads it.
 
@@ -232,13 +241,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - Checked: 342 unit tests, release build, the demo on the emulator (each point; the deleted round video with a temporary demo message; music
     with a small test app that logs its audio focus). Not checked: a real music app, unplugging headphones, deleted ordinary videos and GIFs, a
     call during a recording, the text hiding on zoom, the dark theme, TalkBack.
-
-- 2026-12-26 (Claude, round videos as wide as the screen, one player at the bottom; no version bump):
-  - The player is always above the bottom bar, in an open chat too. Round videos used to have theirs over the top of the feed there. The list
-    moves up by the player's height when it appears, as it did for voice messages.
-  - Round videos take the whole width, in every chat and while recording (at most 540 dp, and 70% of the screen's height in the chat). In groups
-    the author's avatar stays beside them. The video itself is still 480x480.
-  - "Newest chats at the bottom" is on by default. Whoever switched it off keeps it off.
-  - Checked: unit tests, release build, the demo on the emulator (a round video in the chat and back in the list, a start without a saved
-    choice, the setting off after a restart, recording and playing at the new size). Installed on the phone. Not checked: someone else's
-    round video (in the demo only sent ones were seen), a phone held sideways.

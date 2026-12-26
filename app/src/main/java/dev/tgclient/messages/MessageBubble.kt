@@ -346,7 +346,7 @@ private fun MessageBubble(
                         richPage != null -> RichMessageContent(
                             richPage, widthInside, foreground, files, playback,
                             MessageRef(session.chatId, message.actionId), message.copySender,
-                            onMenu, onQuickReaction, onMedia
+                            message.botId, keyboardEnabled && !message.deleted, onMenu, onQuickReaction, onMedia
                         )
                         message.body.locked != null -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             LockedMediaCard(message.body.locked, message.actionId, widthInside, files)

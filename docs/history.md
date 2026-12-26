@@ -4,6 +4,16 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-26 (Claude, round videos as wide as the screen, one player at the bottom; no version bump):
+  - The player is always above the bottom bar, in an open chat too. Round videos used to have theirs over the top of the feed there. The list
+    moves up by the player's height when it appears, as it did for voice messages.
+  - Round videos take the whole width, in every chat and while recording (at most 540 dp, and 70% of the screen's height in the chat). In groups
+    the author's avatar stays beside them. The video itself is still 480x480.
+  - "Newest chats at the bottom" is on by default. Whoever switched it off keeps it off.
+  - Checked: unit tests, release build, the demo on the emulator (a round video in the chat and back in the list, a start without a saved
+    choice, the setting off after a restart, recording and playing at the new size). Installed on the phone. Not checked: someone else's
+    round video (in the demo only sent ones were seen), a phone held sideways.
+
 - 2026-12-25 (Claude, zoom in round videos, sending them without a wait; no version bump):
   - Zoom while recording: a pinch, one finger up or down the circle (also with the button held), or the button "1×" (2× and back).
     Each lens keeps its zoom within a recording. Settings > Media > "Front camera zoom in video messages" is where the front one starts.

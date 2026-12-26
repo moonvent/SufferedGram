@@ -128,6 +128,11 @@ private class RichTextFlattener {
             is TdApi.RichTextTonAddress -> rich(text.text)
             is TdApi.RichTextDiff -> rich(text.text)
             is TdApi.RichTextReference -> rich(text.text)
+            is TdApi.RichTextButton -> when (val type = text.button.type) {
+                is TdApi.InlineKeyboardButtonTypeUrl -> link(type.url) { rich(text.button.text) }
+                is TdApi.InlineKeyboardButtonTypeUser -> styled(TdApi.TextEntityTypeMentionName(type.userId)) { rich(text.button.text) }
+                else -> rich(text.button.text)
+            }
             else -> Unit
         }
     }

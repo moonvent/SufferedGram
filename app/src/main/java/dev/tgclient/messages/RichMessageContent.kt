@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
+import dev.tgclient.bots.PostButtons
 import dev.tgclient.files.FileRepository
 import dev.tgclient.media.MediaPlaybackController
 import dev.tgclient.media.PlaybackItem
@@ -58,12 +59,18 @@ internal fun RichMessageContent(
     playback: MediaPlaybackController,
     parent: MessageRef,
     sender: String,
+    botId: Long?,
+    buttonsEnabled: Boolean,
     onMenu: (() -> Unit)?,
     onQuickReaction: (() -> Unit)?,
     onMedia: (MediaTap) -> Unit
 ) {
-    val renderer = remember(foreground, files, playback, parent, sender, onMenu, onQuickReaction, onMedia) {
-        RichBlockRenderer(foreground, files, playback, parent, sender, onMenu, onQuickReaction, onMedia)
+    val renderer = remember(
+        foreground, files, playback, parent, sender, botId, buttonsEnabled, onMenu, onQuickReaction, onMedia
+    ) {
+        RichBlockRenderer(
+            foreground, files, playback, parent, sender, botId, buttonsEnabled, onMenu, onQuickReaction, onMedia
+        )
     }
     key(page) { renderer.Blocks(page.blocks, width.coerceAtLeast(0.dp)) }
 }
@@ -75,6 +82,8 @@ private class RichBlockRenderer(
     private val playback: MediaPlaybackController,
     private val parent: MessageRef,
     private val sender: String,
+    private val botId: Long?,
+    private val buttonsEnabled: Boolean,
     private val onMenu: (() -> Unit)?,
     private val onQuickReaction: (() -> Unit)?,
     private val onMedia: (MediaTap) -> Unit
@@ -144,6 +153,8 @@ private class RichBlockRenderer(
             }
             is RichContent.Gallery -> Gallery(content, width)
             is RichContent.Disclosure -> Disclosure(content, block.caption, width)
+            is RichContent.Buttons ->
+                PostButtons(content.buttons, content.align, width, parent.id, botId, block.id.toInt(), buttonsEnabled)
             RichContent.Divider -> AccessibleDivider(Modifier.width(width))
             RichContent.Unsupported -> Text(
                 stringResource(R.string.rich_unsupported_block), style = MaterialTheme.typography.labelSmall,

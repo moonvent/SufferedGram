@@ -196,6 +196,8 @@ internal data class MessageRow(
     val entrance: MessageEntrance? = null,
     val mediaAlbumId: Long = 0L,
     val botKeyboard: InlineBotKeyboard? = null,
+    /** The bot behind the buttons inside a post. */
+    val botId: Long? = null,
     val threadFooter: ThreadFooter? = null,
     val albumPlaybackItems: ImmutableList<PlaybackItem> = persistentListOf(),
     /** Who wrote an incoming message of a group. */

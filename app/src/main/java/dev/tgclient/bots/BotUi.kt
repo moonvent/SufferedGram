@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.tgclient.R
+import kotlinx.collections.immutable.ImmutableList
 import org.drinkless.tdlib.TdApi
 
 @Composable
@@ -51,18 +54,46 @@ internal fun InlineKeyboard(keyboard: InlineBotKeyboard, width: Dp, enabled: Boo
         keyboard.rows.forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 row.forEachIndexed { column, button ->
-                    val corner = when (button.type) {
-                        is TdApi.InlineKeyboardButtonTypeUrl, is TdApi.InlineKeyboardButtonTypeLoginUrl -> R.drawable.ic_bot_external
-                        is TdApi.InlineKeyboardButtonTypeWebApp -> R.drawable.ic_bot_grid
-                        is TdApi.InlineKeyboardButtonTypeSwitchInline -> R.drawable.ic_message_forward
-                        else -> null
-                    }
                     val pending = actions.pending(keyboard.messageId, rowIndex, column)
-                    KeyboardButton(button.label, Modifier.weight(1f), enabled, pending, corner) {
-                        actions.inline(keyboard, rowIndex, column, button.type)
+                    KeyboardButton(button.label, Modifier.weight(1f), enabled, pending, button.type.corner()) {
+                        actions.inline(keyboard.messageId, keyboard.botId, rowIndex, column, button.type)
                     }
                 }
             }
+        }
+    }
+}
+
+@DrawableRes
+private fun TdApi.InlineKeyboardButtonType.corner(): Int? = when (this) {
+    is TdApi.InlineKeyboardButtonTypeUrl, is TdApi.InlineKeyboardButtonTypeLoginUrl -> R.drawable.ic_bot_external
+    is TdApi.InlineKeyboardButtonTypeWebApp -> R.drawable.ic_bot_grid
+    is TdApi.InlineKeyboardButtonTypeSwitchInline -> R.drawable.ic_message_forward
+    else -> null
+}
+
+/** One row of buttons in the text of a post. Without [align] they share the whole width. [row] is unique in the message. */
+@Composable
+internal fun PostButtons(
+    buttons: ImmutableList<PostButton>,
+    align: Alignment.Horizontal?,
+    width: Dp,
+    messageId: Long,
+    botId: Long?,
+    row: Int,
+    enabled: Boolean
+) {
+    val actions = LocalBotActions.current ?: return
+    val gap = 4.dp
+    Row(Modifier.width(width), if (align == null) Arrangement.spacedBy(gap) else Arrangement.spacedBy(gap, align)) {
+        buttons.forEachIndexed { column, button ->
+            // Rows below the message count from zero.
+            val key = -1 - row
+            KeyboardButton(
+                button.label, Modifier.weight(1f, fill = align == null),
+                enabled && button.type !is TdApi.InlineKeyboardButtonTypeDisabled,
+                actions.pending(messageId, key, column), button.type.corner(), button.look
+            ) { actions.inline(messageId, botId, key, column, button.type) }
         }
     }
 }
@@ -92,26 +123,34 @@ private fun KeyboardButton(
     enabled: Boolean = true,
     pending: Boolean = false,
     @DrawableRes corner: Int? = null,
+    look: ButtonLook = ButtonLook.Plain,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val (background, foreground) = when (look) {
+        ButtonLook.Plain -> colors.secondaryContainer to colors.onSecondaryContainer
+        ButtonLook.Accent -> colors.primary to colors.onPrimary
+        ButtonLook.Danger -> colors.error to colors.onError
+        ButtonLook.Link -> Color.Transparent to colors.primary
+    }
+    val content = if (enabled) foreground else foreground.copy(alpha = 0.6f)
     val insets = if (corner != null || pending) 18.dp else 8.dp
     Box(
         modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
-            .background(colors.secondaryContainer)
+            .background(background)
             .clickable(enabled = enabled && !pending, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            label, Modifier.padding(horizontal = insets), color = colors.onSecondaryContainer,
+            label, Modifier.padding(horizontal = insets), color = content,
             style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         if (pending) {
-            CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(end = 4.dp).size(12.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(end = 4.dp).size(12.dp), color = content, strokeWidth = 2.dp)
         } else if (corner != null) {
             Icon(painterResource(corner), null, Modifier.align(Alignment.TopEnd).padding(end = 4.dp).size(12.dp),
-                tint = colors.onSecondaryContainer)
+                tint = content)
         }
     }
 }

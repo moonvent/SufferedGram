@@ -5,6 +5,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import dev.tgclient.bots.PostButton
+import dev.tgclient.bots.look
 import dev.tgclient.media.VoiceSamples
 import dev.tgclient.td.toBlockText
 import dev.tgclient.td.toFormattedText
@@ -70,6 +73,8 @@ internal sealed interface RichContent {
     ) : RichContent
     data class ListItems(val items: ImmutableList<RichListItem>) : RichContent
     data class Gallery(val children: ImmutableList<RichBlock>, val slideshow: Boolean) : RichContent
+    /** Without [align] the buttons share the whole width. */
+    data class Buttons(val buttons: ImmutableList<PostButton>, val align: Alignment.Horizontal?) : RichContent
     data object Divider : RichContent
     data object Unsupported : RichContent
 }
@@ -135,6 +140,17 @@ internal class RichBlockMapper(
             is TdApi.PageBlockMathematicalExpression -> TdApi.RichTextMathematicalExpression(block.expression)
                 .asText()?.let { RichBlock(id, RichContent.Text(it)) }
             is TdApi.PageBlockDivider -> RichBlock(id, RichContent.Divider)
+            is TdApi.PageBlockButtonRow -> block.buttons.orEmpty().takeIf { it.isNotEmpty() }?.let { buttons ->
+                RichBlock(id, RichContent.Buttons(
+                    buttons.map { PostButton(it.text.toFormattedText().text, it.type, it.style.look()) }.toImmutableList(),
+                    when (block.align) {
+                        is TdApi.PageBlockHorizontalAlignmentLeft -> Alignment.Start
+                        is TdApi.PageBlockHorizontalAlignmentCenter -> Alignment.CenterHorizontally
+                        is TdApi.PageBlockHorizontalAlignmentRight -> Alignment.End
+                        else -> null
+                    }
+                ))
+            }
             is TdApi.PageBlockList -> RichBlock(id, RichContent.ListItems(block.items.orEmpty().map { item ->
                 RichListItem(
                     item.label?.takeIf(String::isNotBlank),

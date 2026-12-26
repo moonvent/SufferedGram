@@ -23,8 +23,24 @@ internal fun TdApi.Message.inlineKeyboard(markup: TdApi.ReplyMarkup? = replyMark
         .filter { it.isNotEmpty() }
         .map { row -> row.map { BotButton(it.text, it.type) }.toImmutableList() }
         .takeIf { it.isNotEmpty() }
-        ?.let { InlineBotKeyboard(id, viaBotUserId.takeIf { it != 0L } ?: (senderId as? TdApi.MessageSenderUser)?.userId,
-            it.toImmutableList()) }
+        ?.let { InlineBotKeyboard(id, buttonBotId(), it.toImmutableList()) }
+
+/** The bot behind the buttons of a message. */
+internal fun TdApi.Message.buttonBotId(): Long? =
+    viaBotUserId.takeIf { it != 0L } ?: (senderId as? TdApi.MessageSenderUser)?.userId
+
+/** A button inside the text of a post, not below the message. */
+@Immutable
+internal data class PostButton(val label: String, val type: TdApi.InlineKeyboardButtonType, val look: ButtonLook)
+
+internal enum class ButtonLook { Plain, Accent, Danger, Link }
+
+internal fun TdApi.ButtonStyle?.look(): ButtonLook = when (this) {
+    is TdApi.ButtonStylePrimary, is TdApi.ButtonStyleSuccess -> ButtonLook.Accent
+    is TdApi.ButtonStyleDanger -> ButtonLook.Danger
+    is TdApi.ButtonStyleLink -> ButtonLook.Link
+    else -> ButtonLook.Plain
+}
 
 @Immutable
 internal data class ReplyBotKeyboard(

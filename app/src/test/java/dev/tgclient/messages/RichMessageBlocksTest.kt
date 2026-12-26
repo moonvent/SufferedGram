@@ -1,7 +1,11 @@
 package dev.tgclient.messages
 
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
+import dev.tgclient.bots.ButtonLook
+import dev.tgclient.bots.PostButton
 import dev.tgclient.td.toFormattedText
+import kotlinx.collections.immutable.persistentListOf
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,6 +135,37 @@ class RichMessageBlocksTest {
         assertEquals(47, first.visuals.single().fileId)
         assertEquals(48, edited.visuals.single().fileId)
         assertEquals(first.visuals.single().id, edited.visuals.single().id)
+    }
+
+    @Test
+    fun mapsButtonsInsideAPost() {
+        val join = TdApi.InlineKeyboardButtonTypeCallback(byteArrayOf(1))
+        val open = TdApi.InlineKeyboardButtonTypeUrl("https://example.com")
+        val label = TdApi.RichTexts(arrayOf(TdApi.RichTextCustomEmoji(5L, "*"), plain(" Join")))
+        val message = rich(
+            TdApi.PageBlockParagraph(plain("Text")),
+            TdApi.PageBlockButtonRow(arrayOf(TdApi.InlineButton(label, TdApi.ButtonStyleSuccess(), join)), null),
+            TdApi.PageBlockButtonRow(
+                arrayOf(TdApi.InlineButton(plain("Open"), null, open), TdApi.InlineButton(plain("No"), TdApi.ButtonStyleDanger(), open)),
+                TdApi.PageBlockHorizontalAlignmentCenter()
+            ),
+            TdApi.PageBlockButtonRow(emptyArray(), null)
+        )
+        val page = map(message)
+        assertEquals(3, page.blocks.size)
+        assertEquals(RichContent.Buttons(persistentListOf(PostButton("* Join", join, ButtonLook.Accent)), null), page.blocks[1].content)
+        val row = page.blocks[2].content as RichContent.Buttons
+        assertEquals(Alignment.CenterHorizontally, row.align)
+        assertEquals(listOf(ButtonLook.Plain, ButtonLook.Danger), row.buttons.map { it.look })
+        assertEquals("Text", message.toFormattedText().text)
+    }
+
+    @Test
+    fun aButtonWithinALineKeepsItsTextAndLink() {
+        val button = TdApi.InlineButton(plain("here"), null, TdApi.InlineKeyboardButtonTypeUrl("https://example.com"))
+        val text = TdApi.RichTexts(arrayOf(plain("Tap "), TdApi.RichTextButton(button))).toFormattedText()
+        assertEquals("Tap here", text.text)
+        assertEquals("https://example.com", (text.entities.single().type as TdApi.TextEntityTypeTextUrl).url)
     }
 
     private fun assertCaption(block: RichBlock, text: String?, credit: String?) {

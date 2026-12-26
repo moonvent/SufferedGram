@@ -62,24 +62,24 @@ internal class BotActions(
 
     fun pending(messageId: Long, row: Int, column: Int) = ButtonKey(messageId, row, column) in pending
 
-    fun inline(keyboard: InlineBotKeyboard, row: Int, column: Int, type: TdApi.InlineKeyboardButtonType) {
-        val key = ButtonKey(keyboard.messageId, row, column)
+    fun inline(messageId: Long, botId: Long?, row: Int, column: Int, type: TdApi.InlineKeyboardButtonType) {
+        val key = ButtonKey(messageId, row, column)
         if (key in pending) return
         val waitsForAnswer = type is TdApi.InlineKeyboardButtonTypeCallback || type is TdApi.InlineKeyboardButtonTypeLoginUrl
         if (waitsForAnswer) pending[key] = Unit
         runAction {
             try {
                 when (type) {
-                    is TdApi.InlineKeyboardButtonTypeCallback -> callback(keyboard.messageId, type.data)
+                    is TdApi.InlineKeyboardButtonTypeCallback -> callback(messageId, type.data)
                     is TdApi.InlineKeyboardButtonTypeUrl -> openUrl(type.url)
-                    is TdApi.InlineKeyboardButtonTypeLoginUrl -> login(keyboard.messageId, type.id)
+                    is TdApi.InlineKeyboardButtonTypeLoginUrl -> login(messageId, type.id)
                     is TdApi.InlineKeyboardButtonTypeUser -> openProfile(type.userId)
                     is TdApi.InlineKeyboardButtonTypeCopyText -> {
                         clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(context.getString(R.string.bot_copy), type.text)))
                         if (Build.VERSION.SDK_INT < 33) toast(R.string.bot_copied)
                     }
-                    is TdApi.InlineKeyboardButtonTypeSwitchInline -> switchInline(keyboard.botId, type)
-                    is TdApi.InlineKeyboardButtonTypeWebApp -> openWebApp(keyboard.botId) { WebAppSource.Button(session.chatId, it, type.url) }
+                    is TdApi.InlineKeyboardButtonTypeSwitchInline -> switchInline(botId, type)
+                    is TdApi.InlineKeyboardButtonTypeWebApp -> openWebApp(botId) { WebAppSource.Button(session.chatId, it, type.url) }
                     else -> snackbar(R.string.bot_unsupported)
                 }
             } finally {

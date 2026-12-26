@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,9 +85,7 @@ internal fun VideoNoteBubble(
     queue: () -> List<PlaybackItem>,
     onLongClick: (() -> Unit)?,
     onDoubleClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    // In channels the circle takes the full width of a post instead of a fixed size.
-    fill: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val flow = remember(playback, item.key) {
         playback.controls.map { it.takeIf { state -> state.item?.key == item.key } }.distinctUntilChanged()
@@ -94,7 +93,8 @@ internal fun VideoNoteBubble(
     val controls by flow.collectAsStateWithLifecycle(playback.controls.value.takeIf { it.item?.key == item.key })
     val current = controls
     val expanded = current?.phase == PlaybackPhase.Ready || current?.phase == PlaybackPhase.Buffering
-    val maxDiameter = if (fill) availableWidth else minOf(260.dp, availableWidth)
+    // As wide as the chat, but never taller than what a phone held sideways can show.
+    val maxDiameter = minOf(availableWidth, LocalConfiguration.current.screenHeightDp.dp * 0.7f)
     val fullscreenNote by playback.fullscreen.collectAsStateWithLifecycle()
     val fullscreen = fullscreenNote?.key == item.key
     val action = stringResource(

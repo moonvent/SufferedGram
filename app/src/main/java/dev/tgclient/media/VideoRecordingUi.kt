@@ -153,7 +153,7 @@ internal fun VideoRecordingPreview(recorder: VideoNoteRecorder, modifier: Modifi
     ) {
         // The keyboard matters only during a recording: reading it always would recompose with each frame of its animation.
         val keyboard = if (visible) with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() } else 0.dp
-        val diameter = minOf(390.dp, maxWidth - 16.dp, (screenHeight - keyboard) * 0.55f)
+        val diameter = minOf(540.dp, maxWidth - 20.dp, (screenHeight - keyboard) * 0.55f)
         Box(
             Modifier.padding(vertical = 4.dp).size(diameter)
                 .onGloballyPositioned { recorder.previewPosition = it }.clip(CircleShape),

@@ -269,8 +269,14 @@ private fun MessageBubble(
     val sticker = message.body.sticker
     val videoNote = message.body.videoNote
     val showAvatarSlot = message.groupIncoming
-    val width = if (channel) minOf(availableWidth, 540.dp)
-        else minOf(availableWidth * 0.81f, 424.dp, availableWidth - if (showAvatarSlot) 38.dp else 0.dp)
+    val avatarSlot = if (showAvatarSlot) 38.dp else 0.dp
+    val width = when {
+        channel -> minOf(availableWidth, 540.dp)
+        // A round video has no bubble around it and takes the whole width.
+        videoNote != null -> minOf(availableWidth - avatarSlot, 540.dp)
+        else -> minOf(availableWidth * 0.81f, 424.dp, availableWidth - avatarSlot)
+    }
+    val sidePadding = if (videoNote != null) 0.dp else 9.dp
     Row(
         modifier.fillMaxWidth().padding(top = if (message.connectedAbove) 2.dp else 6.dp),
         horizontalArrangement = when {
@@ -295,7 +301,7 @@ private fun MessageBubble(
                             .then(if (channel) Modifier.width(width) else Modifier)
                             .clip(shape).background(background)
                     )
-                    .then(gestures).padding(horizontal = 9.dp, vertical = 6.dp),
+                    .then(gestures).padding(horizontal = sidePadding, vertical = 6.dp),
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -309,7 +315,7 @@ private fun MessageBubble(
                     )
                 }
                 val framed = message.forwarded != null && videoNote == null && sticker == null
-                val widthInside = width - if (framed) 18.dp + forwardInset * 2 else 18.dp
+                val widthInside = width - sidePadding * 2 - if (framed) forwardInset * 2 else 0.dp
                 val quoteMark = LocalQuoteHighlight.current?.takeIf { it.messageId in message.messageIds }?.quote
                 ForwardFrame(message.forwarded, framed, foreground, fill = channel, onJump) {
                     message.reply?.let { reply ->
@@ -370,7 +376,7 @@ private fun MessageBubble(
                         }
                         videoNote != null && playbackItem != null -> VideoNoteBubble(
                             playbackItem, videoNote, outgoing, widthInside, files, playback, playbackQueue,
-                            onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance, fill = channel
+                            onLongClick = onMenu, onDoubleClick = onQuickReaction, modifier = entrance
                         )
                         message.body.poll != null -> PollBubble(
                             message, message.body.poll, session, files, widthInside, foreground, onMenu,

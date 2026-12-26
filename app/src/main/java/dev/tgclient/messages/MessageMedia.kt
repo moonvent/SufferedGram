@@ -74,12 +74,21 @@ internal data class ViewerMedia(
     val streamSize: Long? = null,
     val silentLoop: Boolean = loop,
     val caption: TdApi.FormattedText? = null,
-    val videoReply: ViewerVideoReply? = null
-)
+    val videoReply: ViewerVideoReply? = null,
+    val albumId: Long = 0L
+) {
+    val hasCaption get() = !caption?.text.isNullOrBlank()
+}
 
 internal data class ViewerVideoReply(val messageId: Long, val topic: TdApi.MessageTopic?)
 
 internal data class ViewerPage(val items: List<ViewerMedia>, val nextOlder: Long, val edge: Long?)
+
+/** Whose text belongs to [item]: its own, or the only text of its album, which stands for all of the album. */
+internal fun viewerCaptionSource(items: List<ViewerMedia>, item: ViewerMedia): ViewerMedia? =
+    if (item.hasCaption) item
+    else if (item.albumId == 0L) null
+    else items.filter { it.albumId == item.albumId && it.hasCaption }.singleOrNull()
 
 internal const val viewerPageSize = 24
 

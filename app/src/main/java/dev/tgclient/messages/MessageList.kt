@@ -1,5 +1,11 @@
 package dev.tgclient.messages
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CancellationException
+import dev.tgclient.media.PlaybackKind
+import dev.tgclient.media.PlaybackKey
 import dev.tgclient.settings.LocalReduceMotion
 import dev.tgclient.ui.ReadingScale
 import android.util.Log
@@ -205,6 +211,16 @@ internal fun MessageList(
         highlightRequest = null
     }
 
+    LaunchedEffect(session, playback, list) {
+        var last = playback.controls.value.item?.key
+        playback.controls.map { it.item?.key to it.continued }.distinctUntilChanged().collect { (key, continued) ->
+            val finished = last
+            last = key
+            if (key == null || finished == null || !continued || key.chatId != session.chatId || list.isScrollInProgress) return@collect
+            list.followPlayback(latestFeed.rows, finished, key, motionReduced)
+        }
+    }
+
     LaunchedEffect(session, list, foreground, endThreshold) {
         if (!foreground) return@LaunchedEffect
         var firstViewport = true
@@ -366,6 +382,32 @@ internal fun MessageList(
                 JumpToLatest(feed.unread, onClick = { session.latest() }, modifier = Modifier)
             }
         }
+    }
+}
+
+/**
+ * Moves to the message that began to play by itself after [finished]. Whoever has scrolled away from what was playing is
+ * reading something else and stays there.
+ */
+private suspend fun LazyListState.followPlayback(
+    rows: List<MessageRow>, finished: PlaybackKey, next: PlaybackKey, reduceMotion: Boolean
+) {
+    val index = rows.indexOfFirst { next.messageId in it.messageIds }
+    val from = rows.firstOrNull { finished.messageId in it.messageIds }?.id
+    val layout = layoutInfo
+    val previous = layout.visibleItemsInfo.firstOrNull { it.key == from }
+    if (index < 0 || previous == null) return
+    val shown = layout.visibleItemsInfo.firstOrNull { it.index == index }
+    if (next.kind != PlaybackKind.VideoNote && shown != null && shown.offset >= layout.viewportStartOffset &&
+        shown.offset + shown.size <= layout.viewportEndOffset) return
+    // A row outside the screen has no height yet. The next one is usually like the previous one.
+    val viewport = layout.viewportEndOffset - layout.viewportStartOffset
+    val gap = (viewport - (shown ?: previous).size) / 2 - layout.beforeContentPadding
+    try {
+        if (reduceMotion) scrollToItem(index, -gap) else animateScrollToItem(index, -gap)
+    } catch (_: CancellationException) {
+        // A finger took over the scroll. Leaving the chat cancels the caller itself.
+        currentCoroutineContext().ensureActive()
     }
 }
 

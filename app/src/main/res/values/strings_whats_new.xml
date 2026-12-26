@@ -25,4 +25,12 @@
     <string name="whats_new_mentions_body">Type @ and three letters to pick a member of the chat. Tap an @name in a message to open that person or channel. Mentions of you now notify in muted chats and channels too.</string>
     <string name="whats_new_stars_title">Stars</string>
     <string name="whats_new_stars_body">Write to people and groups that charge for messages, and unlock paid photos and videos. The app names the price before it spends anything.</string>
+    <string name="whats_new_bottom_title">Newest chats at the bottom</string>
+    <string name="whats_new_bottom_body">The latest chats are now next to your thumb, also when you forward. To get the old order back, turn this off in Settings › Chats.</string>
+    <string name="whats_new_circles_title">Bigger round videos with zoom</string>
+    <string name="whats_new_circles_body">They fill the width of the screen. While recording, pinch or slide a finger up to zoom. One that could not be sent stays in the chat, so you can send it again.</string>
+    <string name="whats_new_music_title">Your music comes back</string>
+    <string name="whats_new_music_body">Music from another app plays on after a voice message, a round video or a video ends.</string>
+    <string name="whats_new_links_title">Links and profiles</string>
+    <string name="whats_new_links_body">t.me links can open right here: see Settings › Chats. Tap the name or photo of an author in a group to open their profile.</string>
 </resources>

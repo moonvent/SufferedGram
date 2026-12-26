@@ -1,5 +1,8 @@
 package dev.tgclient.messages
 
+import androidx.lifecycle.LifecycleOwner
+import androidx.activity.compose.LocalActivity
+import dev.tgclient.ui.rememberKeyboardDismissal
 import dev.tgclient.stars.BuyMediaDialog
 import dev.tgclient.stars.LocalBuyMedia
 import dev.tgclient.stars.StarsOfferDialog
@@ -176,13 +179,17 @@ internal fun MessageScreen(
         callAudioBusy.collect { busy ->
             inCall = busy
             if (busy) {
+                playback.pauseForCall()
                 voice.interrupt()
                 video.interrupt()
-                if (playback.playingVoice) playback.pauseForRecording()
             }
         }
     }
+    val hideKeyboard = rememberKeyboardDismissal()
+    val activity = LocalActivity.current as? LifecycleOwner
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        // Another screen opens while the app itself stays in front.
+        if (activity?.lifecycle?.currentState == Lifecycle.State.RESUMED) hideKeyboard()
         session.deletions.flush()
         actions.stop()
         voice.interrupt()
@@ -235,7 +242,7 @@ internal fun MessageScreen(
     var who by remember(session) { mutableStateOf<ReactionChip?>(null) }
     var pinPrompt by remember(session) { mutableStateOf<PinPrompt?>(null) }
     var media by remember(session) { mutableStateOf<MediaTap?>(null) }
-    val showMedia: (MediaTap) -> Unit = remember(session) { { media = it } }
+    val showMedia: (MediaTap) -> Unit = remember(session, hideKeyboard) { { hideKeyboard(); media = it } }
     val openTimestamp: (Long, Int) -> Unit = remember(session, screenScope) { { id, seconds ->
         screenScope.launch { session.openMediaTimestamp(id, seconds, showMedia) }
     } }
@@ -390,6 +397,8 @@ internal fun MessageScreen(
         thread == null && (it.blocked || startParameter != null || botInfo.empty && !feed.loading && feed.error == null)
     }
     val overlay = allPinned || forward != null || media != null
+    val covered = overlay || !swipeBackEnabled
+    LaunchedEffect(covered) { if (covered) hideKeyboard() }
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
         stickerSetRow != null || pollComposer || stopPoll != null ||
         addPollOption != null || pollVotes != null || deletePrompt != null || quoting != null || botActions.dialog != null

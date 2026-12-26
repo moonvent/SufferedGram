@@ -1,5 +1,6 @@
 package dev.tgclient.media
 
+import dev.tgclient.ui.rememberKeyboardDismissal
 import dev.tgclient.settings.LocalSpokenFeedback
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -54,8 +55,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -105,15 +104,18 @@ internal fun VideoNoteBubble(
         }
     )
     val sides = remember(item.key) { SideTouch() }
+    val hideKeyboard = rememberKeyboardDismissal()
     Box(
         modifier.size(maxDiameter).clip(CircleShape).combinedClickable(
             onClickLabel = action, role = Role.Button,
             onLongClick = onLongClick?.let { select -> { if (!sides.handled()) select() } },
             onDoubleClick = onDoubleClick?.let { react -> { if (!sides.handled()) react() } },
             onClick = {
-                if (sides.handled()) Unit
-                else if (playback.controls.value.item?.key == item.key) playback.toggle()
-                else playback.play(item, queue())
+                if (!sides.handled()) {
+                    if (playback.controls.value.item?.key == item.key) playback.toggle()
+                    else playback.play(item, queue())
+                    if (playback.controls.value.playRequested) hideKeyboard()
+                }
             }
         ).then(playbackSeekActions(current, item, playback)),
         contentAlignment = Alignment.Center
@@ -149,6 +151,8 @@ internal fun VideoNoteFullscreenHost(playback: MediaPlaybackController, files: F
     val controls by playback.controls.collectAsStateWithLifecycle()
     val item = controls.item?.takeIf { it.key == shown.key } ?: return
     val close = playback::closeFullscreen
+    val hideKeyboard = rememberKeyboardDismissal()
+    LaunchedEffect(shown.key) { hideKeyboard() }
     val action = stringResource(if (controls.playRequested) R.string.media_pause else R.string.media_play)
     val sides = remember(item.key) { SideTouch() }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {

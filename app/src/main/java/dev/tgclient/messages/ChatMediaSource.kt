@@ -37,7 +37,7 @@ internal class ChatMediaSource(chat: OpenChat) : OpenChatPart(chat) {
             val image = if (id == tap.messageId) tap.thumbnail else item.body().image
             val archived = item.archived
             if (archived != null && image != null) {
-                archivedViewerMedia(archived, image)
+                archivedViewerMedia(archived, image)?.copy(albumId = item.album)
             } else viewerMedia(item.message, item.content, image)
         }
     }
@@ -119,7 +119,8 @@ internal class ChatMediaSource(chat: OpenChat) : OpenChatPart(chat) {
             isPhoto = content is TdApi.MessagePhoto, streamSize = source.streamSize, caption = content.formattedText(),
             videoReply = if (content is TdApi.MessageVideo && message.sendingState == null && message.schedulingState == null) {
                 ViewerVideoReply(message.id, message.topicId)
-            } else null
+            } else null,
+            albumId = message.mediaAlbumId
         )
     }
 }

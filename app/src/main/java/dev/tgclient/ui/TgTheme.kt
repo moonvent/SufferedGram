@@ -79,6 +79,15 @@ private val dark = darkColorScheme(
     inversePrimary = Color(0xFF17695D)
 )
 
+/** Text over a picture or a video is light on dark in both themes. */
+@Composable
+internal fun OverMediaTheme(content: @Composable () -> Unit) {
+    val semantic = remember { semanticColours(ColourPalette.Default, true, dark) }
+    CompositionLocalProvider(LocalSemanticColours provides semantic) {
+        MaterialTheme(colorScheme = dark, typography = MaterialTheme.typography, content = content)
+    }
+}
+
 @Composable
 internal fun TgTheme(options: AccessibilityOptions, content: @Composable () -> Unit) {
     val isDark = isSystemInDarkTheme()

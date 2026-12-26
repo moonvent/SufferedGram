@@ -64,7 +64,9 @@ internal data class PlaybackControls(
     val speed: Float = 1f,
     val instance: Long = 0,
     // A hold on the right of a video note or on +1s plays faster until the finger lifts.
-    val boosted: Boolean = false
+    val boosted: Boolean = false,
+    // Started by itself after the previous item ended.
+    val continued: Boolean = false
 ) {
     val shownSpeed: Float get() = if (boosted) boostSpeed(speed) else speed
 }
@@ -112,7 +114,6 @@ internal class MediaPlaybackController(
     val playingVoice: Boolean
         get() = controls.value.let { it.item?.key?.kind == PlaybackKind.Voice && it.playRequested &&
             (it.phase == PlaybackPhase.Ready || it.phase == PlaybackPhase.Buffering) }
-    val pausesMusicForMedia: Boolean get() = settings.pauseMusicForMedia.value != false
     private val mutableSpeedOptions = MutableStateFlow(PlaybackSpeedOptions())
     val speedOptions = mutableSpeedOptions.asStateFlow()
     private val mutableState = MutableStateFlow(PlaybackState(controls.value, 0, 0))
@@ -127,7 +128,7 @@ internal class MediaPlaybackController(
             .setLoadControl(DefaultLoadControl.Builder()
                 .setBufferDurationsMsForStreaming(4000, 12_000, 600, 1500)
                 .build())
-            .setAudioAttributes(speechAttributes, pausesOthers(controls.value.item))
+            .setAudioAttributes(speechAttributes, false)
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
                 setPlaybackSpeed(controls.value.speed)
@@ -136,14 +137,25 @@ internal class MediaPlaybackController(
                         if (prepared) syncPlayer(player)
                     }
                 })
+                focus = PlaybackFocus(
+                    context, scope, this, speech = true, enabled = { pausesOthers(controls.value.item) },
+                    hold = {
+                        rewinding != null || replyPauseOwner != null ||
+                            controls.value.let { it.phase == PlaybackPhase.Downloading && it.playRequested }
+                    }
+                )
             }
     }
     private val player by lazyPlayer
     fun videoPlayer(): Player = player
+    private var focus: PlaybackFocus? = null
+    private val interrupted get() = focus?.interrupted == true
     private var playbackInstance = 0L
     private var replyPauseOwner: Any? = null
     private var prepared = false
     private var recording = false
+    /** The playback a recording paused. It goes on when the recording is over. */
+    private var pausedByRecording: Long? = null
     private var queue = emptyList<PlaybackItem>()
     private var loading: Job? = null
     private var ticking: Job? = null
@@ -182,7 +194,7 @@ internal class MediaPlaybackController(
     init {
         scope.launch {
             merge(settings.pauseMusicForVoice, settings.pauseMusicForMedia).collect {
-                if (lazyPlayer.isInitialized()) player.setAudioAttributes(speechAttributes, pausesOthers(controls.value.item))
+                focus?.update()
             }
         }
         scope.launch {
@@ -257,13 +269,16 @@ internal class MediaPlaybackController(
     }
 
     fun play(item: PlaybackItem, queue: List<PlaybackItem>, positionMs: Long = 0) {
-        if (recording) return
+        if (!recording) start(item, queue, positionMs, continued = false)
+    }
+
+    private fun start(item: PlaybackItem, queue: List<PlaybackItem>, positionMs: Long, continued: Boolean) {
         resetPlayer()
         this.queue = queue
         publish(
             PlaybackControls(
                 item, PlaybackPhase.Downloading, playRequested = true,
-                speed = controls.value.speed, instance = ++playbackInstance
+                speed = controls.value.speed, instance = ++playbackInstance, continued = continued
             ),
             positionMs, item.durationMs
         )
@@ -287,7 +302,6 @@ internal class MediaPlaybackController(
             } else {
                 player.setMediaItem(MediaItem.fromUri(checkNotNull(path).mediaUri()), state.value.positionMs)
             }
-            player.setAudioAttributes(speechAttributes, pausesOthers(controls.value.item))
             player.playWhenReady = requested
             prepared = true
             player.prepare()
@@ -335,7 +349,7 @@ internal class MediaPlaybackController(
         if (!current.boosted) return
         if (lazyPlayer.isInitialized()) player.setPlaybackSpeed(current.speed)
         publish(current.copy(boosted = false))
-        if (pauseAfterBoost && prepared) player.pause()
+        if (pauseAfterBoost && prepared) pause()
         pauseAfterBoost = false
     }
 
@@ -438,7 +452,7 @@ internal class MediaPlaybackController(
     /** Pauses for the message input: a tap into it stops a video note the person was watching. */
     fun pauseForInput(instance: Long) {
         val current = controls.value
-        if (current.instance != instance || !current.playRequested || recording) return
+        if (current.instance != instance || !current.playRequested && !interrupted || recording) return
         replyPauseOwner = null
         pause()
     }
@@ -454,11 +468,33 @@ internal class MediaPlaybackController(
         return true
     }
 
-    fun pauseForRecording() = pause()
+    fun pauseForRecording() {
+        val current = controls.value
+        // A held finger can play what was paused before it.
+        if (recording && (current.playRequested || interrupted) && !pauseAfterBoost) pausedByRecording = current.instance
+        pause()
+    }
 
     fun endRecording() {
         recording = false
+        resumeAfterRecording()
+        // Only now, so that music does not come in between.
         audioManager.abandonAudioFocusRequest(recordingFocus)
+    }
+
+    private fun resumeAfterRecording() {
+        val paused = pausedByRecording ?: return
+        pausedByRecording = null
+        val current = controls.value
+        if (current.instance != paused || current.playRequested || current.item == null) return
+        if (prepared) player.play()
+        else if (current.phase != PlaybackPhase.Failed) publish(current.copy(playRequested = true))
+    }
+
+    /** Voice messages stop for a call, and a recording that the call interrupts brings nothing back. */
+    fun pauseForCall() {
+        pausedByRecording = null
+        if (playingVoice || interrupted && controls.value.item?.key?.kind == PlaybackKind.Voice) pause()
     }
 
     fun stop() {
@@ -467,8 +503,13 @@ internal class MediaPlaybackController(
         publish(PlaybackControls(speed = controls.value.speed), 0, 0)
     }
 
+    /** Pauses other apps for a video that is not played here, as the setting says. The caller closes it. */
+    fun movieFocus(player: Player, hold: () -> Boolean): PlaybackFocus =
+        PlaybackFocus(context, scope, player, speech = false, enabled = { settings.pauseMusicForMedia.value != false }, hold)
+
     fun release() {
         prepared = false
+        focus?.close(now = true)
         if (lazyPlayer.isInitialized()) player.release()
     }
 
@@ -479,12 +520,15 @@ internal class MediaPlaybackController(
     }
 
     private fun pause() {
-        if (prepared) player.pause()
-        else publish(controls.value.copy(playRequested = false))
+        if (prepared) {
+            player.pause()
+            focus?.forgetInterruption()
+        } else publish(controls.value.copy(playRequested = false))
     }
 
     private fun resetPlayer() {
         replyPauseOwner = null
+        pausedByRecording = null
         rewinding?.cancel()
         rewinding = null
         playAfterRewind = false
@@ -521,7 +565,7 @@ internal class MediaPlaybackController(
                 it.key.chatId == item.key.chatId && it.key.messageId > item.key.messageId &&
                     (it.key.kind == PlaybackKind.Audio) == (item.key.kind == PlaybackKind.Audio)
             }
-            if (next != null && !recording) play(next, queue)
+            if (next != null && !recording) start(next, queue, 0, continued = true)
             else stop()
             return
         }

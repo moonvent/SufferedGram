@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.ui.rememberKeyboardDismissal
 import dev.tgclient.settings.LocalReduceMotion
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Spring
@@ -35,6 +36,7 @@ internal fun ChatSwipeBack(enabled: Boolean, onBack: () -> Unit, content: @Compo
     val canSwipe by rememberUpdatedState(enabled)
     val reduceMotion by rememberUpdatedState(LocalReduceMotion.current)
     val scope = rememberCoroutineScope()
+    val hideKeyboard by rememberUpdatedState(rememberKeyboardDismissal())
     val settling = remember { SwipeSettlement() }
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) {
@@ -73,6 +75,7 @@ internal fun ChatSwipeBack(enabled: Boolean, onBack: () -> Unit, content: @Compo
                             abs(delta.y) <= viewConfiguration.touchSlop) continue
                         if (delta.x <= abs(delta.y) * 1.2f) break
                         dragging = true
+                        hideKeyboard()
                     }
                     offset = (start + delta.x).coerceIn(0f, width)
                     change.consume()

@@ -4,6 +4,28 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-25 (Claude, zoom in round videos, sending them without a wait; no version bump):
+  - Zoom while recording: a pinch, one finger up or down the circle (also with the button held), or the button "1×" (2× and back).
+    Each lens keeps its zoom within a recording. Settings > Media > "Front camera zoom in video messages" is where the front one starts.
+  - The user's phone offers apps two cameras only, the main one and the selfie one, both from 1× to 8×. The ultra-wide one is hidden from
+    apps (`vendor.camera.aux.packagelist` names Motorola's own), so there is no choice of lens. On phones whose back camera goes below 1×
+    the button includes that step. Round videos show all that the selfie lens sees.
+  - The circle while recording is 1.5 times larger (up to 390 dp), with a 1280x960 preview. The recording itself stays 480x480.
+  - The camera's sharpening is off (`EDGE_MODE_OFF`): the user saw lines beside white letters. The likely cause.
+  - The composer returns as soon as a round video is sent. It used to wait until the sound was added (3 s for two minutes on the phone).
+    The recorder hands over a `Deferred` file; the reply is taken at once and put back if there is nothing to send (`MessageDraft.putBack`).
+  - Checked: unit tests, release build, the demo on the emulator with two cameras (all ways to zoom, flipping, the setting, typing at once, two
+    recordings in a row, leaving the chat at once, a reply, recording with the keyboard open). The user then tried it on
+    the phone: all works. Not checked: the time to the first frame with the larger preview, paid chats, a camera below 1×.
+
+- 2026-12-25 (Claude, authors' profiles; no version bump):
+  - In groups and comments, tapping an author's avatar or name opens their profile. In a reply the name does too, while its text still leads to
+    the message. The name on a forward opens the profile when there is no original to open. Your own name leads nowhere
+    (`MessageAuthors.kt`, `LocalAuthorProfiles`).
+  - `ExactTouchTarget`: Compose widens a small tap target to 48 dp, and the name took the taps of the reply's text below it.
+  - Checked: unit tests, release build, the demo on the emulator (avatar, name, reply, forward, long press, selecting). Not checked: a
+    live account, anonymous admins and channels writing in a group, TalkBack.
+
 - 2026-12-25 (Claude, round videos lost after error 400; no version bump):
   - TDLib refuses a round video above 12 MB with error 400, and a refused recording was deleted. Most likely cause: CameraX used the
     bitrate of the phone's camera profile. Not confirmed: the phone's log no longer covered it and the app showed only the code.

@@ -103,6 +103,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.unit.Dp
+import dev.tgclient.ui.OverMediaTheme
+import kotlin.math.roundToInt
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -229,38 +238,40 @@ private fun ViewerPager(
             timestampSeek = timestampSeek?.takeIf { it.pageId == item.id },
             onZoom = { if (active) zoomed = it },
             onClose = onClose
-        )
+        ) { onControls ->
+            val screenEdge = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+            val source = remember(items, item) { viewerCaptionSource(items, item) }
+            if (source != null) {
+                val openTimestamp = LocalMediaTimestamp.current
+                val open = remember(item, openTimestamp) {
+                    { id: Long, seconds: Int ->
+                        if (item.videoReply != null && item.motion && !item.silentLoop && seconds >= 0) {
+                            timestampSeek = ViewerTimestampSeek(item.id, seconds * 1000L)
+                        } else openTimestamp?.invoke(id, seconds)
+                        Unit
+                    }
+                }
+                CompositionLocalProvider(LocalMediaTimestamp provides open) {
+                    ViewerCaption(
+                        checkNotNull(source.caption), source.sourceMessageId.takeIf { source.archivedPath == null },
+                        active, Modifier.weight(1f, fill = false),
+                        if (onControls || item.attachment != null) Modifier else Modifier.windowInsetsPadding(screenEdge)
+                    )
+                }
+            }
+            item.attachment?.let { attachment ->
+                FileAttachmentRow(
+                    attachment, files, Color.White,
+                    Modifier.windowInsetsPadding(screenEdge).padding(12.dp).fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
     }
 
     val now = items.getOrNull(pager.currentPage) ?: return
     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing)) {
         ViewerHeader(now, pager.currentPage, items.size, session, files, onClose, Modifier)
-        val caption = now.caption
-        if (caption != null && caption.text.isNotBlank()) {
-            val openTimestamp = LocalMediaTimestamp.current
-            val open = remember(now, openTimestamp) {
-                { id: Long, seconds: Int ->
-                    if (now.videoReply != null && now.motion && !now.silentLoop && seconds >= 0) {
-                        timestampSeek = ViewerTimestampSeek(now.id, seconds * 1000L)
-                    } else openTimestamp?.invoke(id, seconds)
-                    Unit
-                }
-            }
-            key(now.id) {
-                CompositionLocalProvider(LocalMediaTimestamp provides open) {
-                    ViewerCaption(caption, now.sourceMessageId.takeIf { now.archivedPath == null })
-                }
-            }
-        }
-    }
-    now.attachment?.let { attachment ->
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
-            FileAttachmentRow(
-                attachment, files, Color.White,
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 12.dp, vertical = 4.dp)
-            )
-        }
     }
     if (pagingError) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 74.dp)) {
@@ -364,19 +375,48 @@ private fun ViewerHeader(
     }
 }
 
+/** Three lines of the post's text over the bottom of the picture. A tap shows all of it, another one makes it small again. */
 @Composable
-private fun ViewerCaption(caption: TdApi.FormattedText, sourceId: Long?) {
+private fun ViewerCaption(caption: TdApi.FormattedText, sourceId: Long?, active: Boolean, modifier: Modifier, inside: Modifier) {
     var revealed by remember(caption) { mutableStateOf(emptySet<Int>()) }
+    var expanded by remember(caption) { mutableStateOf(false) }
     val mask = stringResource(R.string.message_spoiler_mask).first()
     val blocks = remember(caption, revealed, mask, sourceId) {
         formatMessageText(caption, mask, revealed, timestampSourceId = sourceId) { revealed = revealed + it }
     }
-    Column(
-        Modifier.fillMaxWidth().heightIn(max = 144.dp)
-            .background(MaterialTheme.colorScheme.surface)
-            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)
-    ) {
-        MessageTextBlocks(blocks, MaterialTheme.colorScheme.onSurface)
+    val scroll = rememberScrollState()
+    val cut = !expanded && scroll.maxValue in 1 until Int.MAX_VALUE
+    LaunchedEffect(active) { if (!active) expanded = false }
+    LaunchedEffect(expanded) { if (!expanded) scroll.scrollTo(0) }
+    BackHandler(expanded && active) { expanded = false }
+    val style = MaterialTheme.typography.bodyLarge
+    val collapsedHeight = with(LocalDensity.current) { (style.lineHeight.toPx() * 3).roundToInt().toDp() }
+    OverMediaTheme {
+        Box(
+            modifier.fillMaxWidth().background(Color.Black.copy(alpha = if (expanded) 0.84f else 0.6f))
+                .then(if (LocalReduceMotion.current) Modifier else Modifier.animateContentSize())
+                .then(
+                    if (!expanded) Modifier
+                    else Modifier.clickable(onClickLabel = stringResource(R.string.viewer_caption_collapse)) { expanded = false }
+                )
+        ) {
+            Column(
+                inside.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 40.dp, bottom = 8.dp)
+                    .heightIn(max = if (expanded) Dp.Infinity else collapsedHeight)
+                    .verticalScroll(scroll, enabled = expanded)
+            ) {
+                MessageTextBlocks(blocks, Color.White, style)
+            }
+            if (cut || expanded) Icon(
+                painterResource(R.drawable.ic_down), null,
+                Modifier.align(Alignment.TopEnd).padding(10.dp).size(20.dp).rotate(if (expanded) 0f else 180f), Color.White
+            )
+            // Links work once the text is open: until then a tap anywhere opens it.
+            if (cut) Box(
+                Modifier.matchParentSize()
+                    .clickable(onClickLabel = stringResource(R.string.viewer_caption_expand)) { expanded = true }
+            )
+        }
     }
 }
 
@@ -410,7 +450,8 @@ private fun ViewerMediaPage(
     startPositionMs: Long,
     timestampSeek: ViewerTimestampSeek?,
     onZoom: (Boolean) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    footer: @Composable ColumnScope.(onControls: Boolean) -> Unit
 ) {
     var revealed by remember(item.id) { mutableStateOf(revealedAtOpen || !item.image.hasSpoiler) }
     val reduceMotion = LocalReduceMotion.current
@@ -474,6 +515,8 @@ private fun ViewerMediaPage(
     var fitRatio by remember(item.id) { mutableFloatStateOf(item.image.originalAspectRatio) }
     val swipeThreshold = with(LocalDensity.current) { 110.dp.toPx() }
     LaunchedEffect(active) { if (active) zoomChanged(transform.scale > 1f) }
+    // The text of the post stands on the video's controls.
+    var controlsHeight by remember(item.id) { mutableIntStateOf(0) }
 
     Box(Modifier.fillMaxSize().clipToBounds()) {
         BoxWithConstraints(
@@ -592,6 +635,7 @@ private fun ViewerMediaPage(
                         uri, streaming, item.loop, silent = item.silentLoop,
                         showControls = !item.silentLoop || manualAnimation,
                         playback, layer, startPositionMs, timestampSeek,
+                        onControlsHeight = { controlsHeight = it },
                         onReply = replyTarget?.takeIf { canReply }?.let { target ->
                             { seconds, text -> session.outbox.sendViewerReply(target, seconds, text) }
                         },
@@ -607,6 +651,16 @@ private fun ViewerMediaPage(
             val loading = if (item.previewOnly) thumbnailId.takeIf { thumbnailPath == null }
                 else fileId.takeIf { fullPath == null }
             if (loading != null) ViewerProgress(files, loading, Modifier.align(Alignment.Center))
+        }
+        // A zoomed picture is not covered by its text.
+        val covered by remember(transform) { derivedStateOf { transform.scale <= 1f } }
+        if (covered) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    // The header stays free.
+                    .padding(top = 64.dp, bottom = with(LocalDensity.current) { controlsHeight.toDp() })
+            ) { footer(controlsHeight > 0) }
         }
         if (active && failed) {
             val reason = failure.orEmpty()

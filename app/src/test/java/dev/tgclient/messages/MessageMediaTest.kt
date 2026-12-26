@@ -101,6 +101,29 @@ class MessageMediaTest {
         assertNull(safeFileName("../.."))
     }
 
+    @Test
+    fun theOnlyTextOfAnAlbumBelongsToAllOfIt() {
+        val text = TdApi.FormattedText("About all", emptyArray())
+        val first = viewerItem(1).copy(albumId = 7, caption = text)
+        val second = viewerItem(2).copy(albumId = 7)
+        val alone = viewerItem(3)
+        val items = listOf(first, second, alone, viewerItem(4).copy(albumId = 8))
+        assertSame(first, viewerCaptionSource(items, first))
+        assertSame(first, viewerCaptionSource(items, second))
+        assertNull(viewerCaptionSource(items, alone))
+        assertNull(viewerCaptionSource(items, items.last()))
+    }
+
+    @Test
+    fun severalTextsOfAnAlbumStayWithTheirOwnPictures() {
+        val first = viewerItem(1).copy(albumId = 7, caption = TdApi.FormattedText("One", emptyArray()))
+        val second = viewerItem(2).copy(albumId = 7, caption = TdApi.FormattedText("Two", emptyArray()))
+        val third = viewerItem(3).copy(albumId = 7, caption = TdApi.FormattedText(" ", emptyArray()))
+        val items = listOf(first, second, third)
+        assertSame(second, viewerCaptionSource(items, second))
+        assertNull(viewerCaptionSource(items, third))
+    }
+
     private fun viewerItem(id: Long, sender: String = "") = ViewerMedia(
         id, sender, null, "", MediaImage(null, null, 1f, 0), 0, "image/jpeg", "",
         motion = false, loop = false, previewOnly = false, canSave = true

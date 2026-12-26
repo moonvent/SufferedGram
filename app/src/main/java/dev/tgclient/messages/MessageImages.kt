@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.files.videoFrame
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -122,6 +123,7 @@ internal fun MessageImage(
             local
         }
     } else image.archivedPath.takeIf { revealed }
+    val video = image.archivedVideo.takeIf { revealed && path == null }
     val interaction = when {
         !revealed -> Modifier.clickable(onClickLabel = stringResource(R.string.message_media_spoiler)) { revealed = true }
         image.viewerMessageId != null && onOpen != null -> Modifier.combinedClickable(
@@ -140,7 +142,7 @@ internal fun MessageImage(
             .semantics { contentDescription = description }.then(interaction),
         contentAlignment = Alignment.Center
     ) {
-        var fullImageShown by remember(path, image) { mutableStateOf(false) }
+        var fullImageShown by remember(path, video, image) { mutableStateOf(false) }
         val miniature = image.minithumbnail
         if (visible && !fullImageShown && miniature != null) {
             val placeholder = remember(context, miniature, pixelWidth, pixelHeight) {
@@ -155,16 +157,18 @@ internal fun MessageImage(
                 contentScale = ContentScale.Crop
             )
         }
-        if (visible && path != null) {
-            val request = remember(context, path, pixelWidth, pixelHeight) {
-                ImageRequest.Builder(context).data(path.coilMediaData()).size(pixelWidth, pixelHeight)
-                    .scale(Scale.FILL).crossfade(false).build()
+        if (visible && (path != null || video != null)) {
+            val request = remember(context, path, video, pixelWidth, pixelHeight) {
+                val source = ImageRequest.Builder(context)
+                if (path != null) source.data(path.coilMediaData())
+                else if (video != null) source.videoFrame(video, pixelWidth, pixelHeight)
+                source.size(pixelWidth, pixelHeight).scale(Scale.FILL).crossfade(false).build()
             }
             AsyncImage(
                 model = request, contentDescription = null, modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 onSuccess = { fullImageShown = true },
-                onError = { if (fileId != null) files.invalidateMissing(fileId, path) }
+                onError = { if (fileId != null && path != null) files.invalidateMissing(fileId, path) }
             )
         }
         val loop = image.loop

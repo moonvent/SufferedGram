@@ -1,19 +1,14 @@
 package dev.tgclient.media
 
 import dev.tgclient.settings.LocalSpokenFeedback
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,32 +27,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tgclient.R
-import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -113,18 +98,28 @@ internal fun MiniPlayer(
         if (controls.started) {
             val position = playback.state.collectAsStateWithLifecycle()
             val spoken = if (LocalSpokenFeedback.current) spokenPlaybackPosition(item, position) else null
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                SoundProgress(null, {
+            // Room below, or the thumb touches the divider and seems to stand in the message field.
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                MediaSeekBar(seekDescription(item), {
                     val current = position.value
                     if (current.controls.item?.key == item.key && current.durationMs > 0) {
                         (current.positionMs.toFloat() / current.durationMs).coerceIn(0f, 1f)
                     } else 0f
-                }, spoken) { playback.seekCurrent(item, it) }
+                }, spokenPosition = spoken) { playback.seekCurrent(item, it) }
             }
         }
         AccessibleDivider()
     }
 }
+
+@Composable
+private fun seekDescription(item: PlaybackItem): String = stringResource(
+    when (item.key.kind) {
+        PlaybackKind.Voice -> R.string.voice_seek
+        PlaybackKind.VideoNote -> R.string.video_seek
+        PlaybackKind.Audio -> R.string.rich_audio_seek
+    }
+)
 
 /** The chat the message comes from, and its sender when that is someone else, as in "Team chat · Alex". */
 @Composable
@@ -212,7 +207,13 @@ internal fun SoundBubble(
                 else (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
             }
             val spokenPosition = if (LocalSpokenFeedback.current) spokenPlaybackPosition(item, position) else null
-            SoundProgress(waveform, drawFraction, spokenPosition) { playback.seek(item, voiceQueue(), it) }
+            val seek: (Float) -> Unit = { playback.seek(item, voiceQueue(), it) }
+            if (waveform != null) VoiceSeekBar(waveform, seekDescription(item), drawFraction, spokenPosition, seek)
+            else MediaSeekBar(
+                seekDescription(item), drawFraction, spokenPosition = spokenPosition,
+                // The usual colour is that of an own message's bubble.
+                inactive = accent.copy(alpha = 0.25f), onSeek = seek
+            )
             Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
                 val seconds by remember(position, item.key, item.durationMs) {
                     derivedStateOf {
@@ -279,88 +280,6 @@ internal fun PlaybackIcon(
             stringResource(description), tint = color
         )
     }
-}
-
-@Composable
-private fun SoundProgress(
-    samples: VoiceSamples?, position: () -> Float, spokenPosition: String?, onSeek: (Float) -> Unit
-) {
-    val seek by rememberUpdatedState(onSeek)
-    val playedPosition by rememberUpdatedState(position)
-    val dragPosition = remember { mutableFloatStateOf(Float.NaN) }
-    val description = stringResource(if (samples == null) R.string.rich_audio_seek else R.string.voice_seek)
-    val accent = MaterialTheme.colorScheme.primary
-    val dimmed = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-    val accessibilityPosition by remember {
-        derivedStateOf { (playedPosition() * 20).toInt() / 20f }
-    }
-    Canvas(
-        Modifier.fillMaxWidth().height(if (samples == null) 18.dp else 30.dp)
-            .semantics {
-                contentDescription = description
-                progressBarRangeInfo = ProgressBarRangeInfo(accessibilityPosition, 0f..1f)
-                if (spokenPosition != null) stateDescription = spokenPosition
-                setProgress {
-                    seek(it.coerceIn(0f, 1f))
-                    true
-                }
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    var dragging = false
-                    try {
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            if (change.isConsumed) break
-                            val fraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            if (!change.pressed) {
-                                if (dragging || (change.position.x in 0f..size.width.toFloat() &&
-                                        change.position.y in 0f..size.height.toFloat())) {
-                                    change.consume()
-                                    seek(fraction)
-                                }
-                                break
-                            }
-                            val delta = change.position - down.position
-                            if (!dragging && abs(delta.y) > viewConfiguration.touchSlop && abs(delta.y) > abs(delta.x)) break
-                            if (dragging || abs(delta.x) > viewConfiguration.touchSlop) {
-                                dragging = true
-                                change.consume()
-                                dragPosition.floatValue = fraction
-                            }
-                        }
-                    } finally {
-                        dragPosition.floatValue = Float.NaN
-                    }
-                }
-            }
-            .drawWithCache {
-                val stroke = 2.5.dp.toPx()
-                val count = (size.width / (stroke + 2.dp.toPx())).toInt().coerceAtLeast(1)
-                val step = size.width / count
-                val bars = samples?.resample(count)
-                val heightScale = (size.height - stroke) / 62f
-                onDrawBehind {
-                    val fraction = dragPosition.floatValue.takeUnless(Float::isNaN) ?: playedPosition()
-                    if (bars == null) {
-                        val start = Offset(0f, center.y)
-                        drawLine(dimmed, start, Offset(size.width, center.y), stroke, StrokeCap.Round)
-                        if (fraction > 0) drawLine(accent, start, Offset(fraction * size.width, center.y), stroke, StrokeCap.Round)
-                    } else {
-                        for (index in bars.indices) {
-                            val x = (index + 0.5f) * step
-                            val height = bars[index] * heightScale
-                            drawLine(
-                                if (x <= fraction * size.width) accent else dimmed,
-                                Offset(x, center.y - height), Offset(x, center.y + height), stroke, StrokeCap.Round
-                            )
-                        }
-                    }
-                }
-            }
-    ) {}
 }
 
 @Composable

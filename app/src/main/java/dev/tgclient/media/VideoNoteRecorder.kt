@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val RECORDING_LINGER_MS = 5_000L
+private const val ZOOM_RETURN_MS = 300L
 
 @OptIn(ExperimentalPersistentRecording::class, ExperimentalCamera2Interop::class)
 @Stable
@@ -110,6 +111,7 @@ internal class VideoNoteRecorder(
     private val rejectedSmooth = mutableSetOf<VideoNoteCamera.Lens>()
     /** What the user chose during this recording. Flipping back to a lens returns to it. */
     private val zooms = mutableMapOf<VideoNoteCamera.Lens, Float>()
+    private var zoomReturn: Job? = null
     private var linger: Job? = null
     private val streamObserver = Observer<PreviewView.StreamState> { stream ->
         streaming = stream == PreviewView.StreamState.STREAMING
@@ -283,12 +285,38 @@ internal class VideoNoteRecorder(
     private fun startZoom(lens: VideoNoteCamera.Lens): Float =
         zooms[lens] ?: if (lens.front) preferences.videoNoteFrontZoom.value?.ratio ?: 1f else 1f
 
+    /** Zooms and stays there. */
     fun zoomTo(ratio: Float) {
-        val active = binding ?: return
-        if (state == null || capture?.finishing != false) return
+        val active = zoomable() ?: return
+        zoomReturn?.cancel()
         applyZoom(active, ratio)
         zoom?.let { zooms[active.lens] = it }
     }
+
+    /** Zooms while fingers are on the circle; [endZoomGesture] goes back. */
+    fun zoomBy(factor: Float) {
+        val active = zoomable() ?: return
+        zoomReturn?.cancel()
+        zoom?.let { applyZoom(active, it * factor) }
+    }
+
+    fun endZoomGesture() {
+        val active = zoomable() ?: return
+        val from = zoom ?: return
+        val target = active.zoomRange.clamp(startZoom(active.lens))
+        zoomReturn?.cancel()
+        zoomReturn = scope.launch {
+            val started = SystemClock.uptimeMillis()
+            while (binding === active && zoomable() != null) {
+                val progress = (SystemClock.uptimeMillis() - started).toFloat() / ZOOM_RETURN_MS
+                applyZoom(active, zoomOnTheWayBack(from, target, progress))
+                if (progress >= 1f) break
+                delay(16)
+            }
+        }
+    }
+
+    private fun zoomable(): Binding? = binding.takeIf { state != null && capture?.finishing == false }
 
     private fun applyZoom(active: Binding, ratio: Float) {
         val wanted = active.zoomRange.clamp(ratio)

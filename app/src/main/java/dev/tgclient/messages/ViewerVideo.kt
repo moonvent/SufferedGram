@@ -1,5 +1,6 @@
 package dev.tgclient.messages
 
+import dev.tgclient.media.MediaSeekBar
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -22,14 +23,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +42,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -96,6 +96,7 @@ internal fun ViewerVideo(
     layer: Modifier,
     startPositionMs: Long,
     timestampSeek: ViewerTimestampSeek?,
+    onControlsHeight: (Int) -> Unit,
     onReply: (suspend (Long?, String) -> Boolean)?,
     onError: (PlaybackException) -> Unit
 ) {
@@ -111,7 +112,7 @@ internal fun ViewerVideo(
                 .build())
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                !silent && playback.pausesMusicForMedia
+                false
             )
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
@@ -122,6 +123,7 @@ internal fun ViewerVideo(
     var boosted by remember(player) { mutableStateOf(false) }
     var boostRestorePause by remember(player) { mutableStateOf(false) }
     var rewind by remember(player) { mutableStateOf<Job?>(null) }
+    var pausedForReply by remember(player) { mutableStateOf(false) }
     var rewindRestorePlayback by remember(player) { mutableStateOf(false) }
     val holdForward: (Boolean) -> Unit = { held ->
         if (held && !boosted && rewind == null) {
@@ -162,6 +164,7 @@ internal fun ViewerVideo(
         }
         playback.stop()
         player.addListener(listener)
+        val focus = if (silent) null else playback.movieFocus(player) { rewind != null || pausedForReply }
         val item = MediaItem.fromUri(uri)
         if (stream == null) player.setMediaItem(item)
         else player.setMediaSource(ProgressiveMediaSource.Factory(stream).createMediaSource(item))
@@ -171,6 +174,7 @@ internal fun ViewerVideo(
         onDispose {
             rewind?.cancel()
             player.removeListener(listener)
+            focus?.close()
             player.release()
         }
     }
@@ -206,9 +210,11 @@ internal fun ViewerVideo(
         if (!rendered) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         if (showControls) {
             ViewerVideoControls(
-                player, playing, duration, speed, playback, startPositionMs, onReply, holdBack, holdForward,
-                Modifier.align(Alignment.BottomCenter)
+                player, playing, duration, speed, playback, startPositionMs, pausedForReply, { pausedForReply = it },
+                onReply, holdBack, holdForward,
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { onControlsHeight(it.height) }
             )
+            DisposableEffect(Unit) { onDispose { onControlsHeight(0) } }
         }
     }
 }
@@ -221,19 +227,19 @@ private fun ViewerVideoControls(
     speed: Float,
     playback: MediaPlaybackController,
     startPositionMs: Long,
+    pausedForReply: Boolean,
+    onPausedForReply: (Boolean) -> Unit,
     onReply: (suspend (Long?, String) -> Boolean)?,
     holdBack: (Boolean) -> Unit,
     holdForward: (Boolean) -> Unit,
     modifier: Modifier
 ) {
     var position by remember(player) { mutableLongStateOf(startPositionMs) }
-    var dragging by remember(player) { mutableFloatStateOf(Float.NaN) }
-    var pausedForReply by remember(player) { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (playWhenReady) pausedForReply = false
+                if (playWhenReady) onPausedForReply(false)
             }
 
             override fun onPositionDiscontinuity(
@@ -271,7 +277,7 @@ private fun ViewerVideoControls(
             }
             PlaybackSeekButton(false, duration > 0L, player, step, holdBack)
             IconButton(onClick = {
-                pausedForReply = false
+                onPausedForReply(false)
                 if (playing) {
                     player.pause()
                     position = player.currentPosition
@@ -286,20 +292,13 @@ private fun ViewerVideoControls(
                 )
             }
             PlaybackSeekButton(true, duration > 0L, player, step, holdForward)
-            Slider(
-                value = dragging.takeUnless(Float::isNaN) ?: (position.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f),
-                onValueChange = { dragging = it },
-                onValueChangeFinished = {
-                    if (!dragging.isNaN()) {
-                        val requested = (dragging * duration).toLong()
-                        player.seekTo(requested)
-                        position = player.currentPosition
-                        dragging = Float.NaN
-                    }
-                },
-                enabled = duration > 0L,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = seek }
-            )
+            MediaSeekBar(
+                seek, { (position.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                Modifier.weight(1f).padding(horizontal = 8.dp), height = 48.dp, enabled = duration > 0L
+            ) {
+                player.seekTo((it * duration).toLong())
+                position = player.currentPosition
+            }
             SpeedButton(speed, playback)
         }
         if (onReply != null) {
@@ -307,13 +306,13 @@ private fun ViewerVideoControls(
             ViewerTimecodeRow(
                 player, seconds = { seconds.value },
                 onFirstInput = {
-                    pausedForReply = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+                    onPausedForReply(player.playWhenReady && player.playbackState != Player.STATE_ENDED)
                     player.pause()
                     position = player.currentPosition
                 },
                 onAccepted = {
                     val resume = pausedForReply && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    pausedForReply = false
+                    onPausedForReply(false)
                     if (resume) {
                         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
                         player.play()

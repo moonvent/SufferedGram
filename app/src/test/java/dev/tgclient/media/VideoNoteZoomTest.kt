@@ -18,4 +18,12 @@ class VideoNoteZoomTest {
         assertEquals(0.6f, nextZoom(5f, 0.6f))
         assertEquals(1f, nextZoom(0.7f, 0.5f))
     }
+
+    @Test
+    fun `a zoom made with fingers goes back smoothly`() {
+        assertEquals(4f, zoomOnTheWayBack(4f, 1f, 0f), 0.001f)
+        assertEquals(2f, zoomOnTheWayBack(4f, 1f, 1f - kotlin.math.sqrt(0.5f)), 0.001f)
+        assertEquals(1f, zoomOnTheWayBack(4f, 1f, 1.2f))
+        assertEquals(1f, zoomOnTheWayBack(0.5f, 1f, 1f))
+    }
 }

@@ -54,6 +54,14 @@ internal data class ReleaseNotes(val id: Int, val items: List<WhatsNewItem>)
  */
 internal val releaseNotes = listOf(
     ReleaseNotes(
+        4, listOf(
+            WhatsNewItem(R.drawable.ic_down, R.string.whats_new_bottom_title, R.string.whats_new_bottom_body),
+            WhatsNewItem(R.drawable.ic_video_note, R.string.whats_new_circles_title, R.string.whats_new_circles_body),
+            WhatsNewItem(R.drawable.ic_audio, R.string.whats_new_music_title, R.string.whats_new_music_body),
+            WhatsNewItem(R.drawable.ic_profile_link, R.string.whats_new_links_title, R.string.whats_new_links_body)
+        )
+    ),
+    ReleaseNotes(
         3, listOf(
             WhatsNewItem(R.drawable.ic_profile_groups, R.string.whats_new_chats_title, R.string.whats_new_chats_body),
             WhatsNewItem(R.drawable.ic_profile_person, R.string.whats_new_mentions_title, R.string.whats_new_mentions_body),

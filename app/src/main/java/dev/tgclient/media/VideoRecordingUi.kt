@@ -78,7 +78,17 @@ internal fun zoomLabel(ratio: Float): String {
     return stringResource(R.string.video_note_zoom_ratio, format.format(ratio))
 }
 
-/** Pinching the circle or dragging one finger up and down zooms, so it also works while the other hand holds the button. */
+/** How far a zoom made with fingers has gone back at [progress]. Equal steps in time change the picture by equal ratios. */
+internal fun zoomOnTheWayBack(from: Float, target: Float, progress: Float): Float {
+    if (progress >= 1f) return target
+    val eased = 1f - (1f - progress.coerceAtLeast(0f)).pow(2)
+    return from * (target / from).pow(eased)
+}
+
+/**
+ * Pinching the circle or dragging one finger up and down zooms, so it also works while the other hand holds the button.
+ * The zoom goes back when the fingers lift. The button's zoom stays.
+ */
 @Composable
 private fun VideoZoomControl(recorder: VideoNoteRecorder) {
     val zoom = recorder.zoom ?: return
@@ -91,28 +101,32 @@ private fun VideoZoomControl(recorder: VideoNoteRecorder) {
                 awaitFirstDown(requireUnconsumed = false)
                 var dragged = 0f
                 var zooming = false
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val pressed = event.changes.filter { it.pressed }
-                    if (pressed.isEmpty()) {
-                        // Otherwise the end of a drag that began on the button would also press it.
-                        if (zooming) event.changes.forEach { it.consume() }
-                        break
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) {
+                            // Otherwise the end of a drag that began on the button would also press it.
+                            if (zooming) event.changes.forEach { it.consume() }
+                            break
+                        }
+                        val factor = if (pressed.size > 1) {
+                            zooming = true
+                            event.calculateZoom()
+                        } else {
+                            val movement = pressed.single().positionChange().y
+                            dragged += movement
+                            val started = zooming
+                            zooming = zooming || abs(dragged) > viewConfiguration.touchSlop
+                            if (started) DRAG_ZOOM.pow(-movement / size.height) else 1f
+                        }
+                        if (zooming) {
+                            if (factor != 1f) recorder.zoomBy(factor)
+                            event.changes.forEach { it.consume() }
+                        }
                     }
-                    val factor = if (pressed.size > 1) {
-                        zooming = true
-                        event.calculateZoom()
-                    } else {
-                        val movement = pressed.single().positionChange().y
-                        dragged += movement
-                        val started = zooming
-                        zooming = zooming || abs(dragged) > viewConfiguration.touchSlop
-                        if (started) DRAG_ZOOM.pow(-movement / size.height) else 1f
-                    }
-                    if (zooming) {
-                        if (factor != 1f) recorder.zoom?.let { recorder.zoomTo(it * factor) }
-                        event.changes.forEach { it.consume() }
-                    }
+                } finally {
+                    if (zooming) recorder.endZoomGesture()
                 }
             }
         }.semantics {

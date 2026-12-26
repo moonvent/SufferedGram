@@ -5,6 +5,8 @@
     <string name="media_photo_copy_error">Could not copy the photo</string>
     <string name="media_open">Open media</string>
     <string name="viewer_close">Close media viewer</string>
+    <string name="viewer_caption_expand">Show all of the text</string>
+    <string name="viewer_caption_collapse">Show less of the text</string>
     <string name="media_actions">Media actions</string>
     <string name="media_date_time">%1$s, %2$s</string>
     <string name="media_counter">%1$s of %2$s</string>

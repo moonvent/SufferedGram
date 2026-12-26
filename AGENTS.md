@@ -211,6 +211,28 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-26 (Claude, Play build): SufferedGram 0.2.9 (version code 11), signed bundle `~/Downloads/SufferedGram-0.2.9-11.aab`: everything
+  since 0.2.8. "What's new" has notes with id 4. The user uploads it.
+
+- 2026-12-26 (Claude, one line for all playback, sharp previews of deleted videos and four more requests; no version bump):
+  - `MediaSeekBar`: one line for the player bar, audio files and videos in the viewer. It looks like Material's slider, but is drawn by hand,
+    because a chat can show many. Voice messages in a chat keep their waveform (`VoiceSeekBar`; the user missed it), round videos their ring.
+  - Music goes on after a voice message, a round video or a video: `PlaybackFocus` asks for the audio focus for a while only. ExoPlayer's own
+    handling asks for it for good when the usage is media, so do not turn that on again. The focus is given back 0.7 s after a pause or the end,
+    so that music does not come in between two messages. After headphones are unplugged music stays off.
+  - Viewer: the post's text is at the bottom, three lines, a tap opens all of it over the picture. The only text of an album is shown on all of
+    its pictures (`viewerCaptionSource`). It hides while the picture is zoomed.
+  - Recording: a zoom made with fingers goes back when they lift, the button's zoom stays. What the recording paused plays on after it, also
+    after cancelling, but not after a call (`pauseForCall`).
+  - When playback goes on to the next message by itself, the chat moves to it, unless the finished one was no longer on the screen.
+  - The keyboard hides at once for the viewer, a round video, a profile, the start of a swipe back and any other screen
+    (`rememberKeyboardDismissal`). It used to wait until the text field left the screen, and stayed over the viewer.
+  - Deleted round videos, videos and GIFs show the first frame of the saved file (`files/VideoFrame.kt`) instead of the blurred miniature.
+    Without a saved file the miniature stays.
+  - Checked: 342 unit tests, release build, the demo on the emulator (each point; the deleted round video with a temporary demo message; music
+    with a small test app that logs its audio focus). Not checked: a real music app, unplugging headphones, deleted ordinary videos and GIFs, a
+    call during a recording, the text hiding on zoom, the dark theme, TalkBack.
+
 - 2026-12-26 (Claude, round videos as wide as the screen, one player at the bottom; no version bump):
   - The player is always above the bottom bar, in an open chat too. Round videos used to have theirs over the top of the feed there. The list
     moves up by the player's height when it appears, as it did for voice messages.
@@ -220,25 +242,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - Checked: unit tests, release build, the demo on the emulator (a round video in the chat and back in the list, a start without a saved
     choice, the setting off after a restart, recording and playing at the new size). Installed on the phone. Not checked: someone else's
     round video (in the demo only sent ones were seen), a phone held sideways.
-
-- 2026-12-25 (Claude, zoom in round videos, sending them without a wait; no version bump):
-  - Zoom while recording: a pinch, one finger up or down the circle (also with the button held), or the button "1×" (2× and back).
-    Each lens keeps its zoom within a recording. Settings > Media > "Front camera zoom in video messages" is where the front one starts.
-  - The user's phone offers apps two cameras only, the main one and the selfie one, both from 1× to 8×. The ultra-wide one is hidden from
-    apps (`vendor.camera.aux.packagelist` names Motorola's own), so there is no choice of lens. On phones whose back camera goes below 1×
-    the button includes that step. Round videos show all that the selfie lens sees.
-  - The circle while recording is 1.5 times larger (up to 390 dp), with a 1280x960 preview. The recording itself stays 480x480.
-  - The camera's sharpening is off (`EDGE_MODE_OFF`): the user saw lines beside white letters. The likely cause.
-  - The composer returns as soon as a round video is sent. It used to wait until the sound was added (3 s for two minutes on the phone).
-    The recorder hands over a `Deferred` file; the reply is taken at once and put back if there is nothing to send (`MessageDraft.putBack`).
-  - Checked: unit tests, release build, the demo on the emulator with two cameras (all ways to zoom, flipping, the setting, typing at once, two
-    recordings in a row, leaving the chat at once, a reply, recording with the keyboard open). The user then tried it on
-    the phone: all works. Not checked: the time to the first frame with the larger preview, paid chats, a camera below 1×.
-
-- 2026-12-25 (Claude, authors' profiles; no version bump):
-  - In groups and comments, tapping an author's avatar or name opens their profile. In a reply the name does too, while its text still leads to
-    the message. The name on a forward opens the profile when there is no original to open. Your own name leads nowhere
-    (`MessageAuthors.kt`, `LocalAuthorProfiles`).
-  - `ExactTouchTarget`: Compose widens a small tap target to 48 dp, and the name took the taps of the reply's text below it.
-  - Checked: unit tests, release build, the demo on the emulator (avatar, name, reply, forward, long press, selecting). Not checked: a
-    live account, anonymous admins and channels writing in a group, TalkBack.

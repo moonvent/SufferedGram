@@ -255,7 +255,10 @@ internal class MessageFormatting(
             MediaImage(
                 null, media.minithumbnail?.let(::MiniImage), aspect.coerceIn(0.65f, 2.4f), label,
                 hasSpoiler = content.spoiler,
-                archivedPath = media.localPath.takeIf { kind == MessageKind.Photo },
+                archivedPath = path.takeIf { kind == MessageKind.Photo },
+                archivedVideo = path.takeIf {
+                    kind == MessageKind.Circle || kind == MessageKind.Video || kind == MessageKind.Animation
+                },
                 originalAspectRatio = aspect
             )
         } else null

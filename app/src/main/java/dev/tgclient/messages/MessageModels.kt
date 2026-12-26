@@ -61,6 +61,8 @@ internal data class MediaImage(
     val hasSpoiler: Boolean = false,
     val wideFileId: Int? = null,
     val archivedPath: String? = null,
+    /** A saved video whose first picture stands in for a thumbnail. */
+    val archivedVideo: String? = null,
     val viewerMessageId: Long? = null,
     val originalAspectRatio: Float = aspectRatio,
     val fullSizeFileId: Int? = null,

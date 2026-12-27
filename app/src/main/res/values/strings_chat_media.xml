@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chat_media_title">Media, files and links</string>
+    <string name="chat_media_title">Chat content</string>
     <string name="chat_media_photos">Media</string>
     <string name="chat_media_voice">Voice</string>
     <string name="chat_media_round">Video messages</string>
@@ -19,4 +19,5 @@
     <string name="chat_media_error">Could not load this list.</string>
     <string name="chat_media_show">Show in chat</string>
     <string name="chat_media_by">%1$s · %2$s</string>
+    <string name="chat_media_profile">Content</string>
 </resources>

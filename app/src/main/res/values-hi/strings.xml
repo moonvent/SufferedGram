@@ -186,9 +186,6 @@
     <string name="developer_bot_error">समर्थन बॉट नहीं खुल सका. कृपया पुन: प्रयास करें।</string>
     <string name="settings_search_developer">फीडबैक समर्थन बग रिपोर्ट सुझाव सहायता बॉट</string>
     <string name="message_open_comment">टिप्पणी खोलें</string>
-    <string name="attachment_take_photo">फ़ोटो लें</string>
-    <string name="attachment_record_video">वीडियो रिकॉर्ड करें</string>
-    <string name="attachment_camera_failed">मीडिया कैप्चर नहीं कर सका. जांचें कि एक कैमरा ऐप उपलब्ध है।</string>
     <string name="attachment_camera_permission">फ़ोटो लेने या वीडियो रिकॉर्ड करने के लिए कैमरे की पहुंच की अनुमति दें।</string>
     <string name="settings_voice_microphone">डिफ़ॉल्ट रिकॉर्डिंग माइक्रोफ़ोन</string>
     <string name="settings_voice_microphone_auto">सिस्टम डिफ़ॉल्ट</string>

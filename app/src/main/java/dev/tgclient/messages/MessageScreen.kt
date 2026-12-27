@@ -198,6 +198,7 @@ internal fun MessageScreen(
     }
     val feed by session.feed.collectAsStateWithLifecycle()
     val composer by session.composer.collectAsStateWithLifecycle()
+    val staging = rememberComposerStaging(session)
     val lifecycle by owner.lifecycle.currentStateAsState()
     LaunchedEffect(playback, chatId, feed.playbackQueue) {
         playback.updateQueue(chatId, feed.playbackQueue)
@@ -597,7 +598,7 @@ internal fun MessageScreen(
                                 stickerPanelOpen, { stickerPanel = it }, {
                                     forcedPollQuiz = null
                                     pollComposer = true
-                                }, shareDraft, botActions, showBotCommandButton, inCall
+                                }, shareDraft, staging, botActions, showBotCommandButton, inCall
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }

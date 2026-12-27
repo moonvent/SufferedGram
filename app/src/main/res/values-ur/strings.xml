@@ -186,9 +186,6 @@
     <string name="developer_bot_error">سپورٹ بوٹ نہیں کھول سکا۔ براہ کرم دوبارہ کوشش کریں۔</string>
     <string name="settings_search_developer">فیڈ بیک سپورٹ بگ رپورٹ تجویز مدد بوٹ</string>
     <string name="message_open_comment">تبصرہ کھولیں۔</string>
-    <string name="attachment_take_photo">تصویر کھینچو</string>
-    <string name="attachment_record_video">ویڈیو ریکارڈ کریں۔</string>
-    <string name="attachment_camera_failed">میڈیا پر قبضہ نہیں کیا جا سکا۔ چیک کریں کہ کیمرہ ایپ دستیاب ہے۔</string>
     <string name="attachment_camera_permission">فوٹو لینے یا ویڈیو ریکارڈ کرنے کے لیے کیمرے تک رسائی کی اجازت دیں۔</string>
     <string name="settings_voice_microphone">ڈیفالٹ ریکارڈنگ مائکروفون</string>
     <string name="settings_voice_microphone_auto">سسٹم ڈیفالٹ</string>

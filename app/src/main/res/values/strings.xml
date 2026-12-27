@@ -187,9 +187,6 @@
     <string name="developer_bot_error">Could not open the support bot. Please try again.</string>
     <string name="settings_search_developer">feedback support bug report suggestion help bot</string>
     <string name="message_open_comment">Open comment</string>
-    <string name="attachment_take_photo">Take photo</string>
-    <string name="attachment_record_video">Record video</string>
-    <string name="attachment_camera_failed">Could not capture media. Check that a camera app is available.</string>
     <string name="attachment_camera_permission">Allow camera access to take photos or record video.</string>
     <string name="settings_voice_microphone">Default recording microphone</string>
     <string name="settings_voice_microphone_auto">System default</string>

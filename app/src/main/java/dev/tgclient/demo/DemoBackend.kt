@@ -801,6 +801,8 @@ internal class DemoBackend(
                         emit(UpdateMessageSendSucceeded(chat.message(sent), message.pendingId))
                     }
                     publishLast(chat)
+                    // The real server takes a chat out of the archive when its owner writes there.
+                    if (chat.archived) archive(chat, false)
                     if (thread != 0L) publishThread(chat)
                     emit(UpdateChatReadOutbox(chat.id, chat.last?.id ?: 0))
                     if (chat.id == DemoBot && contents.any { it is MessageText }) replyFromBot(chat)

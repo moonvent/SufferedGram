@@ -4,6 +4,15 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-26 (Claude, buttons inside posts; 0.2.10, version code 12):
+  - A post (rich message) can carry its own buttons, `PageBlockButtonRow`, for example "Take part" in a giveaway. They were shown as
+    "[Unsupported block]". `RichContent.Buttons` and `PostButtons` draw them, `BotActions.inline` handles the press like that of a bot's button.
+    A button within a line of text (`RichTextButton`) used to vanish: now it is text, with its link if it has one.
+  - Checked: 344 unit tests, release build, a temporary demo post on the emulator (press, answer, alert, colours, a disabled button).
+    The user pressed the button of a forwarded giveaway post on the phone: it works. Not checked: links and mini apps from such a button.
+  - Signed bundle `~/Downloads/SufferedGram-0.2.10-12.aab`. The user uploads it (0.2.9 is uploaded).
+  - Still "[Unsupported block]": tables, documents and chat links inside posts.
+
 - 2026-12-26 (Claude, Play build): SufferedGram 0.2.9 (version code 11), signed bundle `~/Downloads/SufferedGram-0.2.9-11.aab`: everything
   since 0.2.8. "What's new" has notes with id 4. The user uploads it.
 

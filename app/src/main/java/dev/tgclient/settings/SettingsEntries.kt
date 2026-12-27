@@ -91,6 +91,7 @@ internal fun chatSettings(preferences: SettingsPreferences, onFolders: () -> Uni
     val position by preferences.folderPosition.collectAsStateWithLifecycle()
     val side by preferences.selectionPanelSide.collectAsStateWithLifecycle()
     val newestAtBottom by preferences.newestAtBottom.collectAsStateWithLifecycle()
+    val keepArchived by preferences.keepArchivedWhenWriting.collectAsStateWithLifecycle()
     val forwardToArchived by preferences.forwardToArchived.collectAsStateWithLifecycle()
     return listOf(
         setting("edit_folders", SettingsCategory.Chats, R.string.folders_title, R.string.settings_search_edit_folders) {
@@ -109,6 +110,10 @@ internal fun chatSettings(preferences: SettingsPreferences, onFolders: () -> Uni
             "selection_panel", SettingsCategory.Chats, R.string.selection_panel_setting, R.string.settings_search_selection,
             side ?: SelectionPanelSide.Right, SelectionPanelSide.entries, { stringResource(it.label) },
             onChange = preferences::setSelectionPanelSide
+        ),
+        switchSetting(
+            "keep_archived", SettingsCategory.Chats, R.string.settings_keep_archived, R.string.settings_search_keep_archived,
+            keepArchived != false, stringResource(R.string.settings_keep_archived_summary), preferences::setKeepArchivedWhenWriting
         ),
         switchSetting(
             "forward_to_archived", SettingsCategory.Chats, R.string.settings_forward_archived, R.string.settings_search_forward_archived,

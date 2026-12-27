@@ -51,7 +51,9 @@ import dev.tgclient.settings.WhatsNewScreen
 import dev.tgclient.settings.AccessibilityOptions
 import dev.tgclient.sharing.IncomingShareNotice
 import dev.tgclient.sharing.IncomingSharePicker
+import dev.tgclient.sharing.LocalShareRouting
 import dev.tgclient.sharing.ShareDestination
+import dev.tgclient.sharing.ShareRouting
 import dev.tgclient.sharing.ShareRequest
 import dev.tgclient.sharing.ShareViewModel
 import dev.tgclient.sharing.isShareIntent
@@ -223,7 +225,11 @@ class MainActivity : ComponentActivity() {
                 shares.start(intent, cold = false)
             }
         }
+        val routing = remember(share?.id) {
+            ShareRouting(move = shares::move, sent = { share?.let { shares.sent(it.id) } })
+        }
         CompositionLocalProvider(
+            LocalShareRouting provides routing,
             LocalUriHandler provides internalLinks,
             LocalGuardedLinks provides uriHandler,
             LocalWebApps provides graph.webApps,
@@ -267,6 +273,7 @@ class MainActivity : ComponentActivity() {
                         onLinkOpened = { profile = null },
                         share = share,
                         onShareClosed = ::finishShare,
+                        onShareReopen = { shares.reopen(it.id) },
                         onFirstChatListDraw = app::finishStartup
                     )
                     profile?.let { ProfileScreen(it, graph.files, onClose = { profile = null }) }

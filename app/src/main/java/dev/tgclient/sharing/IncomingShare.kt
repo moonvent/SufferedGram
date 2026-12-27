@@ -11,6 +11,7 @@ import dev.tgclient.messages.StagedAttachments
 import dev.tgclient.messages.attachmentMimeType
 import dev.tgclient.messages.attachmentName
 import dev.tgclient.messages.copyAttachmentTo
+import dev.tgclient.messages.linkOrCopy
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -82,7 +83,9 @@ internal data class ShareDraft(
     val text: String,
     val files: List<AttachmentSource.Copied>,
     val failed: Int,
-    val cache: ShareCache
+    val cache: ShareCache,
+    val albumStarts: Set<AttachmentSource> = emptySet(),
+    val asFiles: Boolean = false
 ) {
     val requirements = ShareRequirements(
         text.isNotBlank(),
@@ -93,7 +96,10 @@ internal data class ShareDraft(
     val isEmpty = text.isBlank() && files.isEmpty()
 
     fun attachments(): StagedAttachments? = files.takeIf { it.isNotEmpty() }?.let {
-        StagedAttachments(it, fromMediaPicker = !requirements.documents, shareCache = cache, shareRequirements = requirements)
+        StagedAttachments(
+            it, fromMediaPicker = !requirements.documents, asMedia = !requirements.documents && !asFiles,
+            shareCache = cache, shareRequirements = requirements, albumStarts = albumStarts
+        )
     }
 }
 
@@ -122,10 +128,8 @@ internal class ShareCache(private val context: Context, private val id: String) 
         val resolver = context.contentResolver
         val shareDirectory = directory
         val files = share.streams.mapIndexedNotNull { index, uri ->
-            currentCoroutineContext().ensureActive()
             if (uri.scheme != "content") return@mapIndexedNotNull null
-            val subdirectory = File(shareDirectory, index.toString())
-            try {
+            store(File(shareDirectory, index.toString())) { subdirectory ->
                 val type = resolver.attachmentMimeType(uri)
                 val name = resolver.attachmentName(uri, type.ifBlank { intentType.orEmpty() })
                 val mime = type.takeUnless { it.isBlank() || it == "application/octet-stream" || '*' in it }
@@ -133,22 +137,59 @@ internal class ShareCache(private val context: Context, private val id: String) 
                     ?: intentType?.lowercase(Locale.ROOT)?.takeUnless { it == "*/*" }
                     ?: type
                 val file = File(subdirectory, name)
-                if (!subdirectory.mkdirs() && !subdirectory.isDirectory) throw IOException("Share directory unavailable")
                 resolver.openInputStream(uri)?.use { source ->
                     file.outputStream().use { source.copyAttachmentTo(it) }
                 } ?: throw IOException("Shared file unavailable")
                 AttachmentSource.Copied(file, mime, uri)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: IOException) {
-                subdirectory.deleteRecursively()
-                null
-            } catch (_: RuntimeException) {
-                subdirectory.deleteRecursively()
-                null
             }
         }
         return ShareDraft(share.text, files, share.streams.size - files.size, this)
+    }
+
+    /** Takes over what was staged in a chat, so that it can go to another one. */
+    suspend fun adopt(text: String, staged: StagedAttachments?): ShareDraft {
+        val sources = staged?.sources.orEmpty()
+        val resolver = context.contentResolver
+        val stored = sources.mapIndexedNotNull { index, source ->
+            store(File(directory, index.toString())) { subdirectory ->
+                when (source) {
+                    is AttachmentSource.Picked -> {
+                        val mime = resolver.attachmentMimeType(source.uri)
+                        val file = File(subdirectory, resolver.attachmentName(source.uri, mime))
+                        resolver.openInputStream(source.uri)?.use { input ->
+                            file.outputStream().use { input.copyAttachmentTo(it) }
+                        } ?: throw IOException("Attachment unavailable")
+                        AttachmentSource.Copied(file, mime, source.uri)
+                    }
+                    is AttachmentSource.Copied -> {
+                        val file = File(subdirectory, source.file.name)
+                        linkOrCopy(source.file, file)
+                        AttachmentSource.Copied(file, source.mimeType, source.original)
+                    }
+                }
+            }?.let { source to it }
+        }
+        return ShareDraft(
+            text, stored.map { it.second }, sources.size - stored.size, this,
+            albumStarts = stored.filter { it.first in staged?.albumStarts.orEmpty() }.mapTo(mutableSetOf()) { it.second },
+            asFiles = staged?.asMedia == false
+        )
+    }
+
+    private suspend fun store(subdirectory: File, copy: suspend (File) -> AttachmentSource.Copied): AttachmentSource.Copied? {
+        currentCoroutineContext().ensureActive()
+        return try {
+            if (!subdirectory.mkdirs() && !subdirectory.isDirectory) throw IOException("Share directory unavailable")
+            copy(subdirectory)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            subdirectory.deleteRecursively()
+            null
+        } catch (_: RuntimeException) {
+            subdirectory.deleteRecursively()
+            null
+        }
     }
 
     private companion object {

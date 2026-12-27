@@ -190,7 +190,10 @@ internal class AccountGraph(
     }
     val archive = MessageArchive(context, tdClient, files, storageSettings, tdScope, archiveStartup)
     val channelMediaCache = ChannelMediaCache(tdClient, auth, storageSettings, archive, tdScope)
-    val chats = ChatRepository(context, tdClient, files, tdScope, graph.initialDisplay)
+    val chats = ChatRepository(
+        context, tdClient, files, tdScope, graph.initialDisplay,
+        keepArchived = { settings.keepArchivedWhenWriting.value != false }
+    )
     val search = SearchRepository(context.applicationContext, tdClient, files, tdScope)
     val playback = MediaPlaybackController(context.applicationContext, files, tdClient, settings, accountJob)
     val messages = MessageRepository(context, tdClient, files, archive, tdScope, playback, recordedFiles)

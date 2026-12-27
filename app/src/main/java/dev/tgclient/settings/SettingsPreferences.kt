@@ -61,6 +61,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableForwardToArchived = MutableStateFlow<Boolean?>(null)
     /** Archived chats are offered when forwarding. */
     val forwardToArchived = mutableForwardToArchived.asStateFlow()
+    private val mutableKeepArchivedWhenWriting = MutableStateFlow<Boolean?>(null)
+    /** An archived chat stays in the archive when the user writes to it. */
+    val keepArchivedWhenWriting = mutableKeepArchivedWhenWriting.asStateFlow()
     private val mutableNewestAtBottom = MutableStateFlow<Boolean?>(null)
     /** Chat lists start at the bottom of the screen, within reach of the thumb. Also when forwarding and sharing. */
     val newestAtBottom = mutableNewestAtBottom.asStateFlow()
@@ -108,6 +111,7 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             mutablePauseMusicForVoice.compareAndSet(null, preferences.getBoolean("pause_music_voice", true))
             mutablePauseMusicForMedia.compareAndSet(null, preferences.getBoolean("pause_music_media", true))
             mutableForwardToArchived.compareAndSet(null, preferences.getBoolean("forward_to_archived", false))
+            mutableKeepArchivedWhenWriting.compareAndSet(null, preferences.getBoolean("keep_archived_when_writing", true))
             mutableNewestAtBottom.compareAndSet(null, preferences.getBoolean("newest_at_bottom", true))
             mutableQuietVoiceAlerts.compareAndSet(null, preferences.getBoolean("quiet_voice_alerts", true))
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
@@ -156,6 +160,11 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setPauseMusicForMedia(enabled: Boolean) {
         mutablePauseMusicForMedia.value = enabled
         scope.launch(io) { preferences.edit().putBoolean("pause_music_media", enabled).apply() }
+    }
+
+    fun setKeepArchivedWhenWriting(enabled: Boolean) {
+        mutableKeepArchivedWhenWriting.value = enabled
+        scope.launch(io) { preferences.edit().putBoolean("keep_archived_when_writing", enabled).apply() }
     }
 
     fun setForwardToArchived(enabled: Boolean) {

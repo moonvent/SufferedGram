@@ -6,6 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.InputChip
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -379,7 +383,8 @@ internal fun MessageForwardPicker(
     onBack: () -> Unit,
     onComplete: () -> Unit
 ) {
-    var targets by remember(request) { mutableStateOf<Set<Long>>(emptySet()) }
+    var chosen by remember(request) { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    val targets = chosen.keys
     var comment by rememberSaveable(request) { mutableStateOf("") }
     var commented by remember(request) { mutableStateOf<Set<Long>>(emptySet()) }
     var hideSender by remember(request) { mutableStateOf(false) }
@@ -400,8 +405,27 @@ internal fun MessageForwardPicker(
         onBack = { if (!sending) onBack() },
         selected = targets,
         fromBottom = newestAtBottom != false,
-        onTarget = { (id) -> targets = if (id in targets) targets - id else targets + id },
+        onTarget = { row -> chosen = if (row.id in chosen) chosen - row.id else chosen + (row.id to if (row.saved) savedTitle else row.title) },
         header = {
+            // A chat chosen by mistake may be far away in the list, or not in the results of the search any more.
+            if (chosen.isNotEmpty()) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for ((id, title) in chosen) {
+                    val name = title.ifBlank { stringResource(R.string.untitled_chat) }
+                    InputChip(
+                        selected = true, enabled = !sending, onClick = { chosen = chosen - id },
+                        label = { Text(name, Modifier.widthIn(max = 180.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = {
+                            Icon(
+                                painterResource(R.drawable.ic_close), stringResource(R.string.selected_chat_remove, name),
+                                Modifier.size(16.dp)
+                            )
+                        }
+                    )
+                }
+            }
             OutlinedTextField(
                 value = comment,
                 onValueChange = { comment = it },

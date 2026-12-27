@@ -186,9 +186,6 @@
     <string name="developer_bot_error">Hindi mabuksan ang support bot. Pakisubukang muli.</string>
     <string name="settings_search_developer">feedback suporta sa bug ulat mungkahi tulong bot</string>
     <string name="message_open_comment">Buksan ang komento</string>
-    <string name="attachment_take_photo">Kumuha ng larawan</string>
-    <string name="attachment_record_video">Mag-record ng video</string>
-    <string name="attachment_camera_failed">Hindi makuha ang media. Tingnan kung may available na camera app.</string>
     <string name="attachment_camera_permission">Payagan ang access ng camera na kumuha ng mga larawan o mag-record ng video.</string>
     <string name="settings_voice_microphone">Default na mikropono sa pag-record</string>
     <string name="settings_voice_microphone_auto">Default ng system</string>

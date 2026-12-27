@@ -204,12 +204,13 @@ internal class MessageOutbox(
         mutableComposer.value = permissions.copy(sending = true, sendError = null)
         job = appScope.launch {
             var accepted = 0
+            var passed = 0
             var error: String? = null
             var remaining = emptyList<Attachment>()
             try {
                 val price = payments.approve(selection.sources.size, mode) ?: return@launch
                 remaining = prepareAttachments(context, recordedFiles, selection.sources, asMedia, permissions)
-                for (size in attachmentBatchSizes(remaining.map(Attachment::isGif), asMedia)) {
+                for (size in attachmentBatchSizes(remaining.map(Attachment::isGif), asMedia, selection.breaks)) {
                     val batch = remaining.take(size)
                     val contents = batch.mapIndexed { index, item ->
                         val caption = if (accepted == 0 && index == 0) {
@@ -227,6 +228,7 @@ internal class MessageOutbox(
                         recordedFiles.sendAlbum(request, batch.map(Attachment::cacheFiles))
                     }
                     remaining = remaining.drop(size)
+                    passed += size
                     if (accepted == 0) {
                         if (timecode != null && messages.none { it.sendingState is TdApi.MessageSendingStateFailed }) {
                             draft.resumeTimecode(timecode)
@@ -248,12 +250,13 @@ internal class MessageOutbox(
             } finally {
                 recordedFiles.discard(remaining.flatMap(Attachment::cacheFiles))
                 // Sent captures live on as upload copies, and nobody can retry in a chat that has been left.
-                if (accepted > 0 || !active) selection.deleteCaptures()
+                selection.deleteCaptures(if (active) selection.sources.take(passed) else selection.sources)
                 if (active) {
                     draft.updateBar()
                     val current = mutableComposer.value
                     mutableComposer.value = current.copy(
-                        sending = false, accepted = current.accepted + if (accepted > 0) 1 else 0, sendError = error
+                        sending = false, accepted = current.accepted + if (accepted > 0) 1 else 0, sendError = error,
+                        unsent = selection.sources.size - passed
                     )
                     if (accepted > 0 && mode.schedule == null) showLatest()
                 }

@@ -192,9 +192,6 @@
     <string name="developer_bot_error">Не удалось открыть бота поддержки. Пожалуйста, попробуйте еще раз.</string>
     <string name="settings_search_developer">обратная связь поддержка отчет об ошибке предложение помощь бот</string>
     <string name="message_open_comment">Открыть комментарий</string>
-    <string name="attachment_take_photo">Сделать фото</string>
-    <string name="attachment_record_video">Записать видео</string>
-    <string name="attachment_camera_failed">Не удалось захватить медиа. Убедитесь, что приложение камеры доступно.</string>
     <string name="attachment_camera_permission">Разрешите доступ камере для фотосъемки или записи видео.</string>
     <string name="settings_voice_microphone">Записывающий микрофон по умолчанию</string>
     <string name="settings_voice_microphone_auto">Система по умолчанию</string>

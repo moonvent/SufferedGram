@@ -189,9 +189,6 @@
     <string name="developer_bot_error">Não foi possível abrir o bot de suporte. Por favor, tente novamente.</string>
     <string name="settings_search_developer">feedback suporte relatório de bug sugestão ajuda bot</string>
     <string name="message_open_comment">Abrir comentário</string>
-    <string name="attachment_take_photo">Tirar foto</string>
-    <string name="attachment_record_video">Gravar vídeo</string>
-    <string name="attachment_camera_failed">Não foi possível capturar mídia. Verifique se um aplicativo de câmera está disponível.</string>
     <string name="attachment_camera_permission">Permita o acesso da câmera para tirar fotos ou gravar vídeos.</string>
     <string name="settings_voice_microphone">Microfone de gravação padrão</string>
     <string name="settings_voice_microphone_auto">Padrão do sistema</string>

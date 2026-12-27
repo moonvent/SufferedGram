@@ -170,6 +170,7 @@ internal fun ChatNavigation(
     onLinkOpened: () -> Unit,
     share: ShareRequest?,
     onShareClosed: (ShareRequest) -> Unit,
+    onShareReopen: (ShareRequest) -> Unit,
     onFirstChatListDraw: () -> Unit
 ) {
     val navigation = rememberNavController()
@@ -391,7 +392,9 @@ internal fun ChatNavigation(
                 val shareRequest = if (route == shareRoute) currentShare?.takeIf { it.id == arguments.getString("request") }
                     else null
                 val closeShare: () -> Unit = {
-                    if (shareRequest != null) {
+                    // Until something is sent, the way back leads to the choice of the chat.
+                    if (shareRequest?.sent == false) onShareReopen(shareRequest)
+                    else if (shareRequest != null) {
                         navigation.popBackStack(shareRoute, inclusive = true)
                         onShareClosed(shareRequest)
                     }

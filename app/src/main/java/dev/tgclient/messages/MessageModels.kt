@@ -253,6 +253,8 @@ internal data class ComposerState(
     /** Round videos being cropped or split before they are sent. The composer stays usable meanwhile. */
     val preparingNotes: Int = 0,
     val accepted: Int = 0,
+    /** How many attachments of the last send were left, when an album after the first one failed. */
+    val unsent: Int = 0,
     val edit: MessageEdit? = null,
     val editError: Boolean = false,
     val sendError: String? = null,

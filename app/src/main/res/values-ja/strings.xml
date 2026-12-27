@@ -183,9 +183,6 @@
     <string name="developer_bot_error">サポートボットを開けませんでした。もう一度試してください。</string>
     <string name="settings_search_developer">フィードバック サポート バグ レポート 提案 ヘルプ ボット</string>
     <string name="message_open_comment">コメントを開く</string>
-    <string name="attachment_take_photo">写真を撮る</string>
-    <string name="attachment_record_video">ビデオを録画する</string>
-    <string name="attachment_camera_failed">メディアをキャプチャできませんでした。カメラアプリが利用可能であることを確認してください。</string>
     <string name="attachment_camera_permission">写真を撮ったりビデオを録画したりするためのカメラへのアクセスを許可します。</string>
     <string name="settings_voice_microphone">デフォルトの録音マイク</string>
     <string name="settings_voice_microphone_auto">システムのデフォルト</string>

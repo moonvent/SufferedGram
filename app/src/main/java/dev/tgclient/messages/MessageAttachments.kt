@@ -18,10 +18,15 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.Collections
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
@@ -29,10 +34,12 @@ internal data class AttachmentThumbnail(val file: File, val width: Int, val heig
 
 internal sealed interface AttachmentSource {
     data class Picked(val uri: Uri) : AttachmentSource
-    /** [capture] marks a picture taken with the attachment camera, which only this app holds. */
+    /** [capture] marks a picture or a video taken with the attachment camera, which only this app holds. */
     data class Copied(
         val file: File, val mimeType: String, val original: Uri? = null, val capture: Boolean = false
-    ) : AttachmentSource
+    ) : AttachmentSource {
+        val isVideo get() = mimeType.startsWith("video/")
+    }
 }
 
 internal data class Attachment(
@@ -71,11 +78,14 @@ internal suspend fun prepareAttachments(
     asMedia: Boolean,
     permissions: ComposerState
 ): List<Attachment> {
-    val copies = mutableListOf<File>()
+    val copies = Collections.synchronizedList(mutableListOf<File>())
+    // A decoded photo takes tens of megabytes, and a phone has one or two video encoders.
+    val photos = Semaphore(3)
+    val others = Semaphore(1)
     return try {
         withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
-            sources.map { source ->
+            sources.map { source -> async {
                 currentCoroutineContext().ensureActive()
                 val mime = when (source) {
                     is AttachmentSource.Picked -> resolver.attachmentMimeType(source.uri)
@@ -96,39 +106,41 @@ internal suspend fun prepareAttachments(
                 // A GIF keeps moving where stickers and GIFs may be sent; elsewhere its first frame goes as a photo.
                 val gif = asMedia && mime == "image/gif" && permissions.stickersAllowed
                 val photo = asMedia && !video && !gif
-                val file = recordedFiles.newAttachmentFile(if (photo) name.substringBeforeLast('.') + ".jpg" else name)
-                copies += file
-                var originalSize = (source as? AttachmentSource.Copied)?.file?.length()
-                val attachment = if (photo) {
-                    val image = when (source) {
-                        is AttachmentSource.Picked -> ImageDecoder.createSource(resolver, source.uri)
-                        is AttachmentSource.Copied -> ImageDecoder.createSource(source.file)
+                (if (photo) photos else others).withPermit {
+                    val file = recordedFiles.newAttachmentFile(if (photo) name.substringBeforeLast('.') + ".jpg" else name)
+                    copies += file
+                    var originalSize = (source as? AttachmentSource.Copied)?.file?.length()
+                    val attachment = if (photo) {
+                        val image = when (source) {
+                            is AttachmentSource.Picked -> ImageDecoder.createSource(resolver, source.uri)
+                            is AttachmentSource.Copied -> ImageDecoder.createSource(source.file)
+                        }
+                        copyPhoto(image, file, "image/jpeg")
+                    } else {
+                        when (source) {
+                            is AttachmentSource.Picked -> resolver.openInputStream(source.uri)?.use { input ->
+                                file.outputStream().use { input.copyAttachmentTo(it) }
+                            } ?: throw IOException("Attachment cannot be opened")
+                            is AttachmentSource.Copied -> linkOrCopy(source.file, file)
+                        }
+                        originalSize = file.length()
+                        when {
+                            gif -> gifAttachment(file)
+                            asMedia -> prepareVideo(context, recordedFiles, file, mime, copies)
+                            else -> Attachment(file, mime, 0, 0, 0)
+                        }
                     }
-                    copyPhoto(image, file, "image/jpeg")
-                } else {
-                    when (source) {
-                        is AttachmentSource.Picked -> resolver.openInputStream(source.uri)?.use { input ->
-                            file.outputStream().use { input.copyAttachmentTo(it) }
-                        } ?: throw IOException("Attachment cannot be opened")
-                        is AttachmentSource.Copied -> linkOrCopy(source.file, file)
+                    val original = when (source) {
+                        is AttachmentSource.Picked -> source.uri
+                        is AttachmentSource.Copied -> source.original
                     }
-                    originalSize = file.length()
-                    when {
-                        gif -> gifAttachment(file)
-                        asMedia -> prepareVideo(context, recordedFiles, file, mime, copies)
-                        else -> Attachment(file, mime, 0, 0, 0)
-                    }
+                    if (original != null) recordedFiles.rememberOriginal(attachment.file, original, originalSize)
+                    attachment
                 }
-                val original = when (source) {
-                    is AttachmentSource.Picked -> source.uri
-                    is AttachmentSource.Copied -> source.original
-                }
-                if (original != null) recordedFiles.rememberOriginal(attachment.file, original, originalSize)
-                attachment
-            }
+            } }.awaitAll()
         }
     } catch (failure: Throwable) {
-        recordedFiles.discard(copies)
+        recordedFiles.discard(copies.toList())
         throw failure
     }
 }
@@ -160,7 +172,7 @@ internal suspend fun InputStream.copyAttachmentTo(output: OutputStream) {
     }
 }
 
-private suspend fun linkOrCopy(source: File, destination: File) {
+internal suspend fun linkOrCopy(source: File, destination: File) {
     try {
         Files.createLink(destination.toPath(), source.toPath())
         return
@@ -275,8 +287,12 @@ internal fun attachmentBatchSizes(count: Int, asMedia: Boolean): List<Int> {
     return List((count + maximum - 1) / maximum) { index -> minOf(maximum, count - index * maximum) }
 }
 
-/** Album sizes in order. Telegram does not take GIFs into albums, so each of them goes alone. */
-internal fun attachmentBatchSizes(gifs: List<Boolean>, asMedia: Boolean): List<Int> {
+/** Album sizes in order, with a new album at each of [breaks]. Telegram does not take GIFs into albums, so each of them goes alone. */
+internal fun attachmentBatchSizes(gifs: List<Boolean>, asMedia: Boolean, breaks: List<Boolean> = emptyList()): List<Int> {
+    val start = breaks.drop(1).indexOf(true) + 1
+    if (asMedia && start in 1 until gifs.size) {
+        return attachmentBatchSizes(gifs.take(start), true) + attachmentBatchSizes(gifs.drop(start), true, breaks.drop(start))
+    }
     if (!asMedia || gifs.none { it }) return attachmentBatchSizes(gifs.size, asMedia)
     val sizes = mutableListOf<Int>()
     var run = 0

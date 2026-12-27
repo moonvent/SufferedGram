@@ -2,6 +2,8 @@ package dev.tgclient.chats
 
 import dev.tgclient.ui.grouped
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import dev.tgclient.R
 import dev.tgclient.startupTrace
 import dev.tgclient.files.FileRepository
@@ -36,7 +38,8 @@ class ChatRepository(
     private val client: TdClient,
     private val files: FileRepository,
     private val scope: CoroutineScope,
-    private val initialDisplay: Deferred<Unit>
+    private val initialDisplay: Deferred<Unit>,
+    keepArchived: () -> Boolean
 ) {
     private enum class NotificationScope(val tdScope: TdApi.NotificationSettingsScope) {
         Private(TdApi.NotificationSettingsScopePrivateChats()),
@@ -137,6 +140,16 @@ class ChatRepository(
     private var snapshotJob: Job? = null
     private var clock: ChatClock? = null
     private val selectionActions = Mutex()
+    private val archiveKeeper = ArchiveKeeper(SystemClock::elapsedRealtime, keepArchived) { chatId ->
+        scope.launch {
+            try {
+                client.send(TdApi.AddChatToList(chatId, TdApi.ChatListArchive()))
+            } catch (error: TdException) {
+                Log.w("ChatRepository", "Could not return a chat to the archive (${error.code})")
+            }
+        }
+    }
+
     private val mutableState = MutableStateFlow(ChatListState())
     internal val state = mutableState.asStateFlow()
 
@@ -174,6 +187,7 @@ class ChatRepository(
     }
 
     private fun handle(update: TdApi.Update) {
+        archiveKeeper.handle(update)
         when (update) {
             is TdApi.UpdateAuthorizationState -> when (update.authorizationState) {
                 is TdApi.AuthorizationStateReady -> if (!ready) {
@@ -353,6 +367,7 @@ class ChatRepository(
                         ChatAction.Archive, ChatAction.Unarchive -> {
                             val archive = action == ChatAction.Archive
                             if (entry.positions.containsKey(ChatListId.Archive) != archive) {
+                                if (!archive) archiveKeeper.release(id)
                                 val target = if (archive) ChatListId.Archive else ChatListId.Main
                                 send(TdApi.AddChatToList(id, target.toTdList()))
                             }
@@ -833,6 +848,7 @@ class ChatRepository(
     }
 
     private fun reset() {
+        archiveKeeper.clear()
         ready = false
         connectionStatus = null
         preferredList = null

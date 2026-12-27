@@ -186,9 +186,6 @@
     <string name="developer_bot_error">Destek botu açılamadı. Lütfen tekrar deneyin.</string>
     <string name="settings_search_developer">geri bildirim destek hata raporu öneri yardım botu</string>
     <string name="message_open_comment">Yorumu aç</string>
-    <string name="attachment_take_photo">Fotoğraf çek</string>
-    <string name="attachment_record_video">Video kaydet</string>
-    <string name="attachment_camera_failed">Medya yakalanamadı. Bir kamera uygulamasının mevcut olup olmadığını kontrol edin.</string>
     <string name="attachment_camera_permission">Fotoğraf çekmek veya video kaydetmek için kamera erişimine izin verin.</string>
     <string name="settings_voice_microphone">Varsayılan kayıt mikrofonu</string>
     <string name="settings_voice_microphone_auto">Sistem varsayılanı</string>

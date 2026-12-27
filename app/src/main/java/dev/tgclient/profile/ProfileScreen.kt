@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -242,7 +243,10 @@ private fun ProfileOverview(
                 profileStatus(profile, state)?.let {
                     Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
                     if (onMessage != null) Button(onClick = onMessage) { Text(stringResource(R.string.message_compose)) }
                     if (state.chat != null) {
                         ProfileMuteButton(profile, state.muted(scopes), state.muteBusy)
@@ -250,13 +254,11 @@ private fun ProfileOverview(
                     if (link != null) TextButton(onClick = { shareLink(context, link) }) {
                         Text(stringResource(R.string.profile_share_link))
                     }
+                    if (onOpenMedia != null) TextButton(onClick = onOpenMedia) { Text(stringResource(R.string.chat_media_profile)) }
                 }
                 if (state.muteError) Text(stringResource(R.string.profile_mute_error), color = MaterialTheme.colorScheme.error)
             }
 
-            if (onOpenMedia != null) ProfileRow(R.drawable.ic_file_image, null, Modifier.clickable(onClick = onOpenMedia)) {
-                Text(stringResource(R.string.chat_media_title))
-            }
             if (user != null && user.id != myId && user.type is TdApi.UserTypeRegular) {
                 val events = observedEvents(user.id)
                 val formatTime = observedTimeFormatter()

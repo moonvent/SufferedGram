@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_title">Camera</string>
+    <string name="camera_shoot">Take a photo</string>
+    <string name="camera_flip">Switch camera</string>
+    <string name="camera_flash">Flash: %1$s</string>
+    <string name="camera_flash_off">Off</string>
+    <string name="camera_flash_auto">Auto</string>
+    <string name="camera_flash_on">On</string>
+    <string name="camera_done">Done (%1$s)</string>
+    <string name="camera_shot_failed">Could not save this one. Please try again.</string>
+    <string name="camera_photo">Photo</string>
+    <string name="camera_video">Video</string>
+    <string name="camera_record">Record a video</string>
+    <string name="camera_stop">Stop recording</string>
+    <string name="camera_no_sound">Without microphone access the video has no sound.</string>
+    <string name="camera_unavailable">The camera is not available. Another app may be using it.</string>
+    <string name="arrange_title">Arrange</string>
+    <string name="arrange_open">Arrange photos</string>
+    <string name="arrange_hint">Hold and drag to change the order. Tap to look closer, start a new album or remove.</string>
+    <string name="arrange_album">Album %1$s</string>
+    <string name="arrange_item">Attachment %1$s</string>
+    <string name="arrange_remove">Remove</string>
+    <string name="arrange_split">New album from here</string>
+    <string name="arrange_join">Join previous album</string>
+    <string name="arrange_earlier">Move earlier</string>
+    <string name="arrange_later">Move later</string>
+    <string name="arrange_done">Done</string>
+    <string name="arrange_close">Close</string>
+    <string name="arrange_add">Add more</string>
+    <string name="change_chat">Change chat</string>
+    <string name="shared_text">Shared text</string>
+    <string name="selected_chat_remove">Do not send to %1$s</string>
+    <plurals name="arrange_albums">
+        <item quantity="one">%s album</item>
+        <item quantity="other">%s albums</item>
+    </plurals>
+</resources>

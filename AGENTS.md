@@ -211,6 +211,21 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-27 (Claude, camera, arranging, changing the chat, archive; no version bump):
+  - `CaptureCamera.kt`: the app's own camera for attachments, any number of photos and videos in one visit (one "Camera" entry in the menu).
+    Photo and video use cases take turns, because not every camera can bind both.
+  - `StagedAttachments` holds the order and the albums (`albumStarts`, at most 10 each), `AttachmentArranger.kt` edits them. Its drag reads
+    touches in the initial pass: the ready-made long-press drag detector loses them to the scrolling of the grid.
+    If an album after the first one fails, the unsent rest stays above the input field (`ComposerState.unsent`).
+  - "Change chat" (`ShareRouting`) copies what is staged into a new `ShareRequest` and shows the chat picker. Back in a chat opened by a share
+    returns to the picker until something is sent. The forward picker shows the chosen chats as chips.
+  - `ComposerStaging` belongs to the screen, not to the composer: the composer goes away while messages are selected, and used to come back
+    with an already sent share, or without the staged photos.
+  - `ArchiveKeeper`: the server takes a chat out of the archive when the user writes there, so the app puts it back.
+    Setting "Keep archived chats in the archive", on by default. The demo backend imitates the server.
+  - Checked: unit tests, release build, the demo on the emulator; the user confirmed the camera, arranging, changing the chat and the profile
+    on the phone. Not checked: the archive on a real account, a failure between two albums.
+
 - 2026-12-27 (Claude, media of a chat, deleting and blocking chats; no version bump):
   - `messages/SharedMedia.kt` (`session.sharedMedia`) loads everything of one kind through `SearchChatMessages`; `SharedMediaUi.kt` shows it over
     the chat in tabs. "Show in chat" is on every item and in the viewer's menu, not for archived copies. Media of messages kept after deletion is not listed.
@@ -224,12 +239,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
     Not checked: opening the bot from the entry on a live account, a real message from a person and the answer to it.
   - Open: three new policy paragraphs are in English on the site's other languages until its translation script runs (Codex's weekly limit was at 93%).
   - Signed bundle `~/Downloads/SufferedGram-0.2.11-13.aab`. The user uploads it.
-
-- 2026-12-26 (Claude, buttons inside posts; 0.2.10, version code 12):
-  - A post (rich message) can carry its own buttons, `PageBlockButtonRow`, for example "Take part" in a giveaway. They were shown as
-    "[Unsupported block]". `RichContent.Buttons` and `PostButtons` draw them, `BotActions.inline` handles the press like that of a bot's button.
-    A button within a line of text (`RichTextButton`) used to vanish: now it is text, with its link if it has one.
-  - Checked: 344 unit tests, release build, a temporary demo post on the emulator (press, answer, alert, colours, a disabled button).
-    The user pressed the button of a forwarded giveaway post on the phone: it works. Not checked: links and mini apps from such a button.
-  - Signed bundle `~/Downloads/SufferedGram-0.2.10-12.aab`. The user uploads it (0.2.9 is uploaded).
-  - Still "[Unsupported block]": tables, documents and chat links inside posts.

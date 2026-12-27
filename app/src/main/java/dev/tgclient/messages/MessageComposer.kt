@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -81,7 +82,9 @@ import dev.tgclient.media.NoteRecordGesture
 import dev.tgclient.media.RecordingChipExit
 import dev.tgclient.media.NoteRecordingPreferences
 import dev.tgclient.media.VideoNoteRecorder
+import dev.tgclient.sharing.LocalShareRouting
 import dev.tgclient.sharing.ShareDraft
+import dev.tgclient.sharing.ShareRequirements
 import dev.tgclient.stickers.GifItem
 import dev.tgclient.stickers.GifSearchSheet
 import dev.tgclient.stickers.StickerPicker
@@ -104,35 +107,44 @@ internal fun MessageComposer(
     playback: MediaPlaybackController, actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
     files: FileRepository, recordGesture: NoteRecordGesture, resumed: Boolean,
     stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
-    openPoll: () -> Unit, shareDraft: ShareDraft?, botActions: BotActions,
+    openPoll: () -> Unit, shareDraft: ShareDraft?, staging: ComposerStaging, botActions: BotActions,
     showBotCommandButton: Boolean, inCall: Boolean, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
     var input by rememberSaveable(session, shareDraft, stateSaver = TextFieldValue.Saver) {
-        val initial = shareDraft?.text.orEmpty().ifBlank { session.draft.text }
+        val shared = shareDraft?.text.takeIf { staging.sharedText && !staging.sharedTextEdited }
+        val initial = shared.orEmpty().ifBlank { session.draft.text }
         mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
     }
     val text = input.text
     var multiline by remember(session) { mutableStateOf(false) }
     val inputPause = rememberInputPlaybackPause(session.chatId, playback)
-    var pickedAttachments by remember(session) { mutableStateOf<StagedAttachments?>(null) }
     var captureError by remember(session) { mutableStateOf<Int?>(null) }
-    val capture = rememberAttachmentCamera(session.slot, onError = { captureError = it }) {
+    var cameraOpen by remember(session) { mutableStateOf(false) }
+    var arranging by remember(session) { mutableStateOf(false) }
+    val shared = remember(shareDraft) { shareDraft?.attachments() }?.takeIf { staging.includeShared }
+    val attachments = staging.picked ?: shared?.let {
+        it.copy(asMedia = staging.sharedAsMedia ?: (it.asMedia && (it.canSendAsMedia(state) || !state.documentsAllowed)))
+    }
+    fun stage(next: StagedAttachments?) {
+        staging.picked?.let { it.deleteCaptures(it.sources - next?.sources.orEmpty().toSet()) }
+        staging.picked = next?.takeIf { it.sources.isNotEmpty() }
+        staging.includeShared = false
+        if (staging.picked == null) arranging = false
+    }
+    val addAttachments: (StagedAttachments) -> Unit = {
         captureError = null
-        pickedAttachments = it
+        stage(attachments?.plus(it) ?: it)
     }
-    DisposableEffect(session, pickedAttachments?.sources) {
-        val held = pickedAttachments
-        // While sending, the session still needs the files and removes them itself.
-        onDispose { if (!session.composer.value.sending) held?.deleteCaptures() }
+    val capture = rememberAttachmentCamera(session.slot, onError = { captureError = it }) {
+        video.closeCamera()
+        cameraOpen = true
     }
-    var includeShared by rememberSaveable { mutableStateOf(true) }
-    var sharedAsMedia by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val shared = remember(shareDraft) { shareDraft?.attachments() }?.takeIf { includeShared }
-    val attachments = pickedAttachments ?: shared?.let {
-        it.copy(asMedia = sharedAsMedia ?: (it.fromMediaPicker && (it.canSendAsMedia(state) || !state.documentsAllowed)))
+    val shareRouting = LocalShareRouting.current
+    fun typed(value: String) {
+        staging.sharedTextEdited = true
+        if (value.isBlank()) staging.sharedText = false
     }
-    var submitted by remember(session) { mutableStateOf<String?>(null) }
     val context = LocalContext.current.applicationContext
     val preferences by produceState<NoteRecordingPreferences?>(null, context) {
         value = NoteRecordingPreferences.load(context)
@@ -205,6 +217,7 @@ internal fun MessageComposer(
         dismissSuggestions = true
         input = TextFieldValue(value, TextRange(value.length))
         session.draft.type(value, null)
+        typed(value)
         actions.edit(value)
         botKeyboard?.let { session.setBotKeyboardOpen(it.messageId, false) }
         focusRequester.requestFocus()
@@ -221,12 +234,14 @@ internal fun MessageComposer(
     val topPadding = if (centerControls) 4.dp else 0.dp
     val controlPadding = Modifier.padding(top = topPadding, bottom = 4.dp)
     LaunchedEffect(state.accepted) {
+        val submitted = staging.takeAccepted(state)
         if (submitted != null) {
             if (text == submitted) input = TextFieldValue()
-            pickedAttachments = null
-            includeShared = false
+            // The files of what was sent are the session's to remove.
+            staging.picked = attachments?.takeIf { state.unsent > 0 }?.let { it.copy(sources = it.sources.takeLast(state.unsent)) }
+            staging.finishSharing()
+            if (shareDraft != null && staging.picked == null) shareRouting?.sent()
         }
-        submitted = null
     }
     state.edit?.let { edit ->
         EditMessageComposer(session, state, edit, files)
@@ -255,26 +270,71 @@ internal fun MessageComposer(
         if (state.allowed && recording == null) MentionSuggestions(input, session, files) {
             input = it.input
             session.draft.type(it.input.text, null, it.entity)
+            typed(it.input.text)
             actions.edit(it.input.text)
         }
         state.reply?.let { ComposerReplyBar(it, session) }
         if (state.stickersAllowed && recording == null && attachments == null && !showCommands && !showBotKeyboard) {
             StickerSuggestions(text, session.chatId, session.stickers, files, !state.sending, state.whenOnline) { sticker, mode ->
                 actions.stop()
-                submitted = text
+                staging.submit(text, state)
                 session.outbox.sendSticker(sticker, mode, text)
             }
         }
         captureError?.let {
             Text(stringResource(it), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error)
         }
-        attachments?.let { selection ->
-            StagedAttachmentsRow(selection, state, onModeChange = {
-                if (pickedAttachments == null) sharedAsMedia = it
-                else pickedAttachments = selection.copy(asMedia = it)
-            }) {
-                if (pickedAttachments == null) includeShared = false else pickedAttachments = null
+        val changeChat = shareRouting?.takeIf { recording == null }?.let { routing ->
+            {
+                routing.move(text, attachments) {
+                    // The chat chosen by mistake keeps nothing of it.
+                    if (shareDraft == null) {
+                        stage(null)
+                        input = TextFieldValue()
+                        session.draft.type("", null)
+                    }
+                }
+                // This screen closes while its photos are still being copied, so the daily cleanup removes them.
+                if (shareDraft != null) staging.picked = null
             }
+        }
+        val addMore: @Composable () -> Unit = {
+            AttachmentMenu(state, onPoll = {}, onCapture = { captureError = null; capture() }, more = true, onPick = addAttachments)
+        }
+        attachments?.let { selection ->
+            StagedAttachmentsRow(
+                selection, state,
+                onModeChange = {
+                    if (staging.picked == null) staging.sharedAsMedia = it
+                    else staging.picked = selection.copy(asMedia = it)
+                },
+                onArrange = { arranging = true }, onChangeChat = changeChat, add = addMore
+            ) { stage(null) }
+            if (arranging && !state.sending) AttachmentArranger(selection, ::stage, addMore) { arranging = false }
+        }
+        if (cameraOpen) CaptureCameraDialog(
+            LocalContext.current.attachmentCameraDirectory(session.slot), state.photosAllowed, state.videosAllowed,
+            onRecording = { active ->
+                if (!active) playback.endRecording()
+                else if (playback.beginRecording()) playback.pauseForRecording()
+            },
+            onUnavailable = {
+                cameraOpen = false
+                captureError = R.string.camera_unavailable
+            }
+        ) { shots ->
+            cameraOpen = false
+            if (shots.isNotEmpty()) addAttachments(StagedAttachments(
+                shots, fromMediaPicker = true, shareRequirements = ShareRequirements(
+                    hasText = false, photos = shots.any { !it.isVideo }, videos = shots.any { it.isVideo }
+                )
+            ))
+        }
+        if (!shareDraft?.text.isNullOrBlank() && staging.sharedText && attachments == null && changeChat != null) Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(R.string.shared_text), Modifier.weight(1f), color = colors.onSurfaceVariant)
+            TextButton(onClick = changeChat, enabled = !state.sending) { Text(stringResource(R.string.change_chat)) }
         }
         if (state.preparingNotes > 0) Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -334,11 +394,10 @@ internal fun MessageComposer(
                                 onPoll = { keyboard?.hide(); focus.clearFocus(); openPoll() },
                                 onCapture = {
                                     captureError = null
-                                    capture(it)
-                                }
-                            ) {
-                                pickedAttachments = it
-                            }
+                                    capture()
+                                },
+                                onPick = addAttachments
+                            )
                         }
                     }
                     if (hasScheduled) Box(controlPadding) { ScheduledButton(openScheduled) }
@@ -375,6 +434,7 @@ internal fun MessageComposer(
                                 commandMenu = false
                                 dismissSuggestions = false
                                 session.draft.type(value.text, start)
+                                typed(value.text)
                                 if (state.allowed) actions.edit(value.text)
                             }
                         },
@@ -459,7 +519,7 @@ internal fun MessageComposer(
                     val attached by session.draft.timecode.collectAsStateWithLifecycle()
                     val send: (SendMode, TimecodeReply?, Boolean) -> Unit = { mode, shownTimecode, standalone ->
                         actions.stop()
-                        submitted = text
+                        staging.submit(text, state)
                         val selection = attachments
                         if (selection == null) session.outbox.send(text, mode, position.bounds(), shownTimecode, standalone)
                         else session.outbox.sendAttachments(selection, text, mode, shownTimecode, standalone)

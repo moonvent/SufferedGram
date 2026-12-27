@@ -183,9 +183,6 @@
     <string name="developer_bot_error">Tidak dapat membuka bot dukungan. Silakan coba lagi.</string>
     <string name="settings_search_developer">umpan balik dukungan laporan bug saran bantuan bot</string>
     <string name="message_open_comment">Buka komentar</string>
-    <string name="attachment_take_photo">Ambil foto</string>
-    <string name="attachment_record_video">Rekam video</string>
-    <string name="attachment_camera_failed">Tidak dapat menangkap media. Periksa apakah aplikasi kamera tersedia.</string>
     <string name="attachment_camera_permission">Izinkan akses kamera untuk mengambil foto atau merekam video.</string>
     <string name="settings_voice_microphone">Mikrofon rekaman default</string>
     <string name="settings_voice_microphone_auto">Bawaan sistem</string>

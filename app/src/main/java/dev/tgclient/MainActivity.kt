@@ -237,6 +237,12 @@ class MainActivity : ComponentActivity() {
                         profile = null
                         destination.onOpenChat(chatId)
                     },
+                    onOpenMedia = destination.onOpenMedia?.let { open ->
+                        {
+                            profile = null
+                            open()
+                        }
+                    },
                     onSearchTag = destination.onSearchTag?.let { search ->
                         { tag ->
                             profile = null

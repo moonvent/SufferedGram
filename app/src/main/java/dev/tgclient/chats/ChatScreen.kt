@@ -77,6 +77,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -531,6 +532,7 @@ private fun ChatListScreen(
     val actionScope = rememberCoroutineScope()
     val actionError = stringResource(R.string.chat_action_error)
     var actionInProgress by remember { mutableStateOf(false) }
+    var removal by remember { mutableStateOf<ChatRemoval?>(null) }
     val selecting = selection != null
     fun clearSelection() { selectedIds = persistentSetOf() }
     BackHandler(enabled = browsing && selecting, onBack = ::clearSelection)
@@ -539,6 +541,33 @@ private fun ChatListScreen(
         val index = folderIds.indexOf(id)
         if (pager != null && index >= 0) tabsScope.launch {
             if (reduceMotion) pager.scrollToPage(index) else pager.animateToFolder(index)
+        }
+    }
+    val resources = LocalResources.current
+    // Stops at the first action that failed, so a chat is not deleted when blocking its person did not work.
+    fun runActions(ids: Set<Long>, actions: List<ChatAction>, muteFor: Int = 0) {
+        clearSelection()
+        actionInProgress = true
+        val list = state.selected
+        actionScope.launch {
+            val success = try {
+                actions.all { onSelectionAction(list, ids, it, muteFor) }
+            } finally {
+                actionInProgress = false
+            }
+            val done = when {
+                ChatAction.Block in actions -> R.plurals.chat_blocked
+                ChatAction.Unblock in actions -> R.plurals.chat_unblocked
+                else -> null
+            }
+            if (!success) snackbar.showSnackbar(actionError)
+            else if (done != null) snackbar.showSnackbar(resources.getQuantityString(done, ids.size, ids.size))
+        }
+    }
+    removal?.let { prompt ->
+        ChatRemovalDialog(prompt, onDismiss = { removal = null }) { actions ->
+            removal = null
+            runActions(prompt.selection.ids, actions)
         }
     }
     addingToFolder?.let { ids ->
@@ -572,20 +601,9 @@ private fun ChatListScreen(
                 MiniPlayer(playback, onOpenMessage = onOpenPlayback)
                 if (selection != null) {
                     ChatSelectionBar(
-                        settings, selection, !actionInProgress, ::clearSelection, onFolders = { addingToFolder = selection.ids }
-                    ) { action, muteFor ->
-                        clearSelection()
-                        actionInProgress = true
-                        actionScope.launch {
-                            try {
-                                if (!onSelectionAction(state.selected, selection.ids, action, muteFor)) {
-                                    snackbar.showSnackbar(actionError)
-                                }
-                            } finally {
-                                actionInProgress = false
-                            }
-                        }
-                    }
+                        settings, selection, !actionInProgress, ::clearSelection, onFolders = { addingToFolder = selection.ids },
+                        onPrompt = { removal = ChatRemoval(selection, it) }
+                    ) { action, muteFor -> runActions(selection.ids, listOf(action), muteFor) }
                 } else if (pager != null && folderPosition == FolderPosition.BottomTabs) {
                     ChatFolderTabs(state.folders, pager, enabled = browsing, onSelect = onTabSelect, onEdit = editFolder)
                 }

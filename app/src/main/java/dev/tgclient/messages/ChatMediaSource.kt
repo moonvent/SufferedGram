@@ -33,13 +33,25 @@ internal class ChatMediaSource(chat: OpenChat) : OpenChatPart(chat) {
             }
         }
         (tap.albumIds + tap.messageId).distinct().sorted().mapNotNull { id ->
-            val item = timeline[chat.current(id)] ?: return@mapNotNull null
+            val item = timeline[chat.current(id)] ?: return@mapNotNull unloaded(id, tap.thumbnail.takeIf { id == tap.messageId })
             val image = if (id == tap.messageId) tap.thumbnail else item.body().image
             val archived = item.archived
             if (archived != null && image != null) {
                 archivedViewerMedia(archived, image)?.copy(albumId = item.album)
             } else viewerMedia(item.message, item.content, image)
         }
+    }
+
+    /** A message that the list of all media found and the feed has not loaded. */
+    private suspend fun unloaded(id: Long, thumbnail: MediaImage?): ViewerMedia? {
+        if (id in deleted) return null
+        val message = try {
+            client.send(TdApi.GetMessage(chatId, id))
+        } catch (_: TdException) {
+            return null
+        }
+        val image = thumbnail ?: chat.formatting.viewerImage(message.content, message.mediaAlbumId != 0L)
+        return viewerMedia(message, message.content, image)
     }
 
     private fun archivedViewerMedia(message: ArchivedMessage, image: MediaImage): ViewerMedia? {

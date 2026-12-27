@@ -88,6 +88,9 @@ class ChatRepository(
         var reactionPreview: ReactionPreview? = null
         var markedUnread = chat.isMarkedAsUnread
         var notifications = chat.notificationSettings
+        var blocked = chat.blockList is TdApi.BlockListMain
+        val deletableForAll = privateUserId != null && chat.canBeDeletedForAllUsers
+        val basicGroupId = (chat.type as? TdApi.ChatTypeBasicGroup)?.basicGroupId
         var row: ChatRow? = null
         var pinnedRow: ChatRow? = null
     }
@@ -235,6 +238,9 @@ class ChatRepository(
             is TdApi.UpdateChatIsMarkedAsUnread -> updateChat(update.chatId) {
                 it.markedUnread = update.isMarkedAsUnread
             }
+            is TdApi.UpdateChatBlockList -> updateChat(update.chatId) {
+                it.blocked = update.blockList is TdApi.BlockListMain
+            }
             is TdApi.UpdateChatNotificationSettings -> updateChat(update.chatId) {
                 it.notifications = update.notificationSettings
             }
@@ -311,13 +317,14 @@ class ChatRepository(
         scope.async {
             selectionActions.withLock {
                 var success = true
-                suspend fun send(request: TdApi.Function<TdApi.Ok>) {
+                suspend fun attempt(block: suspend () -> Unit) {
                     try {
-                        client.send(request)
+                        block()
                     } catch (_: TdException) {
                         success = false
                     }
                 }
+                suspend fun send(request: TdApi.Function<TdApi.Ok>) = attempt { client.send(request) }
 
                 val tdList = list.toTdList()
                 for (id in ids) {
@@ -350,11 +357,31 @@ class ChatRepository(
                                 send(TdApi.AddChatToList(id, target.toTdList()))
                             }
                         }
+                        ChatAction.Delete -> attempt { deleteChat(entry, forAll = false) }
+                        ChatAction.DeleteForAll -> attempt { deleteChat(entry, forAll = entry.deletableForAll) }
+                        ChatAction.Block, ChatAction.Unblock -> {
+                            val userId = entry.privateUserId?.takeIf { it != client.myUserId } ?: continue
+                            val list = TdApi.BlockListMain().takeIf { action == ChatAction.Block }
+                            send(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(userId), list))
+                        }
                     }
                 }
                 success
             }
         }.await()
+
+    /** [forAll] never reaches groups: there it would delete the whole group for its members. */
+    private suspend fun deleteChat(entry: Entry, forAll: Boolean) {
+        when {
+            entry.basicGroupId != null -> {
+                // A group that was closed or upgraded can't be left, only taken out of the list.
+                if (client.send(TdApi.GetBasicGroup(entry.basicGroupId)).isActive) client.send(TdApi.LeaveChat(entry.id))
+                client.send(TdApi.DeleteChatHistory(entry.id, true, false))
+            }
+            entry.notificationScope != NotificationScope.Private -> client.send(TdApi.LeaveChat(entry.id))
+            else -> client.send(TdApi.DeleteChatHistory(entry.id, true, forAll))
+        }
+    }
 
     internal fun onClockChanged() {
         scope.launch {
@@ -798,7 +825,10 @@ class ChatRepository(
             previewAccent = accent.takeIf { reactionPreview == null },
             unreadReactions = entry.reactions,
             unreadCount = entry.unread,
-            unreadMentions = entry.mentions
+            unreadMentions = entry.mentions,
+            blocked = entry.blocked,
+            leavable = entry.notificationScope != NotificationScope.Private,
+            deletableForAll = entry.deletableForAll
         )
     }
 

@@ -24,6 +24,8 @@ internal class DemoChat(
     /** Created in the demo. It lasts until the app restarts: the snapshot covers only the seeded chats. */
     var temporary = false
     var archived = false
+    /** Deleted or left. A new message brings the chat back to its lists. */
+    var removed = false
     var folders = setOf(folder)
     var folderPins = mutableSetOf<Int>()
     var manualUnread = false
@@ -43,7 +45,11 @@ internal class DemoChat(
 
     val replyKeyboardMessage get() = messages.lastOrNull { replyMarkups[it.id] is ReplyMarkupShowKeyboard }
 
-    fun lists(): Array<ChatList> = if (archived) arrayOf(ChatListArchive()) else (listOf(ChatListMain()) + folders.map(::ChatListFolder)).toTypedArray()
+    fun lists(): Array<ChatList> = when {
+        removed -> emptyArray()
+        archived -> arrayOf(ChatListArchive())
+        else -> (listOf(ChatListMain()) + folders.map(::ChatListFolder)).toTypedArray()
+    }
 
     fun positions(): Array<ChatPosition> = lists().map(::position).toTypedArray()
 
@@ -81,6 +87,8 @@ internal class DemoChat(
         chat.positions = positions()
         chat.chatLists = lists()
         chat.messageSenderId = MessageSenderUser(DemoMe)
+        chat.canBeDeletedOnlyForSelf = type !is ChatTypeSupergroup
+        chat.canBeDeletedForAllUsers = type is ChatTypePrivate && id != DemoMe && id != DemoBot
         chat.blockList = BlockListMain().takeIf { blocked }
         chat.isMarkedAsUnread = manualUnread
         chat.unreadCount = unread

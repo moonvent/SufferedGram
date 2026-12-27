@@ -97,9 +97,10 @@ internal fun MessageImage(
     modifier: Modifier = Modifier,
     onOpen: ((MediaImage, String?) -> Unit)? = null,
     onMenu: (() -> Unit)? = null,
-    loadOnVisibility: Boolean = false
+    loadOnVisibility: Boolean = false,
+    corner: Dp = 8.dp
 ) {
-    val shape = if (circle) CircleShape else RoundedCornerShape(8.dp)
+    val shape = if (circle) CircleShape else RoundedCornerShape(corner)
     val context = LocalContext.current
     val pixelWidth = with(LocalDensity.current) { width.roundToPx().coerceAtLeast(1) }
     val pixelHeight = remember(pixelWidth, ratio) { (pixelWidth / ratio).toInt().coerceAtLeast(1) }

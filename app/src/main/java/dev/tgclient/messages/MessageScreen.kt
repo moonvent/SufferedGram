@@ -262,6 +262,11 @@ internal fun MessageScreen(
         { row -> cancelPreparation(); selection.toggle(row) }
     }
     var allPinned by remember(session) { mutableStateOf(false) }
+    var allMedia by remember(session) { mutableStateOf(false) }
+    val openAllMedia = {
+        session.sharedMedia.open()
+        allMedia = true
+    }
     var quoting by remember(session) { mutableStateOf<QuoteSource?>(null) }
     val showWho: (ReactionChip) -> Unit = remember(session) { { who = it } }
     val prepareForward: (List<Long>) -> Unit = { ids ->
@@ -396,7 +401,7 @@ internal fun MessageScreen(
     val startBot = botInfo.privateBot?.takeIf {
         thread == null && (it.blocked || startParameter != null || botInfo.empty && !feed.loading && feed.error == null)
     }
-    val overlay = allPinned || forward != null || media != null
+    val overlay = allPinned || allMedia || forward != null || media != null
     val covered = overlay || !swipeBackEnabled
     LaunchedEffect(covered) { if (covered) hideKeyboard() }
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
@@ -423,6 +428,7 @@ internal fun MessageScreen(
                     target.person -> {
                         media = null
                         allPinned = false
+                        allMedia = false
                         actions.stop()
                         openProfile(ProfileDestination(profiles.session(target.chatId), target.title, searchTag, true) { chat ->
                             onOpenMessage(MessageRef(chat, 0L))
@@ -431,6 +437,7 @@ internal fun MessageScreen(
                     target.chatId != session.chatId -> {
                         media = null
                         allPinned = false
+                        allMedia = false
                         onOpenMessage(MessageRef(target.chatId, 0L))
                     }
                 }
@@ -448,6 +455,7 @@ internal fun MessageScreen(
                 }
                 media = null
                 allPinned = false
+                allMedia = false
                 actions.stop()
                 val name = session.personName(author)
                 openProfile(ProfileDestination(profiles.session(id), name, searchTag, outsideChat = true) { chat ->
@@ -482,7 +490,7 @@ internal fun MessageScreen(
                         if (thread == null) {
                             ChatHeader(profile, feed.title, files) {
                                 actions.stop()
-                                openProfile(ProfileDestination(profile, feed.title, searchTag) { target ->
+                                openProfile(ProfileDestination(profile, feed.title, searchTag, onOpenMedia = openAllMedia) { target ->
                                     onOpenMessage(MessageRef(target, 0L))
                                 })
                             }
@@ -506,6 +514,10 @@ internal fun MessageScreen(
                                 Icon(painterResource(R.drawable.ic_overflow), stringResource(R.string.export_chat_menu))
                             }
                             DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.chat_media_title)) }, onClick = {
+                                    headerMenu = false
+                                    openAllMedia()
+                                })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.export_chat)) }, onClick = {
                                     headerMenu = false
                                     exportOpen = true
@@ -640,10 +652,25 @@ internal fun MessageScreen(
             session.exportChat(feed.title, options, progress)
         }
         if (allPinned) PinnedMessageList(session) { allPinned = false }
+        val showInChat: (Long) -> Unit = { id ->
+            media = null
+            allMedia = false
+            session.jump(id)
+        }
+        if (allMedia) CompositionLocalProvider(LocalUriHandler provides linkHandler) {
+            SharedMediaScreen(
+                session, files, playback, showMedia, showInChat,
+                onOpenPlayback = { targetChatId, messageId ->
+                    if (targetChatId == session.chatId) allMedia = false
+                    openPlaybackMessage(targetChatId, messageId)
+                },
+                onBack = { allMedia = false }
+            )
+        }
         media?.let { tap ->
             key(tap) {
                 CompositionLocalProvider(LocalMediaTimestamp provides openTimestamp) {
-                    ChatMediaViewer(tap, session, files, playback) { media = null }
+                    ChatMediaViewer(tap, session, files, playback, showInChat) { media = null }
                 }
             }
         }

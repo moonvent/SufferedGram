@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,9 +45,11 @@ internal fun ChatSelectionBar(
     enabled: Boolean,
     onClear: () -> Unit,
     onFolders: () -> Unit,
+    onPrompt: (ChatAction) -> Unit,
     onAction: (ChatAction, Int) -> Unit
 ) {
     var durationOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     val count = selection.count
     val description = pluralStringResource(R.plurals.chat_selection_count, count, count)
     val side by settings.selectionPanelSide.collectAsStateWithLifecycle()
@@ -84,6 +89,33 @@ internal fun ChatSelectionBar(
                         if (archive) R.string.folder_archive else R.string.chat_unarchive,
                         enabled
                     ) { onAction(selection.archiveAction, 0) }
+                    Box {
+                        SelectionButton(R.drawable.ic_overflow, R.string.chat_more_actions, enabled) { menuOpen = true }
+                        DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                            selection.blockAction?.let { action ->
+                                val block = action == ChatAction.Block
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (block) R.string.chat_block else R.string.chat_unblock)) },
+                                    leadingIcon = { Icon(painterResource(R.drawable.ic_block), null, Modifier.size(24.dp)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        if (block) onPrompt(action) else onAction(action, 0)
+                                    }
+                                )
+                            }
+                            val error = MaterialTheme.colorScheme.error
+                            val leave = selection.rows.all { it.leavable }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(if (leave) R.string.chat_leave else R.string.chat_delete)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_archive_trash), null, Modifier.size(24.dp)) },
+                                colors = MenuDefaults.itemColors(textColor = error, leadingIconColor = error),
+                                onClick = {
+                                    menuOpen = false
+                                    onPrompt(ChatAction.Delete)
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }

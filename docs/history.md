@@ -4,6 +4,9 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-26 (Claude, Play build): SufferedGram 0.2.9 (version code 11), signed bundle `~/Downloads/SufferedGram-0.2.9-11.aab`: everything
+  since 0.2.8. "What's new" has notes with id 4. The user uploads it.
+
 - 2026-12-26 (Claude, one line for all playback, sharp previews of deleted videos and four more requests; no version bump):
   - `MediaSeekBar`: one line for the player bar, audio files and videos in the viewer. It looks like Material's slider, but is drawn by hand,
     because a chat can show many. Voice messages in a chat keep their waveform (`VoiceSeekBar`; the user missed it), round videos their ring.

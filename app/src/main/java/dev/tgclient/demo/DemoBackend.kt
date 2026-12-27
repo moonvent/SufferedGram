@@ -215,6 +215,9 @@ internal class DemoBackend(
         is GetMessageProperties -> properties(function.chatId, chat(function.chatId).record(function.messageId))
         is GetChatScheduledMessages -> with(chat(function.chatId)) { messagesResult(messages.filter { it.schedule != 0 }) }
         is SearchChatMessages -> searchInChat(function)
+        is GetChatMessageCounts -> with(chat(function.chatId)) {
+            ChatMessageCounts(function.filters.map { filter -> history.count { matches(it, "", filter, readInbox) } }.toIntArray())
+        }
         is SearchMessages -> searchMessages(function)
         is SearchPublicMessagesByTag -> searchPublicPosts(function)
         is SearchChats -> searchChats(function.query, function.limit, recentWhenBlank = true)
@@ -390,6 +393,16 @@ internal class DemoBackend(
         }
         is AddChatToList -> archive(chat(function.chatId), function.chatList is ChatListArchive)
         is SetChatNotificationSettings -> mute(chat(function.chatId), function.notificationSettings)
+        is LeaveChat -> {
+            val chat = chat(function.chatId).also { if (it.type is ChatTypePrivate) invalid() }
+            remove(chat)
+        }
+        is DeleteChatHistory -> {
+            val chat = chat(function.chatId).also { if (it.type is ChatTypeSupergroup) invalid() }
+            val ids = chat.messages.map { it.id }.toLongArray()
+            if (ids.isNotEmpty()) delete(DeleteMessages(chat.id, ids, function.revoke))
+            if (function.removeFromChatList) remove(chat) else changed()
+        }
         is SetMessageSenderBlockList -> {
             val id = (function.senderId as? MessageSenderUser)?.userId ?: invalid()
             val chat = moderationChat(id)
@@ -688,6 +701,14 @@ internal class DemoBackend(
         return when (filter) {
             null, is SearchMessagesFilterEmpty -> true
             is SearchMessagesFilterPhotoAndVideo -> content is MessagePhoto || content is MessageVideo
+            is SearchMessagesFilterVoiceNote -> content is MessageVoiceNote
+            is SearchMessagesFilterVideoNote -> content is MessageVideoNote
+            is SearchMessagesFilterDocument -> content is MessageDocument
+            is SearchMessagesFilterAudio -> content is MessageAudio
+            is SearchMessagesFilterAnimation -> content is MessageAnimation
+            is SearchMessagesFilterUrl -> content.demoText()?.let { text ->
+                text.entities.any { it.type is TextEntityTypeUrl || it.type is TextEntityTypeTextUrl } || "https://" in text.text
+            } == true
             is SearchMessagesFilterPinned -> record.pinned
             is SearchMessagesFilterUnreadMention -> record.mention && record.id > readInbox
             is SearchMessagesFilterUnreadReaction -> record.unreadReaction
@@ -760,6 +781,7 @@ internal class DemoBackend(
                 schedule = schedule, thread = thread)
         }
         chat.messages.addAll(messages)
+        chat.removed = false
         if (thread != 0L) chat.threadDraft = null
         else if (chat.draft != null) {
             chat.draft = null
@@ -1002,14 +1024,24 @@ internal class DemoBackend(
         return changed()
     }
 
+    private fun remove(chat: DemoChat): Ok {
+        val lists = chat.lists()
+        chat.removed = true
+        hide(chat, lists)
+        emitCounts()
+        return changed()
+    }
+
+    private fun hide(chat: DemoChat, lists: Array<ChatList>) = lists.forEach { list ->
+        emit(UpdateChatRemovedFromList(chat.id, list))
+        emit(UpdateChatPosition(chat.id, ChatPosition(list, 0, false, null)))
+    }
+
     private fun archive(chat: DemoChat, archived: Boolean): Ok {
         if (chat.archived == archived) return Ok()
         val lists = chat.lists()
         chat.archived = archived
-        lists.forEach { list ->
-            emit(UpdateChatRemovedFromList(chat.id, list))
-            emit(UpdateChatPosition(chat.id, ChatPosition(list, 0, false, null)))
-        }
+        hide(chat, lists)
         chat.lists().forEach { list ->
             emit(UpdateChatAddedToList(chat.id, list))
             emit(UpdateChatPosition(chat.id, chat.position(list)))

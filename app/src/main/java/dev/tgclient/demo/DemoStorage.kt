@@ -29,6 +29,7 @@ internal class DemoStorage(directory: DiskFile) {
             }
             for ((chat, json, messages) in chats) {
                 chat.archived = json.getBoolean("archived")
+                chat.removed = json.optBoolean("removed")
                 chat.folderPins = json.getJSONArray("pins").longs().map(Long::toInt).toMutableSet()
                 chat.manualUnread = json.getBoolean("unread")
                 chat.readInbox = json.getLong("read")
@@ -56,7 +57,7 @@ internal class DemoStorage(directory: DiskFile) {
         val root = JSONObject().put("version", 1).put("nextId", nextId).put("recent", JSONArray(recent)).put("files", JSONArray(
             files.all().filter { it.id >= 100 }.map { JSONObject().put("id", it.id).put("name", DiskFile(it.local.path).name) }
         )).put("chats", JSONArray(seed.chats.values.filter { !it.temporary }.map { chat ->
-            val json = JSONObject().put("id", chat.id).put("archived", chat.archived)
+            val json = JSONObject().put("id", chat.id).put("archived", chat.archived).put("removed", chat.removed)
                 .put("pins", JSONArray(chat.folderPins)).put("unread", chat.manualUnread)
                 .put("read", chat.readInbox).put("muteUntil", chat.muteUntil)
                 .put("blocked", chat.blocked)

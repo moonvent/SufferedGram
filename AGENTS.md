@@ -211,6 +211,13 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-27 (Claude, media of a chat, deleting and blocking chats; no version bump):
+  - `messages/SharedMedia.kt` (`session.sharedMedia`) loads everything of one kind through `SearchChatMessages`; `SharedMediaUi.kt` shows it over
+    the chat in tabs. "Show in chat" is on every item and in the viewer's menu, not for archived copies. Media of messages kept after deletion is not listed.
+  - Selected chats: Block, Delete chat, Leave in the bar's menu, always confirmed by `ChatRemovalDialog`. Groups are never deleted with `revoke`:
+    for an owner that would delete the group for everyone.
+  - Checked: 350 unit tests, release build, the demo on the emulator; the user confirmed it on the phone.
+
 - 2026-12-26 (Claude, support bot; 0.2.11, version code 13):
   - The "Contact developer" entry is back and opens the bot. The site is deployed with the bot and the matching privacy policy.
   - Checked: 344 unit tests, release build, the entry in the demo; the live webhook refuses requests without its secret and accepts Telegram's.
@@ -226,6 +233,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
     The user pressed the button of a forwarded giveaway post on the phone: it works. Not checked: links and mini apps from such a button.
   - Signed bundle `~/Downloads/SufferedGram-0.2.10-12.aab`. The user uploads it (0.2.9 is uploaded).
   - Still "[Unsupported block]": tables, documents and chat links inside posts.
-
-- 2026-12-26 (Claude, Play build): SufferedGram 0.2.9 (version code 11), signed bundle `~/Downloads/SufferedGram-0.2.9-11.aab`: everything
-  since 0.2.8. "What's new" has notes with id 4. The user uploads it.

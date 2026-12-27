@@ -93,6 +93,8 @@ internal data class ProfileDestination(
     val onSearchTag: ((String) -> Unit)?,
     /** Opened by a mention or a list of people, not from its own chat. */
     val outsideChat: Boolean = false,
+    /** Shows all media of the chat that this profile was opened from. */
+    val onOpenMedia: (() -> Unit)? = null,
     val onOpenChat: (Long) -> Unit
 )
 internal val LocalProfileRepository = staticCompositionLocalOf<ProfileRepository> { error("Profile repository missing") }
@@ -139,6 +141,7 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
                     onCommonGroups = { page = ProfilePage.CommonGroups },
                     onShareContact = { page = ProfilePage.ShareContact },
                     onMessage = { destination.onOpenChat(profile.chatId) }.takeIf { destination.outsideChat },
+                    onOpenMedia = destination.onOpenMedia,
                     onOpenChat = destination.onOpenChat,
                     onEdit = { page = ProfilePage.Edit },
                     onRetry = { retry++ }
@@ -176,6 +179,7 @@ private fun ProfileOverview(
     onCommonGroups: () -> Unit,
     onShareContact: () -> Unit,
     onMessage: (() -> Unit)?,
+    onOpenMedia: (() -> Unit)?,
     onOpenChat: (Long) -> Unit,
     onEdit: () -> Unit,
     onRetry: () -> Unit
@@ -250,6 +254,9 @@ private fun ProfileOverview(
                 if (state.muteError) Text(stringResource(R.string.profile_mute_error), color = MaterialTheme.colorScheme.error)
             }
 
+            if (onOpenMedia != null) ProfileRow(R.drawable.ic_file_image, null, Modifier.clickable(onClick = onOpenMedia)) {
+                Text(stringResource(R.string.chat_media_title))
+            }
             if (user != null && user.id != myId && user.type is TdApi.UserTypeRegular) {
                 val events = observedEvents(user.id)
                 val formatTime = observedTimeFormatter()

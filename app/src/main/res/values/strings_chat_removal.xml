@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_more_actions">More actions</string>
+    <string name="chat_delete">Delete chat</string>
+    <string name="chat_leave">Leave</string>
+    <string name="chat_block">Block</string>
+    <string name="chat_unblock">Unblock</string>
+    <string name="chat_removal_cancel">Cancel</string>
+    <string name="chat_delete_confirm">Delete</string>
+    <plurals name="chat_delete_title">
+        <item quantity="one">Delete the chat?</item>
+        <item quantity="other">Delete %d chats?</item>
+    </plurals>
+    <plurals name="chat_leave_title">
+        <item quantity="one">Leave the chat?</item>
+        <item quantity="other">Leave %d chats?</item>
+    </plurals>
+    <plurals name="chat_block_title">
+        <item quantity="one">Block the user?</item>
+        <item quantity="other">Block %d users?</item>
+    </plurals>
+    <string name="chat_delete_messages">All messages in private chats will be deleted. This cannot be undone.</string>
+    <string name="chat_delete_groups">You will leave the groups and channels among them.</string>
+    <string name="chat_leave_notice">You will leave and stop receiving messages from there.</string>
+    <string name="chat_delete_saved">Everything in Saved Messages will be deleted.</string>
+    <string name="chat_block_notice">They will not be able to write to you or call you.</string>
+    <plurals name="chat_delete_for_all">
+        <item quantity="one">Also delete for the other person</item>
+        <item quantity="other">Also delete for the other people</item>
+    </plurals>
+    <plurals name="chat_block_and_delete">
+        <item quantity="one">Also delete the chat</item>
+        <item quantity="other">Also delete the chats</item>
+    </plurals>
+    <plurals name="chat_blocked">
+        <item quantity="one">User blocked</item>
+        <item quantity="other">%d users blocked</item>
+    </plurals>
+    <plurals name="chat_unblocked">
+        <item quantity="one">User unblocked</item>
+        <item quantity="other">%d users unblocked</item>
+    </plurals>
+</resources>

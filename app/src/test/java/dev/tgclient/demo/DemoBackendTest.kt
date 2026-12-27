@@ -7,6 +7,7 @@ import dev.tgclient.account.PrivacyRules
 import dev.tgclient.account.PrivacySetting
 import dev.tgclient.chats.ChatFolders
 import dev.tgclient.chats.FolderDraft
+import dev.tgclient.messages.SharedMediaKind
 import dev.tgclient.messages.timecodeText
 import dev.tgclient.td.AccountSlot
 import dev.tgclient.td.TdClient
@@ -160,6 +161,40 @@ class DemoBackendTest {
             is TdApi.ReportChatResultOk)
         val declined = runCatching { client.send(TdApi.ReportChat(DemoAlex, byteArrayOf(), longArrayOf(outgoing.id), "")) }
         assertEquals(400, (declined.exceptionOrNull() as? TdException)?.code)
+    }
+
+    @Test
+    fun deletedAndLeftChatsGoFromTheLists() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        suspend fun listed() = client.send(TdApi.GetChats(null, 100)).chatIds.toSet()
+        assertTrue(listed().containsAll(listOf(DemoAlex, DemoTrip, DemoNews)))
+        client.send(TdApi.DeleteChatHistory(DemoAlex, true, false))
+        client.send(TdApi.LeaveChat(DemoTrip))
+        client.send(TdApi.DeleteChatHistory(DemoTrip, true, false))
+        client.send(TdApi.LeaveChat(DemoNews))
+        assertTrue(listed().intersect(setOf(DemoAlex, DemoTrip, DemoNews)).isEmpty())
+        assertEquals(0, client.send(TdApi.GetChatHistory(DemoAlex, 0, 0, 20, false)).messages.size)
+        assertTrue(runCatching { client.send(TdApi.LeaveChat(DemoAlex)) }.exceptionOrNull() is TdException)
+        val hello = TdApi.InputMessageText(TdApi.FormattedText("Hello", emptyArray()), null, false)
+        client.send(TdApi.SendMessage(DemoAlex, null, null, null, null, hello))
+        assertTrue(DemoAlex in listed())
+    }
+
+    @Test
+    fun mediaOfAChatIsSplitByKind() = runBlocking {
+        val client = TdClient(AccountSlot(AccountSlot.FirstNewId, TdEnvironment.Demo), backend())
+        client.start()
+        val kinds = SharedMediaKind.entries
+        val counts = client.send(TdApi.GetChatMessageCounts(DemoAlex, null, kinds.map { it.filter() }.toTypedArray(), false)).counts
+        for ((kind, count) in kinds.zip(counts.asList())) {
+            val found = client.send(TdApi.SearchChatMessages(DemoAlex, null, "", null, 0, 0, 100, kind.filter()))
+            assertEquals(kind.name, count, found.messages.size)
+        }
+        val byKind = kinds.zip(counts.asList()).toMap()
+        for (kind in listOf(SharedMediaKind.Photos, SharedMediaKind.Voice, SharedMediaKind.Round, SharedMediaKind.Gifs)) {
+            assertTrue(kind.name, byKind.getValue(kind) > 0)
+        }
     }
 
     @Test

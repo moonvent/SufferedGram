@@ -118,6 +118,7 @@ internal class MessageSession(
     val polls = MessagePolls(shared)
     val reactions = ReactionActions(shared)
     val viewer = ChatMediaSource(shared)
+    val sharedMedia = SharedMedia(shared)
     private val rights = ComposerRights(shared, payments, bots)
     val slot get() = client.slot
     private val pinnedMessages = PinnedMessages(chatId, client, scope, threadTopic) { formatting.preview(it) }
@@ -927,7 +928,10 @@ internal class MessageSession(
                 pinnedMessages.contentChanged(update.messageId, update.newContent)
             }
             is TdApi.UpdatePoll -> if (timeline.updatePoll(update.poll)) publish()
-            is TdApi.UpdateMessageContentOpened -> patch(update.chatId, update.messageId) { contentOpened = true }
+            is TdApi.UpdateMessageContentOpened -> {
+                patch(update.chatId, update.messageId) { contentOpened = true }
+                if (update.chatId == chatId) sharedMedia.listened(update.messageId)
+            }
             is TdApi.UpdateMessageEdited -> patch(update.chatId, update.messageId) {
                 editDate = update.editDate
                 replyMarkup = update.replyMarkup
@@ -1082,6 +1086,7 @@ internal class MessageSession(
         item.isDeleted || archive.enabled.value && item.message.sendingState == null && !item.message.disappears(secretChat)
 
     private fun remove(ids: LongArray, retain: Boolean) {
+        sharedMedia.remove(ids)
         for (id in ids) {
             if (!deleted.add(id)) continue
             liveTail.remove(id)

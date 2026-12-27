@@ -55,7 +55,11 @@ internal data class ChatRow(
     val previewAccent: IntRange? = null,
     val unreadReactions: Int = 0,
     val unreadCount: Int = 0,
-    val unreadMentions: Int = 0
+    val unreadMentions: Int = 0,
+    val blocked: Boolean = false,
+    /** A group or a channel: deleting it means leaving it. */
+    val leavable: Boolean = false,
+    val deletableForAll: Boolean = false
 )
 
 @Immutable

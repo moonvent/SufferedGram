@@ -71,8 +71,8 @@ Never write the key values into code, notes, logs or commit messages.
 The keys are the same as in the user's other client, vimgram (`~/.config/vimgram/config.toml`).
 
 Play upload key (2026-12-19): `~/.config/sufferedgram/upload-keystore.jks` (alias `upload`, PKCS12), its passwords in
-`signing.properties` in the root (gitignored, chmod 600). Only `tools/build_play_bundle.sh` (`bundleRelease -PplayUpload`)
-signs with it and copies the bundle to `~/Downloads`; phone builds keep the debug key so they install over the
+`signing.properties` in the root (gitignored, chmod 600). Only `-PplayUpload` (`tools/release.sh` and `tools/build_play_bundle.sh`)
+signs with it; they copy the results to `~/Downloads`; phone builds keep the debug key so they install over the
 app already there. Google re-signs with its own app signing key (Play App Signing). Upload certificate SHA-256
 `72:C8:1B:82:...:7B:CF:EB`. Never print the passwords.
 
@@ -205,11 +205,20 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 - `tools/measure_reconnect.py <serial>`: time from the network coming back to TDLib's connection, after airplane mode. Works locked.
 - `tools/measure_start.py <serial> <out dir>`: cold starts: main-thread frames, decoded images.
 - `tools/battery_report.py`: battery use next to the official client since the last full charge.
-- Play bundle: raise `versionCode` and `versionName`, then `tools/build_play_bundle.sh`. The user uploads it.
+- `tools/release.sh [--publish]`: a release. First raise `versionCode` and `versionName`, write `docs/releases/<version>.md`, commit and push.
+  It runs the tests and puts the signed APK and Play bundle into `~/Downloads`; `--publish` also creates the tag and the GitHub release with the APK.
+  Publish only when the user asks. The user uploads the bundle to Play.
 
 ## State and notes
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
+
+- 2026-12-27 (Claude, 0.2.12, version code 14, the first GitHub release):
+  - `tools/release.sh` replaces separate builds. A local script and not CI: a workflow would need the signing key and the API keys on GitHub,
+    and would have to build TDLib and the call audio there.
+  - The APK on GitHub is signed with the upload key for good: another key would stop updates. It does not install over the Play version
+    (Google's key) or over the user's phone build (debug key), and removing an app loses its local archive and login.
+  - The user confirmed on the phone: an archived chat stays archived on a real account, and a sent share does not come back.
 
 - 2026-12-27 (Claude, camera, arranging, changing the chat, archive; no version bump):
   - `CaptureCamera.kt`: the app's own camera for attachments, any number of photos and videos in one visit (one "Camera" entry in the menu).
@@ -224,7 +233,7 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - `ArchiveKeeper`: the server takes a chat out of the archive when the user writes there, so the app puts it back.
     Setting "Keep archived chats in the archive", on by default. The demo backend imitates the server.
   - Checked: unit tests, release build, the demo on the emulator; the user confirmed the camera, arranging, changing the chat and the profile
-    on the phone. Not checked: the archive on a real account, a failure between two albums.
+    on the phone. Not checked: a failure between two albums.
 
 - 2026-12-27 (Claude, media of a chat, deleting and blocking chats; no version bump):
   - `messages/SharedMedia.kt` (`session.sharedMedia`) loads everything of one kind through `SearchChatMessages`; `SharedMediaUi.kt` shows it over
@@ -232,10 +241,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - Selected chats: Block, Delete chat, Leave in the bar's menu, always confirmed by `ChatRemovalDialog`. Groups are never deleted with `revoke`:
     for an owner that would delete the group for everyone.
   - Checked: 350 unit tests, release build, the demo on the emulator; the user confirmed it on the phone.
-
-- 2026-12-26 (Claude, support bot; 0.2.11, version code 13):
-  - The "Contact developer" entry is back and opens the bot. The site is deployed with the bot and the matching privacy policy.
-  - Checked: 344 unit tests, release build, the entry in the demo; the live webhook refuses requests without its secret and accepts Telegram's.
-    Not checked: opening the bot from the entry on a live account, a real message from a person and the answer to it.
-  - Open: three new policy paragraphs are in English on the site's other languages until its translation script runs (Codex's weekly limit was at 93%).
-  - Signed bundle `~/Downloads/SufferedGram-0.2.11-13.aab`. The user uploads it.

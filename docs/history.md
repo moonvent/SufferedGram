@@ -4,6 +4,13 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-26 (Claude, support bot; 0.2.11, version code 13):
+  - The "Contact developer" entry is back and opens the bot. The site is deployed with the bot and the matching privacy policy.
+  - Checked: 344 unit tests, release build, the entry in the demo; the live webhook refuses requests without its secret and accepts Telegram's.
+    Not checked: opening the bot from the entry on a live account, a real message from a person and the answer to it.
+  - Open: three new policy paragraphs are in English on the site's other languages until its translation script runs (Codex's weekly limit was at 93%).
+  - Signed bundle `~/Downloads/SufferedGram-0.2.11-13.aab`. The user uploads it.
+
 - 2026-12-26 (Claude, buttons inside posts; 0.2.10, version code 12):
   - A post (rich message) can carry its own buttons, `PageBlockButtonRow`, for example "Take part" in a giveaway. They were shown as
     "[Unsupported block]". `RichContent.Buttons` and `PostButtons` draw them, `BotActions.inline` handles the press like that of a bot's button.

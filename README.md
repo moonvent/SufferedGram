@@ -6,6 +6,10 @@ A fast, unofficial client for Android 12 and newer (arm64). It uses the Telegram
 Chats, groups and channels; voice messages and round videos; folders, search, reactions, polls,
 several accounts, a local message archive encrypted with SQLCipher, and an offline demo account.
 
+## Download
+
+The APK is on the [releases page](https://github.com/moonvent/SufferedGram/releases/latest).
+
 ## Building
 
 Requirements: Android SDK (platform 36), NDK and CMake for building TDLib, JDK 17 or newer.

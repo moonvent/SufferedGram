@@ -33,4 +33,12 @@
     <string name="whats_new_music_body">Music from another app plays on after a voice message, a round video or a video ends.</string>
     <string name="whats_new_links_title">Links and profiles</string>
     <string name="whats_new_links_body">t.me links can open right here: see Settings › Chats. Tap the name or photo of an author in a group to open their profile.</string>
+    <string name="whats_new_camera_title">Many photos at once</string>
+    <string name="whats_new_camera_body">Take as many photos and videos as you like in one go, put them in order and split them into albums of up to ten.</string>
+    <string name="whats_new_change_chat_title">Picked the wrong chat?</string>
+    <string name="whats_new_change_chat_body">Tap Change chat above the message field to send the same thing somewhere else.</string>
+    <string name="whats_new_content_title">Everything shared in a chat</string>
+    <string name="whats_new_content_body">Tap Content in a profile to see photos, videos, voice messages, files and links, and jump to the message of each.</string>
+    <string name="whats_new_archive_title">A tidier chat list</string>
+    <string name="whats_new_archive_body">Archived chats stay archived when you write to them. Hold a chat to block or delete it. The archive setting is in Settings › Chats.</string>
 </resources>

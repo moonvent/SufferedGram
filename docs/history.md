@@ -4,6 +4,25 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-26 (Claude, one line for all playback, sharp previews of deleted videos and four more requests; no version bump):
+  - `MediaSeekBar`: one line for the player bar, audio files and videos in the viewer. It looks like Material's slider, but is drawn by hand,
+    because a chat can show many. Voice messages in a chat keep their waveform (`VoiceSeekBar`; the user missed it), round videos their ring.
+  - Music goes on after a voice message, a round video or a video: `PlaybackFocus` asks for the audio focus for a while only. ExoPlayer's own
+    handling asks for it for good when the usage is media, so do not turn that on again. The focus is given back 0.7 s after a pause or the end,
+    so that music does not come in between two messages. After headphones are unplugged music stays off.
+  - Viewer: the post's text is at the bottom, three lines, a tap opens all of it over the picture. The only text of an album is shown on all of
+    its pictures (`viewerCaptionSource`). It hides while the picture is zoomed.
+  - Recording: a zoom made with fingers goes back when they lift, the button's zoom stays. What the recording paused plays on after it, also
+    after cancelling, but not after a call (`pauseForCall`).
+  - When playback goes on to the next message by itself, the chat moves to it, unless the finished one was no longer on the screen.
+  - The keyboard hides at once for the viewer, a round video, a profile, the start of a swipe back and any other screen
+    (`rememberKeyboardDismissal`). It used to wait until the text field left the screen, and stayed over the viewer.
+  - Deleted round videos, videos and GIFs show the first frame of the saved file (`files/VideoFrame.kt`) instead of the blurred miniature.
+    Without a saved file the miniature stays.
+  - Checked: 342 unit tests, release build, the demo on the emulator (each point; the deleted round video with a temporary demo message; music
+    with a small test app that logs its audio focus). Not checked: a real music app, unplugging headphones, deleted ordinary videos and GIFs, a
+    call during a recording, the text hiding on zoom, the dark theme, TalkBack.
+
 - 2026-12-26 (Claude, round videos as wide as the screen, one player at the bottom; no version bump):
   - The player is always above the bottom bar, in an open chat too. Round videos used to have theirs over the top of the feed there. The list
     moves up by the player's height when it appears, as it did for voice messages.

@@ -152,9 +152,9 @@ Status: ⬜ not started, 🟡 in progress, ✅ done.
 9. ⬜ Make new reactions clearly visible on the messages they belong to in the chat.
    Verify that viewing the message marks its reactions as read.
 
-10. 🟡 Let users contact the developer from the app to report bugs or suggest fixes. The bot's webhook is ready in the site's
-    repository (`~/Projects/python/devcard`, README "SufferedGram support bot"), not deployed. Next: the user creates the bot;
-    then put its username into `developer_bot_username` (`strings.xml`). Settings hides the entry while it is empty.
+10. ✅ Users contact the developer through @suffered_gram_support_bot: Settings > About > Contact developer (`developer_bot_username` in `strings.xml`).
+    The bot is a webhook in the site's repository (`~/Projects/python/devcard`, README "SufferedGram support bot"), live since 2026-12-26.
+    The owner answers with a reply in the bot's chat. Its token is outside both repositories, in `~/.config/devcard/production.env`.
 
 11. ✅ User requests (2026-12-22): own profile editing, minimal mini apps and Tribute links, reply quotes,
     boxed forwards with the original time, @mention notifications, GIFs (saved, search, sending, autoplay),
@@ -211,6 +211,13 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-26 (Claude, support bot; 0.2.11, version code 13):
+  - The "Contact developer" entry is back and opens the bot. The site is deployed with the bot and the matching privacy policy.
+  - Checked: 344 unit tests, release build, the entry in the demo; the live webhook refuses requests without its secret and accepts Telegram's.
+    Not checked: opening the bot from the entry on a live account, a real message from a person and the answer to it.
+  - Open: three new policy paragraphs are in English on the site's other languages until its translation script runs (Codex's weekly limit was at 93%).
+  - Signed bundle `~/Downloads/SufferedGram-0.2.11-13.aab`. The user uploads it.
+
 - 2026-12-26 (Claude, buttons inside posts; 0.2.10, version code 12):
   - A post (rich message) can carry its own buttons, `PageBlockButtonRow`, for example "Take part" in a giveaway. They were shown as
     "[Unsupported block]". `RichContent.Buttons` and `PostButtons` draw them, `BotActions.inline` handles the press like that of a bot's button.
@@ -222,22 +229,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
 
 - 2026-12-26 (Claude, Play build): SufferedGram 0.2.9 (version code 11), signed bundle `~/Downloads/SufferedGram-0.2.9-11.aab`: everything
   since 0.2.8. "What's new" has notes with id 4. The user uploads it.
-
-- 2026-12-26 (Claude, one line for all playback, sharp previews of deleted videos and four more requests; no version bump):
-  - `MediaSeekBar`: one line for the player bar, audio files and videos in the viewer. It looks like Material's slider, but is drawn by hand,
-    because a chat can show many. Voice messages in a chat keep their waveform (`VoiceSeekBar`; the user missed it), round videos their ring.
-  - Music goes on after a voice message, a round video or a video: `PlaybackFocus` asks for the audio focus for a while only. ExoPlayer's own
-    handling asks for it for good when the usage is media, so do not turn that on again. The focus is given back 0.7 s after a pause or the end,
-    so that music does not come in between two messages. After headphones are unplugged music stays off.
-  - Viewer: the post's text is at the bottom, three lines, a tap opens all of it over the picture. The only text of an album is shown on all of
-    its pictures (`viewerCaptionSource`). It hides while the picture is zoomed.
-  - Recording: a zoom made with fingers goes back when they lift, the button's zoom stays. What the recording paused plays on after it, also
-    after cancelling, but not after a call (`pauseForCall`).
-  - When playback goes on to the next message by itself, the chat moves to it, unless the finished one was no longer on the screen.
-  - The keyboard hides at once for the viewer, a round video, a profile, the start of a swipe back and any other screen
-    (`rememberKeyboardDismissal`). It used to wait until the text field left the screen, and stayed over the viewer.
-  - Deleted round videos, videos and GIFs show the first frame of the saved file (`files/VideoFrame.kt`) instead of the blurred miniature.
-    Without a saved file the miniature stays.
-  - Checked: 342 unit tests, release build, the demo on the emulator (each point; the deleted round video with a temporary demo message; music
-    with a small test app that logs its audio focus). Not checked: a real music app, unplugging headphones, deleted ordinary videos and GIFs, a
-    call during a recording, the text hiding on zoom, the dark theme, TalkBack.

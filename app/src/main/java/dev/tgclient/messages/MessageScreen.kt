@@ -700,15 +700,13 @@ internal fun MessageScreen(
             text = {
                 Column {
                     if (options.forSelf) {
-                        val label = if (options.plainLabel) R.string.message_delete else R.string.message_delete_self
-                        SelectionAction(label, destructive = true) {
+                        SelectionAction(options.selfLabel, destructive = true) {
                             session.deletions.queue(row.messageIds, false)
                             deletePrompt = null
                         }
                     }
                     if (options.forEveryone) {
-                        val label = if (options.plainLabel) R.string.message_delete else R.string.message_delete_all
-                        SelectionAction(label, destructive = true) {
+                        SelectionAction(options.everyoneLabel, destructive = true) {
                             session.deletions.queue(row.messageIds, true)
                             deletePrompt = null
                         }

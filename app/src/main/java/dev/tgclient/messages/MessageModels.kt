@@ -177,7 +177,6 @@ internal data class MessageRow(
     val avatar: ChatAvatar?,
     val reply: ReplyPreview?,
     val forwarded: ForwardOrigin?,
-    val canRecoverVideoNote: Boolean = false,
     val time: String,
     val signature: String?,
     val editedIds: ImmutableList<Long>,
@@ -191,6 +190,8 @@ internal data class MessageRow(
     val copySender: String,
     val copyDate: Int,
     val actionable: Boolean,
+    /** Sent, or kept after it was deleted. */
+    val deletable: Boolean,
     val actionId: Long,
     val reactions: ImmutableList<ReactionChip>,
     val playbackItem: PlaybackItem?,

@@ -4,6 +4,21 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-27 (Claude, camera, arranging, changing the chat, archive; no version bump):
+  - `CaptureCamera.kt`: the app's own camera for attachments, any number of photos and videos in one visit (one "Camera" entry in the menu).
+    Photo and video use cases take turns, because not every camera can bind both.
+  - `StagedAttachments` holds the order and the albums (`albumStarts`, at most 10 each), `AttachmentArranger.kt` edits them. Its drag reads
+    touches in the initial pass: the ready-made long-press drag detector loses them to the scrolling of the grid.
+    If an album after the first one fails, the unsent rest stays above the input field (`ComposerState.unsent`).
+  - "Change chat" (`ShareRouting`) copies what is staged into a new `ShareRequest` and shows the chat picker. Back in a chat opened by a share
+    returns to the picker until something is sent. The forward picker shows the chosen chats as chips.
+  - `ComposerStaging` belongs to the screen, not to the composer: the composer goes away while messages are selected, and used to come back
+    with an already sent share, or without the staged photos.
+  - `ArchiveKeeper`: the server takes a chat out of the archive when the user writes there, so the app puts it back.
+    Setting "Keep archived chats in the archive", on by default. The demo backend imitates the server.
+  - Checked: unit tests, release build, the demo on the emulator; the user confirmed the camera, arranging, changing the chat and the profile
+    on the phone. Not checked: a failure between two albums.
+
 - 2026-12-27 (Claude, media of a chat, deleting and blocking chats; no version bump):
   - `messages/SharedMedia.kt` (`session.sharedMedia`) loads everything of one kind through `SearchChatMessages`; `SharedMediaUi.kt` shows it over
     the chat in tabs. "Show in chat" is on every item and in the viewer's menu, not for archived copies. Media of messages kept after deletion is not listed.

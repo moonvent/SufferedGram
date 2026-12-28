@@ -110,26 +110,24 @@ internal fun MessageItemRow(
         if (message.unread) FeedPill(stringResource(R.string.message_unread_divider), accent = true)
         val selecting = selection.active
         val selected by remember(selection, message.id) { derivedStateOf { selection.contains(message) } }
-        val selectable = message.actionable || message.canCopy || !message.deleted ||
-            message.canRecoverVideoNote || (message.hasMediaToSave && message.body.archivedPath != null)
-        val select: (() -> Unit)? = if (selectable || selected) { { onSelect(message) } } else null
+        val select: () -> Unit = { onSelect(message) }
         val selectAction by rememberUpdatedState(select)
         val selectLabel = stringResource(R.string.message_select)
         val service = message.kind == MessageKind.Service
         // Child controls see the event first. This catches taps in the row outside the bubble.
-        val rowTap = if (!selecting && select != null) Modifier.pointerInput(message.id) {
-            detectTapGestures(onTap = { selectAction?.invoke() })
+        val rowTap = if (!selecting) Modifier.pointerInput(message.id) {
+            detectTapGestures(onTap = { selectAction() })
         } else Modifier
         val summary = if (spokenActions != null) spokenMessageSummary(message, incomingRead) else null
         val spoken = if (spokenActions != null && !selecting && summary != null) {
             spokenMessageModifier(message, session, spokenActions, summary, select)
         } else Modifier
-        Box(Modifier.fillMaxWidth().heightIn(min = if (selectable) 48.dp else 0.dp).then(rowTap).then(spoken)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(rowTap).then(spoken)) {
             if (service) {
                 FeedPill(
                     message.body.title,
                     modifier = if (selecting) Modifier.clearAndSetSemantics {} else Modifier.semantics {
-                        if (select != null) onClick(label = selectLabel) { select(); true }
+                        onClick(label = selectLabel) { select(); true }
                     }
                 )
             } else {
@@ -159,7 +157,7 @@ internal fun MessageItemRow(
                 Box(
                     Modifier.matchParentSize()
                         .then(if (selected) Modifier.background(tint) else Modifier)
-                        .toggleable(selected, enabled = select != null, role = Role.Checkbox) { select?.invoke() }
+                        .toggleable(selected, role = Role.Checkbox) { select() }
                         .semantics { contentDescription = description },
                     contentAlignment = Alignment.CenterStart
                 ) {

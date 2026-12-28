@@ -72,6 +72,7 @@ internal class MessageArchive(
         data class Chat(val chat: TdApi.Chat) : Work
         data class Mark(val chatId: Long, val id: Long, val flags: Int) : Work
         data class Scheduled(val messages: Array<TdApi.Message>) : Work
+        data class Erase(val chatId: Long, val ids: Collection<Long>, val done: CompletableDeferred<Unit>) : Work
         data class Flush(val done: CompletableDeferred<Unit>) : Work
     }
 
@@ -83,6 +84,8 @@ internal class MessageArchive(
     private val queuedPrefetches = ConcurrentHashMap.newKeySet<Int>()
     private val deletions = MutableSharedFlow<List<ArchivedMessage>>()
     val deletedMessages = deletions.asSharedFlow()
+    private val erasures = MutableSharedFlow<Pair<Long, Collection<Long>>>()
+    val erasedMessages = erasures.asSharedFlow()
     private val markUpdates = MutableSharedFlow<Pair<Long, Map<Long, Int>>>(extraBufferCapacity = 32)
     val sendMarkUpdates = markUpdates.asSharedFlow()
     private val activityRevision = MutableStateFlow(0L)
@@ -237,6 +240,13 @@ internal class MessageArchive(
         done.await()
     }
 
+    /** Forgets messages completely, their versions and files too. */
+    suspend fun erase(chatId: Long, ids: Collection<Long>) {
+        val done = CompletableDeferred<Unit>()
+        pending.trySend(Work.Erase(chatId, ids, done)).getOrThrow()
+        done.await()
+    }
+
     suspend fun deletedForExport(chatId: Long, start: Long, end: Long, fromDate: Int, fromId: Long) =
         withContext(Dispatchers.IO) {
             database.deletedForExport(chatId, start, end, fromDate, fromId).map(mediaStore::resolve)
@@ -334,6 +344,7 @@ internal class MessageArchive(
                             }
                         }
                         is Work.Flush -> Unit
+                        is Work.Erase -> work.ids.forEach { mediaStore.erase(work.chatId, it, media) }
                         is Work.Chat -> rememberChat(work.chat)
                         is Work.Mark -> marks.record(work.chatId, work.id, work.flags)
                         is Work.Scheduled -> work.messages.forEach(marks::scheduled)
@@ -378,6 +389,7 @@ internal class MessageArchive(
                 }
                 for (work in batch) when (work) {
                     is Work.Flush -> work.done.complete(Unit)
+                    is Work.Erase -> work.done.complete(Unit)
                     is Work.PruneChannels -> work.clear?.complete(Unit)
                     else -> Unit
                 }
@@ -386,6 +398,7 @@ internal class MessageArchive(
                     database.current(chatId, id)?.takeIf { it.deletedAt > 0 }?.let(mediaStore::resolve)
                 }
                 if (removed.isNotEmpty()) deletions.emit(removed)
+                for (work in batch) if (work is Work.Erase) erasures.emit(work.chatId to work.ids)
             } catch (failure: android.database.sqlite.SQLiteException) {
                 if (!committed) {
                     marks.takeChanges()
@@ -393,6 +406,7 @@ internal class MessageArchive(
                 }
                 for (work in batch) when (work) {
                     is Work.Flush -> work.done.completeExceptionally(failure)
+                    is Work.Erase -> work.done.completeExceptionally(failure)
                     is Work.PruneChannels -> work.clear?.completeExceptionally(failure)
                     else -> Unit
                 }

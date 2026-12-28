@@ -459,6 +459,22 @@ internal class ArchiveDatabase(context: Context, name: String, slot: AccountSlot
         )
     }
 
+    /** Everything known about the message. Its files are left to [ArchiveMediaStore.erase]. */
+    fun erase(chatId: Long, id: Long) {
+        for (table in listOf("messages", "versions", "export_metadata", "send_marks")) {
+            writableDatabase.delete(table, "chat_id = ? AND message_id = ?", key(chatId, id))
+        }
+    }
+
+    /** The keys of the files that the message used. */
+    fun forgetMedia(chatId: Long, id: Long): Set<String> {
+        val keys = readableDatabase.rawQuery(
+            "SELECT DISTINCT file_key FROM media_refs WHERE chat_id = ? AND message_id = ?", key(chatId, id)
+        ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+        writableDatabase.delete("media_refs", "chat_id = ? AND message_id = ?", key(chatId, id))
+        return keys
+    }
+
     fun setEditDate(chatId: Long, id: Long, date: Int) {
         writableDatabase.execSQL(
             "UPDATE messages SET edit_date = ? WHERE chat_id = ? AND message_id = ? AND deleted_at = 0 AND edit_date < ?",

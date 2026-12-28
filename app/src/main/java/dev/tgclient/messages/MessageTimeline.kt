@@ -578,7 +578,6 @@ internal class MessageTimeline(
                 person?.avatar ?: people.fallbackAvatar(first.sender, senderName.orEmpty())
             } else null,
             reply = reply, forwarded = forwardOrigin,
-            canRecoverVideoNote = newest.archived?.recoverableVideoNoteId() != null,
             time = times.getOrPut(newest.message.date) { clock.time(newest.message.date) },
             signature = message.authorSignature.takeIf { channel && it.isNotBlank() },
             editedIds = albumItems?.asReversed()?.filter(MessageItem::isEdited)?.map(MessageItem::id)?.toImmutableList()
@@ -594,6 +593,7 @@ internal class MessageTimeline(
             copyDate = newest.message.date,
             actionable = !deleted && albumItems.orEmpty().all { !it.isDeleted && it.message.sendingState == null } &&
                 message.sendingState == null && base.kind != MessageKind.Service,
+            deletable = message.sendingState == null && albumItems.orEmpty().all { it.message.sendingState == null },
             actionId = albumItems?.lastOrNull { it.pinned }?.id ?: message.id,
             reactions = albumItems?.asReversed()?.flatMap(MessageItem::reactionChips)?.toImmutableList() ?: first.reactionChips(),
             playbackItem = playbackItem, albumPlaybackItems = albumPlaybackItems.toImmutableList(),

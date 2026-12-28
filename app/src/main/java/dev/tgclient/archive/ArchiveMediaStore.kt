@@ -142,6 +142,21 @@ internal class ArchiveMediaStore(
         return next
     }
 
+    /** Removes the kept message with all its versions, and its files unless another message has them too. */
+    fun erase(chatId: Long, id: Long, batch: Batch) {
+        for (version in database.versions(chatId, id)) {
+            val copy = version.content.media?.localPath?.let(::File) ?: continue
+            if (copy.parentFile == legacyDirectory) batch.replaced += copy
+        }
+        for (key in database.forgetMedia(chatId, id)) {
+            if (database.mediaMessages(key).isNotEmpty()) continue
+            database.mediaPath(key)?.let { batch.replaced += File(it) }
+            database.removeMedia(key)
+        }
+        database.erase(chatId, id)
+        batch.storageChanged = true
+    }
+
     private fun preserve(fileKey: String, path: String, channel: Boolean, batch: Batch) {
         val existing = database.mediaPath(fileKey)
         if (existing?.let { usable(it, channel) } == true) return

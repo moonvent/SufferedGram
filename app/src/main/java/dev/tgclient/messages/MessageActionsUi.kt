@@ -145,7 +145,7 @@ internal fun MessageSelectionPanel(
     }
 
     val deletionIds = remember(rows) {
-        if (rows.all { it.actionable || (it.kind == MessageKind.Service && !it.deleted) }) {
+        if (rows.all(MessageRow::deletable)) {
             rows.flatMap(MessageRow::messageIds)
         } else emptyList()
     }
@@ -284,12 +284,10 @@ internal fun MessageSelectionPanel(
                     val edit = actions?.edit
                     SelectionAction(R.string.message_edit, enabled = edit != null) { edit?.let(onEdit) }
                     if (deletion?.forSelf == true) {
-                        val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_self
-                        SelectionAction(label, enabled = !preparing && deletionReady, destructive = true) { onDelete(deletionIds, false) }
+                        SelectionAction(deletion.selfLabel, enabled = !preparing && deletionReady, destructive = true) { onDelete(deletionIds, false) }
                     }
                     if (deletion?.forEveryone == true) {
-                        val label = if (deletion.plainLabel) R.string.message_delete else R.string.message_delete_all
-                        SelectionAction(label, enabled = !preparing && deletionReady, destructive = true) { onDelete(deletionIds, true) }
+                        SelectionAction(deletion.everyoneLabel, enabled = !preparing && deletionReady, destructive = true) { onDelete(deletionIds, true) }
                     }
                 }
             }

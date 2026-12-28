@@ -5,6 +5,7 @@
     <string name="message_edit_cancel">Cancel editing</string>
     <string name="message_edit_error">Could not edit message</string>
     <string name="message_delete">Delete</string>
+    <string name="message_delete_again">Delete permanently</string>
     <string name="message_delete_self">Delete for me</string>
     <string name="message_delete_all">Delete for everyone</string>
     <string name="message_deleted_snackbar">Deleted</string>

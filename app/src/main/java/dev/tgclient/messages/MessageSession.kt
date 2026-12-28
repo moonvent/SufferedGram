@@ -124,7 +124,7 @@ internal class MessageSession(
     val slot get() = client.slot
     private val pinnedMessages = PinnedMessages(chatId, client, scope, threadTopic) { formatting.preview(it) }
     val pins = pinnedMessages.state
-    val deletions = MessageDeletions(shared, forget = { remove(it, retain = true) }, unpin = { pinnedMessages.remove(it) })
+    val deletions = MessageDeletions(shared, forget = { remove(it, retain = true) }, discard = ::discard, unpin = { pinnedMessages.remove(it) })
     private val scheduledMessages = ScheduledMessages(chatId, client, archive, scope, thread?.key) {
         shared.errors.tryEmit(R.string.scheduled_action_error)
     }
@@ -221,6 +221,9 @@ internal class MessageSession(
                         publish()
                     }
                 }
+            }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                archive.erasedMessages.collect { (id, messages) -> if (id == chatId) discard(messages) }
             }
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 archive.sendMarkUpdates.collect { (id, flags) ->
@@ -1115,16 +1118,25 @@ internal class MessageSession(
         publish()
     }
 
+    /** Takes out messages that are not kept as deleted ones either. */
+    private fun discard(ids: Collection<Long>) {
+        deleted += ids
+        ids.forEach(timeline::remove)
+        publish()
+    }
+
     private fun publish() {
         if (snapshotJob != null || !active) return
         snapshotJob = scope.launch {
             delay(16)
             val allRows = timeline.rows(kind, people, replies::find, replies::isUnavailable)
+            val erasedIds = deletions.erasedIds()
             val pendingIds = deletions.ids()
-            val rows = if (pendingIds.isNotEmpty()) {
+            val rows = if (pendingIds.isNotEmpty() || erasedIds.isNotEmpty()) {
                 allRows.mapNotNull { row ->
                     val targets = row.messageIds.filter { it in pendingIds }
                     when {
+                        row.messageIds.all { it in erasedIds } -> null
                         targets.isEmpty() || row.deleted -> row
                         targets.all { id -> timeline[id]?.let(::canRetainDeletion) == true } ->
                             row.copy(deleted = true, delivery = null, actionable = false, botKeyboard = null, entrance = null)

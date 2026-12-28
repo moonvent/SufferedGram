@@ -213,6 +213,13 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-28 (Claude, erasing deleted messages; no version bump):
+  - Deleting a message that is marked as deleted ("Delete permanently", with the usual undo) removes it from the archive with its versions, its
+    export data and its media files, unless another message has the same file: `MessageArchive.erase`, `ArchiveMediaStore.erase`.
+    With a mixed selection the live messages become deleted ones and the deleted ones are erased. Copies in TDLib's own media cache stay.
+  - Checked: unit tests, release build, the demo on the emulator (undo, deleting twice within the undo time, a mixed selection, a restart, the media
+    file of a round video); the user confirmed it on the phone. Not reported separately: albums, a deletion in an open comment thread.
+
 - 2026-12-28 (Claude, volume of voices, own profile with a QR code, locations; no version bump):
   - `media/NoteVolume.kt`: voice and video messages have their own media volume, one per kind of output (speaker, headphones ...). The earlier
     level returns 450 ms after the last one, before `PlaybackFocus` gives the sound back to music. A muted phone stays muted.
@@ -236,18 +243,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - The user confirmed on the phone: an archived chat stays archived on a real account, and a sent share does not come back.
   - The API keys can be extracted from the public APK and the Play bundle. The user knows and keeps them (2026-12-28): one phone number
     gets only one `api_id`, so vimgram shares it. If it is ever limited, both clients are affected.
-
-- 2026-12-27 (Claude, camera, arranging, changing the chat, archive; no version bump):
-  - `CaptureCamera.kt`: the app's own camera for attachments, any number of photos and videos in one visit (one "Camera" entry in the menu).
-    Photo and video use cases take turns, because not every camera can bind both.
-  - `StagedAttachments` holds the order and the albums (`albumStarts`, at most 10 each), `AttachmentArranger.kt` edits them. Its drag reads
-    touches in the initial pass: the ready-made long-press drag detector loses them to the scrolling of the grid.
-    If an album after the first one fails, the unsent rest stays above the input field (`ComposerState.unsent`).
-  - "Change chat" (`ShareRouting`) copies what is staged into a new `ShareRequest` and shows the chat picker. Back in a chat opened by a share
-    returns to the picker until something is sent. The forward picker shows the chosen chats as chips.
-  - `ComposerStaging` belongs to the screen, not to the composer: the composer goes away while messages are selected, and used to come back
-    with an already sent share, or without the staged photos.
-  - `ArchiveKeeper`: the server takes a chat out of the archive when the user writes there, so the app puts it back.
-    Setting "Keep archived chats in the archive", on by default. The demo backend imitates the server.
-  - Checked: unit tests, release build, the demo on the emulator; the user confirmed the camera, arranging, changing the chat and the profile
-    on the phone. Not checked: a failure between two albums.

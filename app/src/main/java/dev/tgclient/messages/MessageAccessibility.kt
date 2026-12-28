@@ -111,7 +111,7 @@ internal fun spokenMessageModifier(
             if (openProfile != null) add(CustomAccessibilityAction(profile) { openProfile(); true })
             if (row.canCopy) add(CustomAccessibilityAction(copy) { actions.copy(row); true })
             if (select != null) add(CustomAccessibilityAction(selectLabel) { select(); true })
-            if (row.actionable) add(CustomAccessibilityAction(delete) { actions.delete(row); true })
+            if (row.deletable) add(CustomAccessibilityAction(delete) { actions.delete(row); true })
         }
     }
     val plainText = (row.kind == MessageKind.Text || row.kind == MessageKind.Service) &&

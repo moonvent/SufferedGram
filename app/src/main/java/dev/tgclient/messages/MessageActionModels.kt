@@ -1,5 +1,7 @@
 package dev.tgclient.messages
 
+import dev.tgclient.R
+
 internal enum class PinOptions { Private, Group, Silent }
 
 internal const val maxSelectionActionIds = 100
@@ -63,9 +65,20 @@ internal data class ForwardResult(val sent: Int, val attempted: Int, val comment
 internal data class MessageDeletionOptions(
     val forSelf: Boolean,
     val forEveryone: Boolean,
-    val plainLabel: Boolean
+    val plainLabel: Boolean,
+    /** Only messages that are deleted already: nothing of them is kept this time. */
+    val erases: Boolean = false
 ) {
+    val selfLabel get() = when {
+        erases -> R.string.message_delete_again
+        plainLabel -> R.string.message_delete
+        else -> R.string.message_delete_self
+    }
+    val everyoneLabel get() = if (plainLabel) R.string.message_delete else R.string.message_delete_all
+
     companion object {
+        val Erase = MessageDeletionOptions(forSelf = true, forEveryone = false, plainLabel = true, erases = true)
+
         fun forChat(self: Boolean, everyone: Boolean, savedMessages: Boolean): MessageDeletionOptions {
             val forEveryone = everyone && !(savedMessages && self)
             return MessageDeletionOptions(self, forEveryone, plainLabel = !self || !forEveryone)
@@ -73,4 +86,5 @@ internal data class MessageDeletionOptions(
     }
 }
 
-internal class PendingMessageDeletion(val ids: Set<Long>, val revoke: Boolean)
+/** [erased] are messages that were deleted before and only the archive still has. */
+internal class PendingMessageDeletion(val ids: Set<Long>, val revoke: Boolean, val erased: Set<Long>)

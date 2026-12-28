@@ -213,7 +213,7 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
-- 2026-12-28 (Claude, erasing deleted messages; no version bump):
+- 2026-12-28 (Claude, erasing deleted messages; released with the entry below as 0.2.13, version code 15):
   - Deleting a message that is marked as deleted ("Delete permanently", with the usual undo) removes it from the archive with its versions, its
     export data and its media files, unless another message has the same file: `MessageArchive.erase`, `ArchiveMediaStore.erase`.
     With a mixed selection the live messages become deleted ones and the deleted ones are erased. Copies in TDLib's own media cache stay.

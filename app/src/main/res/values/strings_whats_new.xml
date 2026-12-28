@@ -41,4 +41,12 @@
     <string name="whats_new_content_body">Tap Content in a profile to see photos, videos, voice messages, files and links, and jump to the message of each.</string>
     <string name="whats_new_archive_title">A tidier chat list</string>
     <string name="whats_new_archive_body">Archived chats stay archived when you write to them. Hold a chat to block or delete it. The archive setting is in Settings › Chats.</string>
+    <string name="whats_new_location_title">Locations on a map</string>
+    <string name="whats_new_location_body">Tap Attach › Location to send where you are or another place. Places that people send you are shown on a map.</string>
+    <string name="whats_new_volume_title">Voice messages keep their volume</string>
+    <string name="whats_new_volume_body">The volume you set while listening is used for the next one. When they end, the earlier volume comes back.</string>
+    <string name="whats_new_qr_title">Your profile and QR code</string>
+    <string name="whats_new_qr_body">Tap your account in the list of accounts to see your profile, or show its QR code for others to scan.</string>
+    <string name="whats_new_erase_title">Delete for good</string>
+    <string name="whats_new_erase_body">Delete a message that is marked as deleted once more, and this phone no longer keeps it either.</string>
 </resources>

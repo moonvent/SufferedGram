@@ -219,6 +219,8 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - The APK on GitHub is signed with the upload key for good: another key would stop updates. It does not install over the Play version
     (Google's key) or over the user's phone build (debug key), and removing an app loses its local archive and login.
   - The user confirmed on the phone: an archived chat stays archived on a real account, and a sent share does not come back.
+  - The API keys can be extracted from the public APK and the Play bundle. The user knows and keeps them (2026-12-28): one phone number
+    gets only one `api_id`, so vimgram shares it. If it is ever limited, both clients are affected.
 
 - 2026-12-27 (Claude, camera, arranging, changing the chat, archive; no version bump):
   - `CaptureCamera.kt`: the app's own camera for attachments, any number of photos and videos in one visit (one "Camera" entry in the menu).

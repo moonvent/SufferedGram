@@ -66,6 +66,7 @@ internal fun SettingsScreen(
     accounts: AccountManager,
     profiles: ProfileRepository,
     onEditProfile: () -> Unit,
+    onProfile: (qr: Boolean) -> Unit,
     onOpen: (AccountPage) -> Unit,
     onFolders: () -> Unit,
     onDisclaimer: () -> Unit,
@@ -76,7 +77,7 @@ internal fun SettingsScreen(
     onBack: () -> Unit
 ) {
     var accountsOpen by rememberSaveable { mutableStateOf(false) }
-    if (accountsOpen) AccountSwitcherSheet(accounts) { accountsOpen = false }
+    if (accountsOpen) AccountSwitcherSheet(accounts, onProfile = onProfile) { accountsOpen = false }
 
     val entries = buildList {
         add(setting(

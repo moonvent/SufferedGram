@@ -4,6 +4,13 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-27 (Claude, media of a chat, deleting and blocking chats; no version bump):
+  - `messages/SharedMedia.kt` (`session.sharedMedia`) loads everything of one kind through `SearchChatMessages`; `SharedMediaUi.kt` shows it over
+    the chat in tabs. "Show in chat" is on every item and in the viewer's menu, not for archived copies. Media of messages kept after deletion is not listed.
+  - Selected chats: Block, Delete chat, Leave in the bar's menu, always confirmed by `ChatRemovalDialog`. Groups are never deleted with `revoke`:
+    for an owner that would delete the group for everyone.
+  - Checked: 350 unit tests, release build, the demo on the emulator; the user confirmed it on the phone.
+
 - 2026-12-26 (Claude, support bot; 0.2.11, version code 13):
   - The "Contact developer" entry is back and opens the bot. The site is deployed with the bot and the matching privacy policy.
   - Checked: 344 unit tests, release build, the entry in the demo; the live webhook refuses requests without its secret and accepts Telegram's.

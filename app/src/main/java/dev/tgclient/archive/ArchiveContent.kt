@@ -2,6 +2,7 @@ package dev.tgclient.archive
 
 import dev.tgclient.files.downloadedPath
 import dev.tgclient.td.toFormattedText
+import dev.tgclient.ui.GeoPoint
 import org.drinkless.tdlib.TdApi
 
 internal data class ArchiveContent(
@@ -101,6 +102,13 @@ internal fun TdApi.MessageContent.archiveContent(): ArchiveContent {
         is TdApi.MessagePollOptionAdded -> text = this.text
         is TdApi.MessagePollOptionDeleted -> text = this.text
         is TdApi.MessageChecklist -> text = list.title
+        // Not of a live location: every move would be kept as an edit.
+        is TdApi.MessageLocation -> title = GeoPoint(location.latitude, location.longitude).text
+        is TdApi.MessageVenue -> {
+            val name = listOf(venue.title, venue.address).filter { !it.isNullOrBlank() }.joinToString(", ")
+            val point = GeoPoint(venue.location.latitude, venue.location.longitude).text
+            title = if (name.isEmpty()) point else "$name ($point)"
+        }
     }
     val poll = (this as? TdApi.MessagePoll)?.poll
     val options = poll?.options?.map {
@@ -193,5 +201,8 @@ internal fun ArchiveContent.sameAs(other: ArchiveContent): Boolean {
     fun ArchiveContent.withoutCache() = copy(
         media = media?.copy(fileId = 0, sourcePath = null, localPath = null, alternates = emptyList(), waveform = null)
     )
+    // Places were kept without their coordinates at first. Knowing them now is not an edit.
+    val placeKind = kind == TdApi.MessageLocation.CONSTRUCTOR || kind == TdApi.MessageVenue.CONSTRUCTOR
+    if (placeKind && kind == other.kind && (title.isBlank() || other.title.isBlank())) return true
     return ArchiveCodec.encode(withoutCache()).contentEquals(ArchiveCodec.encode(other.withoutCache()))
 }

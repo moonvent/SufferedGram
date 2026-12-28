@@ -224,6 +224,7 @@ internal fun MessageScreen(
     var headerMenu by remember(session) { mutableStateOf(false) }
     var scheduledOpen by remember(session) { mutableStateOf(false) }
     var pollComposer by remember(session) { mutableStateOf(false) }
+    var locationPicker by remember(session) { mutableStateOf(false) }
     var forcedPollQuiz by remember(session) { mutableStateOf<Boolean?>(null) }
     var stopPoll by remember(session) { mutableStateOf<Long?>(null) }
     var addPollOption by remember(session) { mutableStateOf<Long?>(null) }
@@ -388,7 +389,8 @@ internal fun MessageScreen(
     val botActions = remember(session, screenScope, clipboard, linkHandler) {
         BotActions(
             session, context, screenScope, clipboard, linkHandler, { openBotProfile(it) }, webApps,
-            { snackbar.showSnackbar(context.getString(it)) }
+            { snackbar.showSnackbar(context.getString(it)) },
+            openLocation = { session.composer.value.allowed.also { if (it) locationPicker = true } }
         ) { quiz ->
             if (!session.composer.value.pollsAllowed) false else {
                 forcedPollQuiz = quiz
@@ -406,7 +408,7 @@ internal fun MessageScreen(
     val covered = overlay || !swipeBackEnabled
     LaunchedEffect(covered) { if (covered) hideKeyboard() }
     val modalOpen = scheduledOpen || exportOpen || who != null || pinPrompt != null ||
-        stickerSetRow != null || pollComposer || stopPoll != null ||
+        stickerSetRow != null || pollComposer || locationPicker || stopPoll != null ||
         addPollOption != null || pollVotes != null || deletePrompt != null || quoting != null || botActions.dialog != null
     val foreground = lifecycle == Lifecycle.State.RESUMED && !overlay
     val reduceMotion = LocalReduceMotion.current
@@ -598,7 +600,7 @@ internal fun MessageScreen(
                                 stickerPanelOpen, { stickerPanel = it }, {
                                     forcedPollQuiz = null
                                     pollComposer = true
-                                }, shareDraft, staging, botActions, showBotCommandButton, inCall
+                                }, { locationPicker = true }, shareDraft, staging, botActions, showBotCommandButton, inCall
                             ) { scheduledOpen = true }
                         } else {
                             if (scheduledAvailable) ScheduledButton { scheduledOpen = true }
@@ -731,6 +733,7 @@ internal fun MessageScreen(
     who?.let { MessageReactorsSheet(it, session, files) { who = null } }
     pinPrompt?.let { PinMessageDialog(it, session) { pinPrompt = null } }
     BotDialogs(botActions)
+    if (locationPicker) LocationPicker(session, composer) { locationPicker = false }
     if (pollComposer) PollComposerSheet(session, composer, forcedQuiz = forcedPollQuiz) { pollComposer = false }
     stopPoll?.let { id ->
         AlertDialog(

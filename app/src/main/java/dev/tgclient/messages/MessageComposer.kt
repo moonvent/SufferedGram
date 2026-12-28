@@ -107,7 +107,7 @@ internal fun MessageComposer(
     playback: MediaPlaybackController, actions: OutgoingChatActions, position: ComposerPosition, hasScheduled: Boolean,
     files: FileRepository, recordGesture: NoteRecordGesture, resumed: Boolean,
     stickerPanelOpen: Boolean, setStickerPanel: (Boolean) -> Unit,
-    openPoll: () -> Unit, shareDraft: ShareDraft?, staging: ComposerStaging, botActions: BotActions,
+    openPoll: () -> Unit, openLocation: () -> Unit, shareDraft: ShareDraft?, staging: ComposerStaging, botActions: BotActions,
     showBotCommandButton: Boolean, inCall: Boolean, openScheduled: () -> Unit
 ) {
     DisposableEffect(actions) { onDispose { actions.stop() } }
@@ -299,7 +299,7 @@ internal fun MessageComposer(
             }
         }
         val addMore: @Composable () -> Unit = {
-            AttachmentMenu(state, onPoll = {}, onCapture = { captureError = null; capture() }, more = true, onPick = addAttachments)
+            AttachmentMenu(state, onPoll = {}, onLocation = {}, onCapture = { captureError = null; capture() }, more = true, onPick = addAttachments)
         }
         attachments?.let { selection ->
             StagedAttachmentsRow(
@@ -387,11 +387,12 @@ internal fun MessageComposer(
                     )
                     else Spacer(Modifier.weight(1f).height(56.dp))
                 } else {
-                    if ((state.attachmentsAllowed || state.pollsAllowed) && attachments == null) {
+                    if ((state.attachmentsAllowed || state.pollsAllowed || state.allowed && state.edit == null) && attachments == null) {
                         Box(controlPadding) {
                             AttachmentMenu(
                                 state,
                                 onPoll = { keyboard?.hide(); focus.clearFocus(); openPoll() },
+                                onLocation = { keyboard?.hide(); focus.clearFocus(); openLocation() },
                                 onCapture = {
                                     captureError = null
                                     capture()

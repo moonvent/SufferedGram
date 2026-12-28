@@ -58,6 +58,9 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutablePauseMusicForMedia = MutableStateFlow<Boolean?>(null)
     /** Other apps stop playing for videos, round videos and audio files. */
     val pauseMusicForMedia = mutablePauseMusicForMedia.asStateFlow()
+    private val mutableNoteVolume = MutableStateFlow<Boolean?>(null)
+    /** Voice and video messages have a volume of their own. */
+    val noteVolume = mutableNoteVolume.asStateFlow()
     private val mutableForwardToArchived = MutableStateFlow<Boolean?>(null)
     /** Archived chats are offered when forwarding. */
     val forwardToArchived = mutableForwardToArchived.asStateFlow()
@@ -110,6 +113,7 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
                 ?: VoiceMicrophone.Automatic)
             mutablePauseMusicForVoice.compareAndSet(null, preferences.getBoolean("pause_music_voice", true))
             mutablePauseMusicForMedia.compareAndSet(null, preferences.getBoolean("pause_music_media", true))
+            mutableNoteVolume.compareAndSet(null, preferences.getBoolean("note_volume", true))
             mutableForwardToArchived.compareAndSet(null, preferences.getBoolean("forward_to_archived", false))
             mutableKeepArchivedWhenWriting.compareAndSet(null, preferences.getBoolean("keep_archived_when_writing", true))
             mutableNewestAtBottom.compareAndSet(null, preferences.getBoolean("newest_at_bottom", true))
@@ -160,6 +164,11 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setPauseMusicForMedia(enabled: Boolean) {
         mutablePauseMusicForMedia.value = enabled
         scope.launch(io) { preferences.edit().putBoolean("pause_music_media", enabled).apply() }
+    }
+
+    fun setNoteVolume(enabled: Boolean) {
+        mutableNoteVolume.value = enabled
+        scope.launch(io) { preferences.edit().putBoolean("note_volume", enabled).apply() }
     }
 
     fun setKeepArchivedWhenWriting(enabled: Boolean) {

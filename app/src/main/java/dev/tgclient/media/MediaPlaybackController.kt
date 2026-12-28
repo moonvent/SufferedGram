@@ -106,6 +106,7 @@ internal class MediaPlaybackController(
     private val files: FileRepository,
     private val client: TdClient,
     private val settings: SettingsPreferences,
+    private val noteVolume: NoteVolumeKeeper,
     parent: Job
 ) {
     private val scope = CoroutineScope(SupervisorJob(parent) + Dispatchers.Main.immediate)
@@ -509,6 +510,7 @@ internal class MediaPlaybackController(
 
     fun release() {
         prepared = false
+        noteVolume.ended(this, now = true)
         focus?.close(now = true)
         if (lazyPlayer.isInitialized()) player.release()
     }
@@ -608,6 +610,11 @@ internal class MediaPlaybackController(
     ) {
         mutableState.value = PlaybackState(controls, position, duration)
         mutableControls.value = controls
+        val note = controls.item?.key?.kind.let { it == PlaybackKind.Voice || it == PlaybackKind.VideoNote }
+        if (note && controls.playing) noteVolume.started(this)
+        else if (!note || !controls.playRequested) {
+            noteVolume.ended(this, now = controls.item != null && !note) { rewinding != null || replyPauseOwner != null }
+        }
         if (fullscreen.value?.let { it.key != controls.item?.key } == true) mutableFullscreen.value = null
     }
 }

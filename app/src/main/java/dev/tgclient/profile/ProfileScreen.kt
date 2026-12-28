@@ -71,6 +71,8 @@ import dev.tgclient.R
 import dev.tgclient.account.AccountPage
 import dev.tgclient.account.ProfileFieldScreen
 import dev.tgclient.ui.ClockFormat
+import dev.tgclient.ui.GeoPoint
+import dev.tgclient.ui.openInMaps
 import dev.tgclient.chats.Avatar
 import dev.tgclient.chats.singleLine
 import dev.tgclient.files.FileRepository
@@ -94,6 +96,10 @@ internal data class ProfileDestination(
     val onSearchTag: ((String) -> Unit)?,
     /** Opened by a mention or a list of people, not from its own chat. */
     val outsideChat: Boolean = false,
+    /** The own profile as other people see it, not as Saved Messages. */
+    val ownPerson: Boolean = false,
+    /** Opens with the QR code. */
+    val qr: Boolean = false,
     /** Shows all media of the chat that this profile was opened from. */
     val onOpenMedia: (() -> Unit)? = null,
     val onOpenChat: (Long) -> Unit
@@ -101,25 +107,26 @@ internal data class ProfileDestination(
 internal val LocalProfileRepository = staticCompositionLocalOf<ProfileRepository> { error("Profile repository missing") }
 internal val LocalOpenProfile = staticCompositionLocalOf<(ProfileDestination) -> Unit> { error("Profile navigation missing") }
 
-private enum class ProfilePage { Overview, Photos, CommonGroups, ShareContact, Edit }
+private enum class ProfilePage { Overview, Photos, CommonGroups, ShareContact, Edit, Qr }
 
 @Composable
 internal fun ProfileScreen(destination: ProfileDestination, files: FileRepository, onClose: () -> Unit) {
     val profile = destination.session
     val state by profile.state.collectAsStateWithLifecycle()
-    var page by rememberSaveable { mutableStateOf(ProfilePage.Overview) }
+    var page by rememberSaveable { mutableStateOf(if (destination.qr) ProfilePage.Qr else ProfilePage.Overview) }
     var field by rememberSaveable { mutableStateOf<AccountPage?>(null) }
     val back = {
         when {
             field != null -> field = null
-            page == ProfilePage.Overview -> onClose()
+            page == ProfilePage.Overview || page == ProfilePage.Qr && destination.qr -> onClose()
             else -> page = ProfilePage.Overview
         }
     }
     val myId by profile.repository.actions.myId.collectAsStateWithLifecycle()
-    val saved = myId != 0L && profile.chatId == myId
+    val own = myId != 0L && profile.chatId == myId
+    val saved = own && !destination.ownPerson
     val title = if (saved) stringResource(R.string.saved_messages)
-        else singleLine(state.chat?.title ?: destination.title).ifBlank { stringResource(R.string.untitled_chat) }
+        else singleLine((if (own) state.user?.displayName() else state.chat?.title) ?: destination.title).ifBlank { stringResource(R.string.untitled_chat) }
     var retry by remember { mutableIntStateOf(0) }
     // The chat screen keeps the session of its own chat up to date.
     if (destination.outsideChat) LaunchedEffect(profile) { profile.watch() }
@@ -135,6 +142,7 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
                     profile = profile,
                     state = state,
                     title = title,
+                    own = own,
                     saved = saved,
                     files = files,
                     onBack = back,
@@ -145,6 +153,7 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
                     onOpenMedia = destination.onOpenMedia,
                     onOpenChat = destination.onOpenChat,
                     onEdit = { page = ProfilePage.Edit },
+                    onQr = { page = ProfilePage.Qr },
                     onRetry = { retry++ }
                 )
             }
@@ -155,6 +164,18 @@ internal fun ProfileScreen(destination: ProfileDestination, files: FileRepositor
                 if (open == null) form.SaveableStateProvider("form") {
                     EditProfileScreen(profile.repository, files, onOpen = { field = it }, onBack = back)
                 } else ProfileFieldScreen(open, profile.repository, files, back)
+            }
+            ProfilePage.Qr -> {
+                val context = LocalContext.current
+                val name = if (own) state.user?.displayName() ?: title else title
+                val avatar = remember(state.chat?.photo, state.user?.profilePhoto, name) {
+                    state.avatar(context, profile.chatId, name, saved = false)
+                }
+                // Until the user is known, it is not known either whether there is a username.
+                val username = state.user?.usernames?.activeUsernames?.firstOrNull() ?: state.username
+                if (state.user != null || !own) ProfileQrScreen(
+                    name, avatar, username, files, profile.repository::ownLink, back
+                )
             }
             ProfilePage.Photos -> ProfilePhotos(profile, state, files, back)
             ProfilePage.CommonGroups -> state.user?.let {
@@ -173,6 +194,7 @@ private fun ProfileOverview(
     profile: ProfileSession,
     state: ProfileState,
     title: String,
+    own: Boolean,
     saved: Boolean,
     files: FileRepository,
     onBack: () -> Unit,
@@ -183,6 +205,7 @@ private fun ProfileOverview(
     onOpenMedia: (() -> Unit)?,
     onOpenChat: (Long) -> Unit,
     onEdit: () -> Unit,
+    onQr: () -> Unit,
     onRetry: () -> Unit
 ) {
     val context = LocalContext.current
@@ -216,7 +239,10 @@ private fun ProfileOverview(
     Scaffold(topBar = {
         ProfileTopBar(stringResource(R.string.profile_title), onBack) {
             CallsFeature.ProfileAction(user, myId, onBack)
-            if (saved) IconButton(onClick = onEdit) {
+            if (own || link != null || state.username != null) IconButton(onClick = onQr) {
+                Icon(painterResource(R.drawable.ic_qr), stringResource(R.string.profile_qr))
+            }
+            if (own) IconButton(onClick = onEdit) {
                 Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.profile_edit))
             }
             val chat = state.chat
@@ -247,8 +273,10 @@ private fun ProfileOverview(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (onMessage != null) Button(onClick = onMessage) { Text(stringResource(R.string.message_compose)) }
-                    if (state.chat != null) {
+                    if (onMessage != null) Button(onClick = onMessage) {
+                        Text(stringResource(if (own) R.string.saved_messages else R.string.message_compose))
+                    }
+                    if (state.chat != null && (saved || !own)) {
                         ProfileMuteButton(profile, state.muted(scopes), state.muteBusy)
                     }
                     if (link != null) TextButton(onClick = { shareLink(context, link) }) {
@@ -314,7 +342,13 @@ private fun ProfileOverview(
                 val latLong = location.location?.let { "${it.latitude},${it.longitude}" }
                 val address = location.address.takeUnless { it.isNullOrBlank() } ?: latLong
                 address?.let {
-                    ProfileRow(R.drawable.ic_profile_place, stringResource(R.string.profile_business_location)) {
+                    val point = location.location?.let { GeoPoint(it.latitude, it.longitude) }
+                    ProfileRow(
+                        R.drawable.ic_profile_place, stringResource(R.string.profile_business_location),
+                        if (point == null) Modifier else Modifier.clickable(onClickLabel = stringResource(R.string.rich_open_map)) {
+                            context.openInMaps(point, address)
+                        }
+                    ) {
                         Text(address)
                     }
                 }
@@ -474,7 +508,7 @@ internal fun ProfileTopBar(title: String, onBack: () -> Unit, actions: @Composab
     )
 }
 
-private fun shareLink(context: Context, url: String) {
+internal fun shareLink(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
     context.startActivity(Intent.createChooser(intent, context.getString(R.string.profile_share_link)))
 }

@@ -133,6 +133,7 @@ internal fun mediaSettings(
     val microphone by preferences.voiceMicrophone.collectAsStateWithLifecycle()
     val pauseForVoice by preferences.pauseMusicForVoice.collectAsStateWithLifecycle()
     val pauseForMedia by preferences.pauseMusicForMedia.collectAsStateWithLifecycle()
+    val noteVolume by preferences.noteVolume.collectAsStateWithLifecycle()
     val autoplay by preferences.autoplayStickers.collectAsStateWithLifecycle()
     val gallery by storage.savePrivateMedia.collectAsStateWithLifecycle()
     val supportsSmooth by produceState(false, camera) { value = camera.supports60() }
@@ -154,6 +155,10 @@ internal fun mediaSettings(
         choiceSetting(
             "maximum_speed", SettingsCategory.Media, R.string.settings_maximum_speed, R.string.settings_search_speed,
             speed.maximum, PlaybackSpeedOptions.maximumChoices, { speedLabel(it) }, onChange = playback::setMaximumSpeed
+        ),
+        switchSetting(
+            "note_volume", SettingsCategory.Media, R.string.settings_note_volume, R.string.settings_search_note_volume,
+            noteVolume != false, stringResource(R.string.settings_note_volume_summary), preferences::setNoteVolume
         ),
         switchSetting(
             "pause_music_voice", SettingsCategory.Media, R.string.settings_pause_music_voice, R.string.settings_search_pause_music,

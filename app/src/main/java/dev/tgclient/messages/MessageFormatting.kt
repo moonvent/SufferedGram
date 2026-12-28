@@ -172,14 +172,8 @@ internal class MessageFormatting(
                     audioDurationMs = duration * 1000L, sourceMessageId = messageId ?: 0L
                 )
             }
-            is TdApi.MessageLocation -> location(content.location.latitude, content.location.longitude)
-            is TdApi.MessageLiveLocation -> MessageBody(
-                MessageKind.Location, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_profile_place,
-                detail = with(content.location.location) {
-                    context.getString(R.string.message_location_coordinates, latitude, longitude)
-                }
-            )
-            is TdApi.MessageVenue -> MessageBody(MessageKind.Location, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_profile_place)
+            is TdApi.MessageLocation, is TdApi.MessageLiveLocation, is TdApi.MessageVenue ->
+                place(checkNotNull(content.place()), content.summaryLabel(context))
             is TdApi.MessageContact -> MessageBody(MessageKind.Contact, title = content.summaryLabel(context), summaryIcon = R.drawable.ic_profile_person)
             is TdApi.MessagePoll -> MessageBody(
                 MessageKind.Poll, copyText = content.poll.question.text,
@@ -225,6 +219,7 @@ internal class MessageFormatting(
             }
             return MessageBody(MessageKind.Poll, blocks.build(), copyText = original?.text.orEmpty())
         }
+        content.place()?.let { return place(it, context.getString(R.string.location)) }
         val (kind, label) = when (content.kind) {
             TdApi.MessageText.CONSTRUCTOR, TdApi.MessageRichMessage.CONSTRUCTOR -> MessageKind.Text to null
             TdApi.MessagePhoto.CONSTRUCTOR, TdApi.MessageExpiredPhoto.CONSTRUCTOR -> MessageKind.Photo to R.string.photo
@@ -285,9 +280,9 @@ internal class MessageFormatting(
         )
     }
 
-    private fun location(latitude: Double, longitude: Double) = MessageBody(
-        MessageKind.Location, title = context.getString(R.string.message_location_coordinates, latitude, longitude),
-        summaryIcon = R.drawable.ic_profile_place
+    private fun place(place: MessagePlace, title: String) = MessageBody(
+        MessageKind.Location, title = title, place = place, summaryIcon = R.drawable.ic_profile_place,
+        copyText = listOf(place.name, place.address, place.point.text).filter(String::isNotBlank).joinToString("\n")
     )
 
     fun viewerImage(content: TdApi.MessageContent, album: Boolean): MediaImage? = when (content) {

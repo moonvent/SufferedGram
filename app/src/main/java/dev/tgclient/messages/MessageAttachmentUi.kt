@@ -47,7 +47,7 @@ import dev.tgclient.files.FileRepository
 
 @Composable
 internal fun AttachmentMenu(
-    state: ComposerState, onPoll: () -> Unit, onCapture: () -> Unit,
+    state: ComposerState, onPoll: () -> Unit, onLocation: () -> Unit, onCapture: () -> Unit,
     /** Adds to pictures that are already chosen, so only pictures and videos fit. */
     more: Boolean = false,
     onPick: (StagedAttachments) -> Unit
@@ -88,6 +88,12 @@ internal fun AttachmentMenu(
                 DropdownMenuItem(text = { Text(stringResource(R.string.poll)) }, onClick = {
                     open = false
                     onPoll()
+                })
+            }
+            if (state.allowed && state.edit == null && !more) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.location)) }, onClick = {
+                    open = false
+                    onLocation()
                 })
             }
             if (state.documentsAllowed && !more) {

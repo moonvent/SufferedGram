@@ -116,6 +116,7 @@ internal class MessageSession(
     val outbox = MessageOutbox(shared, recordedFiles, draft, payments, bots, ::showSent, ::latest, ::rememberSend)
     val forwarding = MessageForwarding(shared, payments, ::rememberSend)
     val polls = MessagePolls(shared)
+    val maps = MapPictures(shared)
     val reactions = ReactionActions(shared)
     val viewer = ChatMediaSource(shared)
     val sharedMedia = SharedMedia(shared)

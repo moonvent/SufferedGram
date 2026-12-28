@@ -309,6 +309,8 @@ internal class DemoBackend(
             changed()
         }
         is GetFile -> files.get(function.fileId) ?: missing()
+        is GetMapThumbnailFile -> files.map(function)
+        is GetUserLink -> UserLink("https://t.me/${user(DemoMe).usernames.activeUsernames.first()}", 0, false)
         is DownloadFile -> files.get(function.fileId) ?: missing()
         is GetFileDownloadedPrefixSize -> {
             val file = files.get(function.fileId) ?: missing()
@@ -756,6 +758,8 @@ internal class DemoBackend(
                 )
             }
             is InputMessageContact -> MessageContact(input.contact)
+            is InputMessageLocation -> MessageLocation(input.location)
+            is InputMessageVenue -> MessageVenue(input.venue)
             else -> throw TdException(400, "DEMO_UNSUPPORTED")
         }
     }

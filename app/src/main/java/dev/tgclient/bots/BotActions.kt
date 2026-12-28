@@ -48,6 +48,7 @@ internal class BotActions(
     private val openProfile: suspend (Long) -> Unit,
     private val webApps: WebApps?,
     private val snackbar: suspend (Int) -> Unit,
+    private val openLocation: () -> Boolean,
     private val openPoll: (Boolean?) -> Boolean
 ) {
     var dialog by mutableStateOf<BotDialog?>(null)
@@ -140,6 +141,7 @@ internal class BotActions(
                     name?.takeIf(String::isNotBlank) ?: context.getString(R.string.bot_name_fallback), replyId, current.topic
                 )
             }
+            is TdApi.KeyboardButtonTypeRequestLocation -> if (!openLocation()) snackbar(R.string.bot_unsupported)
             is TdApi.KeyboardButtonTypeRequestPoll -> {
                 val quiz = when {
                     type.forceQuiz -> true

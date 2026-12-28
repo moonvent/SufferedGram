@@ -152,6 +152,10 @@ internal class DemoStorage(directory: DiskFile) {
                 is MessageContact -> with(content.contact) {
                     put("phone", phoneNumber).put("first", firstName).put("last", lastName).put("user", userId)
                 }
+                is MessageLocation -> put("latitude", content.location.latitude).put("longitude", content.location.longitude)
+                is MessageVenue -> with(content.venue) {
+                    put("latitude", location.latitude).put("longitude", location.longitude).put("title", title).put("address", address)
+                }
                 is MessagePoll -> with(content.poll) {
                     val quiz = type as? PollTypeQuiz
                     put("id", id).put("description", encodeText(content.description))
@@ -176,6 +180,7 @@ internal class DemoStorage(directory: DiskFile) {
         fun thumbnail() = optJSONObject("thumbnail")?.let {
             Thumbnail(ThumbnailFormatJpeg(), it.getInt("width"), it.getInt("height"), requireNotNull(files.get(it.getInt("file"))))
         }
+        fun location() = Location(getDouble("latitude"), getDouble("longitude"), 0.0)
         when (getInt("kind")) {
             MessageText.CONSTRUCTOR -> MessageText(text, null, null)
             MessagePhoto.CONSTRUCTOR -> demoPhoto(file(), getInt("width"), getInt("height"), text, optBoolean("spoiler"))
@@ -187,6 +192,8 @@ internal class DemoStorage(directory: DiskFile) {
             MessageVoiceNote.CONSTRUCTOR -> demoVoice(file(), getInt("duration"), Base64.getDecoder().decode(getString("waveform")), text)
             MessageDocument.CONSTRUCTOR -> demoDocument(file(), getString("name"), text)
             MessageContact.CONSTRUCTOR -> MessageContact(Contact(getString("phone"), getString("first"), getString("last"), "", getLong("user")))
+            MessageLocation.CONSTRUCTOR -> MessageLocation(location())
+            MessageVenue.CONSTRUCTOR -> MessageVenue(Venue(location(), getString("title"), getString("address"), "", "", ""))
             MessagePoll.CONSTRUCTOR -> {
                 val options = getJSONArray("options").objects().map {
                     demoPollOption(it.getString("id").toInt(), decodeText(it.getString("text")), it.getJSONArray("voters").longs())

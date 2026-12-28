@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="location_own">Your location</string>
+    <string name="location_chosen">Chosen place</string>
+    <string name="location_accuracy">%1$s, accurate to %2$s m</string>
+    <string name="location_mine">Go to your location</string>
+    <string name="location_zoom_in">Zoom in</string>
+    <string name="location_zoom_out">Zoom out</string>
+    <string name="location_map">Map. Drag it to choose another place.</string>
+    <string name="location_map_error">The map could not be loaded. The location can be sent without it.</string>
+    <string name="location_searching">Finding your location…</string>
+    <string name="location_slow">This takes longer than usual. It works better near a window or outdoors.</string>
+    <string name="location_permission">To send your location, allow access to it. It is used only while this screen is open.</string>
+    <string name="location_allow">Allow access</string>
+    <string name="location_off">Location is turned off on this phone.</string>
+    <string name="location_turn_on">Open settings</string>
+    <string name="location_send_error">The location was not sent. Please try again.</string>
+    <string name="location_live_until">Until %1$s</string>
+    <string name="location_live_endless">Until it is turned off</string>
+    <string name="location_live_ended">Ended</string>
+</resources>

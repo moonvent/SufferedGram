@@ -129,6 +129,8 @@ import dev.tgclient.settings.WhatsNewScreen
 import dev.tgclient.settings.releaseNotes
 import dev.tgclient.settings.SettingsScreen
 import dev.tgclient.profile.EditProfileScreen
+import dev.tgclient.profile.LocalOpenProfile
+import dev.tgclient.profile.ProfileDestination
 import dev.tgclient.sharing.ShareRequest
 import dev.tgclient.settings.SettingsPreferences
 import java.io.File
@@ -208,7 +210,17 @@ internal fun ChatNavigation(
             onLinkOpened()
         }
     }
-    if (accountsOpen) AccountSwitcherSheet(graph.accounts) { accountsOpen = false }
+    val openProfile = LocalOpenProfile.current
+    val scope = rememberCoroutineScope()
+    val openOwnProfile: (Boolean) -> Unit = { qr ->
+        scope.launch {
+            val chatId = graph.profiles.ownChat() ?: return@launch
+            openProfile(ProfileDestination(
+                graph.profiles.session(chatId), "", onSearchTag = null, outsideChat = true, ownPerson = true, qr = qr
+            ) { navigation.navigate("chat/$it") })
+        }
+    }
+    if (accountsOpen) AccountSwitcherSheet(graph.accounts, onProfile = openOwnProfile) { accountsOpen = false }
     Box(Modifier.fillMaxSize()) {
         if (share?.cold != true) Box(if (browsing && share == null) Modifier else Modifier.clearAndSetSemantics {}) {
             ChatListScreen(
@@ -256,6 +268,7 @@ internal fun ChatNavigation(
                     graph.settings, graph.storageSettings, graph.auth, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
                     graph.videoNoteCamera, graph.accounts, graph.profiles,
                     onEditProfile = { navigation.navigate(editProfileRoute) { launchSingleTop = true } },
+                    onProfile = openOwnProfile,
                     onOpen = { navigation.navigate(accountRoute(it)) { launchSingleTop = true } },
                     onFolders = { navigation.navigate(foldersRoute) { launchSingleTop = true } },
                     onDisclaimer = { navigation.navigate(disclaimerRoute) },

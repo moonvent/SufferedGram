@@ -380,6 +380,9 @@ private fun MessageBubble(
                             message, message.body.poll, session, files, widthInside, foreground, onMenu,
                             onPollVotes, onAddPollOption
                         )
+                        message.body.place != null -> PlaceCard(
+                            message.body.place, message.copyDate, session.maps, files, widthInside, foreground, onMenu
+                        )
                         message.album.isNotEmpty() -> {
                             AlbumGrid(message.album, widthInside, files, openMedia, onMenu)
                             BodyContent(message.body, widthInside, foreground, files, showImage = false, quoteMark = quoteMark)

@@ -25,6 +25,13 @@ internal class DemoFiles(private val directory: DiskFile) {
         ).also { byId[id] = it }
     }
 
+    fun map(request: GetMapThumbnailFile): File {
+        val id = nextId++
+        val name = "map-$id.png"
+        drawDemoMap(request, DiskFile(directory, name))
+        return register(id, name)
+    }
+
     // Only the app's staged recordings and picker copies reach this path.
     fun import(input: InputFile): File? = when (input) {
         is InputFileId -> get(input.id)

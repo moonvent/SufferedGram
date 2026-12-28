@@ -128,6 +128,7 @@ internal data class MessageBody(
     val richPage: RichPage? = null,
     val locked: LockedMedia? = null,
     val poll: PollState? = null,
+    val place: MessagePlace? = null,
     val audioDurationMs: Long? = null,
     val sourceMessageId: Long = 0
 )

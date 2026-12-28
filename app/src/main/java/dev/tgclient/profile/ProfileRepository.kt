@@ -155,6 +155,14 @@ internal class ProfileRepository(
         MentionTarget(chat.id, chat.title.orEmpty(), person)
     }
 
+    /** The chat with oneself, which has the own profile. */
+    suspend fun ownChat(): Long? = tdResult {
+        client.send(TdApi.CreatePrivateChat(client.send(TdApi.GetMe()).id, false)).id
+    }
+
+    /** Without a username the link works only for some minutes. */
+    suspend fun ownLink(): TdApi.UserLink? = tdResult { client.send(TdApi.GetUserLink(false, false, false)) }
+
     fun session(chatId: Long) = ProfileSession(chatId, client, files, this)
 
     private fun loadScopes() {

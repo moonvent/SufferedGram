@@ -32,6 +32,7 @@
     <string name="settings_search_haptics">vibration touch feedback</string>
     <string name="settings_search_whats_new">update changes release notes version</string>
     <string name="settings_search_licenses">font attribution open source mit copyright tdlib</string>
+    <string name="settings_search_note_volume">loudness sound level remember restore round video message</string>
     <string name="settings_search_pause_music">player background audio focus sound mix recording</string>
     <string name="settings_search_edit_folders">rename create new add chats tabs delete icon</string>
     <string name="settings_search_premium">subscription subscribe paid features</string>

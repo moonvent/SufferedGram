@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="profile_open">Open profile</string>
+    <string name="profile_qr">QR code</string>
+    <string name="profile_qr_hint">Point the camera of another phone at the code to open this profile.</string>
+    <string name="profile_qr_temporary">Point the camera of another phone at the code to open this profile. The code changes every few minutes. With a username it stays the same.</string>
+    <string name="profile_qr_error">Could not get a link to the profile. Check the connection.</string>
+    <string name="profile_copy_link">Copy link</string>
     <string name="profile_title">Profile</string>
     <string name="profile_online">online</string>
     <string name="profile_bot">bot</string>

@@ -22,6 +22,7 @@ import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.files.FileRepository
 import dev.tgclient.files.SentOriginals
 import dev.tgclient.media.MediaPlaybackController
+import dev.tgclient.media.NoteVolumeKeeper
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.VideoNoteCamera
 import dev.tgclient.media.videoNoteCameraLimiter
@@ -86,6 +87,7 @@ class AppGraph(private val context: Context) {
     private val tdScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     internal val initialDisplay = CompletableDeferred<Unit>()
     internal val settings = SettingsPreferences(context.applicationContext, tdScope)
+    internal val noteVolume = NoteVolumeKeeper(context.applicationContext, settings)
     internal val network = NetworkMonitor(context.applicationContext)
     internal val accounts = AccountManager(context.applicationContext, this, tdScope)
     internal val backgroundConnection = BackgroundConnection(
@@ -195,7 +197,7 @@ internal class AccountGraph(
         keepArchived = { settings.keepArchivedWhenWriting.value != false }
     )
     val search = SearchRepository(context.applicationContext, tdClient, files, tdScope)
-    val playback = MediaPlaybackController(context.applicationContext, files, tdClient, settings, accountJob)
+    val playback = MediaPlaybackController(context.applicationContext, files, tdClient, settings, graph.noteVolume, accountJob)
     val messages = MessageRepository(context, tdClient, files, archive, tdScope, playback, recordedFiles)
     val webApps = WebApps(context.applicationContext, tdClient, tdScope)
     private val chatActions = ChatActionTracker(context, tdClient, tdScope)

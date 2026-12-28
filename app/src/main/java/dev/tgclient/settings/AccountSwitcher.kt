@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -12,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -25,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -44,16 +48,27 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AccountSwitcherSheet(accounts: AccountManager, readyOnly: Boolean = false, onDismiss: () -> Unit) {
+internal fun AccountSwitcherSheet(
+    accounts: AccountManager,
+    readyOnly: Boolean = false,
+    onProfile: ((qr: Boolean) -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            AccountSwitcher(accounts, readyOnly, onDismiss)
+            AccountSwitcher(accounts, readyOnly, onProfile, onDismiss)
         }
     }
 }
 
 @Composable
-internal fun AccountSwitcher(accounts: AccountManager, readyOnly: Boolean = false, onAction: () -> Unit = {}) {
+internal fun AccountSwitcher(
+    accounts: AccountManager,
+    readyOnly: Boolean = false,
+    /** Shows the profile of the active account, or its QR code. */
+    onProfile: ((qr: Boolean) -> Unit)? = null,
+    onAction: () -> Unit = {}
+) {
     val registry by accounts.registry.collectAsStateWithLifecycle()
     val unread by accounts.unread.collectAsStateWithLifecycle()
     val state = registry ?: return
@@ -75,8 +90,11 @@ internal fun AccountSwitcher(accounts: AccountManager, readyOnly: Boolean = fals
         val count = unread[id] ?: 0
         key(id) {
             ListItem(
-                modifier = Modifier.clickable(enabled = !active) {
-                    accounts.switch(id)
+                modifier = Modifier.clickable(
+                    enabled = !active || onProfile != null,
+                    onClickLabel = if (active) stringResource(R.string.profile_open) else null
+                ) {
+                    if (active) onProfile?.invoke(false) else accounts.switch(id)
                     onAction()
                 }.semantics { selected = active },
                 leadingContent = { AccountAvatar(accounts.graph(id)?.files, entry.avatarId, title) },
@@ -87,7 +105,14 @@ internal fun AccountSwitcher(accounts: AccountManager, readyOnly: Boolean = fals
                     { Text(stringResource(R.string.auth_sign_in)) }
                 } else null,
                 trailingContent = when {
-                    active -> { { Text(stringResource(R.string.accounts_active)) } }
+                    active -> { {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.accounts_active))
+                            if (onProfile != null) IconButton(onClick = { onProfile(true); onAction() }) {
+                                Icon(painterResource(R.drawable.ic_qr), stringResource(R.string.profile_qr))
+                            }
+                        }
+                    } }
                     count > 0 -> { {
                         val label = pluralStringResource(R.plurals.accounts_unread, count, count)
                         Badge(Modifier.semantics { contentDescription = label }) { Text(count.grouped()) }

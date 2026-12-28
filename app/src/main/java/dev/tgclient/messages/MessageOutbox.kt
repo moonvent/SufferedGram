@@ -12,6 +12,7 @@ import dev.tgclient.bots.BotSession
 import dev.tgclient.bots.PrivateBot
 import dev.tgclient.bots.botCommandText
 import dev.tgclient.R
+import dev.tgclient.ui.GeoPoint
 import dev.tgclient.media.RecordedFiles
 import dev.tgclient.media.prepareVideoNotes
 import dev.tgclient.media.RecordedVideoNote
@@ -186,6 +187,13 @@ internal class MessageOutbox(
             !poll.isValid(composer.maxPollOptions, composer.maxPollPeriod)
         ) return@launch
         sendContent(poll.toInput(composer.channelPoll), mode = mode)
+    }
+
+    fun sendLocation(point: GeoPoint, accuracy: Float, mode: SendMode) = scope.launch {
+        val composer = mutableComposer.value
+        if (!active || !composer.allowed || composer.edit != null || job?.isActive == true) return@launch
+        val location = TdApi.Location(point.latitude, point.longitude, accuracy.toDouble())
+        sendContent(TdApi.InputMessageLocation(location), mode = mode)
     }
 
     fun sendAttachments(

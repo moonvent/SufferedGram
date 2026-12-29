@@ -213,6 +213,20 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-29 (Claude, selecting text, formatting, messages inside the app; released as 0.2.14, version code 16):
+  - A long press on the text of a message selects words (`TextSelection.kt`, `TextSelectionUi.kt`), not the message. The message is selected with
+    "Select message" in the panel, or by a long press beside the text. Texts that may not be saved, rich pages and polls keep the old long press.
+    While the finger is down, no gesture modifier above the text may leave the tree: Compose then cancels the drag. Hence `settled` next to `active`.
+  - Formatting while writing and editing: `TextFormatting.kt` (pure functions, tested), `TextFormattingUi.kt` (row under the field while words are
+    selected). `MessageDraft.formattedText` is the only place that keeps the formats, the field just shows them.
+  - Settings: "link_targets" (addresses of hidden links, on by default; `LinkTargets.shown`), "in_app_alerts" (on by default).
+  - `notifications/InAppAlerts.kt`: a banner for a message that would alert, unless its chat is open or the chat list of that account is on screen.
+    It works without the notification permission. The system notification stays. The demo now notifies in the foreground too.
+  - The connection notification opens Settings at "background_connection" (`NotificationIntents.openSetting`, takes the id of any setting).
+  - Voice messages fill the width of their bubble (`SoundBubble`; it stopped at 280 dp, which left a gap, the widest in channels).
+  - Checked: unit tests, release build, the demo on the emulator; the user confirmed on the phone that all of it works. Not reported separately:
+    albums with several captions, the banner for a second account.
+
 - 2026-12-28 (Claude, erasing deleted messages; released with the entry below as 0.2.13, version code 15):
   - Deleting a message that is marked as deleted ("Delete permanently", with the usual undo) removes it from the archive with its versions, its
     export data and its media files, unless another message has the same file: `MessageArchive.erase`, `ArchiveMediaStore.erase`.
@@ -234,12 +248,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - Checked: unit tests, release build, the demo on the emulator (volume through pause, the next voice and a restart; QR screen; permission refusal,
     dragging, zooming, sending, opening the maps app); the user confirmed on the phone that all of it works. Not reported separately:
     headphones, the temporary link of an account without a username, the bot button that asks for a location.
-
-- 2026-12-27 (Claude, 0.2.12, version code 14, the first GitHub release):
-  - `tools/release.sh` replaces separate builds. A local script and not CI: a workflow would need the signing key and the API keys on GitHub,
-    and would have to build TDLib and the call audio there.
-  - The APK on GitHub is signed with the upload key for good: another key would stop updates. It does not install over the Play version
-    (Google's key) or over the user's phone build (debug key), and removing an app loses its local archive and login.
-  - The user confirmed on the phone: an archived chat stays archived on a real account, and a sent share does not come back.
-  - The API keys can be extracted from the public APK and the Play bundle. The user knows and keeps them (2026-12-28): one phone number
-    gets only one `api_id`, so vimgram shares it. If it is ever limited, both clients are affected.

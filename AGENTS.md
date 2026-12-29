@@ -213,7 +213,7 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
-- 2026-12-29 (Claude, selecting text, formatting, messages inside the app; released as 0.2.14, version code 16):
+- 2026-12-29 (Claude, selecting text, formatting, messages inside the app; released as 0.2.14, version code 16 on GitHub, 17 for Play):
   - A long press on the text of a message selects words (`TextSelection.kt`, `TextSelectionUi.kt`), not the message. The message is selected with
     "Select message" in the panel, or by a long press beside the text. Texts that may not be saved, rich pages and polls keep the old long press.
     While the finger is down, no gesture modifier above the text may leave the tree: Compose then cancels the drag. Hence `settled` next to `active`.

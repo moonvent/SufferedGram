@@ -145,6 +145,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val listRoute = "chats"
 private const val settingsRoute = "settings"
+private const val settingsEntryRoute = "$settingsRoute?entry={entry}"
 private const val newGroupRoute = "newGroup"
 private const val newChannelRoute = "newChannel"
 private const val editProfileRoute = "editProfile"
@@ -170,6 +171,9 @@ internal fun ChatNavigation(
     profileOpen: Boolean,
     onNotificationOpened: () -> Unit,
     onLinkOpened: () -> Unit,
+    requestedSetting: String?,
+    onSettingOpened: () -> Unit,
+    onListShown: (Boolean) -> Unit,
     share: ShareRequest?,
     onShareClosed: (ShareRequest) -> Unit,
     onShareReopen: (ShareRequest) -> Unit,
@@ -199,11 +203,18 @@ internal fun ChatNavigation(
     LaunchedEffect(requestedMessage) {
         requestedMessage?.let { target ->
             navigation.navigate("chat/${target.chatId}?anchor=${target.messageId}&notification=${!target.reaction}") {
-                popUpTo(listRoute)
+                if (!target.keepScreens) popUpTo(listRoute)
             }
             onNotificationOpened()
         }
     }
+    LaunchedEffect(requestedSetting) {
+        requestedSetting?.let {
+            navigation.navigate("$settingsRoute?entry=${Uri.encode(it)}") { launchSingleTop = true }
+            onSettingOpened()
+        }
+    }
+    LaunchedEffect(browsing) { onListShown(browsing) }
     LaunchedEffect(graph) {
         graph.webApps.openChats.collect { target ->
             navigation.navigate("chat/${target.chatId}?anchor=${target.id}")
@@ -263,7 +274,10 @@ internal fun ChatNavigation(
         }
         NavHost(navController = navigation, startDestination = listRoute) {
             composable(listRoute) {}
-            composable(settingsRoute) {
+            composable(settingsEntryRoute, listOf(navArgument("entry") {
+                type = NavType.StringType
+                nullable = true
+            })) { entry ->
                 SettingsScreen(
                     graph.settings, graph.storageSettings, graph.auth, graph.backgroundConnection, graph.archive, graph.channelMediaCache, graph.playback,
                     graph.videoNoteCamera, graph.accounts, graph.profiles,
@@ -279,6 +293,7 @@ internal fun ChatNavigation(
                     onFontLicenses = { navigation.navigate(fontLicensesRoute) },
                     onWhatsNew = { navigation.navigate(whatsNewRoute) { launchSingleTop = true } },
                     onDemoLogout = if (graph.slot.environment == TdEnvironment.Demo) graph.auth::logout else null,
+                    shownEntry = entry.arguments?.getString("entry"),
                     onBack = { navigation.popBackStack() }
                 )
             }

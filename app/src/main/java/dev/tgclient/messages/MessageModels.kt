@@ -48,8 +48,36 @@ internal data class ReplyPreview(
 @Immutable
 internal data class ForwardOrigin(val label: String?, val time: String?, val target: MessageRef?, val author: SenderKey? = null)
 
+/** A part of the shown text: offsets in UTF-16 units, [end] not included. */
 @Immutable
-internal data class TextBlock(val text: AnnotatedString, val isCode: Boolean, val timestampSourceId: Long? = null)
+internal data class TextSpan(val start: Int, val end: Int)
+
+/** One piece of a message's text. [start] and [added], the link addresses this app put in, are places in the whole shown text. */
+@Immutable
+internal data class TextBlock(
+    val text: AnnotatedString,
+    val isCode: Boolean,
+    val timestampSourceId: Long? = null,
+    val isQuote: Boolean = false,
+    val start: Int = 0,
+    val messageId: Long? = null,
+    val added: ImmutableList<TextSpan> = persistentListOf()
+) {
+    /** Where the character at [offset] of this block is in the text as it was sent. */
+    fun sourceOffset(offset: Int): Int {
+        val shown = start + offset
+        return shown - added.sumOf { (minOf(shown, it.end) - it.start).coerceAtLeast(0) }
+    }
+
+    /** The part of the block without the added addresses. A part that is nothing but an address stays. */
+    fun copyText(from: Int, to: Int): String {
+        if (added.isEmpty()) return text.text.substring(from, to)
+        val own = buildString {
+            for (i in from until to) if (added.none { start + i in it.start until it.end }) append(text.text[i])
+        }
+        return own.ifBlank { text.text.substring(from, to).trim(' ', '[', ']') }
+    }
+}
 
 @Immutable
 internal data class MediaImage(

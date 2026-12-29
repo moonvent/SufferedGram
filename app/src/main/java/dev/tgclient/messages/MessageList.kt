@@ -136,8 +136,9 @@ internal fun MessageList(
         if (recordingVideo && (!atLatest || latestFeed.hasNewer)) session.latest()
     }
 
+    // Only once the finger is up: a gesture handler that leaves the tree cancels the drag that is going on inside it.
     val offerChannelPull = feed.channel && foreground && channelPullEnabled && !feed.hasNewer &&
-        !selection.active
+        !selection.active && !selection.text.settled
     val canPull by rememberUpdatedState(offerChannelPull)
     val openChannel by rememberUpdatedState(onNextChannel)
     val pullThreshold = with(LocalDensity.current) { 192.dp.toPx() }
@@ -294,6 +295,8 @@ internal fun MessageList(
             if (feed.channel) Modifier.clipToBounds() else Modifier
         ).then(
             if (offerChannelPull) Modifier.trackChannelPull(channelPull).nestedScroll(channelPull) else Modifier
+        ).then(
+            if (selection.text.settled) Modifier.endsTextSelection(selection.text) else Modifier
         )
     ) {
         val availableWidth = maxWidth - 20.dp

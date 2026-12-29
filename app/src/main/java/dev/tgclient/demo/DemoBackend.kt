@@ -1129,7 +1129,7 @@ internal class DemoBackend(
                 emit(UpdateNewMessage(chat.message(message)))
                 publishLast(chat)
                 publishRead(chat)
-                if (inBackground() && !chat.muted(now())) {
+                if (!chat.muted(now())) {
                     val notificationId = nextNotification++
                     notifications[notificationId] = message.id
                     val notification = Notification(notificationId, message.date, false, NotificationTypeNewMessage(chat.message(message), true))

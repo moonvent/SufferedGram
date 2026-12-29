@@ -129,7 +129,17 @@ private const val shownTargetLimit = 80
 // A link whose text hides its address ("click here") gets the real address after it, as
 // "click here [https://example.org/page]", so the reader sees where it leads before tapping.
 // Links inside spoilers are left alone so the address does not give the spoiler away.
-internal fun withLinkTargets(formatted: TdApi.FormattedText): TdApi.FormattedText {
+internal fun withLinkTargets(formatted: TdApi.FormattedText): TdApi.FormattedText = addLinkTargets(formatted).text
+
+/** Whether messages show the addresses of links hidden behind words. A setting; texts that are already formatted stay as they are. */
+internal object LinkTargets {
+    @Volatile
+    var shown = true
+}
+
+internal class TextWithTargets(val text: TdApi.FormattedText, val added: ImmutableList<TextSpan> = persistentListOf())
+
+private fun addLinkTargets(formatted: TdApi.FormattedText): TextWithTargets {
     val raw = formatted.text
     val spoilers = formatted.entities.filter { it.type is TdApi.TextEntityTypeSpoiler }
     val inserts = formatted.entities.mapNotNull { entity ->
@@ -144,7 +154,8 @@ internal fun withLinkTargets(formatted: TdApi.FormattedText): TdApi.FormattedTex
         val label = if (target.length <= shownTargetLimit) target else target.take(shownTargetLimit - 1) + "…"
         end to (target to label)
     }.distinctBy { it.first }.sortedBy { it.first }
-    if (inserts.isEmpty()) return formatted
+    if (inserts.isEmpty()) return TextWithTargets(formatted)
+    val spans = persistentListOf<TextSpan>().builder()
     val text = StringBuilder()
     val added = ArrayList<TdApi.TextEntity>()
     var cursor = 0
@@ -152,6 +163,7 @@ internal fun withLinkTargets(formatted: TdApi.FormattedText): TdApi.FormattedTex
     for ((at, link) in inserts) {
         text.append(raw, cursor, at)
         val (target, label) = link
+        spans += TextSpan(text.length, text.length + label.length + 3)
         text.append(" [")
         added += TdApi.TextEntity(text.length, label.length, TdApi.TextEntityTypeTextUrl(target))
         text.append(label).append(']')
@@ -166,7 +178,7 @@ internal fun withLinkTargets(formatted: TdApi.FormattedText): TdApi.FormattedTex
         val stop = moved(entity.offset + entity.length, end = true)
         TdApi.TextEntity(start, stop - start, entity.type)
     } + added
-    return TdApi.FormattedText(text.toString(), entities.sortedBy { it.offset }.toTypedArray())
+    return TextWithTargets(TdApi.FormattedText(text.toString(), entities.sortedBy { it.offset }.toTypedArray()), spans.build())
 }
 
 private fun sameAddress(shown: String, target: String): Boolean {
@@ -181,13 +193,16 @@ internal fun formatMessageText(
     revealed: Set<Int>,
     openMention: ((MessageMention) -> Unit)? = null,
     timestampSourceId: Long? = null,
+    showTargets: Boolean = LinkTargets.shown,
     reveal: (Int) -> Unit
 ): ImmutableList<TextBlock> {
-    val formatted = original?.let(::withLinkTargets)
+    val withTargets = original?.let { if (showTargets) addLinkTargets(it) else TextWithTargets(it) }
+    val formatted = withTargets?.text
+    val added = withTargets?.added ?: persistentListOf()
     val raw = formatted?.text.orEmpty()
     if (raw.isEmpty()) return persistentListOf()
     if (formatted?.entities.isNullOrEmpty() && '#' !in raw && '$' !in raw) {
-        return persistentListOf(TextBlock(AnnotatedString(raw), false))
+        return persistentListOf(TextBlock(AnnotatedString(raw), false, messageId = timestampSourceId))
     }
     val entities = formatted?.entities.orEmpty().mapNotNull { entity ->
         val start = entity.offset
@@ -201,11 +216,13 @@ internal fun formatMessageText(
         entities.none { it.start <= range.last && it.end > range.first && it.blocksTagFallback() }
     }.toList()
     val tags = (explicitTags + fallbackTags).sortedBy(IntRange::first)
-    if (entities.isEmpty() && tags.isEmpty()) return persistentListOf(TextBlock(AnnotatedString(raw), false))
+    if (entities.isEmpty() && tags.isEmpty()) {
+        return persistentListOf(TextBlock(AnnotatedString(raw), false, messageId = timestampSourceId))
+    }
     val spoilers = entities.filter { it.type is TdApi.TextEntityTypeSpoiler && it.start !in revealed }
     val blocks = persistentListOf<TextBlock>().builder()
 
-    fun addBlock(from: Int, to: Int, code: Boolean) {
+    fun addBlock(from: Int, to: Int, code: Boolean = false, quote: Boolean = false) {
         if (from >= to) return
         val activeSpoilers = spoilers.filter { it.start < to && it.end > from }
         val display = if (activeSpoilers.isEmpty()) raw.substring(from, to) else {
@@ -236,6 +253,8 @@ internal fun formatMessageText(
                             addStringAnnotation(COPY_TEXT, raw.substring(start, end), left, right)
                         }
                     }
+                    // A block of code inside a quote.
+                    is TdApi.TextEntityTypePre, is TdApi.TextEntityTypePreCode -> if (!code) addStyle(monospace, left, right)
                     is TdApi.TextEntityTypeCustomEmoji -> {
                         if (start >= from && end <= to && activeSpoilers.none { it.start < end && it.end > start }) {
                             addStringAnnotation(CUSTOM_EMOJI_ENTITY, type.customEmojiId.toString(), left, right)
@@ -288,21 +307,21 @@ internal fun formatMessageText(
             }
         }
         val source = timestampSourceId?.takeIf { styled.hasStringAnnotations(MEDIA_TIMESTAMP, 0, styled.length) }
-        blocks += TextBlock(styled, code, source)
+        blocks += TextBlock(styled, code, source, quote, from, timestampSourceId, added)
     }
 
     var cursor = 0
     for (entity in entities.sortedBy(Entity::start)) {
-        if (entity.start < cursor ||
-            (entity.type !is TdApi.TextEntityTypePre && entity.type !is TdApi.TextEntityTypePreCode)
-        ) continue
+        val code = entity.type is TdApi.TextEntityTypePre || entity.type is TdApi.TextEntityTypePreCode
+        val quote = entity.type is TdApi.TextEntityTypeBlockQuote || entity.type is TdApi.TextEntityTypeExpandableBlockQuote
+        if (entity.start < cursor || !code && !quote) continue
         val before = if (entity.start > cursor && raw[entity.start - 1] == '\n') entity.start - 1 else entity.start
-        addBlock(cursor, before, false)
+        addBlock(cursor, before)
         val after = if (raw[entity.end - 1] == '\n') entity.end - 1 else entity.end
-        addBlock(entity.start, after, true)
+        addBlock(entity.start, after, code, quote)
         cursor = entity.end
         if (cursor < raw.length && raw[cursor] == '\n') cursor++
     }
-    addBlock(cursor, raw.length, false)
+    addBlock(cursor, raw.length)
     return blocks.build()
 }

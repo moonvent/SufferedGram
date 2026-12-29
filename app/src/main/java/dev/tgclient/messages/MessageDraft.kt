@@ -24,8 +24,9 @@ internal class MessageDraft(
     private var original: TdApi.DraftMessage? = null
 
     /** The composer's text with its entities: mentions of people without a username, formatting of a draft from another device. */
-    @Volatile
-    private var content = plainText("")
+    private val mutableContent = MutableStateFlow(plainText(""))
+    val formattedText = mutableContent.asStateFlow()
+    private var content by mutableContent::value
 
     /** What is typed now. The composer leaves the screen while messages are selected and starts from this when it returns. */
     val text: String get() = content.text
@@ -123,6 +124,12 @@ internal class MessageDraft(
             changed = true
         }
         if (start != null && timecode.value == null) attachTimecode(start, firstInput)
+    }
+
+    /** Changes the formats of [input], the text as the composer shows it. */
+    fun format(input: String, change: (TdApi.FormattedText) -> TdApi.FormattedText) = scope.launch {
+        content = change(content.replacingText(input))
+        changed = true
     }
 
     /** Takes [input] over from the composer, which can be ahead of [type]. */

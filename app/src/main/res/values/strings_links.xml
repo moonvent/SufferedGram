@@ -14,4 +14,6 @@
     <string name="links_dialog_tg">For links that start with tg: Android asks when you tap one: pick SufferedGram, then “Always”.</string>
     <string name="links_dialog_open">Settings of %1$s</string>
     <string name="links_dialog_done">Done</string>
+    <string name="settings_link_targets">Show the addresses of hidden links</string>
+    <string name="settings_link_targets_summary">A link behind words shows its real address after them</string>
 </resources>

@@ -47,4 +47,6 @@
     <string name="settings_search_keep_archived">archive unarchive reply answer send return main list</string>
     <string name="settings_search_forward_archived">forward archive share send recent</string>
     <string name="settings_search_links">t.me tg open by default browser other apps supported</string>
+    <string name="settings_search_link_targets">url address hidden text link phishing real show hide</string>
+    <string name="settings_search_in_app_alerts">notifications banner popup inside app top other chats messages</string>
 </resources>

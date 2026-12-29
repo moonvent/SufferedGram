@@ -1,5 +1,6 @@
 package dev.tgclient.settings
 
+import dev.tgclient.messages.LinkTargets
 import android.content.Context
 import dev.tgclient.R
 import dev.tgclient.media.VideoNoteFrameRate
@@ -70,6 +71,12 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     private val mutableNewestAtBottom = MutableStateFlow<Boolean?>(null)
     /** Chat lists start at the bottom of the screen, within reach of the thumb. Also when forwarding and sharing. */
     val newestAtBottom = mutableNewestAtBottom.asStateFlow()
+    private val mutableShowLinkTargets = MutableStateFlow<Boolean?>(null)
+    /** A link hidden behind words shows its real address after them. */
+    val showLinkTargets = mutableShowLinkTargets.asStateFlow()
+    private val mutableInAppAlerts = MutableStateFlow<Boolean?>(null)
+    /** A message for another chat appears at the top while the app is open. */
+    val inAppAlerts = mutableInAppAlerts.asStateFlow()
     private val mutableQuietVoiceAlerts = MutableStateFlow<Boolean?>(null)
     val quietVoiceAlerts = mutableQuietVoiceAlerts.asStateFlow()
 
@@ -117,6 +124,10 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
             mutableForwardToArchived.compareAndSet(null, preferences.getBoolean("forward_to_archived", false))
             mutableKeepArchivedWhenWriting.compareAndSet(null, preferences.getBoolean("keep_archived_when_writing", true))
             mutableNewestAtBottom.compareAndSet(null, preferences.getBoolean("newest_at_bottom", true))
+            if (mutableShowLinkTargets.compareAndSet(null, preferences.getBoolean("show_link_targets", true))) {
+                LinkTargets.shown = mutableShowLinkTargets.value != false
+            }
+            mutableInAppAlerts.compareAndSet(null, preferences.getBoolean("in_app_alerts", true))
             mutableQuietVoiceAlerts.compareAndSet(null, preferences.getBoolean("quiet_voice_alerts", true))
             val fps = preferences.getInt(VIDEO_NOTE_FRAME_RATE, VideoNoteFrameRate.Smooth.fps)
             val frameRate = VideoNoteFrameRate.entries.firstOrNull { it.fps == fps } ?: VideoNoteFrameRate.Smooth
@@ -184,6 +195,17 @@ internal class SettingsPreferences(context: Context, private val scope: Coroutin
     fun setNewestAtBottom(enabled: Boolean) {
         mutableNewestAtBottom.value = enabled
         scope.launch(io) { preferences.edit().putBoolean("newest_at_bottom", enabled).apply() }
+    }
+
+    fun setShowLinkTargets(enabled: Boolean) {
+        mutableShowLinkTargets.value = enabled
+        LinkTargets.shown = enabled
+        scope.launch(io) { preferences.edit().putBoolean("show_link_targets", enabled).apply() }
+    }
+
+    fun setInAppAlerts(enabled: Boolean) {
+        mutableInAppAlerts.value = enabled
+        scope.launch(io) { preferences.edit().putBoolean("in_app_alerts", enabled).apply() }
     }
 
     fun setQuietVoiceAlerts(enabled: Boolean) {

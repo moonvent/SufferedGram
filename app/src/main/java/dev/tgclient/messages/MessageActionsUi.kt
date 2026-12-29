@@ -80,9 +80,13 @@ internal class MessageSelection {
     private val isActive = derivedStateOf { selected.isNotEmpty() }
     val active get() = isActive.value
 
+    /** Words selected inside one message. It and selected messages exclude each other. */
+    val text = TextSelection()
+
     fun contains(row: MessageRow) = row.id in selected
 
     fun toggle(row: MessageRow) {
+        text.clear()
         selected = if (contains(row)) selected - row.id else selected + (row.id to row)
     }
 
@@ -181,12 +185,7 @@ internal fun MessageSelectionPanel(
     val pinOptions = actions?.pinOptions ?: selectionActions?.pinOptions?.takeIf { rows.all(MessageRow::actionable) }
 
     val side by settings.selectionPanelSide.collectAsStateWithLifecycle()
-    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val alignment = when (side ?: SelectionPanelSide.Right) {
-        SelectionPanelSide.Center -> Alignment.CenterHorizontally
-        SelectionPanelSide.Left -> if (ltr) Alignment.Start else Alignment.End
-        SelectionPanelSide.Right -> if (ltr) Alignment.End else Alignment.Start
-    }
+    val alignment = panelAlignment(side)
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
         Column(Modifier.fillMaxWidth().selectionSideDrag(settings).windowInsetsPadding(WindowInsets.navigationBars)) {
             Row(
@@ -292,6 +291,17 @@ internal fun MessageSelectionPanel(
                 }
             }
         }
+    }
+}
+
+/** Where the buttons of a selection panel stand. */
+@Composable
+internal fun panelAlignment(side: SelectionPanelSide?): Alignment.Horizontal {
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    return when (side ?: SelectionPanelSide.Right) {
+        SelectionPanelSide.Center -> Alignment.CenterHorizontally
+        SelectionPanelSide.Left -> if (ltr) Alignment.Start else Alignment.End
+        SelectionPanelSide.Right -> if (ltr) Alignment.End else Alignment.Start
     }
 }
 

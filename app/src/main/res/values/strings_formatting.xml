@@ -1,0 +1,14 @@
+<resources>
+    <string name="format_bold">Bold</string>
+    <string name="format_italic">Italic</string>
+    <string name="format_underline">Underline</string>
+    <string name="format_strikethrough">Strikethrough</string>
+    <string name="format_spoiler">Spoiler</string>
+    <string name="format_code">Code</string>
+    <string name="format_quote">Quote</string>
+    <string name="format_clear">Clear formatting</string>
+    <string name="format_link">Link</string>
+    <string name="format_link_address">Address</string>
+    <string name="format_link_save">Save</string>
+    <string name="format_link_remove">Remove link</string>
+</resources>

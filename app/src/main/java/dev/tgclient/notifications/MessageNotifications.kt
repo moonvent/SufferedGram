@@ -1,5 +1,7 @@
 package dev.tgclient.notifications
 
+import dev.tgclient.chats.chatInitials
+import dev.tgclient.chats.ChatAvatar
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -67,6 +69,7 @@ internal class MessageNotifications(
     visible: Flow<Boolean>,
     accountNames: Flow<String?>,
     initialDisplay: Deferred<Unit>,
+    private val inApp: InAppAlerts,
     private val quietForVoice: () -> Boolean
 ) : OpenChatTracker {
     private class Group(val chatId: Long, val mentions: Boolean) {
@@ -343,7 +346,9 @@ internal class MessageNotifications(
     private fun refresh(groupId: Int) {
         val group = groups[groupId] ?: return
         group.render?.cancel()
-        if (group.messages.isEmpty() || group.chatId == suppressedChat() || !manager.areNotificationsEnabled()) {
+        val done = group.messages.isEmpty() || group.chatId == suppressedChat()
+        if (done) inApp.withdraw(client.slot.id, group.chatId)
+        if (done || !manager.areNotificationsEnabled() && !inApp.wanted) {
             group.audible.clear()
             cancel(groupId)
         } else if (ready) {
@@ -477,14 +482,19 @@ internal class MessageNotifications(
             )
         }
         if (!alert || quiet && playbackChannel == null) builder.setSilent(true).setOnlyAlertOnce(true)
-        if (group.chatId == suppressedChat() || !manager.areNotificationsEnabled()) return
+        if (group.chatId == suppressedChat()) return
         if (originalChannel.importance == NotificationManager.IMPORTANCE_NONE) {
             group.audible.clear()
             cancel(groupId)
             return
         }
-        manager.notify(messageTag, groupId, builder.build())
+        if (alert) inApp.show(InAppAlert(
+            client.slot.id, chat.id, latest.type.messageId() ?: 0L, mirrorTitle, latestMessage.text?.toString().orEmpty(), accountName,
+            ChatAvatar(chat.photo?.small?.id, chatInitials(context, title), Math.floorMod(chat.id.hashCode(), 8), saved), files
+        ))
         group.audible.clear()
+        if (!manager.areNotificationsEnabled()) return
+        manager.notify(messageTag, groupId, builder.build())
         posted[groupId] = PostedMessage(channel, mirrorTitle, latestMessage.text, latest.date * 1000L)
         updateSummary()
 

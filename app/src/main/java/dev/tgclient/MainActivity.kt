@@ -1,5 +1,7 @@
 package dev.tgclient
 
+import dev.tgclient.notifications.InAppAlertHost
+import androidx.compose.ui.Alignment
 import dev.tgclient.ui.grouped
 import android.content.Context
 import android.content.Intent
@@ -71,6 +73,7 @@ private val DefaultAccessibility = AccessibilityOptions()
 
 class MainActivity : ComponentActivity() {
     private var requestedNotificationMessage by mutableStateOf<NotificationOpenTarget?>(null)
+    private var requestedSetting by mutableStateOf<String?>(null)
     private var requestedLink by mutableStateOf<String?>(null)
     private val shares by viewModels<ShareViewModel>()
 
@@ -88,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 savedInstanceState.getInt(NOTIFICATION_SLOT)
             )
         }
+        requestedSetting = savedInstanceState?.getString(SETTING)
         handleNotificationIntent(intent)
         requestedLink = savedInstanceState?.getString(LINK)
         if (savedInstanceState == null) handleLinkIntent(intent)
@@ -177,6 +181,7 @@ class MainActivity : ComponentActivity() {
         val app = (application as TgApplication).graph
         val target = requestedNotificationMessage
         var profile by remember { mutableStateOf<ProfileDestination?>(null) }
+        var listShown by remember { mutableStateOf(true) }
         LaunchedEffect(share?.id, share?.destination) {
             val destination = share?.destination
             if (destination != null && destination.slotId != graph.slot.id) shares.shortcutUnavailable(share.id)
@@ -261,7 +266,7 @@ class MainActivity : ComponentActivity() {
             val choosing = share != null && share.destination == null
             val whatsNew by app.whatsNew.pending.collectAsStateWithLifecycle()
             // Never in the way of a share or a chat opened from a notification: it waits for a plain launch.
-            val showWhatsNew = whatsNew.isNotEmpty() && share == null && target == null && requestedLink == null
+            val showWhatsNew = whatsNew.isNotEmpty() && share == null && target == null && requestedLink == null && requestedSetting == null
             Box(Modifier.fillMaxSize()) {
                 Box(if (choosing || showWhatsNew) Modifier.clearAndSetSemantics {} else Modifier) {
                     ChatNavigation(
@@ -271,6 +276,12 @@ class MainActivity : ComponentActivity() {
                             profile = null
                         },
                         onLinkOpened = { profile = null },
+                        requestedSetting = requestedSetting,
+                        onSettingOpened = {
+                            requestedSetting = null
+                            profile = null
+                        },
+                        onListShown = { listShown = it },
                         share = share,
                         onShareClosed = ::finishShare,
                         onShareReopen = { shares.reopen(it.id) },
@@ -286,6 +297,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (showWhatsNew) WhatsNewScreen(whatsNew, onDone = app.whatsNew::dismiss)
+                // The chat list shows new messages of its own account by itself.
+                InAppAlertHost(
+                    app.inAppAlerts, hidden = { choosing || showWhatsNew || listShown && profile == null && it.slotId == graph.slot.id },
+                    Modifier.align(Alignment.TopCenter)
+                ) {
+                    requestedNotificationMessage = NotificationOpenTarget(it.chatId, it.messageId, false, it.slotId, keepScreens = true)
+                }
             }
         }
     }
@@ -314,6 +332,7 @@ class MainActivity : ComponentActivity() {
             outState.putInt(NOTIFICATION_SLOT, it.slotId)
         }
         requestedLink?.let { outState.putString(LINK, it) }
+        requestedSetting?.let { outState.putString(SETTING, it) }
         shares.request.value?.let {
             outState.putParcelable(SHARE_INTENT, intent)
             outState.putString(SHARE_ID, it.id)
@@ -334,7 +353,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleNotificationIntent(intent: Intent?): Boolean {
-        requestedNotificationMessage = NotificationIntents.openTarget(this, intent) ?: return false
+        val setting = NotificationIntents.settingEntry(this, intent)
+        if (setting != null) requestedSetting = setting
+        else requestedNotificationMessage = NotificationIntents.openTarget(this, intent) ?: return false
         intent?.action = null
         intent?.data = null
         return true
@@ -355,6 +376,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val LINK = "link"
+        const val SETTING = "setting"
         const val NOTIFICATION_CHAT = "notification_chat"
         const val NOTIFICATION_MESSAGE = "notification_message"
         const val NOTIFICATION_REACTION = "notification_reaction"

@@ -117,6 +117,9 @@ internal fun MessageComposer(
         mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
     }
     val text = input.text
+    val formattedText by session.draft.formattedText.collectAsStateWithLifecycle()
+    val fieldTouched = remember { mutableStateOf(false) }
+    val formattingPreview = rememberFormattingPreview(formattedText)
     var multiline by remember(session) { mutableStateOf(false) }
     val inputPause = rememberInputPlaybackPause(session.chatId, playback)
     var captureError by remember(session) { mutableStateOf<Int?>(null) }
@@ -441,7 +444,7 @@ internal fun MessageComposer(
                         },
                         enabled = enabled,
                         interactionSource = inputPause.interactions,
-                        modifier = Modifier.weight(1f).focusRequester(focusRequester).onFocusChanged {
+                        modifier = Modifier.weight(1f).trackTouch(fieldTouched).focusRequester(focusRequester).onFocusChanged {
                             if (it.isFocused) {
                                 if (stickerPanelOpen) setStickerPanel(false)
                                 if (replyKeyboard.open && botKeyboard != null) session.setBotKeyboardOpen(botKeyboard.messageId, false)
@@ -450,6 +453,7 @@ internal fun MessageComposer(
                         },
                         textStyle = style.copy(color = colors.onSurface),
                         cursorBrush = SolidColor(colors.primary),
+                        visualTransformation = formattingPreview,
                         maxLines = 6,
                         onTextLayout = { multiline = it.lineCount > 1 },
                         decorationBox = { input ->
@@ -567,6 +571,10 @@ internal fun MessageComposer(
             ) {
                 RecordingContent(it, {}, Modifier)
             }
+        }
+        FormattingRow(formattedText, input, enabled = state.allowed && recording == null && !state.sending, fieldTouched) { change ->
+            session.draft.format(text, change)
+            typed(text)
         }
         if (showBotKeyboard && botKeyboard != null && imeHidden) {
             val height = if (lastImeHeight > 0) with(density) { lastImeHeight.toDp() } else 240.dp

@@ -5,7 +5,7 @@
     <string name="notification_background_channel_description">Keeps the connection open for incoming messages. You can turn this notification off: messages keep arriving.</string>
     <string name="notification_background_hide">Hide the connection notification</string>
     <string name="notification_background_hide_hint">Opens system settings: turn the notification off there. Messages keep arriving.</string>
-    <string name="notification_background_running">Listening for incoming messages</string>
+    <string name="notification_background_running">Listening for incoming messages. Tap to turn it off or hide it.</string>
     <string name="notification_fgs_subtype" translatable="false">Keeps the connection open to deliver incoming messages</string>
     <string name="notification_private_chats">Private chats</string>
     <string name="notification_groups">Groups</string>
@@ -21,4 +21,7 @@
     <string name="notification_battery_explanation">Allow this app to run without battery restrictions so it can receive messages while the screen is off.</string>
     <string name="notification_battery_continue">Continue</string>
     <string name="notification_battery_skip">Skip</string>
+    <string name="settings_in_app_alerts">Show new messages inside the app</string>
+    <string name="settings_in_app_alerts_summary">A message for another chat appears at the top of the screen</string>
+    <string name="in_app_alert_open">Open the chat</string>
 </resources>

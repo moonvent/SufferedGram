@@ -93,6 +93,7 @@ internal fun chatSettings(preferences: SettingsPreferences, onFolders: () -> Uni
     val newestAtBottom by preferences.newestAtBottom.collectAsStateWithLifecycle()
     val keepArchived by preferences.keepArchivedWhenWriting.collectAsStateWithLifecycle()
     val forwardToArchived by preferences.forwardToArchived.collectAsStateWithLifecycle()
+    val showLinkTargets by preferences.showLinkTargets.collectAsStateWithLifecycle()
     return listOf(
         setting("edit_folders", SettingsCategory.Chats, R.string.folders_title, R.string.settings_search_edit_folders) {
             ActionSettingRow(it, onClick = onFolders)
@@ -110,6 +111,10 @@ internal fun chatSettings(preferences: SettingsPreferences, onFolders: () -> Uni
             "selection_panel", SettingsCategory.Chats, R.string.selection_panel_setting, R.string.settings_search_selection,
             side ?: SelectionPanelSide.Right, SelectionPanelSide.entries, { stringResource(it.label) },
             onChange = preferences::setSelectionPanelSide
+        ),
+        switchSetting(
+            "link_targets", SettingsCategory.Chats, R.string.settings_link_targets, R.string.settings_search_link_targets,
+            showLinkTargets != false, stringResource(R.string.settings_link_targets_summary), preferences::setShowLinkTargets
         ),
         switchSetting(
             "keep_archived", SettingsCategory.Chats, R.string.settings_keep_archived, R.string.settings_search_keep_archived,
@@ -199,13 +204,20 @@ internal fun mediaSettings(
 
 @Composable
 internal fun notificationSettings(
-    connection: BackgroundConnection, preferences: SettingsPreferences, profiles: ProfileRepository
+    connection: BackgroundConnection, preferences: SettingsPreferences, profiles: ProfileRepository, demo: Boolean
 ): List<SettingsEntry> {
     val mentions by profiles.mentionAlerts.collectAsStateWithLifecycle()
+    val inAppAlerts by preferences.inAppAlerts.collectAsStateWithLifecycle()
     val quietVoiceAlerts by preferences.quietVoiceAlerts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val connected by connection.enabled.collectAsStateWithLifecycle()
+    val inApp = switchSetting(
+        "in_app_alerts", SettingsCategory.Notifications, R.string.settings_in_app_alerts, R.string.settings_search_in_app_alerts,
+        inAppAlerts != false, stringResource(R.string.settings_in_app_alerts_summary), preferences::setInAppAlerts
+    )
+    if (demo) return listOf(inApp)
     return listOfNotNull(
+        inApp,
         mentions?.let {
             switchSetting(
                 "mentions", SettingsCategory.Notifications, R.string.settings_mentions, R.string.settings_search_mentions,

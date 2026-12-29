@@ -38,6 +38,7 @@ import dev.tgclient.files.FileRepository
 internal fun EditMessageComposer(session: MessageSession, state: ComposerState, edit: MessageEdit, files: FileRepository) {
     var text by remember(edit) { mutableStateOf(edit.original) }
     var input by remember(edit) { mutableStateOf(TextFieldValue(edit.original.text, TextRange(edit.original.text.length))) }
+    val fieldTouched = remember { mutableStateOf(false) }
     val context = LocalContext.current
     val previous = remember(edit, context) { edit.original.previewText(context) }
     val colors = MaterialTheme.colorScheme
@@ -74,8 +75,8 @@ internal fun EditMessageComposer(session: MessageSession, state: ComposerState, 
                     text = text.replacingText(next.text, start, end)
                     input = next
                 },
-                modifier = Modifier.weight(1f),
-                enabled = !state.sending, maxLines = 6,
+                modifier = Modifier.weight(1f).trackTouch(fieldTouched),
+                enabled = !state.sending, maxLines = 6, visualTransformation = rememberFormattingPreview(text),
                 placeholder = { Text(stringResource(R.string.message_compose)) },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = colors.surface,
@@ -91,5 +92,6 @@ internal fun EditMessageComposer(session: MessageSession, state: ComposerState, 
                 Icon(painterResource(R.drawable.ic_send), stringResource(R.string.message_send))
             }
         }
+        FormattingRow(text, input, enabled = !state.sending, fieldTouched) { change -> text = change(text) }
     }
 }

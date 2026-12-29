@@ -307,7 +307,7 @@ class BackgroundConnectionService : Service() {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.notification_background_connection))
             .setContentText(getString(R.string.notification_background_running))
-            .setContentIntent(NotificationIntents.open(this))
+            .setContentIntent(NotificationIntents.openSetting(this, "background_connection"))
             .setShowWhen(false)
             .setLocalOnly(true)
             .setOngoing(true)

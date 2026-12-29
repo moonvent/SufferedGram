@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -114,6 +115,7 @@ internal fun MessageItemRow(
         val selectAction by rememberUpdatedState(select)
         val selectLabel = stringResource(R.string.message_select)
         val service = message.kind == MessageKind.Service
+        val textSelected by remember(selection, message.id) { derivedStateOf { selection.text.row?.id == message.id } }
         // Child controls see the event first. This catches taps in the row outside the bubble.
         val rowTap = if (!selecting) Modifier.pointerInput(message.id) {
             detectTapGestures(onTap = { selectAction() })
@@ -122,7 +124,9 @@ internal fun MessageItemRow(
         val spoken = if (spokenActions != null && !selecting && summary != null) {
             spokenMessageModifier(message, session, spokenActions, summary, select)
         } else Modifier
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(rowTap).then(spoken)) {
+        // The handles of selected text hang over the neighbouring rows.
+        val raised = if (textSelected) Modifier.zIndex(1f) else Modifier
+        Box(raised.fillMaxWidth().heightIn(min = 48.dp).then(rowTap).then(spoken)) {
             if (service) {
                 FeedPill(
                     message.body.title,
@@ -146,9 +150,12 @@ internal fun MessageItemRow(
                     onWho, onJump, onHistory, onMedia,
                     entrance, playSticker, stickerViewport, stickerSet, onPollVotes, onAddPollOption,
                     if (selecting) Modifier.padding(start = 28.dp).clearAndSetSemantics {} else Modifier,
-                    onOpenThread.takeUnless { selecting }, keyboardEnabled = !selecting
+                    onOpenThread.takeUnless { selecting }, keyboardEnabled = !selecting,
+                    // What the sender forbids to save is not to be copied in pieces either.
+                    textSelection = selection.text.takeIf { !selecting && message.canCopy }
                 )
             }
+            if (textSelected) TextSelectionHandles(selection.text, Modifier.matchParentSize())
             if (selecting) {
                 val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                 val description = summary ?: message.body.copyText.ifBlank {
@@ -192,6 +199,8 @@ private fun FeedPill(label: String, accent: Boolean = false, modifier: Modifier 
     }
 }
 
+private val noLayout: (TextLayoutResult) -> Unit = {}
+
 private data class BubbleCorners(val above: Boolean, val below: Boolean, val outgoing: Boolean, val channel: Boolean)
 
 private val bubbleShapes = buildMap {
@@ -232,7 +241,8 @@ private fun MessageBubble(
     onAddPollOption: (Long) -> Unit,
     modifier: Modifier,
     onOpenThread: ((Long) -> Unit)?,
-    keyboardEnabled: Boolean
+    keyboardEnabled: Boolean,
+    textSelection: TextSelection?
 ) {
     val outgoing = message.outgoing
     val channel = message.channel
@@ -248,10 +258,11 @@ private fun MessageBubble(
     val selectLabel = stringResource(R.string.message_select)
     val menuLabel = if (onStickerSet != null) stringResource(R.string.stickers_view_set) else selectLabel
     val gestures = if (onSelect == null && onMenu == null && onQuickReaction == null) Modifier else Modifier
-        .pointerInput(message.id, onSelect != null, onMenu != null, onQuickReaction != null) {
+        .pointerInput(message.id, textSelection, onSelect != null, onMenu != null, onQuickReaction != null) {
             detectTapGestures(
                 onTap = if (onSelect == null) null else { { selectAction?.invoke() } },
-                onLongPress = if (onMenu == null) null else { { menuAction?.invoke() } },
+                // Long presses on selectable text begin a selection there.
+                onLongPress = if (onMenu == null) null else { { if (textSelection?.touching != true) menuAction?.invoke() } },
                 onDoubleTap = if (onQuickReaction == null) null else { { quickAction?.invoke() } }
             )
         }.semantics {
@@ -340,6 +351,8 @@ private fun MessageBubble(
                             { AudioPlayButton(it, playback, playbackQueue) }
                         }
                     }
+                    val selectable = if (richPage != null || message.body.blocks.isEmpty()) null
+                        else rememberSelectableBody(textSelection, message, 0, message.body.blocks)
                     when {
                         richPage != null -> RichMessageContent(
                             richPage, widthInside, foreground, files, playback,
@@ -348,7 +361,10 @@ private fun MessageBubble(
                         )
                         message.body.locked != null -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             LockedMediaCard(message.body.locked, message.actionId, widthInside, files)
-                            BodyContent(message.body, widthInside, foreground, files, showImage = false, quoteMark = quoteMark)
+                            BodyContent(
+                                message.body, widthInside, foreground, files, showImage = false, quoteMark = quoteMark,
+                                selectable = selectable
+                            )
                         }
                         sticker != null -> Box(
                             Modifier.widthIn(min = minOf(88.dp, widthInside.coerceAtLeast(0.dp))),
@@ -383,7 +399,10 @@ private fun MessageBubble(
                         )
                         message.album.isNotEmpty() -> {
                             AlbumGrid(message.album, widthInside, files, openMedia, onMenu)
-                            BodyContent(message.body, widthInside, foreground, files, showImage = false, quoteMark = quoteMark)
+                            BodyContent(
+                                message.body, widthInside, foreground, files, showImage = false, quoteMark = quoteMark,
+                                selectable = selectable
+                            )
                             message.albumBodies.forEach { part ->
                                 BodyContent(
                                     part.copy(blocks = persistentListOf()), widthInside, foreground, files,
@@ -393,18 +412,19 @@ private fun MessageBubble(
                             }
                         }
                         message.albumBodies.isNotEmpty() -> {
-                            message.albumBodies.forEach {
+                            message.albumBodies.forEachIndexed { index, it ->
                                 BodyContent(
                                     it, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
                                     onQuickReaction = onQuickReaction, playbackControl = audioControl(it),
-                                    quoteMark = quoteMark
+                                    quoteMark = quoteMark,
+                                    selectable = rememberSelectableBody(textSelection, message, index + 1, it.blocks)
                                 )
                             }
                         }
                         else -> BodyContent(
                             message.body, widthInside, foreground, files, onOpen = openMedia, onMenu = onMenu,
                             onQuickReaction = onQuickReaction, playbackControl = audioControl(message.body),
-                            quoteMark = quoteMark
+                            quoteMark = quoteMark, selectable = selectable
                         )
                     }
                 }
@@ -533,7 +553,8 @@ internal fun BodyContent(
     onMenu: (() -> Unit)? = null,
     onQuickReaction: (() -> Unit)? = null,
     playbackControl: (@Composable () -> Unit)? = null,
-    quoteMark: QuoteRange? = null
+    quoteMark: QuoteRange? = null,
+    selectable: SelectableBody? = null
 ) {
     if (showImage) body.image?.let { media ->
         MessageImage(
@@ -576,7 +597,7 @@ internal fun BodyContent(
             it, files, foreground, onSelect = onMenu, onQuickReaction = onQuickReaction, playbackControl = playbackControl
         )
     }
-    MessageTextBlocks(body.blocks, foreground, quoteMark = quoteMark)
+    MessageTextBlocks(body.blocks, foreground, quoteMark = quoteMark, selectable = selectable)
     body.web?.let { LinkPreviewCard(it, width, foreground, files) }
 }
 
@@ -585,9 +606,11 @@ internal fun MessageTextBlocks(
     blocks: List<TextBlock>,
     foreground: Color,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
-    quoteMark: QuoteRange? = null
+    quoteMark: QuoteRange? = null,
+    selectable: SelectableBody? = null
 ) {
-    for (block in blocks) {
+    for ((index, block) in blocks.withIndex()) {
+        val onLayout: (TextLayoutResult) -> Unit = selectable?.let { body -> { body.laidOut(index, it) } } ?: noLayout
         if (block.isCode) {
             val copy = rememberTextCopy()
             Text(
@@ -596,12 +619,20 @@ internal fun MessageTextBlocks(
                     .clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = stringResource(R.string.message_copy)) {
                         copy(block.text.text)
                     }
-                    .horizontalScroll(rememberScrollState()).padding(8.dp),
+                    .horizontalScroll(rememberScrollState()).padding(8.dp).selectable(selectable, index),
+                onTextLayout = onLayout,
                 color = foreground, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
             )
         } else {
+            val accent = MaterialTheme.colorScheme.primary
+            val frame = if (!block.isQuote) Modifier else Modifier.clip(RoundedCornerShape(5.dp))
+                .background(accent.copy(alpha = 0.1f)).drawBehind {
+                    val bar = Size(3.dp.toPx(), size.height)
+                    drawRect(accent, if (layoutDirection == LayoutDirection.Ltr) Offset.Zero else Offset(size.width - bar.width, 0f), bar)
+                }.padding(start = 10.dp, end = 8.dp, top = 3.dp, bottom = 3.dp)
             Text(
                 block.withMediaTimestampLinks().withCopyLinks().withMessageTagLinks().withQuoteMark(quoteMark),
+                frame.selectable(selectable, index), onTextLayout = onLayout,
                 color = foreground, style = style
             )
         }

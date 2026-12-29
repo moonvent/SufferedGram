@@ -1,5 +1,6 @@
 package dev.tgclient
 
+import dev.tgclient.notifications.InAppAlerts
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -93,6 +94,7 @@ class AppGraph(private val context: Context) {
     internal val backgroundConnection = BackgroundConnection(
         context.applicationContext as Application, accounts.loggedIn, accounts.demoReady, tdScope, initialDisplay
     )
+    internal val inAppAlerts = InAppAlerts(backgroundConnection.foreground, settings.inAppAlerts, tdScope)
     internal val calls = CallsFeature(context.applicationContext, backgroundConnection.foreground, tdScope)
     internal val callAudioBusy = combine(calls.audioBusy, systemCallAudioBusy(context.applicationContext)) { call, system ->
         call || system
@@ -213,6 +215,7 @@ internal class AccountGraph(
             },
             accountNames = accounts.notificationName(slot.id),
             initialDisplay = graph.initialDisplay,
+            inApp = graph.inAppAlerts,
             quietForVoice = {
                 val active = accounts.active.value?.slot?.id?.let(accounts::graph)?.playback
                 settings.quietVoiceAlerts.value != false && (active ?: playback).playingVoice

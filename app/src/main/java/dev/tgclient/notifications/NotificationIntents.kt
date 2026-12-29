@@ -11,6 +11,7 @@ import dev.tgclient.TgApplication
 
 internal object NotificationIntents {
     private const val OPEN = "dev.tgclient.notifications.OPEN"
+    private const val SETTING = "dev.tgclient.notifications.SETTING"
     const val REPLY = "dev.tgclient.notifications.REPLY"
     const val READ = "dev.tgclient.notifications.READ"
     const val DISMISS = "dev.tgclient.notifications.DISMISS"
@@ -27,6 +28,18 @@ internal object NotificationIntents {
     ): PendingIntent = PendingIntent.getActivity(
         context, 0, navigationIntent(context, chatId, messageId, reaction, slotId), PendingIntent.FLAG_IMMUTABLE
     )
+
+    /** Opens the settings at one of their entries. */
+    fun openSetting(context: Context, entry: String): PendingIntent = PendingIntent.getActivity(
+        context, 0,
+        Intent(SETTING, uri("setting", entry)).setClassName(context, "${context.packageName}.notifications.OpenChat")
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE
+    )
+
+    fun settingEntry(context: Context, intent: Intent?): String? = intent?.takeIf {
+        it.action == SETTING && it.component?.className == "${context.packageName}.notifications.OpenChat"
+    }?.data?.lastPathSegment
 
     fun navigationIntent(
         context: Context,
@@ -109,7 +122,9 @@ internal data class NotificationOpenTarget(
     val chatId: Long,
     val messageId: Long,
     val reaction: Boolean,
-    val slotId: Int
+    val slotId: Int,
+    /** The way back leads to the screen that was open, not to the chat list. */
+    val keepScreens: Boolean = false
 )
 
 internal data class NotificationTarget(

@@ -175,7 +175,7 @@ internal fun SoundBubble(
     val current = controls
     val accent = MaterialTheme.colorScheme.primary
     Row(
-        Modifier.width(minOf(280.dp, width)),
+        Modifier.width(width),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -1,5 +1,10 @@
 package dev.tgclient.settings
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Column
@@ -74,6 +79,7 @@ internal fun SettingsScreen(
     onFontLicenses: () -> Unit,
     onWhatsNew: () -> Unit,
     onDemoLogout: (() -> Unit)? = null,
+    shownEntry: String? = null,
     onBack: () -> Unit
 ) {
     var accountsOpen by rememberSaveable { mutableStateOf(false) }
@@ -106,7 +112,7 @@ internal fun SettingsScreen(
         addAll(chatSettings(preferences, onFolders))
         add(linkSetting())
         addAll(mediaSettings(preferences, storagePreferences, playback, videoNoteCamera))
-        if (onDemoLogout == null) addAll(notificationSettings(connection, preferences, profiles))
+        addAll(notificationSettings(connection, preferences, profiles, demo = onDemoLogout != null))
         addAll(storageSettings(storagePreferences, archive, channelMediaCache, demo = onDemoLogout != null))
         add(databaseSetting(auth, archive))
         add(setting("disclaimer", SettingsCategory.Privacy, R.string.disclaimer_title, R.string.settings_search_disclaimer) {
@@ -122,12 +128,12 @@ internal fun SettingsScreen(
         })
     }
 
-    SettingsPage(entries, onBack)
+    SettingsPage(entries, shownEntry, onBack)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsPage(entries: List<SettingsEntry>, onBack: () -> Unit) {
+private fun SettingsPage(entries: List<SettingsEntry>, shownEntry: String?, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val allSettingsScroll = rememberLazyListState()
@@ -146,6 +152,26 @@ private fun SettingsPage(entries: List<SettingsEntry>, onBack: () -> Unit) {
     val sections = remember(entries, terms) {
         entries.mapNotNull { entry -> entry.text.match(terms)?.let { entry to it } }
             .groupBy { (entry, _) -> entry.category }
+    }
+
+    // The setting that a notification leads to: scrolled to once, and tinted for a moment.
+    var scrolledTo by rememberSaveable { mutableStateOf<String?>(null) }
+    val tint = remember { Animatable(0f) }
+    LaunchedEffect(shownEntry) {
+        if (shownEntry == null || shownEntry == scrolledTo) return@LaunchedEffect
+        scrolledTo = shownEntry
+        query = ""
+        val category = entries.firstOrNull { it.id == shownEntry }?.category ?: return@LaunchedEffect
+        val order = SettingsCategory.entries.flatMap { heading ->
+            entries.filter { it.category == heading }.takeIf { it.isNotEmpty() }?.let { rows -> listOf(heading.name) + rows.map { it.id } }.orEmpty()
+        }
+        allSettingsScroll.scrollToItem(order.indexOf(category.name))
+        if (allSettingsScroll.layoutInfo.visibleItemsInfo.none { it.key == shownEntry }) {
+            allSettingsScroll.scrollToItem(order.indexOf(shownEntry))
+        }
+        tint.snapTo(1f)
+        delay(900)
+        tint.animateTo(0f, tween(1_200))
     }
 
     Scaffold(topBar = {
@@ -209,7 +235,12 @@ private fun SettingsPage(entries: List<SettingsEntry>, onBack: () -> Unit) {
                     }
                     itemsIndexed(rows, key = { _, (entry, _) -> entry.id }, contentType = { _, _ -> "setting" }) {
                             index, (entry, match) ->
-                        Column {
+                        val tinted = MaterialTheme.colorScheme.primary
+                        // Over the row: its own background would cover the tint.
+                        Column(if (entry.id != shownEntry) Modifier else Modifier.drawWithContent {
+                            drawContent()
+                            drawRect(tinted, alpha = 0.22f * tint.value)
+                        }) {
                             if (index > 0) {
                                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             }

@@ -294,8 +294,9 @@ internal fun MessageScreen(
         session.actionErrors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
     val stickerPanelOpen = stickerPanel && composer.stickersAllowed && composer.edit == null && !selection.active
-    BackHandler(enabled = allPinned || selection.active || stickerPanelOpen) {
+    BackHandler(enabled = allPinned || selection.active || selection.text.active || stickerPanelOpen) {
         when {
+            selection.text.active && !allPinned -> selection.text.clear()
             allPinned -> allPinned = false
             selection.active -> clearSelection()
             else -> stickerPanel = false
@@ -472,7 +473,7 @@ internal fun MessageScreen(
     CompositionLocalProvider(
         LocalMentionOpen provides openMention, LocalAuthorProfiles provides authorProfiles, LocalBuyMedia provides buyMedia
     ) { ChatSwipeBack(
-        enabled = swipeBackEnabled && !overlay && !selection.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
+        enabled = swipeBackEnabled && !overlay && !selection.active && !selection.text.active && !modalOpen && !stickerPanelOpen && !headerMenu &&
             !recordingOpen && !recordGesture.tracking,
         onBack = backFromChat
     ) {
@@ -590,7 +591,12 @@ internal fun MessageScreen(
                             }
                         )
                     }
-                    if (!selection.active && composer.ready) {
+                    if (selection.text.settled) TextSelectionPanel(
+                        settings, selection.text, feed.rows, session, canCompose && composer.edit == null,
+                        onQuote = { id, quote -> session.draft.replyWithQuote(id, quote) },
+                        onSelectMessage = toggleSelection
+                    )
+                    if (!selection.active && !selection.text.settled && composer.ready) {
                         if (startBot != null) {
                             BotStartButton(startBot, botActions)
                         } else if (canCompose || composer.edit != null) {
@@ -634,7 +640,7 @@ internal fun MessageScreen(
                                 channelPullEnabled = swipeBackEnabled,
                                 selection, toggleSelection, showWho, showMedia, onOpenMessage, chatLists, onNextChannel,
                                 showPollVotes, showAddPollOption, spokenActions, onOpenThread,
-                                replyToRow.takeIf { canCompose && composer.edit == null && !selection.active && !allPinned },
+                                replyToRow.takeIf { canCompose && composer.edit == null && !selection.active && !selection.text.settled && !allPinned },
                                 recordingVideo = videoRecording
                             )
                         }

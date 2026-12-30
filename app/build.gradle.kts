@@ -35,8 +35,8 @@ android {
         applicationId = "com.murbenchik.sufferedgram"
         minSdk = 31
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.2.14"
+        versionCode = 18
+        versionName = "0.2.15"
         ndk {
             abiFilters += "arm64-v8a"
         }

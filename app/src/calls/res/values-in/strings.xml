@@ -30,4 +30,9 @@
     <string name="call_reconnecting">Menghubungkan kembali…</string>
     <string name="call_audio_failed">Audio panggilan terputus.</string>
     <string name="call_audio_incompatible">Tidak ada versi audio panggilan yang kompatibel yang dinegosiasikan.</string>
+    <string name="call_minimize">Kecilkan panggilan</string>
+    <string name="call_open">Buka panggilan</string>
+    <string name="call_lock_screen_setting">Panggilan di layar kunci</string>
+    <string name="call_lock_screen_setting_summary">Android tidak mengizinkan aplikasi ini menampilkan panggilan masuk di layar kunci. Ketuk untuk mengizinkan.</string>
+    <string name="settings_search_call_lock_screen">panggilan masuk layar penuh kunci</string>
 </resources>

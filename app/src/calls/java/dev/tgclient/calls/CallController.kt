@@ -52,7 +52,8 @@ internal class CallController(
     private val ignoredIds = LinkedHashSet<Int>()
     private var mediaId: Int? = null
     private val earlySignals = ArrayDeque<Pair<Int, ByteArray>>()
-    private val media = NativeCallMediaEngine(context, CallAudioRoute(context, ::dispatch))
+    private val media = NativeCallMediaEngine(context)
+    private val route = CallAudioRoute(context, ::dispatch)
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -80,6 +81,10 @@ internal class CallController(
             userId, outgoing = true, CallStatus(CallPhase.Connecting, R.string.call_connecting),
             hasAudio = protocol.libraryVersions.isNotEmpty()
         )
+        if (call.hasAudio && !openRoute()) {
+            finish(call.copy(status = CallStatus(CallPhase.Error, R.string.call_audio_failed)))
+            return@dispatch
+        }
         currentState.value = call
         loadPeer(call)
         request(call, TdApi.CreateCall(userId, protocol, false)) { active, result ->
@@ -99,6 +104,11 @@ internal class CallController(
             accepted = true, status = CallStatus(CallPhase.Connecting, R.string.call_connecting),
             hasAudio = protocol.libraryVersions.isNotEmpty()
         )
+        if (connecting.hasAudio && !openRoute()) {
+            discardInBackground(id)
+            finish(connecting.copy(status = CallStatus(CallPhase.Error, R.string.call_audio_failed)))
+            return@dispatch
+        }
         currentState.value = connecting
         request(connecting, TdApi.AcceptCall(id, protocol), onError = { active, error ->
             discardInBackground(id)
@@ -122,7 +132,7 @@ internal class CallController(
 
     fun toggleSpeaker(token: String) = dispatch {
         val call = currentState.value?.takeIf { it.token == token && it.ongoing && it.hasAudio } ?: return@dispatch
-        if (media.setSpeaker(!call.speaker)) currentState.value = call.copy(speaker = !call.speaker)
+        if (route.setSpeaker(!call.speaker)) currentState.value = call.copy(speaker = !call.speaker)
     }
 
     // The account scope has been cancelled and joined before the graph calls this.
@@ -174,7 +184,7 @@ internal class CallController(
             if (ready != null && mediaId != update.id) {
                 mediaId = update.id
                 media.start(
-                    ready, update.isOutgoing, changed.muted, changed.speaker,
+                    ready, update.isOutgoing, changed.muted,
                     signaling = { data ->
                         dispatch {
                             if (mediaId == update.id) scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -294,9 +304,20 @@ internal class CallController(
 
     private fun stopMedia(): Long {
         earlySignals.clear()
-        if (mediaId == null) return 0L
+        val active = mediaId
         mediaId = null
-        return media.stop()
+        return try {
+            if (active == null) 0L else media.stop()
+        } finally {
+            route.stop()
+        }
+    }
+
+    private fun openRoute(): Boolean = try {
+        route.start(speaker = false)
+    } catch (error: RuntimeException) {
+        Log.w("CallController", "No audio route", error)
+        false
     }
 
     private fun errorStatus(call: CurrentCall, error: TdException): CallStatus {

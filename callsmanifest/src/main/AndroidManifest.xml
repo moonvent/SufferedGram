@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <!-- Incoming calls on the lock screen. Google Play wants a declaration for it. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
@@ -13,9 +15,14 @@
         <receiver
             android:name="dev.tgclient.calls.CallActionReceiver"
             android:exported="false" />
-        <activity-alias
-            android:name="${applicationId}.calls.OpenCall"
+        <activity
+            android:name="dev.tgclient.calls.CallActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
             android:exported="false"
-            android:targetActivity="dev.tgclient.MainActivity" />
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity="${applicationId}.call"
+            android:turnScreenOn="true" />
     </application>
 </manifest>

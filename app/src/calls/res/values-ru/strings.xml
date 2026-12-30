@@ -30,4 +30,9 @@
     <string name="call_reconnecting">Повторное подключение…</string>
     <string name="call_audio_failed">Звук вызова отключен.</string>
     <string name="call_audio_incompatible">Совместимая версия звука для звонков не согласована.</string>
+    <string name="call_minimize">Свернуть звонок</string>
+    <string name="call_open">Открыть звонок</string>
+    <string name="call_lock_screen_setting">Звонки на экране блокировки</string>
+    <string name="call_lock_screen_setting_summary">Android не разрешает показывать входящие звонки поверх экрана блокировки. Нажмите, чтобы разрешить.</string>
+    <string name="settings_search_call_lock_screen">входящий звонок полный экран блокировка вызов</string>
 </resources>

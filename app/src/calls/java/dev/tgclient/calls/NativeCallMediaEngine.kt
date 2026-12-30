@@ -5,10 +5,9 @@ import android.util.Log
 import androidx.annotation.Keep
 import org.drinkless.tdlib.TdApi
 
-internal class NativeCallMediaEngine(context: Context, private val route: CallAudioRoute) : CallMediaEngine {
+internal class NativeCallMediaEngine(context: Context) : CallMediaEngine {
     private val context = context.applicationContext
     private var handle = 0L
-    private var routing = false
 
     override val libraryVersions: List<String>
         get() = if (CallAudioJni.available(context)) callAudioVersions else SilentCallMediaEngine.libraryVersions
@@ -17,13 +16,12 @@ internal class NativeCallMediaEngine(context: Context, private val route: CallAu
         ready: TdApi.CallStateReady,
         outgoing: Boolean,
         muted: Boolean,
-        speaker: Boolean,
         signaling: (ByteArray) -> Unit,
         update: (CallMediaState) -> Unit
     ) {
         val versions = libraryVersions
         if (versions.isEmpty()) {
-            SilentCallMediaEngine.start(ready, outgoing, muted, speaker, signaling, update)
+            SilentCallMediaEngine.start(ready, outgoing, muted, signaling, update)
             return
         }
         if (negotiatedCallVersion(ready.protocol, versions) == null) {
@@ -36,23 +34,17 @@ internal class NativeCallMediaEngine(context: Context, private val route: CallAu
             return
         }
         try {
-            routing = route.start(speaker)
-            if (routing) {
-                handle = CallAudioJni.start(
-                    CallAudioCallbacks(signaling, update), Runnable { update(CallMediaState.Failed) },
-                    config.version, config.key, config.outgoing, config.p2p, config.tcp, config.maxLayer,
-                    config.serverConfig, config.customParameters, muted, config.servers
-                )
-            }
+            handle = CallAudioJni.start(
+                CallAudioCallbacks(signaling, update), Runnable { update(CallMediaState.Failed) },
+                config.version, config.key, config.outgoing, config.p2p, config.tcp, config.maxLayer,
+                config.serverConfig, config.customParameters, muted, config.servers
+            )
         } catch (_: RuntimeException) {
             Log.w(TAG, "Call audio startup failed")
         } catch (_: LinkageError) {
             Log.w(TAG, "Call audio bridge is unavailable")
         }
-        if (handle == 0L) {
-            releaseRoute()
-            update(CallMediaState.Failed)
-        }
+        if (handle == 0L) update(CallMediaState.Failed)
     }
 
     override fun onSignaling(data: ByteArray) {
@@ -63,20 +55,10 @@ internal class NativeCallMediaEngine(context: Context, private val route: CallAu
         if (handle != 0L) CallAudioJni.mute(handle, muted)
     }
 
-    override fun setSpeaker(speaker: Boolean): Boolean = !routing || route.setSpeaker(speaker)
-
-    override fun stop(): Long = try {
+    override fun stop(): Long {
         val active = handle
         handle = 0
-        if (active == 0L) 0L else CallAudioJni.stop(active)
-    } finally {
-        releaseRoute()
-    }
-
-    private fun releaseRoute() {
-        if (!routing) return
-        routing = false
-        route.stop()
+        return if (active == 0L) 0L else CallAudioJni.stop(active)
     }
 
     private companion object {

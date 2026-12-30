@@ -30,4 +30,9 @@
     <string name="call_reconnecting">Yeniden bağlanılıyor…</string>
     <string name="call_audio_failed">Arama sesi bağlantısı kesildi.</string>
     <string name="call_audio_incompatible">Uyumlu bir çağrı sesi sürümü üzerinde anlaşmaya varılmadı.</string>
+    <string name="call_minimize">Aramayı küçült</string>
+    <string name="call_open">Aramayı aç</string>
+    <string name="call_lock_screen_setting">Kilit ekranında aramalar</string>
+    <string name="call_lock_screen_setting_summary">Android, bu uygulamanın gelen aramaları kilit ekranında göstermesine izin vermiyor. İzin vermek için dokunun.</string>
+    <string name="settings_search_call_lock_screen">gelen arama tam ekran kilit</string>
 </resources>

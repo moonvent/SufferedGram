@@ -11,13 +11,11 @@ internal interface CallMediaEngine {
         ready: TdApi.CallStateReady,
         outgoing: Boolean,
         muted: Boolean,
-        speaker: Boolean,
         signaling: (ByteArray) -> Unit,
         update: (CallMediaState) -> Unit
     )
     fun onSignaling(data: ByteArray)
     fun setMuted(muted: Boolean)
-    fun setSpeaker(speaker: Boolean): Boolean
     fun stop(): Long
 }
 
@@ -28,13 +26,11 @@ internal object SilentCallMediaEngine : CallMediaEngine {
         ready: TdApi.CallStateReady,
         outgoing: Boolean,
         muted: Boolean,
-        speaker: Boolean,
         signaling: (ByteArray) -> Unit,
         update: (CallMediaState) -> Unit
     ) = Unit
 
     override fun onSignaling(data: ByteArray) = Unit
     override fun setMuted(muted: Boolean) = Unit
-    override fun setSpeaker(speaker: Boolean) = false
     override fun stop() = 0L
 }

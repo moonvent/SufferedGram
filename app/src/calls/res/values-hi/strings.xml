@@ -30,4 +30,9 @@
     <string name="call_reconnecting">पुनः कनेक्ट हो रहा है...</string>
     <string name="call_audio_failed">कॉल ऑडियो डिस्कनेक्ट हो गया.</string>
     <string name="call_audio_incompatible">किसी संगत कॉल ऑडियो संस्करण पर बातचीत नहीं की गई।</string>
+    <string name="call_minimize">कॉल छोटा करें</string>
+    <string name="call_open">कॉल खोलें</string>
+    <string name="call_lock_screen_setting">लॉक स्क्रीन पर कॉल</string>
+    <string name="call_lock_screen_setting_summary">Android इस ऐप को लॉक स्क्रीन पर आने वाली कॉल दिखाने नहीं देता. अनुमति देने के लिए टैप करें.</string>
+    <string name="settings_search_call_lock_screen">आने वाली कॉल पूरी स्क्रीन लॉक</string>
 </resources>

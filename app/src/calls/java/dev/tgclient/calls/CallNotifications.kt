@@ -11,8 +11,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.IBinder
 import android.util.Log
@@ -28,7 +26,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-internal data class CallNotification(val token: String, val peer: String?, val accountName: String?)
+/** [seen]: the call has already been on screen, so it does not take the screen over again. */
+internal data class CallNotification(
+    val token: String, val peer: String?, val accountName: String?, val seen: Boolean = false
+)
 internal data class CallOpenRequest(val token: String, val accept: Boolean)
 
 internal object CallIntents {
@@ -38,31 +39,23 @@ internal object CallIntents {
     const val HANG_UP = "dev.tgclient.calls.HANG_UP"
 
     fun open(context: Context, token: String, accept: Boolean = false): PendingIntent {
-        val intent = Intent(if (accept) ACCEPT else OPEN, uri(token))
-            .setClassName(context, activityAlias(context))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent = activity(context, token).setAction(if (accept) ACCEPT else OPEN)
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
+
+    fun activity(context: Context, token: String): Intent =
+        Intent(OPEN, uri(token), context, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun action(context: Context, token: String, action: String): PendingIntent {
         val intent = Intent(context, CallActionReceiver::class.java).setAction(action).setData(uri(token))
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun openRequest(context: Context, intent: Intent?): CallOpenRequest? {
-        if (intent?.component?.className != activityAlias(context)) return null
-        val accept = when (intent.action) {
-            OPEN -> false
-            ACCEPT -> true
-            else -> return null
-        }
-        return token(intent)?.let { CallOpenRequest(it, accept) }
-    }
+    fun openRequest(intent: Intent): CallOpenRequest? =
+        token(intent)?.let { CallOpenRequest(it, accept = intent.action == ACCEPT) }
 
     fun token(intent: Intent): String? =
         intent.data?.takeIf { it.scheme == "tgclient" && it.host == "call" }?.pathSegments?.singleOrNull()
-
-    private fun activityAlias(context: Context) = "${context.packageName}.calls.OpenCall"
 
     private fun uri(token: String) = Uri.Builder().scheme("tgclient").authority("call").appendPath(token).build()
 }
@@ -79,16 +72,7 @@ internal class CallNotifications(private val context: Context) {
             posted = emptyMap()
             return
         }
-        manager.createNotificationChannel(
-            NotificationChannel(INCOMING, context.getString(R.string.call_incoming_channel), NotificationManager.IMPORTANCE_HIGH).apply {
-                setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
-                )
-                enableVibration(true)
-                setShowBadge(false)
-            }
-        )
+        createIncomingChannel()
         if (!manager.areNotificationsEnabled()) {
             posted = emptyMap()
             return
@@ -101,23 +85,52 @@ internal class CallNotifications(private val context: Context) {
         posted = next
     }
 
-    /** Not a CallStyle one: Android throws on it outside a foreground service unless it has a full-screen intent. */
+    // CallSounds rings. A channel keeps the sound it was created with, so the one that rang by itself is replaced.
+    private fun createIncomingChannel() {
+        manager.deleteNotificationChannel(RINGING_CHANNEL)
+        manager.createNotificationChannel(
+            NotificationChannel(INCOMING, context.getString(R.string.call_incoming_channel), NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
+        )
+    }
+
+    /** False when the user has turned the notifications of incoming calls off or made them silent. */
+    fun mayRing(): Boolean {
+        createIncomingChannel()
+        return manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(INCOMING).importance >= NotificationManager.IMPORTANCE_DEFAULT
+    }
+
     private fun incoming(call: CallNotification): Notification {
         val decline = CallIntents.action(context, call.token, CallIntents.DECLINE)
         val accept = CallIntents.open(context, call.token, accept = true)
-        return builder(INCOMING, call, R.string.call_incoming)
+        val builder = builder(INCOMING, call, R.string.call_incoming)
             .setContentTitle(peerName(call))
             .setOngoing(true)
-            // Cancelled when the call ends. The timeout only stops the ringing if that news never comes.
-            .setTimeoutAfter(RING_TIMEOUT_MS)
-            .addAction(Notification.Action.Builder(null, context.getString(R.string.call_decline), decline).build())
-            .addAction(Notification.Action.Builder(null, context.getString(R.string.call_accept), accept).build())
-            .build().apply { flags = flags or Notification.FLAG_INSISTENT }
+            // Cancelled when the call ends. The timeout is for the case that this news never comes.
+            .setTimeoutAfter(INCOMING_TIMEOUT_MS)
+        // Android throws on a CallStyle outside a foreground service unless it has a full-screen intent.
+        return if (call.seen) {
+            builder.addAction(Notification.Action.Builder(null, context.getString(R.string.call_decline), decline).build())
+                .addAction(Notification.Action.Builder(null, context.getString(R.string.call_accept), accept).build())
+                .build()
+        } else {
+            builder.setStyle(Notification.CallStyle.forIncomingCall(person(call), decline, accept).setIsVideo(false))
+                .setFullScreenIntent(CallIntents.open(context, call.token), true)
+                .build()
+        }
     }
 
     fun startService() {
+        // Android hides notifications of a low importance on the lock screen, and there this one is the way back to the call.
+        manager.deleteNotificationChannel(HIDDEN_CHANNEL)
         manager.createNotificationChannel(
-            NotificationChannel(ONGOING, context.getString(R.string.call_ongoing_channel), NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(ONGOING, context.getString(R.string.call_ongoing_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null)
+                enableVibration(false)
                 setShowBadge(false)
             }
         )
@@ -165,9 +178,11 @@ internal class CallNotifications(private val context: Context) {
         const val TAG = "CallNotifications"
         const val ONGOING_ID = 2
         private const val INCOMING_ID = 1
-        private const val RING_TIMEOUT_MS = 90_000L
-        private const val INCOMING = "incoming_calls"
-        private const val ONGOING = "ongoing_calls"
+        private const val INCOMING_TIMEOUT_MS = 90_000L
+        private const val RINGING_CHANNEL = "incoming_calls"
+        private const val INCOMING = "incoming_calls_screen"
+        private const val HIDDEN_CHANNEL = "ongoing_calls"
+        private const val ONGOING = "ongoing_calls_visible"
     }
 }
 

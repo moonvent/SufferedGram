@@ -30,4 +30,9 @@
     <string name="call_reconnecting">再接続中…</string>
     <string name="call_audio_failed">通話音声が切断されました。</string>
     <string name="call_audio_incompatible">互換性のある通話音声バージョンがネゴシエートされませんでした。</string>
+    <string name="call_minimize">通話を最小化</string>
+    <string name="call_open">通話を開く</string>
+    <string name="call_lock_screen_setting">ロック画面での着信</string>
+    <string name="call_lock_screen_setting_summary">このアプリがロック画面に着信を表示することを Android が許可していません。タップして許可してください。</string>
+    <string name="settings_search_call_lock_screen">着信 通話 全画面 ロック画面</string>
 </resources>

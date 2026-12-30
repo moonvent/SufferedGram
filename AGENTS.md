@@ -213,6 +213,24 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-30 (Claude, calls: minimizing, lock screen, ringing, headphones; released as 0.2.15, version code 18):
+  - `CallActivity`: the call has a screen of its own, in its own task, shown over the lock screen (nothing else may ever appear in it).
+    Minimized, it goes on in `CallBar` at the top of the app (`CallsFeature.Host`) or, on a locked phone, in its notification.
+  - `CallSounds` rings and vibrates itself. The notification used to ring, and Android stops the sound of an insistent notification when it is
+    updated, which happened as soon as the caller's name was loaded; with the app on screen nothing rang. In vibrate mode only headphones ring.
+    "Do not disturb" always keeps it quiet. A volume key silences it.
+  - `CallAudioRoute` is open from the start of the call (or the answer) to its end, not only while the media engine runs. Something has to play
+    all that time (`CallSound.Silence`, or the ringback tone): after 6 s without sound Android takes the call mode and the headset away.
+    A `ToneGenerator` does not count. After the call: device, mode, and only then the audio focus, which lets music go on.
+  - Incoming calls use `USE_FULL_SCREEN_INTENT` (the user asked for the lock screen, which replaces the decision of 2026-12-25).
+    **Before the next upload to Play**: the full-screen intent declaration in Play Console (calling app). Without it Android 14+ may keep the
+    permission off for Play installs; then the setting "calls_lock_screen" appears under Notifications and leads to the system switch.
+    Also still to confirm from the entry on locations (docs/history.md): the location entry in the Data safety form, the published privacy policy.
+  - Checked: unit tests, release build, a build with `-Pcalls=false`, the emulator with temporary demo calls (in the app, over another app,
+    on a PIN lock screen; minimizing, both notification buttons, volume key, power key, outgoing with ringback, audio mode and focus afterwards).
+    The user confirmed on the phone, with real calls: the lock screen, ringing and talking in headphones, music coming back, minimizing, ringback.
+    Not checked: vibrate mode with headphones, the setting "calls_lock_screen", a second call during a conversation.
+
 - 2026-12-29 (Claude, selecting text, formatting, messages inside the app; released as 0.2.14, version code 16 on GitHub, 17 for Play):
   - A long press on the text of a message selects words (`TextSelection.kt`, `TextSelectionUi.kt`), not the message. The message is selected with
     "Select message" in the panel, or by a long press beside the text. Texts that may not be saved, rich pages and polls keep the old long press.
@@ -227,24 +245,9 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - Checked: unit tests, release build, the demo on the emulator; the user confirmed on the phone that all of it works. Not reported separately:
     albums with several captions, the banner for a second account.
 
-- 2026-12-28 (Claude, erasing deleted messages; released with the entry below as 0.2.13, version code 15):
+- 2026-12-28 (Claude, erasing deleted messages; released as 0.2.13, version code 15):
   - Deleting a message that is marked as deleted ("Delete permanently", with the usual undo) removes it from the archive with its versions, its
     export data and its media files, unless another message has the same file: `MessageArchive.erase`, `ArchiveMediaStore.erase`.
     With a mixed selection the live messages become deleted ones and the deleted ones are erased. Copies in TDLib's own media cache stay.
   - Checked: unit tests, release build, the demo on the emulator (undo, deleting twice within the undo time, a mixed selection, a restart, the media
     file of a round video); the user confirmed it on the phone. Not reported separately: albums, a deletion in an open comment thread.
-
-- 2026-12-28 (Claude, volume of voices, own profile with a QR code, locations; no version bump):
-  - `media/NoteVolume.kt`: voice and video messages have their own media volume, one per kind of output (speaker, headphones ...). The earlier
-    level returns 450 ms after the last one, before `PlaybackFocus` gives the sound back to music. A muted phone stays muted.
-    Setting "note_volume", on by default. To change the volume from adb: `cmd audio set-volume 3 N` (`cmd media_session volume --set` does nothing).
-  - Accounts: a tap on the active account opens the own profile (`ProfileDestination.ownPerson`, not Saved Messages), its QR button the code.
-    The code is in every profile with a public link. Without a username the server gives a temporary link, renewed while the screen is open.
-  - Locations: maps are pictures from `GetMapThumbnailFile` (`MapPictures`), there is no map library. The server refuses files over 1 MB, then
-    the picture is asked for with half the resolution. `LocationPicker` moves the last picture until the next one is here.
-    The archive keeps coordinates in the title, but not of live locations: every move would count as an edit. Sending live locations is left out.
-  - Before the next upload to Play: the location entry in the Data safety form, and the published copy of `docs/privacy-policy.html`
-    (on the site) needs its new line about location.
-  - Checked: unit tests, release build, the demo on the emulator (volume through pause, the next voice and a restart; QR screen; permission refusal,
-    dragging, zooming, sending, opening the maps app); the user confirmed on the phone that all of it works. Not reported separately:
-    headphones, the temporary link of an account without a username, the bot button that asks for a location.

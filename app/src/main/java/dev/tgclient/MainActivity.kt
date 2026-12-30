@@ -111,7 +111,6 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         val graph = (application as TgApplication).graph
-        if (savedInstanceState == null) graph.calls.openFromNotification(intent)
 
         setContent {
             val accessibility by graph.settings.accessibility.collectAsStateWithLifecycle()
@@ -132,10 +131,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = share?.let { { finishShare(it) } }
                             )
                         }
-                        true -> Box(Modifier.fillMaxSize()) {
-                            NormalFlow(graph, share)
-                            graph.calls.Host()
-                        }
+                        true -> graph.calls.Host { NormalFlow(graph, share) }
                     }
                 }
             }
@@ -310,9 +306,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if ((application as TgApplication).graph.calls.openFromNotification(intent)) {
-            setIntent(intent)
-        } else if (intent.isShareIntent()) {
+        if (intent.isShareIntent()) {
             setIntent(intent)
             requestedNotificationMessage = null
             requestedLink = null

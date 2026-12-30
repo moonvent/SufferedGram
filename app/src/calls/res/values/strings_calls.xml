@@ -29,4 +29,9 @@
     <string name="call_reconnecting">Reconnecting…</string>
     <string name="call_audio_failed">Call audio disconnected.</string>
     <string name="call_audio_incompatible">No compatible call audio version was negotiated.</string>
+    <string name="call_minimize">Minimize the call</string>
+    <string name="call_open">Open the call</string>
+    <string name="call_lock_screen_setting">Calls on the lock screen</string>
+    <string name="call_lock_screen_setting_summary">Android does not let this app open incoming calls over the lock screen. Tap to allow it.</string>
+    <string name="settings_search_call_lock_screen">incoming call full screen lock ring</string>
 </resources>

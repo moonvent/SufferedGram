@@ -4,6 +4,21 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-28 (Claude, volume of voices, own profile with a QR code, locations; no version bump):
+  - `media/NoteVolume.kt`: voice and video messages have their own media volume, one per kind of output (speaker, headphones ...). The earlier
+    level returns 450 ms after the last one, before `PlaybackFocus` gives the sound back to music. A muted phone stays muted.
+    Setting "note_volume", on by default. To change the volume from adb: `cmd audio set-volume 3 N` (`cmd media_session volume --set` does nothing).
+  - Accounts: a tap on the active account opens the own profile (`ProfileDestination.ownPerson`, not Saved Messages), its QR button the code.
+    The code is in every profile with a public link. Without a username the server gives a temporary link, renewed while the screen is open.
+  - Locations: maps are pictures from `GetMapThumbnailFile` (`MapPictures`), there is no map library. The server refuses files over 1 MB, then
+    the picture is asked for with half the resolution. `LocationPicker` moves the last picture until the next one is here.
+    The archive keeps coordinates in the title, but not of live locations: every move would count as an edit. Sending live locations is left out.
+  - Before the next upload to Play: the location entry in the Data safety form, and the published copy of `docs/privacy-policy.html`
+    (on the site) needs its new line about location.
+  - Checked: unit tests, release build, the demo on the emulator (volume through pause, the next voice and a restart; QR screen; permission refusal,
+    dragging, zooming, sending, opening the maps app); the user confirmed on the phone that all of it works. Not reported separately:
+    headphones, the temporary link of an account without a username, the bot button that asks for a location.
+
 - 2026-12-27 (Claude, 0.2.12, version code 14, the first GitHub release):
   - `tools/release.sh` replaces separate builds. A local script and not CI: a workflow would need the signing key and the API keys on GitHub,
     and would have to build TDLib and the call audio there.

@@ -30,4 +30,9 @@
     <string name="call_reconnecting">Reconectando…</string>
     <string name="call_audio_failed">Audio de llamada desconectado.</string>
     <string name="call_audio_incompatible">No se negoció ninguna versión de audio de llamada compatible.</string>
+    <string name="call_minimize">Minimizar la llamada</string>
+    <string name="call_open">Abrir la llamada</string>
+    <string name="call_lock_screen_setting">Llamadas en la pantalla de bloqueo</string>
+    <string name="call_lock_screen_setting_summary">Android no permite que esta app muestre las llamadas entrantes sobre la pantalla de bloqueo. Toca para permitirlo.</string>
+    <string name="settings_search_call_lock_screen">llamada entrante pantalla completa bloqueo</string>
 </resources>

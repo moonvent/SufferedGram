@@ -30,6 +30,7 @@ import dev.tgclient.R
 import dev.tgclient.account.AccountPage
 import dev.tgclient.archive.MessageArchive
 import dev.tgclient.auth.AuthRepository
+import dev.tgclient.calls.CallsFeature
 import dev.tgclient.crypto.DatabaseEncryption
 import dev.tgclient.files.ChannelMediaCache
 import dev.tgclient.media.MediaPlaybackController
@@ -228,6 +229,7 @@ internal fun notificationSettings(
             "quiet_voice_alerts", SettingsCategory.Notifications, R.string.notification_quiet_voice,
             R.string.settings_search_quiet_voice, quietVoiceAlerts != false, onChange = preferences::setQuietVoiceAlerts
         ),
+        CallsFeature.lockScreenSetting(),
         switchSetting(
             "background_connection", SettingsCategory.Notifications, R.string.notification_background_connection,
             R.string.settings_search_connection, connected, onChange = connection::setEnabled

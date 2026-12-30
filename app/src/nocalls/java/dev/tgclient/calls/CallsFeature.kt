@@ -1,10 +1,10 @@
 package dev.tgclient.calls
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import dev.tgclient.files.FileRepository
 import dev.tgclient.profile.ProfileSession
+import dev.tgclient.settings.SettingsEntry
 import dev.tgclient.td.TdClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -27,10 +27,8 @@ internal class CallsFeature(context: Context, foreground: StateFlow<Boolean>, sc
         scope: CoroutineScope
     ): Account = Account
 
-    fun openFromNotification(intent: Intent?): Boolean = false
-
     @Composable
-    inline fun Host() = Unit
+    inline fun Host(content: @Composable () -> Unit) = content()
 
     companion object {
         const val available = false
@@ -43,6 +41,9 @@ internal class CallsFeature(context: Context, foreground: StateFlow<Boolean>, sc
 
         @Composable
         inline fun ProfileAction(user: TdApi.User?, ownId: Long, onLaunch: () -> Unit) = Unit
+
+        @Composable
+        inline fun lockScreenSetting(): SettingsEntry? = null
 
         fun demoResponse(function: TdApi.Function<*>): TdApi.Error? = null
     }

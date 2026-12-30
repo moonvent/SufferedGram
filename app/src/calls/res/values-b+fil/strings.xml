@@ -30,4 +30,9 @@
     <string name="call_reconnecting">Kumokonekta muli...</string>
     <string name="call_audio_failed">Nadiskonekta ang audio ng tawag.</string>
     <string name="call_audio_incompatible">Walang tugmang bersyon ng audio ng tawag ang napag-usapan.</string>
+    <string name="call_minimize">I-minimize ang tawag</string>
+    <string name="call_open">Buksan ang tawag</string>
+    <string name="call_lock_screen_setting">Mga tawag sa lock screen</string>
+    <string name="call_lock_screen_setting_summary">Hindi pinapayagan ng Android ang app na ito na ipakita ang mga papasok na tawag sa lock screen. I-tap para payagan.</string>
+    <string name="settings_search_call_lock_screen">papasok na tawag full screen lock</string>
 </resources>

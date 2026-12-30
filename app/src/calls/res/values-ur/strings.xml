@@ -30,4 +30,9 @@
     <string name="call_reconnecting">دوبارہ منسلک ہو رہا ہے…</string>
     <string name="call_audio_failed">کال آڈیو منقطع ہو گئی۔</string>
     <string name="call_audio_incompatible">کسی ہم آہنگ کال آڈیو ورژن پر بات چیت نہیں کی گئی۔</string>
+    <string name="call_minimize">کال چھوٹی کریں</string>
+    <string name="call_open">کال کھولیں</string>
+    <string name="call_lock_screen_setting">لاک اسکرین پر کالز</string>
+    <string name="call_lock_screen_setting_summary">Android اس ایپ کو لاک اسکرین پر آنے والی کالز دکھانے نہیں دیتا۔ اجازت دینے کے لیے تھپتھپائیں۔</string>
+    <string name="settings_search_call_lock_screen">آنے والی کال فل اسکرین لاک</string>
 </resources>

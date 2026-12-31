@@ -213,7 +213,7 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
-- 2026-12-31 (Claude, emoji for a :word):
+- 2026-12-31 (Claude, emoji for a :word; released as 0.2.16, version code 19):
   - `EmojiSuggestions.kt`: ":hea" while writing or editing shows a row of emoji, a tap puts one in place of the word. From the second letter (":D" stays
     alone), not after a digit ("12:30") or another colon. Keywords come from Telegram through TDLib (`SearchEmojis`, `GetKeywordEmojis`): English,
     the keyboard's language, and Russian for Cyrillic. They are downloaded once per language, so the first use needs the network.

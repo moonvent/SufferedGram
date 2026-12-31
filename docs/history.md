@@ -4,6 +4,13 @@ The dated notes that used to sit in AGENTS.md, newest first, unchanged. Agents d
 search it (`grep -n "round video" docs/history.md`) when the reason behind some code matters, or when a phone check
 listed as open is about to be done. Entries say what was true on their date.
 
+- 2026-12-28 (Claude, erasing deleted messages; released as 0.2.13, version code 15):
+  - Deleting a message that is marked as deleted ("Delete permanently", with the usual undo) removes it from the archive with its versions, its
+    export data and its media files, unless another message has the same file: `MessageArchive.erase`, `ArchiveMediaStore.erase`.
+    With a mixed selection the live messages become deleted ones and the deleted ones are erased. Copies in TDLib's own media cache stay.
+  - Checked: unit tests, release build, the demo on the emulator (undo, deleting twice within the undo time, a mixed selection, a restart, the media
+    file of a round video); the user confirmed it on the phone. Not reported separately: albums, a deletion in an open comment thread.
+
 - 2026-12-28 (Claude, volume of voices, own profile with a QR code, locations; no version bump):
   - `media/NoteVolume.kt`: voice and video messages have their own media volume, one per kind of output (speaker, headphones ...). The earlier
     level returns 450 ms after the last one, before `PlaybackFocus` gives the sound back to music. A muted phone stays muted.

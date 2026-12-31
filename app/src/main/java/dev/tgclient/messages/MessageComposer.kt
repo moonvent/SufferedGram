@@ -276,6 +276,12 @@ internal fun MessageComposer(
             typed(it.input.text)
             actions.edit(it.input.text)
         }
+        if (state.allowed && recording == null) EmojiSuggestions(input, session) {
+            input = it
+            session.draft.type(it.text, null)
+            typed(it.text)
+            actions.edit(it.text)
+        }
         state.reply?.let { ComposerReplyBar(it, session) }
         if (state.stickersAllowed && recording == null && attachments == null && !showCommands && !showBotKeyboard) {
             StickerSuggestions(text, session.chatId, session.stickers, files, !state.sending, state.whenOnline) { sticker, mode ->

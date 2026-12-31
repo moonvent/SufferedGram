@@ -62,6 +62,10 @@ internal fun EditMessageComposer(session: MessageSession, state: ComposerState, 
             text = text.replacingText(it.input.text).withEntity(it.entity)
             input = it.input
         }
+        if (!state.sending) EmojiSuggestions(input, session) {
+            text = text.replacingText(it.text)
+            input = it
+        }
         if (state.editError) {
             Text(stringResource(R.string.message_edit_error), Modifier.padding(horizontal = 16.dp), color = colors.error)
         }

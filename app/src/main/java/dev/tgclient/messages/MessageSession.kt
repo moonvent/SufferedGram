@@ -423,6 +423,9 @@ internal class MessageSession(
         }
     }
 
+    /** Emoji for [query], the beginning of a keyword in one of the [languages]. */
+    suspend fun emojiFor(query: String, languages: Array<String>): List<String> = client.emojiFor(query, languages)
+
     suspend fun openMediaTimestamp(
         sourceId: Long,
         seconds: Int,

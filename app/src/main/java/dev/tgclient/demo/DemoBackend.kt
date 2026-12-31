@@ -334,6 +334,11 @@ internal class DemoBackend(
         is GetInstalledStickerSets -> StickerSets(0, emptyArray())
         is GetRecentStickers, is GetFavoriteStickers, is GetCustomEmojiStickers, is GetStickers, is SearchStickers ->
             Stickers(emptyArray())
+        is SearchEmojis -> EmojiKeywords(
+            demoEmoji.filterKeys { it.startsWith(function.text, true) }
+                .flatMap { (keyword, emoji) -> emoji.map { EmojiKeyword(it, keyword) } }.toTypedArray()
+        )
+        is GetKeywordEmojis -> Emojis(demoEmoji[function.text.lowercase()].orEmpty().toTypedArray())
         is GetTextEntities -> TextEntities(demoEntities(function.text))
         is GetMessageAvailableReactions -> {
             chat(function.chatId).record(function.messageId)
@@ -1170,6 +1175,19 @@ private fun FormattedText.withFoundEntities(): FormattedText {
     }
     return if (found.isEmpty()) this else FormattedText(text, arrayOf(*own, *found.toTypedArray()))
 }
+
+/** A few of the keywords that Telegram's server has for emoji. */
+private val demoEmoji = mapOf(
+    "heart" to listOf("❤", "💙", "💚", "💛", "🧡", "💜", "🖤", "💔", "💕"),
+    "heart eyes" to listOf("😍", "😻"),
+    "happy" to listOf("😊", "😀", "😄", "🥳"),
+    "smile" to listOf("😊", "🙂", "😀", "😁", "😄", "☺"),
+    "laugh" to listOf("😂", "🤣", "😆"),
+    "fire" to listOf("🔥", "🚒"),
+    "thumbs up" to listOf("👍"),
+    "party" to listOf("🎉", "🥳", "🎈"),
+    "сердце" to listOf("❤", "💙", "💔")
+)
 
 private fun demoEntities(text: String): Array<TextEntity> = demoEntityPattern.findAll(text).map {
     val type = when (it.value.first()) {

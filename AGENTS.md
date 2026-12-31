@@ -213,6 +213,13 @@ Pictures from the user, copied outside the repo to `~/Projects/kotlin/references
 
 Only what is current. Older entries are in `docs/history.md`: when adding one here, move those beyond the latest three there.
 
+- 2026-12-31 (Claude, emoji for a :word):
+  - `EmojiSuggestions.kt`: ":hea" while writing or editing shows a row of emoji, a tap puts one in place of the word. From the second letter (":D" stays
+    alone), not after a digit ("12:30") or another colon. Keywords come from Telegram through TDLib (`SearchEmojis`, `GetKeywordEmojis`): English,
+    the keyboard's language, and Russian for Cyrillic. They are downloaded once per language, so the first use needs the network.
+  - Checked: unit tests, release build, the demo on the emulator (its few keywords are in `DemoBackend.kt`). Not checked: the real keywords and their
+    order with a real account.
+
 - 2026-12-30 (Claude, calls: minimizing, lock screen, ringing, headphones; released as 0.2.15, version code 18):
   - `CallActivity`: the call has a screen of its own, in its own task, shown over the lock screen (nothing else may ever appear in it).
     Minimized, it goes on in `CallBar` at the top of the app (`CallsFeature.Host`) or, on a locked phone, in its notification.
@@ -244,10 +251,3 @@ Only what is current. Older entries are in `docs/history.md`: when adding one he
   - Voice messages fill the width of their bubble (`SoundBubble`; it stopped at 280 dp, which left a gap, the widest in channels).
   - Checked: unit tests, release build, the demo on the emulator; the user confirmed on the phone that all of it works. Not reported separately:
     albums with several captions, the banner for a second account.
-
-- 2026-12-28 (Claude, erasing deleted messages; released as 0.2.13, version code 15):
-  - Deleting a message that is marked as deleted ("Delete permanently", with the usual undo) removes it from the archive with its versions, its
-    export data and its media files, unless another message has the same file: `MessageArchive.erase`, `ArchiveMediaStore.erase`.
-    With a mixed selection the live messages become deleted ones and the deleted ones are erased. Copies in TDLib's own media cache stay.
-  - Checked: unit tests, release build, the demo on the emulator (undo, deleting twice within the undo time, a mixed selection, a restart, the media
-    file of a round video); the user confirmed it on the phone. Not reported separately: albums, a deletion in an open comment thread.
